@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ProxyControl.Contracts\ProxyControl.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\ProxyControl.Diagnostics\ProxyControl.Diagnostics.csproj" />
+    <ProjectReference Include="..\..\src\ProxyControl.Domain\ProxyControl.Domain.csproj" />
+    <ProjectReference Include="..\..\src\ProxyControl.Policy\ProxyControl.Policy.csproj" />
+    <ProjectReference Include="..\..\src\ProxyControl.Migrations\ProxyControl.Migrations.csproj" />
+    <ProjectReference Include="..\..\src\ProxyControl.Cores\ProxyControl.Cores.csproj" />
+    <ProjectReference Include="..\..\src\ProxyControl.Updater\ProxyControl.Updater.csproj" />
+    <ProjectReference Include="..\..\src\ProxyControl.Network.Service\ProxyControl.Network.Service.csproj" />
+  </ItemGroup>
+
+</Project>

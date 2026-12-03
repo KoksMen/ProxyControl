@@ -1,0 +1,541 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+
+namespace ProxyControl.Contracts;
+
+public sealed class WfpFilterSpec
+{
+    public WfpLayerKind Layer { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public FirewallRuleAction Action { get; set; }
+    public ulong Weight { get; set; }
+    public bool IsOverlay { get; set; }
+    public bool Persistent { get; set; } = true;
+    public bool BootTime { get; set; }
+    public string? AppPath { get; set; }
+    public string? RemoteAddress { get; set; }
+    public byte? RemotePrefixLength { get; set; }
+    public ushort? RemotePort { get; set; }
+    public ushort? LocalPort { get; set; }
+    public WfpIpProtocol? Protocol { get; set; }
+}
+
+public sealed class WfpRuleDiagnostic
+{
+    public string RuleId { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public bool IsError { get; set; }
+}
+
+public sealed class WfpCompiledPlan
+{
+    public List<WfpFilterSpec> Filters { get; } = new List<WfpFilterSpec>();
+    public List<WfpRuleDiagnostic> Diagnostics { get; } = new List<WfpRuleDiagnostic>();
+
+    public int RejectedCoreRuleCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (WfpRuleDiagnostic d in Diagnostics)
+            {
+                if (d.IsError) count++;
+            }
+            return count;
+        }
+    }
+}
+
+/// <summary>
+/// Pure, deterministic compiler from FirewallPlanDto into explicit WFP filter specifications.
+/// Shared by RealWfpEnforcer (net48) and FirewallRuleEngine so all WFP filter invariants
+/// (IPv6 LAN-only, narrow core allow rules, no hidden DHCP allow in Normal mode) are directly testable
+/// without mutating host BFE/WFP state.
+/// </summary>
+public static class WfpFilterPlanCompiler
+{
+    public const ulong WeightDefaultDeny = 3000000;
+    public const ulong WeightSystemException = 4500000;
+    public const ulong WeightAllowRule = 5000000;
+    public const ulong WeightBlockRule = 6000000;
+    public const ulong WeightBlockOverlay = 9000000;
+
+    private static readonly WfpLayerKind[] CoreLayers =
+    {
+        WfpLayerKind.AleAuthConnectV4,
+        WfpLayerKind.AleAuthConnectV6,
+        WfpLayerKind.AleAuthRecvAcceptV4,
+        WfpLayerKind.AleAuthRecvAcceptV6
+    };
+
+    private static readonly WfpLayerKind[] OutboundCoreLayers =
+    {
+        WfpLayerKind.AleAuthConnectV4,
+        WfpLayerKind.AleAuthConnectV6
+    };
+
+    private static readonly WfpLayerKind[] OverlayLayers =
+    {
+        WfpLayerKind.BlockOverlayV4,
+        WfpLayerKind.BlockOverlayV6
+    };
+
+    private static readonly (string Address, byte Prefix)[] LanV4Subnets =
+    {
+        ("10.0.0.0", 8),
+        ("172.16.0.0", 12),
+        ("192.168.0.0", 16),
+        ("169.254.0.0", 16)
+    };
+
+    private static readonly (string Address, byte Prefix)[] LanV6Subnets =
+    {
+        ("fe80::", 10),
+        ("fc00::", 7)
+    };
+
+    public static WfpCompiledPlan Compile(
+        FirewallPlanDto plan,
+        IReadOnlyList<FirewallRuleEntryDto>? overlays = null,
+        Func<string, bool>? fileExists = null)
+    {
+        if (plan == null) throw new ArgumentNullException(nameof(plan));
+
+        Func<string, bool> existsCheck = fileExists ?? File.Exists;
+        var compiled = new WfpCompiledPlan();
+
+        if (plan.ProtectionMode == FirewallMode.Normal || plan.ProtectionMode == FirewallMode.BlockAll)
+        {
+            foreach (WfpLayerKind layer in CoreLayers)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN Default Deny ({layer})",
+                    Reason = "DefaultDeny",
+                    Action = FirewallRuleAction.Block,
+                    Weight = WeightDefaultDeny,
+                    Persistent = true,
+                    BootTime = true
+                });
+            }
+        }
+        else if (plan.ProtectionMode == FirewallMode.AllowOutgoing)
+        {
+            foreach (WfpLayerKind layer in CoreLayers)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN Default Deny Inbound ({layer})",
+                    Reason = "DefaultDenyInbound",
+                    Action = FirewallRuleAction.Block,
+                    Weight = WeightDefaultDeny,
+                    Persistent = true,
+                    BootTime = true
+                });
+            }
+
+            foreach (WfpLayerKind layer in OutboundCoreLayers)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN Allow Outgoing ({layer})",
+                    Reason = "AllowOutgoing",
+                    Action = FirewallRuleAction.Allow,
+                    Weight = WeightAllowRule,
+                    Persistent = true,
+                    BootTime = true
+                });
+            }
+        }
+
+        // Explicit user-selected system exceptions ONLY (never auto-installed silently in Normal mode)
+        if (plan.ProtectionMode != FirewallMode.BlockAll
+            && plan.ProtectionMode != FirewallMode.Disabled
+            && plan.EnabledSystemExceptions != null
+            && plan.EnabledSystemExceptions.Count > 0)
+        {
+            CompileSystemExceptions(plan.EnabledSystemExceptions, compiled);
+        }
+
+        if (plan.ProtectionMode != FirewallMode.BlockAll
+            && plan.ProtectionMode != FirewallMode.Disabled
+            && plan.Rules != null)
+        {
+            foreach (FirewallRuleEntryDto rule in plan.Rules)
+            {
+                CompileRuleEntry(rule, isOverlay: false, existsCheck, compiled);
+            }
+        }
+
+        IReadOnlyList<FirewallRuleEntryDto>? effectiveOverlays = overlays ?? plan.BlockOverlayRules;
+        if (plan.ProtectionMode != FirewallMode.Disabled && effectiveOverlays != null)
+        {
+            foreach (FirewallRuleEntryDto overlay in effectiveOverlays)
+            {
+                CompileRuleEntry(overlay, isOverlay: true, existsCheck, compiled);
+            }
+        }
+
+        return compiled;
+    }
+
+    public static WfpCompiledPlan CompileOverlaysOnly(
+        IReadOnlyList<FirewallRuleEntryDto> overlays,
+        Func<string, bool>? fileExists = null)
+    {
+        Func<string, bool> existsCheck = fileExists ?? File.Exists;
+        var compiled = new WfpCompiledPlan();
+        if (overlays != null)
+        {
+            foreach (FirewallRuleEntryDto overlay in overlays)
+            {
+                CompileRuleEntry(overlay, isOverlay: true, existsCheck, compiled);
+            }
+        }
+        return compiled;
+    }
+
+    private static void CompileSystemExceptions(IReadOnlyList<SystemExceptionKind> exceptions, WfpCompiledPlan compiled)
+    {
+        var seen = new HashSet<SystemExceptionKind>();
+        foreach (SystemExceptionKind kind in exceptions)
+        {
+            if (!seen.Add(kind)) continue;
+
+            if (kind == SystemExceptionKind.Dhcp)
+            {
+                foreach (ushort dhcpPort in new ushort[] { 67, 68 })
+                {
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = WfpLayerKind.AleAuthConnectV4,
+                        Name = $"PCN SystemException DHCP Out UDP:{dhcpPort}",
+                        Reason = "SystemExceptionDhcp",
+                        Action = FirewallRuleAction.Allow,
+                        Weight = WeightSystemException,
+                        Persistent = true,
+                        BootTime = false,
+                        Protocol = WfpIpProtocol.Udp,
+                        RemotePort = dhcpPort
+                    });
+
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = WfpLayerKind.AleAuthRecvAcceptV4,
+                        Name = $"PCN SystemException DHCP In UDP:{dhcpPort}",
+                        Reason = "SystemExceptionDhcp",
+                        Action = FirewallRuleAction.Allow,
+                        Weight = WeightSystemException,
+                        Persistent = true,
+                        BootTime = false,
+                        Protocol = WfpIpProtocol.Udp,
+                        LocalPort = dhcpPort
+                    });
+                }
+            }
+            else if (kind == SystemExceptionKind.Dns)
+            {
+                foreach (WfpLayerKind layer in OutboundCoreLayers)
+                {
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = layer,
+                        Name = $"PCN SystemException DNS Out UDP:53 ({layer})",
+                        Reason = "SystemExceptionDns",
+                        Action = FirewallRuleAction.Allow,
+                        Weight = WeightSystemException,
+                        Persistent = true,
+                        BootTime = false,
+                        Protocol = WfpIpProtocol.Udp,
+                        RemotePort = 53
+                    });
+                }
+            }
+        }
+    }
+
+    private static void CompileRuleEntry(
+        FirewallRuleEntryDto rule,
+        bool isOverlay,
+        Func<string, bool> fileExists,
+        WfpCompiledPlan compiled)
+    {
+        if (rule == null) return;
+
+        FirewallRuleAction action = rule.Action == FirewallRuleAction.Allow && !isOverlay
+            ? FirewallRuleAction.Allow
+            : FirewallRuleAction.Block;
+        ulong weight = isOverlay
+            ? WeightBlockOverlay
+            : (action == FirewallRuleAction.Block ? WeightBlockRule : WeightAllowRule);
+
+        bool isAppScoped = rule.ScopeKind == FirewallRuleScopeKind.App;
+        string? validatedAppPath = null;
+        if (isAppScoped)
+        {
+            if (string.IsNullOrWhiteSpace(rule.AppPathOrId)
+                || !Path.IsPathRooted(rule.AppPathOrId)
+                || !fileExists(rule.AppPathOrId!))
+            {
+                if (rule.IsCoreBootstrapRule)
+                {
+                    compiled.Diagnostics.Add(new WfpRuleDiagnostic
+                    {
+                        RuleId = rule.RuleId,
+                        Code = "CoreRuleInvalidAppPath",
+                        Message = $"Core bootstrap rule '{rule.RuleId}' requires an existing rooted executable path, got '{rule.AppPathOrId ?? string.Empty}'.",
+                        IsError = true
+                    });
+                }
+                return;
+            }
+
+            validatedAppPath = rule.AppPathOrId;
+        }
+
+        string dest = (rule.DestinationPattern ?? "*").Trim();
+        bool isWildcardDest = dest == "*";
+        IPAddress? parsedIp = null;
+        byte? cidrPrefix = null;
+        ushort? port = null;
+
+        if (isWildcardDest)
+        {
+            if (rule.IsCoreBootstrapRule)
+            {
+                compiled.Diagnostics.Add(new WfpRuleDiagnostic
+                {
+                    RuleId = rule.RuleId,
+                    Code = "CoreRuleWildcardDestinationForbidden",
+                    Message = $"Core bootstrap rule '{rule.RuleId}' must specify a narrow upstream IP/CIDR destination, not '*'.",
+                    IsError = true
+                });
+                return;
+            }
+        }
+        else if (!TryParseEndpointOrCidr(dest, out parsedIp, out cidrPrefix, out port))
+        {
+            if (rule.IsCoreBootstrapRule)
+            {
+                compiled.Diagnostics.Add(new WfpRuleDiagnostic
+                {
+                    RuleId = rule.RuleId,
+                    Code = "CoreRuleInvalidDestination",
+                    Message = $"Core bootstrap rule '{rule.RuleId}' has non-IP/CIDR destination '{dest}' and cannot be compiled into a narrow WFP rule.",
+                    IsError = true
+                });
+            }
+            return;
+        }
+
+        bool isLanZone = rule.NetworkZone == FirewallNetworkZone.Lan;
+        WfpLayerKind[] targetLayers = isOverlay ? OverlayLayers : OutboundCoreLayers;
+
+        foreach (WfpLayerKind layer in targetLayers)
+        {
+            bool isV6Layer = layer == WfpLayerKind.AleAuthConnectV6 || layer == WfpLayerKind.BlockOverlayV6;
+
+            if (parsedIp != null && (parsedIp.AddressFamily == AddressFamily.InterNetworkV6) != isV6Layer)
+            {
+                continue;
+            }
+
+            if (isLanZone && parsedIp == null)
+            {
+                // CRITICAL SECURITY INVARIANT:
+                // Both IPv4 and IPv6 LAN-only rules MUST emit explicit local-subnet filters ONLY.
+                // Never fall through to an unconditional PERMIT without an IP filter!
+                var subnets = isV6Layer ? LanV6Subnets : LanV4Subnets;
+                foreach (var subnet in subnets)
+                {
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = layer,
+                        Name = $"PCN {rule.RuleId} ({layer} {subnet.Address}/{subnet.Prefix})",
+                        Reason = isOverlay ? "ImmediateBlockOverlay" : rule.Reason,
+                        Action = action,
+                        Weight = weight,
+                        IsOverlay = isOverlay,
+                        Persistent = true,
+                        BootTime = validatedAppPath == null,
+                        AppPath = validatedAppPath,
+                        RemoteAddress = subnet.Address,
+                        RemotePrefixLength = subnet.Prefix,
+                        RemotePort = port
+                    });
+                }
+                continue;
+            }
+
+            if (isLanZone && parsedIp != null && action == FirewallRuleAction.Allow && !IsLanAddress(parsedIp))
+            {
+                compiled.Diagnostics.Add(new WfpRuleDiagnostic
+                {
+                    RuleId = rule.RuleId,
+                    Code = "LanOnlyNonLanDestinationRejected",
+                    Message = $"LAN-only allow rule '{rule.RuleId}' targeted non-LAN address '{parsedIp}' and was rejected.",
+                    IsError = false
+                });
+                continue;
+            }
+
+            byte? effectivePrefix = null;
+            if (parsedIp != null)
+            {
+                byte maxPrefix = (byte)(isV6Layer ? 128 : 32);
+                effectivePrefix = cidrPrefix.HasValue && cidrPrefix.Value <= maxPrefix
+                    ? cidrPrefix.Value
+                    : maxPrefix;
+            }
+
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"PCN {rule.RuleId} ({layer})",
+                Reason = isOverlay ? "ImmediateBlockOverlay" : rule.Reason,
+                Action = action,
+                Weight = weight,
+                IsOverlay = isOverlay,
+                Persistent = true,
+                BootTime = validatedAppPath == null,
+                AppPath = validatedAppPath,
+                RemoteAddress = parsedIp?.ToString(),
+                RemotePrefixLength = effectivePrefix,
+                RemotePort = port
+            });
+        }
+    }
+
+    public static bool TryParseEndpointOrCidr(string dest, out IPAddress? ip, out byte? prefix, out ushort? port)
+    {
+        ip = null;
+        prefix = null;
+        port = null;
+
+        if (string.IsNullOrWhiteSpace(dest)) return false;
+        dest = dest.Trim();
+
+        // Bracketed IPv6 with optional CIDR and/or port: [2001:db8::1]:443, [2001:db8::/32]:443, [2001:db8::1]
+        if (dest.StartsWith("[", StringComparison.Ordinal))
+        {
+            int close = dest.IndexOf(']');
+            if (close <= 1) return false;
+
+            string inner = dest.Substring(1, close - 1);
+            int innerSlash = inner.IndexOf('/');
+            if (innerSlash > 0)
+            {
+                if (!byte.TryParse(inner.Substring(innerSlash + 1), out byte p6Prefix) || p6Prefix > 128) return false;
+                if (!IPAddress.TryParse(inner.Substring(0, innerSlash), out IPAddress? v6Cidr) || v6Cidr.AddressFamily != AddressFamily.InterNetworkV6) return false;
+                ip = v6Cidr;
+                prefix = p6Prefix;
+            }
+            else
+            {
+                if (!IPAddress.TryParse(inner, out IPAddress? v6) || v6.AddressFamily != AddressFamily.InterNetworkV6) return false;
+                ip = v6;
+            }
+
+            if (close + 1 == dest.Length)
+            {
+                return true;
+            }
+
+            if (close + 2 <= dest.Length && dest[close + 1] == ':' && ushort.TryParse(dest.Substring(close + 2), out ushort p6Port))
+            {
+                port = p6Port;
+                return true;
+            }
+
+            return false;
+        }
+
+        // CIDR with optional port: 198.51.100.0/24 or 198.51.100.0/24:443 or 2001:db8::/32
+        int slash = dest.IndexOf('/');
+        if (slash > 0)
+        {
+            string ipPart = dest.Substring(0, slash);
+            string afterSlash = dest.Substring(slash + 1);
+            string prefixPart = afterSlash;
+            ushort? parsedPort = null;
+
+            int portColon = afterSlash.IndexOf(':');
+            if (portColon > 0)
+            {
+                prefixPart = afterSlash.Substring(0, portColon);
+                if (!ushort.TryParse(afterSlash.Substring(portColon + 1), out ushort cidrPort))
+                {
+                    return false;
+                }
+                parsedPort = cidrPort;
+            }
+
+            if (!byte.TryParse(prefixPart, out byte parsedPrefix)) return false;
+            if (!IPAddress.TryParse(ipPart, out IPAddress? cidrIp)) return false;
+
+            byte maxPrefix = (byte)(cidrIp.AddressFamily == AddressFamily.InterNetworkV6 ? 128 : 32);
+            if (parsedPrefix > maxPrefix) return false;
+
+            ip = cidrIp;
+            prefix = parsedPrefix;
+            port = parsedPort;
+            return true;
+        }
+
+        // Bare IP (IPv4 or IPv6 without port)
+        if (IPAddress.TryParse(dest, out IPAddress? bareIp))
+        {
+            ip = bareIp;
+            return true;
+        }
+
+        // IPv4:port (single colon)
+        int colon = dest.IndexOf(':');
+        if (colon > 0 && colon == dest.LastIndexOf(':') && ushort.TryParse(dest.Substring(colon + 1), out ushort p4))
+        {
+            if (IPAddress.TryParse(dest.Substring(0, colon), out IPAddress? v4) && v4.AddressFamily == AddressFamily.InterNetwork)
+            {
+                ip = v4;
+                port = p4;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool IsLanAddress(IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        byte[] bytes = ip.GetAddressBytes();
+        if (ip.AddressFamily == AddressFamily.InterNetwork && bytes.Length == 4)
+        {
+            return bytes[0] == 10
+                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                || (bytes[0] == 192 && bytes[1] == 168)
+                || (bytes[0] == 169 && bytes[1] == 254);
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6 && bytes.Length == 16)
+        {
+            // fe80::/10 (link-local) or fc00::/7 (ULA: fc00:: - fdff::)
+            bool isLinkLocal = bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80;
+            bool isUla = (bytes[0] & 0xFE) == 0xFC;
+            return isLinkLocal || isUla;
+        }
+
+        return false;
+    }
+}

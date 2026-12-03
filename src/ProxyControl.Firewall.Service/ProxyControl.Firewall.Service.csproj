@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>4.0.0-alpha.1</Version>
+    <Product>ProxyControl NEXT Firewall Service</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.ServiceProcess" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ProxyControl.Contracts\ProxyControl.Contracts.csproj" />
+    <ProjectReference Include="..\ProxyControl.Diagnostics\ProxyControl.Diagnostics.csproj" />
+    <ProjectReference Include="..\ProxyControl.Firewall.Wfp\ProxyControl.Firewall.Wfp.csproj" />
+  </ItemGroup>
+
+</Project>

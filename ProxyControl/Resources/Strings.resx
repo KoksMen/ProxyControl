@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>ProxyControl NEXT</value></data>
+  <data name="NavProxies" xml:space="preserve"><value>Proxies</value></data>
+  <data name="NavSubscriptions" xml:space="preserve"><value>Subscriptions</value></data>
+  <data name="NavRules" xml:space="preserve"><value>Rules</value></data>
+  <data name="NavGroups" xml:space="preserve"><value>Policy Groups</value></data>
+  <data name="NavFirewall" xml:space="preserve"><value>Firewall</value></data>
+  <data name="NavBlockedLog" xml:space="preserve"><value>Blocked Log</value></data>
+  <data name="NavHosts" xml:space="preserve"><value>Hosts Protection</value></data>
+  <data name="NavLogs" xml:space="preserve"><value>Connection Logs</value></data>
+  <data name="NavSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="NavSimulator" xml:space="preserve"><value>Why This Decision?</value></data>
+  <data name="FirewallModeNormal" xml:space="preserve"><value>Normal (Default Deny)</value></data>
+  <data name="FirewallModeAllowOutgoing" xml:space="preserve"><value>Allow Outgoing</value></data>
+  <data name="FirewallModeBlockAll" xml:space="preserve"><value>Block All</value></data>
+  <data name="FirewallModeDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="RouteActionDirect" xml:space="preserve"><value>Direct</value></data>
+  <data name="RouteActionProxy" xml:space="preserve"><value>Proxy</value></data>
+  <data name="RouteActionBlock" xml:space="preserve"><value>Block</value></data>
+  <data name="TransportProxyOnly" xml:space="preserve"><value>Proxy Only</value></data>
+  <data name="TransportTunOnly" xml:space="preserve"><value>TUN Only</value></data>
+  <data name="TransportMixed" xml:space="preserve"><value>Mixed</value></data>
+  <data name="ModeBlackList" xml:space="preserve"><value>BlackList (Default Deny -> Proxy)</value></data>
+  <data name="ModeWhiteList" xml:space="preserve"><value>WhiteList (Default Deny -> Direct)</value></data>
+  <data name="CoreSelectionLabel" xml:space="preserve"><value>Active Core Engine</value></data>
+  <data name="CoreSingBox" xml:space="preserve"><value>sing-box</value></data>
+  <data name="CoreXray" xml:space="preserve"><value>Xray</value></data>
+  <data name="LanOnlyLabel" xml:space="preserve"><value>LAN Only</value></data>
+  <data name="PendingRestartBanner" xml:space="preserve"><value>Pending tunnel restart to apply routing changes</value></data>
+  <data name="BlockOverlayActive" xml:space="preserve"><value>Block overlay active immediately</value></data>
+  <data name="ApplyAndRestart" xml:space="preserve"><value>Apply &amp; Restart Tunnel</value></data>
+  <data name="ImmediateReapplyOption" xml:space="preserve"><value>Immediate reapply (v3.5.0 mode, drops active connections)</value></data>
+  <data name="SubscriptionAddUrl" xml:space="preserve"><value>Add Subscription URL</value></data>
+  <data name="SubscriptionUpdateAll" xml:space="preserve"><value>Update All Subscriptions</value></data>
+  <data name="HostsPolicyNotifyOnly" xml:space="preserve"><value>Notify Only</value></data>
+  <data name="HostsPolicyRestoreBaseline" xml:space="preserve"><value>Restore Baseline</value></data>
+  <data name="HostsApproveBaseline" xml:space="preserve"><value>Approve Current Baseline</value></data>
+  <data name="HostsRestoreNow" xml:space="preserve"><value>Restore Baseline Now</value></data>
+  <data name="AllowDirectAction" xml:space="preserve"><value>Allow Direct</value></data>
+  <data name="AllowProxyAction" xml:space="preserve"><value>Allow via Proxy</value></data>
+  <data name="BlockAppAction" xml:space="preserve"><value>Block Application</value></data>
+  <data name="TrayHideToTray" xml:space="preserve"><value>Minimize to Tray</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
+  <data name="ExitKeepWfp" xml:space="preserve"><value>Keep Firewall WFP Protection Active</value></data>
+  <data name="ExitRemoveWfp" xml:space="preserve"><value>Disable Firewall WFP Rules on Exit</value></data>
+  <data name="LanguageLabel" xml:space="preserve"><value>Interface Language</value></data>
+</root>

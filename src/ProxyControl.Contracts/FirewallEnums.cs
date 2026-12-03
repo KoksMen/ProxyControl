@@ -1,0 +1,59 @@
+namespace ProxyControl.Contracts;
+
+public enum FirewallMode
+{
+    Normal = 0,
+    BlockAll = 1,
+    AllowOutgoing = 2,
+    Disabled = 3
+}
+
+public enum HostsProtectionPolicy
+{
+    NotifyOnly = 0,
+    RestoreBaseline = 1
+}
+
+public enum SystemExceptionKind
+{
+    Dhcp = 0,
+    Dns = 1,
+    WindowsUpdate = 2
+}
+
+public enum FirewallRuleAction
+{
+    Block = 0,
+    Allow = 1
+}
+
+public enum FirewallRuleScopeKind
+{
+    Global = 0,
+    Group = 1,
+    App = 2
+}
+
+public enum FirewallNetworkZone
+{
+    Any = 0,
+    Loopback = 1,
+    Lan = 2,
+    Internet = 3
+}
+
+public enum WfpLayerKind
+{
+    AleAuthConnectV4 = 0,
+    AleAuthConnectV6 = 1,
+    AleAuthRecvAcceptV4 = 2,
+    AleAuthRecvAcceptV6 = 3,
+    BlockOverlayV4 = 4,
+    BlockOverlayV6 = 5
+}
+
+public enum WfpIpProtocol
+{
+    Tcp = 6,
+    Udp = 17
+}

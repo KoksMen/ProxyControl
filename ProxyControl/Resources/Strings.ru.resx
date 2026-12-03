@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>ProxyControl NEXT</value></data>
+  <data name="NavProxies" xml:space="preserve"><value>Прокси</value></data>
+  <data name="NavSubscriptions" xml:space="preserve"><value>Подписки</value></data>
+  <data name="NavRules" xml:space="preserve"><value>Правила</value></data>
+  <data name="NavGroups" xml:space="preserve"><value>Группы политики</value></data>
+  <data name="NavFirewall" xml:space="preserve"><value>Фаервол</value></data>
+  <data name="NavBlockedLog" xml:space="preserve"><value>Журнал блокировок</value></data>
+  <data name="NavHosts" xml:space="preserve"><value>Защита hosts</value></data>
+  <data name="NavLogs" xml:space="preserve"><value>Логи соединений</value></data>
+  <data name="NavSettings" xml:space="preserve"><value>Настройки</value></data>
+  <data name="NavSimulator" xml:space="preserve"><value>Почему это решение?</value></data>
+  <data name="FirewallModeNormal" xml:space="preserve"><value>Normal (Default Deny)</value></data>
+  <data name="FirewallModeAllowOutgoing" xml:space="preserve"><value>Разрешить исходящие</value></data>
+  <data name="FirewallModeBlockAll" xml:space="preserve"><value>Блокировать всё</value></data>
+  <data name="FirewallModeDisabled" xml:space="preserve"><value>Отключён</value></data>
+  <data name="RouteActionDirect" xml:space="preserve"><value>Напрямую (Direct)</value></data>
+  <data name="RouteActionProxy" xml:space="preserve"><value>Через прокси (Proxy)</value></data>
+  <data name="RouteActionBlock" xml:space="preserve"><value>Блокировать (Block)</value></data>
+  <data name="TransportProxyOnly" xml:space="preserve"><value>Только прокси</value></data>
+  <data name="TransportTunOnly" xml:space="preserve"><value>Только TUN</value></data>
+  <data name="TransportMixed" xml:space="preserve"><value>Смешанный</value></data>
+  <data name="ModeBlackList" xml:space="preserve"><value>BlackList (Default Deny -> Proxy)</value></data>
+  <data name="ModeWhiteList" xml:space="preserve"><value>WhiteList (Default Deny -> Direct)</value></data>
+  <data name="CoreSelectionLabel" xml:space="preserve"><value>Активное сетевое ядро</value></data>
+  <data name="CoreSingBox" xml:space="preserve"><value>sing-box</value></data>
+  <data name="CoreXray" xml:space="preserve"><value>Xray</value></data>
+  <data name="LanOnlyLabel" xml:space="preserve"><value>Только локальная сеть (LAN-only)</value></data>
+  <data name="PendingRestartBanner" xml:space="preserve"><value>Ожидается перезапуск туннеля для применения маршрутизации</value></data>
+  <data name="BlockOverlayActive" xml:space="preserve"><value>Block overlay активен немедленно</value></data>
+  <data name="ApplyAndRestart" xml:space="preserve"><value>Применить и перезапустить туннель</value></data>
+  <data name="ImmediateReapplyOption" xml:space="preserve"><value>Немедленное переприменение (режим v3.5.0, разрывает соединения)</value></data>
+  <data name="SubscriptionAddUrl" xml:space="preserve"><value>Добавить ссылку подписки</value></data>
+  <data name="SubscriptionUpdateAll" xml:space="preserve"><value>Обновить все подписки</value></data>
+  <data name="HostsPolicyNotifyOnly" xml:space="preserve"><value>Только уведомлять</value></data>
+  <data name="HostsPolicyRestoreBaseline" xml:space="preserve"><value>Восстанавливать эталон</value></data>
+  <data name="HostsApproveBaseline" xml:space="preserve"><value>Утвердить текущий эталон</value></data>
+  <data name="HostsRestoreNow" xml:space="preserve"><value>Восстановить эталон сейчас</value></data>
+  <data name="AllowDirectAction" xml:space="preserve"><value>Разрешить напрямую</value></data>
+  <data name="AllowProxyAction" xml:space="preserve"><value>Разрешить через прокси</value></data>
+  <data name="BlockAppAction" xml:space="preserve"><value>Заблокировать приложение</value></data>
+  <data name="TrayHideToTray" xml:space="preserve"><value>Свернуть в трей</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Выход</value></data>
+  <data name="ExitKeepWfp" xml:space="preserve"><value>Оставить защиту фаервола WFP активной</value></data>
+  <data name="ExitRemoveWfp" xml:space="preserve"><value>Снять правила WFP при выходе</value></data>
+  <data name="LanguageLabel" xml:space="preserve"><value>Язык интерфейса</value></data>
+</root>

@@ -1,0 +1,160 @@
+namespace ProxyControl.Domain;
+
+public sealed record RouteDecision(
+    RouteAction Action,
+    string? ProfileId = null,
+    bool LanOnly = false);
+
+public sealed record StreamTransportSettings(
+    StreamTransportKind Kind = StreamTransportKind.Raw,
+    string? Host = null,
+    string? Path = null,
+    string? HeaderType = null,
+    string? ServiceName = null,
+    string? Mode = null,
+    int MaxEarlyData = 0,
+    string? EarlyDataHeaderName = null);
+
+public sealed record StreamSecuritySettings(
+    StreamSecurityKind Kind = StreamSecurityKind.None,
+    string? ServerName = null,
+    string? Fingerprint = null,
+    string? Alpn = null,
+    bool AllowInsecure = false,
+    string? PublicKey = null,
+    string? ShortId = null,
+    string? SpiderX = null);
+
+public sealed record ProxyProfile(
+    string ProfileId,
+    string Name,
+    ProfileProtocol Protocol,
+    string Host,
+    int Port,
+    bool IsEnabled = true,
+    string? Username = null,
+    string? Password = null,
+    bool UseTls = false,
+    string? SubscriptionId = null,
+    ProxyHealthPolicy HealthPolicy = ProxyHealthPolicy.AutoProtect,
+    bool IsHealthy = true,
+    string? Encryption = null,
+    string? Flow = null,
+    int AlterId = 0,
+    bool UdpOverTcp = false,
+    string? Plugin = null,
+    string? PluginOptions = null,
+    StreamTransportSettings? Transport = null,
+    StreamSecuritySettings? Security = null,
+    CoreEngineKind? PreferredCore = null,
+    string? StableSourceKey = null);
+
+public sealed record SubscriptionSource(
+    string SubscriptionId,
+    string Name,
+    string Url,
+    bool AutoUpdateEnabled = false,
+    DateTimeOffset? LastSuccessfulUpdateUtc = null,
+    string? LastError = null);
+
+public sealed record PolicyGroup(
+    string GroupId,
+    string Name,
+    string? ParentGroupId = null,
+    RouteDecision? DefaultRoute = null,
+    TransportMode? TransportOverride = null);
+
+public sealed record AppPolicyEntry(
+    string AppId,
+    string DisplayName,
+    IReadOnlyList<string> PoliticalParentGroupIds,
+    RouteDecision? DefaultRoute = null,
+    TransportMode? TransportOverride = null,
+    bool SupportsProxyProtocol = true);
+
+public sealed record PolicyRule(
+    string RuleId,
+    RuleScopeKind ScopeKind,
+    string? ScopeId,
+    DestinationMatchKind MatchKind,
+    string DestinationPattern,
+    RouteDecision Decision,
+    bool IsEnabled = true,
+    string? Notes = null);
+
+public sealed record BlockOverlayEntry(
+    string OverlayId,
+    RuleScopeKind ScopeKind,
+    string? ScopeId,
+    DestinationMatchKind MatchKind,
+    string DestinationPattern,
+    DateTimeOffset AppliedAtUtc,
+    string Reason = "ImmediateBlockOverlay");
+
+public sealed record PolicyConflict(
+    string ConflictId,
+    RuleScopeKind ScopeKind,
+    string? ScopeId,
+    string? DestinationPattern,
+    string Code,
+    string Description,
+    IReadOnlyList<string> ConflictingRuleIds,
+    string? ManualWinnerRuleId = null);
+
+public sealed record PolicyGenerationInfo(
+    long Generation,
+    string PolicyId,
+    PolicyGenerationStatus Status,
+    string ContentHash,
+    DateTimeOffset CreatedAtUtc,
+    string Reason = "");
+
+public sealed record PolicyDocument(
+    int SchemaVersion,
+    long Generation,
+    string PolicyId,
+    FirewallProtectionMode ProtectionMode,
+    TransportMode GlobalTransportMode,
+    RouteDecision? GlobalDefaultRoute,
+    IReadOnlyList<ProxyProfile> Profiles,
+    IReadOnlyList<PolicyGroup> Groups,
+    IReadOnlyList<AppPolicyEntry> Apps,
+    IReadOnlyList<PolicyRule> Rules,
+    IReadOnlyList<BlockOverlayEntry> BlockOverlays,
+    IReadOnlyDictionary<string, string>? ManualConflictWinners = null,
+    IReadOnlyList<SubscriptionSource>? Subscriptions = null)
+{
+    public static PolicyDocument CreateEmpty() => new(
+        SchemaVersion: 1,
+        Generation: 0,
+        PolicyId: Guid.NewGuid().ToString("N"),
+        ProtectionMode: FirewallProtectionMode.Normal,
+        GlobalTransportMode: TransportMode.ProxyOnly,
+        GlobalDefaultRoute: null,
+        Profiles: Array.Empty<ProxyProfile>(),
+        Groups: Array.Empty<PolicyGroup>(),
+        Apps: Array.Empty<AppPolicyEntry>(),
+        Rules: Array.Empty<PolicyRule>(),
+        BlockOverlays: Array.Empty<BlockOverlayEntry>(),
+        ManualConflictWinners: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+        Subscriptions: Array.Empty<SubscriptionSource>());
+}
+
+public sealed record ConnectionQuery(
+    string AppId,
+    string Destination,
+    NetworkZone Zone = NetworkZone.Internet,
+    bool ViaLocalProxyEndpoint = false);
+
+public sealed record PolicyEvaluationResult(
+    RouteAction Action,
+    string? ProfileId,
+    TransportMode EffectiveTransport,
+    PriorityLevel WinningLevel,
+    string? WinningRuleId,
+    string ReasonCode,
+    string Explanation,
+    long ActiveGeneration,
+    bool AppliedFromBlockOverlay,
+    bool HasPendingRestart,
+    bool IsLanOnly);

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>4.0.0-alpha.1</Version>
+    <Product>ProxyControl NEXT Migrations</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ProxyControl.Domain\ProxyControl.Domain.csproj" />
+    <ProjectReference Include="..\ProxyControl.Policy\ProxyControl.Policy.csproj" />
+  </ItemGroup>
+
+</Project>

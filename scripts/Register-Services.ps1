@@ -1,0 +1,62 @@
+#Requires -RunAsAdministrator
+<#
+.SYNOPSIS
+Registers the ProxyControl NEXT Firewall Windows Service (2-process v1 architecture, ADR 0005)
+after explicit Administrator consent.
+Process 1 (ProxyControl.exe) runs in the user session (UI + internal Network Coordinator + cores).
+Process 2 (ProxyControlNextFirewallService) runs elevated to enforce WFP Default Deny and hosts protection.
+#>
+param(
+    [switch]$ConfirmConsent
+)
+
+$ErrorActionPreference = 'Stop'
+
+if (-not $ConfirmConsent) {
+    Write-Host "ProxyControl NEXT (2-process architecture) will register the elevated Firewall Windows Service:"
+    Write-Host "  - ProxyControlNextFirewallService (firewall-service\ProxyControl.Firewall.Service.exe --enable-wfp)"
+    Write-Host "ProxyControl.exe runs directly in your user session and does not require a second Windows Service."
+    Write-Host "Re-run with -ConfirmConsent from an elevated PowerShell prompt to proceed."
+    exit 1
+}
+
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$root = if (Test-Path (Join-Path $scriptDir 'firewall-service')) { $scriptDir } else { Split-Path -Parent $scriptDir }
+
+$fwCandidates = @(
+    (Join-Path $root 'firewall-service\ProxyControl.Firewall.Service.exe'),
+    (Join-Path $root 'src\ProxyControl.Firewall.Service\bin\Release\net48\ProxyControl.Firewall.Service.exe')
+)
+$fwExe = $fwCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $fwExe) {
+    throw "Missing ProxyControl.Firewall.Service.exe. Checked: $($fwCandidates -join ', ')"
+}
+
+# Remove legacy 3-process Network Service if present from older alpha builds
+if (Get-Service -Name 'ProxyControlNextNetworkService' -ErrorAction SilentlyContinue) {
+    Stop-Service -Name 'ProxyControlNextNetworkService' -Force -ErrorAction SilentlyContinue
+    & sc.exe delete 'ProxyControlNextNetworkService' | Out-Host
+}
+
+function Register-OrUpdateService([string]$Name, [string]$DisplayName, [string]$BinPath) {
+    $exists = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($exists) {
+        Stop-Service -Name $Name -Force -ErrorAction SilentlyContinue
+        $args = @('config', $Name, "binPath=", $BinPath, 'start=', 'auto', 'DisplayName=', $DisplayName)
+        & sc.exe @args | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "sc.exe config $Name failed with exit code $LASTEXITCODE" }
+    } else {
+        $args = @('create', $Name, "binPath=", $BinPath, 'start=', 'auto', 'DisplayName=', $DisplayName)
+        & sc.exe @args | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "sc.exe create $Name failed with exit code $LASTEXITCODE" }
+    }
+}
+
+Register-OrUpdateService `
+    -Name 'ProxyControlNextFirewallService' `
+    -DisplayName 'ProxyControl NEXT Firewall Service' `
+    -BinPath "`"$fwExe`" --enable-wfp"
+
+Start-Service -Name 'ProxyControlNextFirewallService'
+
+Write-Host "ProxyControlNextFirewallService registered and started."
