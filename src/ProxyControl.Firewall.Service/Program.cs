@@ -31,12 +31,20 @@ internal static class Program
     {
         if (args.Any(a => string.Equals(a, "--cleanup-wfp", StringComparison.OrdinalIgnoreCase)))
         {
-            using (var enforcer = new RealWfpEnforcer(_ => { }))
+            try
             {
-                enforcer.CleanupAllNextObjects();
+                using (var enforcer = new RealWfpEnforcer(_ => { }))
+                {
+                    enforcer.CleanupAllNextObjects();
+                }
+                Console.WriteLine($"[{FirewallServiceHost.ComponentName}] WFP cleanup complete for provider {WfpNextIds.ProviderKey}.");
+                return 0;
             }
-            Console.WriteLine($"[{FirewallServiceHost.ComponentName}] WFP cleanup complete for provider {WfpNextIds.ProviderKey}.");
-            return 0;
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[{FirewallServiceHost.ComponentName}] WFP cleanup failed: {ex.Message}");
+                return 1;
+            }
         }
 
         string? pipeName = GetArgValue(args, "--pipe");

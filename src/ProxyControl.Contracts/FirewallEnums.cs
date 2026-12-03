@@ -17,8 +17,7 @@ public enum HostsProtectionPolicy
 public enum SystemExceptionKind
 {
     Dhcp = 0,
-    Dns = 1,
-    WindowsUpdate = 2
+    Dns = 1
 }
 
 public enum FirewallRuleAction

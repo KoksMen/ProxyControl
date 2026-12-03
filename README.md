@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/KoksMen/ProxyControl/releases"><img src="https://img.shields.io/badge/Version-v3.5.0-6366f1?style=for-the-badge&logo=github&logoColor=white" alt="ProxyControl v3.5.0" /></a>
-  <img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 8.0" />
+  <img src="https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10.0" />
   <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20(x64)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11" />
   <img src="https://img.shields.io/badge/Architecture-MVVM%20%7C%20WPF-00B4D8?style=for-the-badge" alt="MVVM | WPF" />
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge" alt="License GPL-3.0" />
@@ -86,7 +86,7 @@
 
 | Компонент | Технология | Назначение |
 | :--- | :--- | :--- |
-| **Платформа** | .NET 8.0 (Windows x64) | Высокопроизводительный современный рантайм |
+| **Платформа** | .NET 10.0 (Windows x64) | Высокопроизводительный современный рантайм |
 | **Графический стек** | WPF / XAML | Fluent Dark UI, аппаратное ускорение Direct3D |
 | **Архитектура** | MVVM | Чистое разделение логики и представления |
 | **Сетевое ядро** | Собственный сокетный стек + sing-box v1.11.4 | SOCKS5, HTTP/HTTPS, DNS, TUN адаптер |
@@ -99,7 +99,7 @@
 
 ### Системные требования
 - Windows 10 (версия 1809+) или Windows 11 (x64)
-- [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (для сборки из исходного кода)
+- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (для сборки из исходного кода)
 
 ### Сборка из командной строки
 ```powershell
@@ -111,7 +111,7 @@ cd ProxyControl
 dotnet build ProxyControl\ProxyControl.csproj -c Release
 
 # Сборка единого исполняемого файла (Single-File)
-dotnet publish ProxyControl\ProxyControl.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o ProxyControl\bin\Release\net8.0-windows\singlefile
+dotnet publish ProxyControl\ProxyControl.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o ProxyControl\bin\Release\net10.0-windows\singlefile
 ```
 
 > [!NOTE]
@@ -184,7 +184,7 @@ No more tedious manual network proxy switching, browser freezes caused by unreac
 
 | Component | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Runtime** | .NET 8.0 (Windows x64) | High-performance modern managed runtime |
+| **Runtime** | .NET 10.0 (Windows x64) | High-performance modern managed runtime |
 | **UI Framework** | WPF / XAML | Fluent Dark UI, Direct3D hardware acceleration |
 | **Design Pattern** | MVVM | Clean separation of UI and business logic |
 | **Networking** | Custom Sockets + sing-box v1.11.4 | SOCKS5, HTTP/HTTPS, DNS, TUN interface |
@@ -197,7 +197,7 @@ No more tedious manual network proxy switching, browser freezes caused by unreac
 
 ### Requirements
 - Windows 10 (1809+) or Windows 11 (x64)
-- [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 ### Build Commands
 ```powershell
@@ -209,7 +209,7 @@ cd ProxyControl
 dotnet build ProxyControl\ProxyControl.csproj -c Release
 
 # Publish Single-File Executable
-dotnet publish ProxyControl\ProxyControl.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o ProxyControl\bin\Release\net8.0-windows\singlefile
+dotnet publish ProxyControl\ProxyControl.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o ProxyControl\bin\Release\net10.0-windows\singlefile
 ```
 
 ---

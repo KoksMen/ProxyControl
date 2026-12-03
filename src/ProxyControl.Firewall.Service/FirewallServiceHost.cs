@@ -173,7 +173,11 @@ public sealed class FirewallServiceHost : IDisposable
 
         FirewallApplyResultDto result = _ruleEngine.ApplyPlan(plan);
         _diagnostics.Record(result.Applied ? "Info" : "Warning", ComponentName, correlationId,
-            $"ApplyPlan gen={plan.Generation}: applied={result.Applied}, rules={result.AppliedRuleCount}, overlays={result.ActiveBlockOverlayCount}");
+            $"ApplyPlan gen={plan.Generation}: applied={result.Applied}, rules={result.AppliedRuleCount}, overlays={result.ActiveBlockOverlayCount}, compiledFilters={result.CompiledFilterCount}, rejectedCoreRules={result.RejectedCoreRuleCount}");
+        foreach (string diag in result.Diagnostics)
+        {
+            _diagnostics.Record("Warning", ComponentName, correlationId, diag);
+        }
 
         return result.Applied
             ? IpcResponse.Ok(correlationId, JsonSerializer.Serialize(result, IpcFraming.JsonOptions))

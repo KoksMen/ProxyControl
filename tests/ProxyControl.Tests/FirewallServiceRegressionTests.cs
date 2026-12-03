@@ -240,6 +240,13 @@ public sealed class FirewallServiceRegressionTests
         Assert.Equal(FirewallMode.Normal, plan.ProtectionMode);
         Assert.Empty(plan.EnabledSystemExceptions);
 
+        PolicyDocument policyWithDhcp = policy with
+        {
+            EnabledSystemExceptions = new[] { FirewallSystemException.Dhcp }
+        };
+        FirewallPlanDto planWithDhcp = PolicyCoordinator.CompileFirewallPlan(policyWithDhcp, simulateFailure: false, activeCoreExePath: coreExe);
+        Assert.Equal(new[] { SystemExceptionKind.Dhcp }, planWithDhcp.EnabledSystemExceptions);
+
         FirewallRuleEntryDto coreRule = Assert.Single(plan.Rules, r => r.IsCoreBootstrapRule);
         Assert.Equal(coreExe, coreRule.AppPathOrId);
         Assert.Equal("203.0.113.20:443", coreRule.DestinationPattern);
@@ -355,14 +362,9 @@ public sealed class FirewallServiceRegressionTests
     [Fact]
     public void Scripts_FollowTwoProcessModel_AndCleanupCoversWfpServiceTunDnsHosts()
     {
-        DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ProxyControl.Next.sln")))
-        {
-            dir = dir.Parent;
-        }
-        Assert.NotNull(dir);
+        DirectoryInfo dir = LocateSolutionRoot();
 
-        string registerScript = File.ReadAllText(Path.Combine(dir!.FullName, "scripts", "Register-Services.ps1"));
+        string registerScript = File.ReadAllText(Path.Combine(dir.FullName, "scripts", "Register-Services.ps1"));
         Assert.Contains("ProxyControlNextFirewallService", registerScript);
         Assert.Contains("--enable-wfp", registerScript);
         Assert.DoesNotContain("Start-Service ProxyControlNextNetworkService", registerScript);
@@ -374,9 +376,11 @@ public sealed class FirewallServiceRegressionTests
         Assert.Contains("Set-DnsClientServerAddress", cleanupScript);
         Assert.Contains("hosts.baseline.bak", cleanupScript);
         Assert.Contains("xray", cleanupScript);
+        // Verify processes & service are stopped BEFORE & $fwExe --cleanup-wfp runs
+        Assert.True(cleanupScript.IndexOf("Stop-Service", StringComparison.Ordinal) < cleanupScript.IndexOf("& $fwExe --cleanup-wfp", StringComparison.Ordinal));
     }
 
-    private static string LocateFirewallServiceExe()
+    private static DirectoryInfo LocateSolutionRoot()
     {
         DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ProxyControl.Next.sln")))
@@ -384,8 +388,13 @@ public sealed class FirewallServiceRegressionTests
             dir = dir.Parent;
         }
         Assert.NotNull(dir);
+        return dir!;
+    }
 
-        string release = Path.Combine(dir!.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Release", "net48", "ProxyControl.Firewall.Service.exe");
+    private static string LocateFirewallServiceExe()
+    {
+        DirectoryInfo dir = LocateSolutionRoot();
+        string release = Path.Combine(dir.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Release", "net48", "ProxyControl.Firewall.Service.exe");
         string debug = Path.Combine(dir.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Debug", "net48", "ProxyControl.Firewall.Service.exe");
         if (File.Exists(release)) return release;
         if (File.Exists(debug)) return debug;

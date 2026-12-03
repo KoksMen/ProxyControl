@@ -40,8 +40,23 @@ function Resolve-FirewallServiceExe {
     return ($candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1)
 }
 
-# 1. Clean up all ProxyControl NEXT WFP objects (filters, sublayers, provider) via atomic BFE transaction
+# Resolve Firewall.Service binary BEFORE stopping/removing the service registration
 $fwExe = Resolve-FirewallServiceExe
+
+# 1. Stop running user-session and core processes FIRST so nothing can re-create WFP filters
+foreach ($procName in @('ProxyControl', 'sing-box', 'xray', 'ProxyControl.App', 'ProxyControl.Network.Service')) {
+    Get-Process -Name $procName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
+# 2. Stop registered Windows Service(s) BEFORE WFP cleanup so the service cannot re-apply filters
+foreach ($svc in @('ProxyControlNextFirewallService', 'ProxyControlNextNetworkService')) {
+    if (Get-Service -Name $svc -ErrorAction SilentlyContinue) {
+        Stop-Service -Name $svc -Force -ErrorAction SilentlyContinue
+    }
+}
+Get-Process -Name 'ProxyControl.Firewall.Service' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+# 3. Clean up all ProxyControl NEXT WFP objects (filters, sublayers, provider) via atomic BFE transaction
 if ($fwExe) {
     Write-Host "Running WFP cleanup via: $fwExe --cleanup-wfp"
     & $fwExe --cleanup-wfp | Out-Host
@@ -52,10 +67,9 @@ if ($fwExe) {
     Write-Warning "ProxyControl.Firewall.Service.exe not found; skipped direct --cleanup-wfp call."
 }
 
-# 2. Stop and remove registered Windows Service(s) (2-process primary + legacy 3-process cleanup)
+# 4. Delete registered Windows Service(s) (2-process primary + legacy 3-process cleanup)
 foreach ($svc in @('ProxyControlNextFirewallService', 'ProxyControlNextNetworkService')) {
     if (Get-Service -Name $svc -ErrorAction SilentlyContinue) {
-        Stop-Service -Name $svc -Force -ErrorAction SilentlyContinue
         & sc.exe delete $svc | Out-Host
         if ($LASTEXITCODE -eq 0) {
             Write-Host "Removed service: $svc"
@@ -63,11 +77,6 @@ foreach ($svc in @('ProxyControlNextFirewallService', 'ProxyControlNextNetworkSe
             Write-Warning "sc.exe delete $svc returned exit code $LASTEXITCODE"
         }
     }
-}
-
-# 3. Stop running user-session and core processes so portable folder can be moved or deleted cleanly
-foreach ($procName in @('ProxyControl', 'ProxyControl.Firewall.Service', 'sing-box', 'xray', 'ProxyControl.App', 'ProxyControl.Network.Service')) {
-    Get-Process -Name $procName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
 # 4. Disable/remove ProxyControl TUN adapter(s) if left active

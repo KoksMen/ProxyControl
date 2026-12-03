@@ -41,6 +41,12 @@ public enum FirewallProtectionMode
     Disabled = 3
 }
 
+public enum FirewallSystemException
+{
+    Dhcp = 0,
+    Dns = 1
+}
+
 public enum PolicyGenerationStatus
 {
     Draft = 0,

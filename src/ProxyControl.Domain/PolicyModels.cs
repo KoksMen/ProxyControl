@@ -122,7 +122,8 @@ public sealed record PolicyDocument(
     IReadOnlyList<PolicyRule> Rules,
     IReadOnlyList<BlockOverlayEntry> BlockOverlays,
     IReadOnlyDictionary<string, string>? ManualConflictWinners = null,
-    IReadOnlyList<SubscriptionSource>? Subscriptions = null)
+    IReadOnlyList<SubscriptionSource>? Subscriptions = null,
+    IReadOnlyList<FirewallSystemException>? EnabledSystemExceptions = null)
 {
     public static PolicyDocument CreateEmpty() => new(
         SchemaVersion: 1,
@@ -137,7 +138,8 @@ public sealed record PolicyDocument(
         Rules: Array.Empty<PolicyRule>(),
         BlockOverlays: Array.Empty<BlockOverlayEntry>(),
         ManualConflictWinners: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-        Subscriptions: Array.Empty<SubscriptionSource>());
+        Subscriptions: Array.Empty<SubscriptionSource>(),
+        EnabledSystemExceptions: Array.Empty<FirewallSystemException>());
 }
 
 public sealed record ConnectionQuery(

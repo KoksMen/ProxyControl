@@ -70,12 +70,6 @@ public sealed class RealWfpEnforcer : IDisposable
         }
     }
 
-    public void ApplyPlan(FirewallPlanDto plan, IReadOnlyList<FirewallRuleEntryDto> overlays)
-    {
-        WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, overlays);
-        ApplyCompiledPlan(compiled);
-    }
-
     public void ApplyCompiledPlan(WfpCompiledPlan compiled)
     {
         if (compiled == null) throw new ArgumentNullException(nameof(compiled));
@@ -98,12 +92,6 @@ public sealed class RealWfpEnforcer : IDisposable
                 tx.Commit();
             }
         }
-    }
-
-    public void ApplyBlockOverlayOnly(IReadOnlyList<FirewallRuleEntryDto> overlays)
-    {
-        WfpCompiledPlan compiled = WfpFilterPlanCompiler.CompileOverlaysOnly(overlays);
-        ApplyCompiledOverlaysOnly(compiled);
     }
 
     public void ApplyCompiledOverlaysOnly(WfpCompiledPlan compiled)
@@ -132,14 +120,7 @@ public sealed class RealWfpEnforcer : IDisposable
         {
             if (_engine == null)
             {
-                try
-                {
-                    _engine = new Engine(WfpNextIds.ProviderDisplayName, "Cleanup Session", WfpInterop.FWPM_SESSION_FLAGS.None, 15000);
-                }
-                catch
-                {
-                    return;
-                }
+                _engine = new Engine(WfpNextIds.ProviderDisplayName, "Cleanup Session", WfpInterop.FWPM_SESSION_FLAGS.None, 15000);
             }
 
             using (var tx = _engine.BeginTransaction())
@@ -184,37 +165,29 @@ public sealed class RealWfpEnforcer : IDisposable
             };
             try { _engine.RegisterProvider(ref provider); } catch { }
 
-            foreach (var layer in CoreLayers)
-            {
-                using (var sublayer = new Sublayer($"ProxyControl NEXT {layer.Name}")
-                {
-                    Description = WfpNextIds.ProviderDescription,
-                    ProviderKey = WfpNextIds.ProviderKey,
-                    Weight = ushort.MaxValue >> 3,
-                    SublayerKey = layer.SublayerKey,
-                    Flags = WfpInterop.FWPM_SUBLAYER_FLAGS.FWPM_SUBLAYER_FLAG_PERSISTENT
-                })
-                {
-                    try { _engine.RegisterSublayer(sublayer); } catch { }
-                }
-            }
-
-            foreach (var layer in OverlayLayers)
-            {
-                using (var sublayer = new Sublayer($"ProxyControl NEXT {layer.Name}")
-                {
-                    Description = WfpNextIds.ProviderDescription,
-                    ProviderKey = WfpNextIds.ProviderKey,
-                    Weight = ushort.MaxValue >> 2,
-                    SublayerKey = layer.SublayerKey,
-                    Flags = WfpInterop.FWPM_SUBLAYER_FLAGS.FWPM_SUBLAYER_FLAG_PERSISTENT
-                })
-                {
-                    try { _engine.RegisterSublayer(sublayer); } catch { }
-                }
-            }
+            RegisterSublayersLocked(CoreLayers, (ushort)(ushort.MaxValue >> 3));
+            RegisterSublayersLocked(OverlayLayers, (ushort)(ushort.MaxValue >> 2));
 
             tx.Commit();
+        }
+    }
+
+    private void RegisterSublayersLocked((Guid LayerKey, Guid SublayerKey, string Name)[] layers, ushort weight)
+    {
+        if (_engine == null) return;
+        foreach (var layer in layers)
+        {
+            using (var sublayer = new Sublayer($"ProxyControl NEXT {layer.Name}")
+            {
+                Description = WfpNextIds.ProviderDescription,
+                ProviderKey = WfpNextIds.ProviderKey,
+                Weight = weight,
+                SublayerKey = layer.SublayerKey,
+                Flags = WfpInterop.FWPM_SUBLAYER_FLAGS.FWPM_SUBLAYER_FLAG_PERSISTENT
+            })
+            {
+                try { _engine.RegisterSublayer(sublayer); } catch { }
+            }
         }
     }
 

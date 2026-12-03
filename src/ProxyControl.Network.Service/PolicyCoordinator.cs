@@ -293,6 +293,18 @@ public sealed class PolicyCoordinator : IDisposable
                 return (false, IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
             }
 
+            if (!string.IsNullOrWhiteSpace(fwResp.PayloadJson))
+            {
+                FirewallApplyResultDto? fwResult = JsonSerializer.Deserialize<FirewallApplyResultDto>(fwResp.PayloadJson!, IpcFraming.JsonOptions);
+                if (fwResult != null && (fwResult.RejectedCoreRuleCount > 0 || fwResult.Diagnostics.Count > 0))
+                {
+                    foreach (string diag in fwResult.Diagnostics)
+                    {
+                        _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, $"Firewall plan diagnostic: {diag}");
+                    }
+                }
+            }
+
             // Step 4: Promote staging config to sing-box.active.json and start/restart managed core if binary + config are present
             if (singBoxExe != null && stagedConfigPath != null)
             {
@@ -532,19 +544,28 @@ public sealed class PolicyCoordinator : IDisposable
             });
         }
 
+        List<SystemExceptionKind> resolvedExceptions = enabledSystemExceptions != null
+            ? new List<SystemExceptionKind>(enabledSystemExceptions)
+            : (policy.EnabledSystemExceptions?.Select(MapSystemException).ToList() ?? new List<SystemExceptionKind>());
+
         return new FirewallPlanDto
         {
             Generation = policy.Generation,
             PolicyId = policy.PolicyId,
             ProtectionMode = MapProtectionMode(policy.ProtectionMode),
             SimulateFailureForTest = simulateFailure,
-            EnabledSystemExceptions = enabledSystemExceptions != null
-                ? new List<SystemExceptionKind>(enabledSystemExceptions)
-                : new List<SystemExceptionKind>(),
+            EnabledSystemExceptions = resolvedExceptions,
             Rules = rules,
             BlockOverlayRules = CompileBlockOverlays(policy.BlockOverlays)
         };
     }
+
+    private static SystemExceptionKind MapSystemException(FirewallSystemException ex) => ex switch
+    {
+        FirewallSystemException.Dhcp => SystemExceptionKind.Dhcp,
+        FirewallSystemException.Dns => SystemExceptionKind.Dns,
+        _ => SystemExceptionKind.Dhcp
+    };
 
     private static string FormatCoreUpstreamDestination(string host, int port)
     {
