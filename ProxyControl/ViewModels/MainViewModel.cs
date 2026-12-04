@@ -5121,6 +5121,11 @@ namespace ProxyControl.ViewModels
                 Password: p.Password,
                 UseTls: p.UseTls || p.UseSsl)).ToList();
 
+            string? defaultProxyId = (config.BlackListSelectedProxyId.HasValue
+                && proxies.Any(p => p.IsEnabled && string.Equals(p.Id, config.BlackListSelectedProxyId.Value.ToString(), StringComparison.OrdinalIgnoreCase)))
+                    ? config.BlackListSelectedProxyId.Value.ToString()
+                    : proxies.FirstOrDefault(p => p.IsEnabled)?.Id;
+
             var activeUiRules = config.CurrentMode == RuleMode.BlackList
                 ? config.BlackListRules
                 : config.WhiteListRules;
@@ -5133,7 +5138,7 @@ namespace ProxyControl.ViewModels
                 {
                     RuleAction.Block => new RouteDecision(RouteAction.Block),
                     RuleAction.Direct => new RouteDecision(RouteAction.Direct),
-                    _ => new RouteDecision(RouteAction.Proxy, string.IsNullOrWhiteSpace(r.ProxyId) ? config.BlackListSelectedProxyId?.ToString() : r.ProxyId)
+                    _ => new RouteDecision(RouteAction.Proxy, string.IsNullOrWhiteSpace(r.ProxyId) ? defaultProxyId : r.ProxyId)
                 };
 
                 var apps = (r.TargetApps != null && r.TargetApps.Count > 0)
@@ -5149,16 +5154,14 @@ namespace ProxyControl.ViewModels
                     foreach (string host in hosts)
                     {
                         idx++;
-                        string pattern = string.IsNullOrWhiteSpace(host) ? "*" : host.Trim();
+                        string pattern = NormalizeUiHostPattern(host);
                         DestinationMatchKind matchKind = pattern == "*"
                             ? DestinationMatchKind.Any
                             : pattern.Contains('/')
                                 ? DestinationMatchKind.Cidr
                                 : System.Net.IPAddress.TryParse(pattern, out _)
                                     ? DestinationMatchKind.ExactIp
-                                    : pattern.Contains('*')
-                                        ? DestinationMatchKind.WildcardDomain
-                                        : DestinationMatchKind.ExactDomain;
+                                    : DestinationMatchKind.WildcardDomain;
 
                         mappedRules.Add(new PolicyRule(
                             RuleId: $"ui-{config.CurrentMode}-{idx}-{app}-{pattern}",
@@ -5172,19 +5175,42 @@ namespace ProxyControl.ViewModels
                 }
             }
 
+            RouteDecision? uiGlobalDefault = baseDoc.Apps.Count > 0
+                ? baseDoc.GlobalDefaultRoute
+                : (config.CurrentMode == RuleMode.BlackList && !string.IsNullOrWhiteSpace(defaultProxyId)
+                    ? new RouteDecision(RouteAction.Proxy, defaultProxyId)
+                    : new RouteDecision(RouteAction.Direct));
+
             return baseDoc with
             {
                 // Until T07 adds the Firewall Mode UI (Normal/AllowOutgoing/BlockAll/Disabled) and Allowed Apps list,
                 // keep v3.5.0 UI-generated policies in AllowOutgoing when no explicit Firewall apps are configured yet
                 // so changing port or adding proxy rules doesn't lock out the browser without a Firewall UI toggle.
                 ProtectionMode = baseDoc.Apps.Count > 0 ? baseDoc.ProtectionMode : FirewallProtectionMode.AllowOutgoing,
+                GlobalDefaultRoute = uiGlobalDefault,
                 ListMode = config.CurrentMode == RuleMode.BlackList ? PolicyListMode.BlackList : PolicyListMode.WhiteList,
-                DefaultProxyProfileId = config.BlackListSelectedProxyId?.ToString(),
+                DefaultProxyProfileId = defaultProxyId,
                 LocalProxyPort = LocalProxyPort,
                 RuleApplicationMode = UseImmediateRuleReapplyV350 ? RuleApplicationMode.ImmediateV350 : RuleApplicationMode.PendingRestart,
                 Profiles = mappedProfiles,
                 Rules = mappedRules
             };
+        }
+
+        private static string NormalizeUiHostPattern(string? rawHost)
+        {
+            string pattern = (rawHost ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(pattern) || pattern == "*") return "*";
+            if (Uri.TryCreate(pattern, UriKind.Absolute, out Uri? uri) && !string.IsNullOrWhiteSpace(uri.Host))
+            {
+                return uri.Host;
+            }
+            int slash = pattern.IndexOf('/');
+            if (slash > 0 && !System.Net.IPAddress.TryParse(pattern[..slash], out _))
+            {
+                pattern = pattern[..slash];
+            }
+            return pattern;
         }
 
         private async Task ApplyPendingRestartAsync()
@@ -5199,15 +5225,20 @@ namespace ProxyControl.ViewModels
                     var proxies = Proxies.ToList();
                     _proxyService.UpdateConfig(runtimeConfig, proxies);
                     _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
+                    _proxyService.RestartActiveConnections();
                 }
                 else if (!string.IsNullOrWhiteSpace(res.ErrorMessage))
                 {
-                    AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"ApplyAndRestart failed: {res.ErrorMessage}"));
+                    string safeError = SecretSanitizer.Sanitize(res.ErrorMessage);
+                    AppLoggerService.Instance.Warning("Coordinator", $"ApplyAndRestart failed: {safeError}");
+                    ShowMessage("Apply & Restart", safeError);
                 }
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Error("Coordinator", SecretSanitizer.Sanitize($"ApplyAndRestart exception: {ex.Message}"));
+                string safeError = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Error("Coordinator", $"ApplyAndRestart exception: {safeError}");
+                ShowMessage("Apply & Restart", safeError);
             }
         }
 

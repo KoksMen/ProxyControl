@@ -245,6 +245,13 @@ namespace ProxyControl.Services
             catch { }
         }
 
+        public void RestartActiveConnections()
+        {
+            if (!_isRunning) return;
+            _logger.Info("Proxy", "Restarting active proxy connections after Apply & Restart.");
+            DisconnectAllClients();
+        }
+
         private void DisconnectAllClients()
         {
             foreach (var kvp in _activeClients)
