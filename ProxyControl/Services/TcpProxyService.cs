@@ -245,6 +245,18 @@ namespace ProxyControl.Services
             catch { }
         }
 
+        public void UpdatePortOnly(int newPort)
+        {
+            if (newPort is < 1 or > 65535 || newPort == _localPort) return;
+            _localPort = newPort;
+            if (_isRunning)
+            {
+                _logger.Info("Proxy", $"Rebinding local proxy listener to port {_localPort}.");
+                Stop();
+                Start();
+            }
+        }
+
         public void RestartActiveConnections()
         {
             if (!_isRunning) return;

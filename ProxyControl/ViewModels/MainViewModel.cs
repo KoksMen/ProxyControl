@@ -3753,8 +3753,21 @@ namespace ProxyControl.ViewModels
         {
             var runtimeConfig = CreateRuntimeConfig();
             var proxies = Proxies.ToList();
-            _proxyService.UpdateConfig(runtimeConfig, proxies);
-            _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
+
+            // During startup load (_suppressSave) or ImmediateV350 mode, apply rules to local proxy/DNS immediately.
+            // In default PendingRestart mode (ADR 0002), Direct/Proxy edits are staged in INetworkCoordinator
+            // and wait for "Apply & Restart Tunnel" (while Block rules apply immediately via BlockOverlay).
+            if (_suppressSave || UseImmediateRuleReapplyV350)
+            {
+                _proxyService.UpdateConfig(runtimeConfig, proxies);
+                _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
+            }
+            else if (LocalProxyPort != _proxyService.LocalPort)
+            {
+                // Port changes should rebind immediately without prematurely activating unapplied Direct/Proxy rules.
+                _proxyService.UpdatePortOnly(LocalProxyPort);
+            }
+
             if (!_suppressSave)
             {
                 _ = SyncUiPolicyToCoordinatorAsync(runtimeConfig, proxies);
