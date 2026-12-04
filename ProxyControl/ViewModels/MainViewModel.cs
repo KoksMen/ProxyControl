@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using ProxyControl.Contracts;
 using ProxyControl.Diagnostics;
+using ProxyControl.Domain;
 using ProxyControl.Models;
 using ProxyControl.Services;
 using ProxyControl.Helpers;
@@ -3754,6 +3755,10 @@ namespace ProxyControl.ViewModels
             var proxies = Proxies.ToList();
             _proxyService.UpdateConfig(runtimeConfig, proxies);
             _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
+            if (!_suppressSave)
+            {
+                _ = SyncUiPolicyToCoordinatorAsync(runtimeConfig, proxies);
+            }
         }
 
         private void RefreshTunIfRunning()
@@ -5064,13 +5069,126 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private static readonly JsonSerializerOptions CoordinatorJsonOptions = new()
+        {
+            WriteIndented = true,
+            PropertyNameCaseInsensitive = true,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+        };
+
+        private async Task SyncUiPolicyToCoordinatorAsync(AppConfig runtimeConfig, List<ProxyItem> proxies)
+        {
+            try
+            {
+                PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync();
+                PolicyDocument baseDoc = !string.IsNullOrWhiteSpace(currentState.DraftPolicyJson)
+                    ? JsonSerializer.Deserialize<PolicyDocument>(currentState.DraftPolicyJson, CoordinatorJsonOptions) ?? PolicyDocument.CreateEmpty()
+                    : PolicyDocument.CreateEmpty();
+
+                PolicyDocument proposed = BuildPolicyDocumentFromUi(baseDoc, runtimeConfig, proxies);
+                PolicyStateEnvelopeDto nextState = await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                {
+                    PolicyJson = JsonSerializer.Serialize(proposed, CoordinatorJsonOptions)
+                });
+                HasPendingRestart = nextState.HasPendingRestart;
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"Failed to sync UI rules to coordinator: {ex.Message}"));
+            }
+        }
+
+        private PolicyDocument BuildPolicyDocumentFromUi(PolicyDocument baseDoc, AppConfig config, List<ProxyItem> proxies)
+        {
+            var mappedProfiles = proxies.Select(p => new ProxyProfile(
+                ProfileId: p.Id,
+                Name: p.Name ?? p.Endpoint,
+                Protocol: p.Type == ProxyType.Socks5
+                    ? ProfileProtocol.Socks5
+                    : (p.UseTls || p.UseSsl ? ProfileProtocol.Https : ProfileProtocol.Http),
+                Host: p.IpAddress ?? string.Empty,
+                Port: p.Port,
+                IsEnabled: p.IsEnabled,
+                Username: p.Username,
+                Password: p.Password,
+                UseTls: p.UseTls || p.UseSsl)).ToList();
+
+            var activeUiRules = config.CurrentMode == RuleMode.BlackList
+                ? config.BlackListRules
+                : config.WhiteListRules;
+
+            var mappedRules = new List<PolicyRule>();
+            int idx = 0;
+            foreach (TrafficRule r in activeUiRules.Where(r => r.IsEnabled))
+            {
+                RouteDecision decision = r.Action switch
+                {
+                    RuleAction.Block => new RouteDecision(RouteAction.Block),
+                    RuleAction.Direct => new RouteDecision(RouteAction.Direct),
+                    _ => new RouteDecision(RouteAction.Proxy, string.IsNullOrWhiteSpace(r.ProxyId) ? config.BlackListSelectedProxyId?.ToString() : r.ProxyId)
+                };
+
+                var apps = (r.TargetApps != null && r.TargetApps.Count > 0)
+                    ? r.TargetApps.Where(a => !string.IsNullOrWhiteSpace(a)).ToList()
+                    : new List<string> { "*" };
+                var hosts = (r.TargetHosts != null && r.TargetHosts.Count > 0)
+                    ? r.TargetHosts.Where(h => !string.IsNullOrWhiteSpace(h)).ToList()
+                    : new List<string> { "*" };
+
+                foreach (string app in apps)
+                {
+                    bool isGlobal = string.IsNullOrWhiteSpace(app) || app.Trim() == "*";
+                    foreach (string host in hosts)
+                    {
+                        idx++;
+                        string pattern = string.IsNullOrWhiteSpace(host) ? "*" : host.Trim();
+                        DestinationMatchKind matchKind = pattern == "*"
+                            ? DestinationMatchKind.Any
+                            : pattern.Contains('/')
+                                ? DestinationMatchKind.Cidr
+                                : System.Net.IPAddress.TryParse(pattern, out _)
+                                    ? DestinationMatchKind.ExactIp
+                                    : pattern.Contains('*')
+                                        ? DestinationMatchKind.WildcardDomain
+                                        : DestinationMatchKind.ExactDomain;
+
+                        mappedRules.Add(new PolicyRule(
+                            RuleId: $"ui-{config.CurrentMode}-{idx}-{app}-{pattern}",
+                            ScopeKind: isGlobal ? RuleScopeKind.Global : RuleScopeKind.App,
+                            ScopeId: isGlobal ? null : app.Trim(),
+                            MatchKind: matchKind,
+                            DestinationPattern: pattern,
+                            Decision: decision,
+                            IsEnabled: true));
+                    }
+                }
+            }
+
+            return baseDoc with
+            {
+                ListMode = config.CurrentMode == RuleMode.BlackList ? PolicyListMode.BlackList : PolicyListMode.WhiteList,
+                DefaultProxyProfileId = config.BlackListSelectedProxyId?.ToString(),
+                LocalProxyPort = LocalProxyPort,
+                RuleApplicationMode = UseImmediateRuleReapplyV350 ? RuleApplicationMode.ImmediateV350 : RuleApplicationMode.PendingRestart,
+                Profiles = mappedProfiles,
+                Rules = mappedRules
+            };
+        }
+
         private async Task ApplyPendingRestartAsync()
         {
             try
             {
                 PolicyApplyResponseDto res = await _networkCoordinator.ApplyAndRestartAsync();
                 HasPendingRestart = res.State.HasPendingRestart;
-                if (!res.Success && !string.IsNullOrWhiteSpace(res.ErrorMessage))
+                if (res.Success)
+                {
+                    var runtimeConfig = CreateRuntimeConfig();
+                    var proxies = Proxies.ToList();
+                    _proxyService.UpdateConfig(runtimeConfig, proxies);
+                    _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
+                }
+                else if (!string.IsNullOrWhiteSpace(res.ErrorMessage))
                 {
                     AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"ApplyAndRestart failed: {res.ErrorMessage}"));
                 }

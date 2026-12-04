@@ -461,9 +461,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 IpcCommands.FirewallApplyPlan,
                 fwPlan,
                 correlationId: correlationId,
+                connectTimeout: TimeSpan.FromMilliseconds(800),
+                requestTimeout: TimeSpan.FromSeconds(3),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
 
-            if (!fwResp.Success)
+            bool fwOffline = !simulateFirewallFailure && (fwResp.ErrorCode == IpcErrorCode.DependencyUnavailable || fwResp.ErrorCode == IpcErrorCode.Timeout);
+            if (!fwResp.Success && !fwOffline)
             {
                 // Roll back routing to previous active generation while PRESERVING BlockOverlay!
                 string err = SecretSanitizer.Sanitize($"Firewall apply failed (rolled back to gen {prevGen}, Block overlay preserved): {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
@@ -475,6 +478,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     DateTimeOffset.UtcNow, correlationId, "RolledBack", prevGen, targetGen, _activePolicy.BlockOverlays.Count, err));
 
                 return (false, IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
+            }
+
+            if (fwOffline)
+            {
+                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId,
+                    $"Firewall.Service is offline ({fwResp.ErrorCode}); applying routing generation {targetGen} locally in ProxyControl.");
             }
 
             if (!string.IsNullOrWhiteSpace(fwResp.PayloadJson))

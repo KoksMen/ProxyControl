@@ -1981,6 +1981,7 @@
             <Grid Grid.Column="1" Margin="10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
@@ -2064,10 +2065,48 @@
                     </StackPanel>
                 </Border>
 
-
+                <!--  PendingRestart Banner (visible on any tab when Direct/Proxy changes await apply)  -->
+                <Border
+                    Grid.Row="1"
+                    Margin="0,0,0,12"
+                    Padding="12,8"
+                    Background="#2A2111"
+                    BorderBrush="#F59E0B"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            FontSize="15"
+                            Text="⏳" />
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            FontSize="12.5"
+                            FontWeight="SemiBold"
+                            Foreground="#FDE68A"
+                            Text="{Binding PendingRestartBannerText}"
+                            TextTrimming="CharacterEllipsis" />
+                        <Button
+                            Grid.Column="2"
+                            Margin="12,0,0,0"
+                            Padding="12,5"
+                            Content="{Binding ApplyAndRestartLabel}"
+                            Style="{StaticResource PresetPillBtn}"
+                            Command="{Binding ApplyPendingRestartCommand}" />
+                    </Grid>
+                </Border>
 
                 <TabControl
-                    Grid.Row="1"
+                    Grid.Row="2"
                     Background="Transparent"
                     BorderThickness="0"
                     SelectedValue="{Binding CurrentView}"
@@ -3693,6 +3732,94 @@
                                         </StackPanel>
                                     </Border>
 
+                                    <!--  Section: Local Proxy & Rule Application  -->
+                                    <Border
+                                        Margin="0,0,0,14"
+                                        Padding="16,14"
+                                        Background="{DynamicResource SurfaceLightBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                        <StackPanel>
+                                            <TextBlock
+                                                Margin="0,0,0,12"
+                                                FontSize="12"
+                                                FontWeight="Bold"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="LOCAL PROXY &amp; RULE APPLICATION" />
+
+                                            <!-- Local Proxy Port -->
+                                            <Grid Margin="0,0,0,12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock
+                                                    Margin="0,0,12,0"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="18"
+                                                    Text="🔌" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        FontSize="13.5"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding LocalProxyPortLabel}" />
+                                                    <TextBlock
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                        Text="{Binding LocalProxyPortTooltip}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <TextBox
+                                                    Grid.Column="2"
+                                                    Width="90"
+                                                    Height="32"
+                                                    Margin="12,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    HorizontalContentAlignment="Center"
+                                                    VerticalContentAlignment="Center"
+                                                    Text="{Binding LocalProxyPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                    ToolTip="{Binding LocalProxyPortTooltip}" />
+                                            </Grid>
+
+                                            <Separator Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,12" />
+
+                                            <!-- Immediate Rule Reapply (v3.5.0 mode) -->
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock
+                                                    Margin="0,0,12,0"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="18"
+                                                    Text="⚡" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        FontSize="13.5"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding ImmediateReapplyOptionLabel}" />
+                                                    <TextBlock
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                        Text="{Binding ImmediateReapplyTooltip}"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <CheckBox
+                                                    Grid.Column="2"
+                                                    Margin="12,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    IsChecked="{Binding UseImmediateRuleReapplyV350, Mode=TwoWay}"
+                                                    Style="{StaticResource ToggleSwitchStyle}" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
                                     <!--  Section: Proxy Connectivity & Speed Benchmark  -->
                                     <Border
                                         Margin="0,0,0,14"
@@ -3832,50 +3959,6 @@
                                                     Padding="10,6"
                                                     Text="{Binding ProxySpeedTestUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                     ToolTip="Direct file URL downloaded through proxy to measure speed in MB/s" />
-                                            </Grid>
-
-                                            <!-- Local Proxy Port (default 8000) & Rule Application Mode -->
-                                            <Grid Margin="0,14,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="180" />
-                                                    <ColumnDefinition Width="16" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0">
-                                                    <TextBlock
-                                                        Margin="0,0,0,6"
-                                                        FontSize="12"
-                                                        FontWeight="SemiBold"
-                                                        Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="{Binding LocalProxyPortLabel}" />
-                                                    <TextBox
-                                                        Height="34"
-                                                        Padding="10,6"
-                                                        Text="{Binding LocalProxyPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                        ToolTip="{Binding LocalProxyPortTooltip}" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                                    <CheckBox
-                                                        Content="{Binding ImmediateReapplyOptionLabel}"
-                                                        IsChecked="{Binding UseImmediateRuleReapplyV350, Mode=TwoWay}"
-                                                        Foreground="{DynamicResource ForegroundBrush}"
-                                                        ToolTip="{Binding ImmediateReapplyTooltip}" />
-                                                    <StackPanel
-                                                        Margin="0,8,0,0"
-                                                        Orientation="Horizontal"
-                                                        Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock
-                                                            VerticalAlignment="Center"
-                                                            Margin="0,0,10,0"
-                                                            FontSize="11"
-                                                            Foreground="#F59E0B"
-                                                            Text="{Binding PendingRestartBannerText}" />
-                                                        <Button
-                                                            Content="{Binding ApplyAndRestartLabel}"
-                                                            Style="{StaticResource PresetPillBtn}"
-                                                            Command="{Binding ApplyPendingRestartCommand}" />
-                                                    </StackPanel>
-                                                </StackPanel>
                                             </Grid>
                                         </StackPanel>
                                     </Border>
