@@ -1,0 +1,456 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using ProxyControl.Contracts;
+using ProxyControl.Domain;
+
+namespace ProxyControl.ViewModels;
+
+public sealed class RulesRelayCommand : ICommand
+{
+    private readonly Action<object?> _execute;
+    private readonly Func<object?, bool>? _canExecute;
+
+    public RulesRelayCommand(Action<object?> execute, Func<object?, bool>? canExecute = null)
+    {
+        _execute = execute ?? throw new ArgumentNullException(nameof(execute));
+        _canExecute = canExecute;
+    }
+
+    public event EventHandler? CanExecuteChanged;
+
+    public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
+
+    public void Execute(object? parameter) => _execute(parameter);
+
+    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+}
+
+public abstract class RulesObservableObject : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    protected bool SetProperty<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+            return false;
+        field = value;
+        OnPropertyChanged(propertyName);
+        return true;
+    }
+
+    protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
+
+public sealed class AppPolicyItemViewModel : RulesObservableObject
+{
+    public string AppId { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
+    public string? PoliticalParentGroupId { get; set; }
+    public bool IsLanOnly { get; set; }
+    public TransportMode? TransportOverride { get; set; }
+    public RouteAction DefaultAction { get; set; } = RouteAction.Block;
+    public string? ProfileId { get; set; }
+}
+
+public sealed class GroupTreeItemViewModel : RulesObservableObject
+{
+    public string GroupId { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string? ParentGroupId { get; init; }
+    public ObservableCollection<GroupTreeItemViewModel> Children { get; } = new();
+    public ObservableCollection<AppPolicyItemViewModel> Apps { get; } = new();
+}
+
+public sealed class PolicyConflictItemViewModel : RulesObservableObject
+{
+    public string ConflictId { get; init; } = string.Empty;
+    public RuleScopeKind ScopeKind { get; init; }
+    public string? ScopeId { get; init; }
+    public string? DestinationPattern { get; init; }
+    public string Code { get; init; } = string.Empty;
+    public string Description { get; init; } = string.Empty;
+    public ObservableCollection<string> ConflictingRuleIds { get; } = new();
+
+    private string? _manualWinnerRuleId;
+    public string? ManualWinnerRuleId
+    {
+        get => _manualWinnerRuleId;
+        set => SetProperty(ref _manualWinnerRuleId, value);
+    }
+}
+
+public sealed class RulesNextViewModel : RulesObservableObject
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true
+    };
+
+    private readonly INetworkCoordinator _coordinator;
+    private PolicyDocument? _currentDocument;
+
+    private bool _hasPendingRestart;
+    private string _pendingRestartSummary = string.Empty;
+    private bool _isImmediateMode;
+    private string _newGroupName = string.Empty;
+    private string? _selectedParentGroupId;
+    private GroupTreeItemViewModel? _selectedGroup;
+    private AppPolicyItemViewModel? _selectedApp;
+    private string _simulatorAppId = string.Empty;
+    private string _simulatorDestination = string.Empty;
+    private string _simulatorZone = "Internet";
+    private bool _simulatorViaLocalProxyEndpoint = true;
+    private CoordinatorSimulationResultDto? _simulationResult;
+    private string _statusMessage = string.Empty;
+
+    public RulesNextViewModel(INetworkCoordinator coordinator)
+    {
+        _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
+
+        RefreshCommand = new RulesRelayCommand(_ => _ = LoadAsync());
+        AddGroupCommand = new RulesRelayCommand(_ => _ = AddGroupAsync(), _ => !string.IsNullOrWhiteSpace(NewGroupName));
+        ApplyPendingChangesCommand = new RulesRelayCommand(_ => _ = ApplyPendingChangesAsync(), _ => HasPendingRestart);
+        SimulateCommand = new RulesRelayCommand(_ => RunSimulation());
+        ToggleAppLanOnlyCommand = new RulesRelayCommand(p => _ = ToggleAppLanOnlyAsync(p as AppPolicyItemViewModel));
+        SetAppTransportCommand = new RulesRelayCommand(p => _ = SetAppTransportAsync(p));
+        ResolveConflictCommand = new RulesRelayCommand(p => _ = ResolveConflictAsync(p as PolicyConflictItemViewModel));
+    }
+
+    public ObservableCollection<GroupTreeItemViewModel> RootGroups { get; } = new();
+    public ObservableCollection<AppPolicyItemViewModel> UnassignedApps { get; } = new();
+    public ObservableCollection<PolicyConflictItemViewModel> Conflicts { get; } = new();
+    public ObservableCollection<string> PendingRestartReasons { get; } = new();
+
+    public IReadOnlyList<TransportMode> AvailableTransports { get; } =
+        new[] { TransportMode.ProxyOnly, TransportMode.TunOnly, TransportMode.Mixed };
+
+    public IReadOnlyList<string> AvailableZones { get; } = new[] { "Internet", "LAN" };
+
+    public bool HasPendingRestart
+    {
+        get => _hasPendingRestart;
+        private set
+        {
+            if (SetProperty(ref _hasPendingRestart, value))
+                ((RulesRelayCommand)ApplyPendingChangesCommand).RaiseCanExecuteChanged();
+        }
+    }
+
+    public string PendingRestartSummary
+    {
+        get => _pendingRestartSummary;
+        private set => SetProperty(ref _pendingRestartSummary, value);
+    }
+
+    public bool IsImmediateMode
+    {
+        get => _isImmediateMode;
+        set
+        {
+            if (SetProperty(ref _isImmediateMode, value))
+            {
+                _coordinator.RuleApplicationMode = value
+                    ? RuleApplicationMode.ImmediateV350
+                    : RuleApplicationMode.PendingRestart;
+            }
+        }
+    }
+
+    public string NewGroupName
+    {
+        get => _newGroupName;
+        set
+        {
+            if (SetProperty(ref _newGroupName, value))
+                ((RulesRelayCommand)AddGroupCommand).RaiseCanExecuteChanged();
+        }
+    }
+
+    public string? SelectedParentGroupId
+    {
+        get => _selectedParentGroupId;
+        set => SetProperty(ref _selectedParentGroupId, value);
+    }
+
+    public GroupTreeItemViewModel? SelectedGroup
+    {
+        get => _selectedGroup;
+        set
+        {
+            if (SetProperty(ref _selectedGroup, value) && value != null)
+                SelectedParentGroupId = value.GroupId;
+        }
+    }
+
+    public AppPolicyItemViewModel? SelectedApp
+    {
+        get => _selectedApp;
+        set => SetProperty(ref _selectedApp, value);
+    }
+
+    public string SimulatorAppId
+    {
+        get => _simulatorAppId;
+        set => SetProperty(ref _simulatorAppId, value);
+    }
+
+    public string SimulatorDestination
+    {
+        get => _simulatorDestination;
+        set => SetProperty(ref _simulatorDestination, value);
+    }
+
+    public string SimulatorZone
+    {
+        get => _simulatorZone;
+        set => SetProperty(ref _simulatorZone, value);
+    }
+
+    public bool SimulatorViaLocalProxyEndpoint
+    {
+        get => _simulatorViaLocalProxyEndpoint;
+        set => SetProperty(ref _simulatorViaLocalProxyEndpoint, value);
+    }
+
+    public CoordinatorSimulationResultDto? SimulationResult
+    {
+        get => _simulationResult;
+        private set => SetProperty(ref _simulationResult, value);
+    }
+
+    public string StatusMessage
+    {
+        get => _statusMessage;
+        private set => SetProperty(ref _statusMessage, value);
+    }
+
+    public ICommand RefreshCommand { get; }
+    public ICommand AddGroupCommand { get; }
+    public ICommand ApplyPendingChangesCommand { get; }
+    public ICommand SimulateCommand { get; }
+    public ICommand ToggleAppLanOnlyCommand { get; }
+    public ICommand SetAppTransportCommand { get; }
+    public ICommand ResolveConflictCommand { get; }
+
+    public async Task LoadAsync()
+    {
+        var state = await _coordinator.GetPolicyStateAsync().ConfigureAwait(false);
+        ApplyState(state);
+    }
+
+    private void ApplyState(PolicyStateEnvelopeDto state)
+    {
+        HasPendingRestart = state.HasPendingRestart;
+        IsImmediateMode = state.RuleApplicationMode == RuleApplicationMode.ImmediateV350;
+
+        PendingRestartReasons.Clear();
+        foreach (var reason in state.PendingRestartReasons)
+            PendingRestartReasons.Add(reason);
+
+        PendingRestartSummary = state.PendingRestartReasons.Count > 0
+            ? string.Join("; ", state.PendingRestartReasons)
+            : (state.HasPendingRestart ? "Есть отложенные изменения правил Direct/Proxy." : string.Empty);
+
+        var json = !string.IsNullOrWhiteSpace(state.DraftPolicyJson)
+            ? state.DraftPolicyJson
+            : state.ActivePolicyJson;
+
+        if (string.IsNullOrWhiteSpace(json))
+            return;
+
+        _currentDocument = JsonSerializer.Deserialize<PolicyDocument>(json, JsonOptions);
+        if (_currentDocument == null)
+            return;
+
+        RebuildTree(_currentDocument);
+        RebuildConflicts(_currentDocument);
+    }
+
+    private void RebuildTree(PolicyDocument doc)
+    {
+        RootGroups.Clear();
+        UnassignedApps.Clear();
+
+        var groupMap = doc.Groups.ToDictionary(
+            g => g.GroupId,
+            g => new GroupTreeItemViewModel
+            {
+                GroupId = g.GroupId,
+                Name = g.Name,
+                ParentGroupId = g.ParentGroupId
+            },
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var g in groupMap.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(g.ParentGroupId) && groupMap.TryGetValue(g.ParentGroupId, out var parent))
+                parent.Children.Add(g);
+            else
+                RootGroups.Add(g);
+        }
+
+        foreach (var app in doc.Apps)
+        {
+            var singleParentId = app.PoliticalParentGroupIds.FirstOrDefault();
+            var vm = new AppPolicyItemViewModel
+            {
+                AppId = app.AppId,
+                DisplayName = app.DisplayName,
+                PoliticalParentGroupId = singleParentId,
+                IsLanOnly = app.DefaultRoute?.LanOnly ?? false,
+                TransportOverride = app.TransportOverride,
+                DefaultAction = app.DefaultRoute?.Action ?? RouteAction.Block,
+                ProfileId = app.DefaultRoute?.ProfileId
+            };
+
+            if (!string.IsNullOrWhiteSpace(singleParentId) && groupMap.TryGetValue(singleParentId, out var parentGroup))
+                parentGroup.Apps.Add(vm);
+            else
+                UnassignedApps.Add(vm);
+        }
+    }
+
+    private void RebuildConflicts(PolicyDocument doc)
+    {
+        Conflicts.Clear();
+        var detected = new ProxyControl.Policy.PolicyEvaluator(doc).Conflicts;
+        var winners = doc.ManualConflictWinners ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in detected)
+        {
+            winners.TryGetValue(c.ConflictId, out var manualWinner);
+            var vm = new PolicyConflictItemViewModel
+            {
+                ConflictId = c.ConflictId,
+                ScopeKind = c.ScopeKind,
+                ScopeId = c.ScopeId,
+                DestinationPattern = c.DestinationPattern,
+                Code = c.Code,
+                Description = c.Description,
+                ManualWinnerRuleId = manualWinner ?? c.ManualWinnerRuleId
+            };
+            foreach (var r in c.ConflictingRuleIds)
+                vm.ConflictingRuleIds.Add(r);
+            Conflicts.Add(vm);
+        }
+    }
+
+    public async Task AddGroupAsync()
+    {
+        if (_currentDocument == null || string.IsNullOrWhiteSpace(NewGroupName))
+            return;
+
+        var groupId = $"grp-{Guid.NewGuid():N}"[..12];
+        var newGroup = new PolicyGroup(
+            GroupId: groupId,
+            Name: NewGroupName.Trim(),
+            ParentGroupId: string.IsNullOrWhiteSpace(SelectedParentGroupId) ? null : SelectedParentGroupId);
+
+        var updated = _currentDocument with
+        {
+            Groups = _currentDocument.Groups.Append(newGroup).ToList()
+        };
+
+        NewGroupName = string.Empty;
+        await SaveDocumentAsync(updated).ConfigureAwait(false);
+    }
+
+    public async Task AssignAppToGroupAsync(string appId, string? targetGroupId)
+    {
+        if (_currentDocument == null || string.IsNullOrWhiteSpace(appId))
+            return;
+
+        var updatedApps = _currentDocument.Apps.Select(a =>
+        {
+            if (!string.Equals(a.AppId, appId, StringComparison.OrdinalIgnoreCase))
+                return a;
+
+            var parents = string.IsNullOrWhiteSpace(targetGroupId)
+                ? Array.Empty<string>()
+                : new[] { targetGroupId };
+
+            return a with { PoliticalParentGroupIds = parents };
+        }).ToList();
+
+        await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
+    }
+
+    public async Task ToggleAppLanOnlyAsync(AppPolicyItemViewModel? appVm)
+    {
+        if (_currentDocument == null || appVm == null)
+            return;
+
+        var newLanOnly = !appVm.IsLanOnly;
+        var updatedApps = _currentDocument.Apps.Select(a =>
+        {
+            if (!string.Equals(a.AppId, appVm.AppId, StringComparison.OrdinalIgnoreCase))
+                return a;
+
+            var currentRoute = a.DefaultRoute ?? new RouteDecision(RouteAction.Block);
+            return a with { DefaultRoute = currentRoute with { LanOnly = newLanOnly } };
+        }).ToList();
+
+        await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
+    }
+
+    private async Task SetAppTransportAsync(object? parameter)
+    {
+        if (_currentDocument == null || SelectedApp == null || parameter is not TransportMode mode)
+            return;
+
+        var updatedApps = _currentDocument.Apps.Select(a =>
+            string.Equals(a.AppId, SelectedApp.AppId, StringComparison.OrdinalIgnoreCase)
+                ? a with { TransportOverride = mode }
+                : a).ToList();
+
+        await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
+    }
+
+    public async Task ResolveConflictAsync(PolicyConflictItemViewModel? conflictVm)
+    {
+        if (_currentDocument == null || conflictVm == null || string.IsNullOrWhiteSpace(conflictVm.ManualWinnerRuleId))
+            return;
+
+        var winners = _currentDocument.ManualConflictWinners != null
+            ? new Dictionary<string, string>(_currentDocument.ManualConflictWinners, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        winners[conflictVm.ConflictId] = conflictVm.ManualWinnerRuleId;
+
+        await SaveDocumentAsync(_currentDocument with { ManualConflictWinners = winners }).ConfigureAwait(false);
+    }
+
+    public async Task ApplyPendingChangesAsync()
+    {
+        var response = await _coordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+        StatusMessage = response.Success
+            ? "Изменения правил применены."
+            : (response.ErrorMessage ?? "Ошибка применения правил.");
+        ApplyState(response.State);
+    }
+
+    public void RunSimulation()
+    {
+        SimulationResult = _coordinator.EvaluateConnection(new PolicySimulateRequestDto
+        {
+            AppId = SimulatorAppId?.Trim() ?? string.Empty,
+            Destination = SimulatorDestination?.Trim() ?? string.Empty,
+            Zone = string.IsNullOrWhiteSpace(SimulatorZone) ? "Internet" : SimulatorZone,
+            ViaLocalProxyEndpoint = SimulatorViaLocalProxyEndpoint
+        });
+    }
+
+    private async Task SaveDocumentAsync(PolicyDocument updated)
+    {
+        var json = JsonSerializer.Serialize(updated, JsonOptions);
+        var state = await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = json }).ConfigureAwait(false);
+        ApplyState(state);
+    }
+}

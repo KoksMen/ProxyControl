@@ -7,6 +7,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="clr-namespace:ProxyControl.Models"
     xmlns:tb="http://www.hardcodet.net/taskbar"
+    xmlns:views="clr-namespace:ProxyControl.Views"
     xmlns:vm="clr-namespace:ProxyControl.ViewModels"
     Title="Proxy Control"
     Width="1200"
@@ -1629,6 +1630,11 @@
                             FontSize="13"
                             ToolTip="Expand or collapse the proxy panel" />
                     </Grid>
+
+                    <views:SubscriptionsSidebarControl
+                        Grid.Row="1"
+                        DataContext="{Binding SubscriptionsVm}"
+                        Visibility="{Binding DataContext.IsProxyPanelExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
 
 
 

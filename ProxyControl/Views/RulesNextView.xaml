@@ -1,0 +1,190 @@
+<UserControl x:Class="ProxyControl.Views.RulesNextView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:vm="clr-namespace:ProxyControl.ViewModels"
+             mc:Ignorable="d"
+             d:DesignHeight="640" d:DesignWidth="960">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- PendingRestart Banner -->
+        <Border Grid.Row="0"
+                Margin="0,0,0,10"
+                Padding="12,8"
+                CornerRadius="6"
+                Background="#33F59E0B"
+                BorderBrush="#F59E0B"
+                BorderThickness="1"
+                Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right"
+                        Content="Применить изменения"
+                        Command="{Binding ApplyPendingChangesCommand}"
+                        Padding="12,6"
+                        Margin="12,0,0,0"
+                        FontWeight="SemiBold"/>
+                <StackPanel>
+                    <TextBlock Text="Ожидается применение изменений (PendingRestart)" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding PendingRestartSummary}" Opacity="0.85" TextWrapping="Wrap"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main 2-column layout: Groups/Apps Tree + Conflicts/Simulator -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.2*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Multi-level Groups & Apps -->
+            <Border Grid.Column="0" Padding="10" CornerRadius="6" BorderBrush="#33FFFFFF" BorderThickness="1">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <DockPanel LastChildFill="True" Margin="0,0,0,6">
+                            <CheckBox DockPanel.Dock="Right"
+                                      Content="Немедленное переприменение v3.5.0"
+                                      IsChecked="{Binding IsImmediateMode}"
+                                      VerticalAlignment="Center"/>
+                            <TextBlock Text="Группы и приложения (единый политический родитель)"
+                                       FontSize="14" FontWeight="SemiBold"/>
+                        </DockPanel>
+
+                        <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right"
+                                    Content="+ Группа/подгруппа"
+                                    Command="{Binding AddGroupCommand}"
+                                    Padding="10,4"
+                                    Margin="6,0,0,0"/>
+                            <TextBox Text="{Binding NewGroupName, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="6,4"
+                                     ToolTip="Имя новой группы или подгруппы (будет создана внутри выбранной группы)"/>
+                        </DockPanel>
+                    </StackPanel>
+
+                    <TreeView ItemsSource="{Binding RootGroups}"
+                              SelectedItemChanged="GroupTree_SelectedItemChanged">
+                        <TreeView.ItemTemplate>
+                            <HierarchicalDataTemplate DataType="{x:Type vm:GroupTreeItemViewModel}"
+                                                      ItemsSource="{Binding Children}">
+                                <StackPanel Margin="2">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <ItemsControl ItemsSource="{Binding Apps}" Margin="12,2,0,2">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:AppPolicyItemViewModel}">
+                                                <StackPanel Orientation="Horizontal" Margin="0,2">
+                                                    <TextBlock Text="{Binding DisplayName}" Width="140" VerticalAlignment="Center"/>
+                                                    <CheckBox Content="LAN-only"
+                                                              IsChecked="{Binding IsLanOnly, Mode=OneWay}"
+                                                              Command="{Binding DataContext.ToggleAppLanOnlyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                              CommandParameter="{Binding}"
+                                                              Margin="6,0"/>
+                                                    <ComboBox ItemsSource="{Binding DataContext.AvailableTransports, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                              SelectedItem="{Binding TransportOverride}"
+                                                              Width="105"
+                                                              Margin="6,0,0,0"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </HierarchicalDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                </DockPanel>
+            </Border>
+
+            <!-- Right: Conflicts + Simulator -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Conflicts Panel -->
+                <Border Grid.Row="0" Padding="10" CornerRadius="6" BorderBrush="#33FFFFFF" BorderThickness="1">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top"
+                                   Text="Конфликты политики (Conflict / Block)"
+                                   FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <ListBox ItemsSource="{Binding Conflicts}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:PolicyConflictItemViewModel}">
+                                    <StackPanel Margin="4">
+                                        <TextBlock Text="{Binding Code}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Opacity="0.85"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                            <ComboBox ItemsSource="{Binding ConflictingRuleIds}"
+                                                      SelectedItem="{Binding ManualWinnerRuleId}"
+                                                      Width="140"/>
+                                            <Button Content="Выбрать победителя"
+                                                    Command="{Binding DataContext.ResolveConflictCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Margin="6,0,0,0"
+                                                    Padding="8,3"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+
+                <!-- Simulator: Почему это решение? -->
+                <Border Grid.Row="2" Padding="10" CornerRadius="6" BorderBrush="#33FFFFFF" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="Симулятор: Почему это решение?" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Text="{Binding SimulatorAppId, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="6,4" ToolTip="AppId (например, chrome.exe)"/>
+                            <TextBox Grid.Column="2" Text="{Binding SimulatorDestination, UpdateSourceTrigger=PropertyChanged}"
+                                     Padding="6,4" ToolTip="Домен или IP (например, 1.1.1.1)"/>
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <ComboBox ItemsSource="{Binding AvailableZones}"
+                                      SelectedItem="{Binding SimulatorZone}"
+                                      Width="100"/>
+                            <CheckBox Content="Через локальный proxy endpoint"
+                                      IsChecked="{Binding SimulatorViaLocalProxyEndpoint}"
+                                      VerticalAlignment="Center"
+                                      Margin="10,0"/>
+                            <Button Content="Проверить"
+                                    Command="{Binding SimulateCommand}"
+                                    Padding="10,4"/>
+                        </StackPanel>
+
+                        <Border Margin="0,8,0,0" Padding="8" CornerRadius="4" Background="#1AFFFFFF">
+                            <StackPanel>
+                                <TextBlock Text="{Binding SimulationResult.Action, StringFormat='Маршрут: {0}'}" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SimulationResult.WinningLevel, StringFormat='Уровень приоритета: {0}'}"/>
+                                <TextBlock Text="{Binding SimulationResult.WinningRuleId, StringFormat='Правило/группа: {0}'}"/>
+                                <TextBlock Text="{Binding SimulationResult.Explanation}" TextWrapping="Wrap" Opacity="0.9"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Status -->
+        <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" Margin="0,8,0,0" Opacity="0.8"/>
+    </Grid>
+</UserControl>

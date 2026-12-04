@@ -31,6 +31,7 @@ namespace ProxyControl.ViewModels
     public class MainViewModel : INotifyPropertyChanged
     {
         private readonly INetworkCoordinator _networkCoordinator;
+        public SubscriptionsViewModel SubscriptionsVm { get; }
         private readonly TcpProxyService _proxyService;
         private readonly DnsProxyService _dnsProxyService;
         private readonly TunService _tunService;
@@ -2116,6 +2117,8 @@ namespace ProxyControl.ViewModels
         public MainViewModel(INetworkCoordinator? coordinator)
         {
             _networkCoordinator = coordinator ?? NetworkCoordinatorFactory.CreateInProcess();
+            SubscriptionsVm = new SubscriptionsViewModel(_networkCoordinator);
+            SubscriptionsVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
             _trafficMonitorService.OverallStatsUpdated += OnOverallStatsUpdated;
