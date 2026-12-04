@@ -52,6 +52,8 @@ namespace ProxyControl.Models
         public bool IsWebRtcBlockingEnabled { get; set; } = true;
         public bool IsTunMode { get; set; } = false;
         public bool IsSystemProxyEnabled { get; set; } = true;
+        public int LocalProxyPort { get; set; } = 8000;
+        public bool UseImmediateRuleReapplyV350 { get; set; } = false;
         // Null indicates a settings file created before explicit routing modes.
         public ProxyRoutingMode? RoutingMode { get; set; }
         public bool UseAdvancedLogFilters { get; set; } = false;

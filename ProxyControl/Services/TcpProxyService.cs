@@ -1,3 +1,4 @@
+using ProxyControl.Contracts;
 using ProxyControl.Helpers;
 using ProxyControl.Models;
 using System;
@@ -48,8 +49,53 @@ namespace ProxyControl.Services
         private bool _isSystemProxyEnabled = true;
         private readonly ProcessMonitorService _processMonitor;
         private readonly TrafficMonitorService _trafficMonitor;
-        private const int LocalPort = 8000;
+        private int _localPort = 8000;
+        private INetworkCoordinator? _coordinator;
         private const int BufferSize = 81920; // 80KB for better throughput
+
+        public int LocalPort
+        {
+            get => _localPort;
+            set => _localPort = value is >= 0 and <= 65535 ? value : 8000;
+        }
+
+        public int ListeningPort => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? _localPort;
+        public IPAddress BindAddress { get; set; } = IPAddress.Any;
+        public bool AllowHeaderAppOverride { get; set; } = false;
+        public bool EnableSystemProxyManagement { get; set; } = true;
+        public bool UseImmediateRuleReapplyV350 { get; set; } = false;
+
+        public void AttachCoordinator(INetworkCoordinator? coordinator)
+        {
+            if (_coordinator != null)
+            {
+                _coordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
+            }
+
+            _coordinator = coordinator;
+            if (_coordinator != null)
+            {
+                if (_coordinator.LocalProxyPort is >= 1 and <= 65535 && _localPort == 8000)
+                {
+                    _localPort = _coordinator.LocalProxyPort;
+                }
+                _coordinator.PolicyChanged += OnCoordinatorPolicyChanged;
+            }
+        }
+
+        private void OnCoordinatorPolicyChanged()
+        {
+            if (!_isRunning) return;
+            bool immediate = _coordinator?.RuleApplicationMode == RuleApplicationMode.ImmediateV350 || UseImmediateRuleReapplyV350;
+            if (immediate)
+            {
+                EnforceActiveConnectionPolicies("immediate policy reapply");
+            }
+            else
+            {
+                EnforceBlockedActiveConnectionsOnly("immediate BlockOverlay");
+            }
+        }
         private const int MaxHeaderSize = 16 * 1024;
         private const int SpeedProbeMinBytes = 256 * 1024;
         private const int SpeedProbeMaxBytes = 10 * 1024 * 1024;
@@ -153,22 +199,37 @@ namespace ProxyControl.Services
             _isWebRtcBlockingEnabled = config.IsWebRtcBlockingEnabled;
             _isTunMode = config.IsTunMode;
             _isSystemProxyEnabled = config.IsSystemProxyEnabled;
+            UseImmediateRuleReapplyV350 = config.UseImmediateRuleReapplyV350;
+            if (config.LocalProxyPort is >= 1 and <= 65535)
+            {
+                _localPort = config.LocalProxyPort;
+            }
             _routingFingerprint = nextRoutingFingerprint;
 
             try
             {
-                if (_isRunning)
+                if (_isRunning && EnableSystemProxyManagement)
                 {
                     if (_isSystemProxyEnabled)
-                        SystemProxyHelper.EnforceSystemProxy("127.0.0.1", LocalPort);
+                        SystemProxyHelper.EnforceSystemProxy("127.0.0.1", ListeningPort);
                     else if (wasSystemProxyEnabled)
                         SystemProxyHelper.RestoreSystemProxy();
                 }
 
                 if (shouldHardDisconnect)
                 {
-                    _logger.Debug("Schedule", "Hard-disconnecting active sessions due to routing/rule change.");
-                    DisconnectAllClients();
+                    bool immediate = UseImmediateRuleReapplyV350
+                        || _coordinator?.RuleApplicationMode == RuleApplicationMode.ImmediateV350;
+                    if (immediate)
+                    {
+                        _logger.Debug("Schedule", "Hard-disconnecting active sessions due to ImmediateV350 routing/rule change.");
+                        DisconnectAllClients();
+                    }
+                    else
+                    {
+                        _logger.Debug("Schedule", "PendingRestart mode: preserving Direct/Proxy sessions, enforcing immediate Block rules only.");
+                        EnforceBlockedActiveConnectionsOnly("immediate block change");
+                    }
                 }
             }
             catch { }
@@ -247,13 +308,13 @@ namespace ProxyControl.Services
             _isRunning = true;
             try
             {
-                _listener = new TcpListener(IPAddress.Any, LocalPort);
+                _listener = new TcpListener(BindAddress, _localPort);
                 _listener.Start();
-                _logger.Info("Proxy", $"Proxy started on port {LocalPort}");
+                _logger.Info("Proxy", $"Proxy started on port {ListeningPort}");
 
-                if (_isSystemProxyEnabled)
+                if (_isSystemProxyEnabled && EnableSystemProxyManagement)
                 {
-                    SystemProxyHelper.SetSystemProxy(true, "127.0.0.1", LocalPort);
+                    SystemProxyHelper.SetSystemProxy(true, "127.0.0.1", ListeningPort);
                 }
 
                 Task.Run(() => AcceptClientsLoop());
@@ -283,12 +344,19 @@ namespace ProxyControl.Services
 
                         if (!_isRunning || token.IsCancellationRequested) break;
 
-                        if (_isSystemProxyEnabled)
+                        if (_isSystemProxyEnabled && EnableSystemProxyManagement)
                         {
-                            SystemProxyHelper.EnforceSystemProxy("127.0.0.1", LocalPort);
+                            SystemProxyHelper.EnforceSystemProxy("127.0.0.1", ListeningPort);
                         }
 
-                        EnforceActiveConnectionPolicies("schedule/rule change");
+                        if (UseImmediateRuleReapplyV350 || _coordinator?.RuleApplicationMode == RuleApplicationMode.ImmediateV350)
+                        {
+                            EnforceActiveConnectionPolicies("schedule/rule change");
+                        }
+                        else
+                        {
+                            EnforceBlockedActiveConnectionsOnly("schedule/BlockOverlay check");
+                        }
                     }
                     catch (OperationCanceledException) { break; }
                     catch { }
@@ -307,6 +375,23 @@ namespace ProxyControl.Services
                 if (!ShouldTerminateConnection(ctx, decision)) continue;
 
                 _logger.Debug("Schedule", $"Terminating active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
+                ctx.Cts?.Cancel();
+                ForceClose(ctx.Client);
+                ForceClose(ctx.Remote);
+            }
+        }
+
+        private void EnforceBlockedActiveConnectionsOnly(string reason)
+        {
+            foreach (var kvp in _activeClients)
+            {
+                var ctx = kvp.Value;
+                if (string.IsNullOrEmpty(ctx.AppName) || string.IsNullOrEmpty(ctx.Host)) continue;
+
+                var decision = ResolveAction(ctx.AppName, ctx.Host);
+                if (decision.Action != RuleAction.Block) continue;
+
+                _logger.Debug("Schedule", $"Terminating blocked active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
                 ctx.Cts?.Cancel();
                 ForceClose(ctx.Client);
                 ForceClose(ctx.Remote);
@@ -403,20 +488,23 @@ namespace ProxyControl.Services
             DisconnectAllClients();
             try { _listener?.Stop(); } catch { }
 
-            // Restoration is ownership-aware, so it is always safe and also cleans
-            // up a proxy left behind while switching between normal and TUN modes.
-            SystemProxyHelper.RestoreSystemProxy();
+            if (EnableSystemProxyManagement)
+            {
+                // Restoration is ownership-aware, so it is always safe and also cleans
+                // up a proxy left behind while switching between normal and TUN modes.
+                SystemProxyHelper.RestoreSystemProxy();
+            }
 
             _logger.Info("Proxy", "Proxy stopped");
         }
 
         public void EnforceSystemProxy()
         {
-            if (!_isRunning) return;
+            if (!_isRunning || !EnableSystemProxyManagement) return;
 
             if (_isSystemProxyEnabled)
             {
-                SystemProxyHelper.EnforceSystemProxy("127.0.0.1", LocalPort);
+                SystemProxyHelper.EnforceSystemProxy("127.0.0.1", ListeningPort);
             }
         }
 
@@ -623,16 +711,12 @@ namespace ProxyControl.Services
                     return;
                 }
 
-                /* STUN BLOCKED
-                // Block WebRTC STUN/TURN servers to prevent IP leaks
-                if (_isWebRtcBlockingEnabled && StunServers.Contains(targetHost))
+                if (AllowHeaderAppOverride && TryExtractHeaderAppOverride(headerStr, out string headerApp))
                 {
-                    _logger.Warning("WebRTC", $"Blocked connection to STUN/TURN server: {targetHost}");
-                    return;
+                    processName = headerApp;
                 }
-                */
 
-                var decision = ResolveAction(processName, targetHost);
+                var decision = ResolveActionWithReason(processName, targetHost, targetPort, isConnectMethod ? "HTTPS" : "HTTP");
                 ctx.AppName = processName;
                 ctx.Host = targetHost;
                 ctx.InitialAction = decision.Action;
@@ -645,7 +729,7 @@ namespace ProxyControl.Services
                 {
                     if (decision.BlockDir == BlockDirection.Both)
                     {
-                        logResult = "BLOCKED";
+                        logResult = string.IsNullOrEmpty(decision.ReasonCode) ? "BLOCKED" : $"BLOCKED ({decision.ReasonCode})";
                         logColor = "#FF5555";
                     }
                     else
@@ -685,7 +769,14 @@ namespace ProxyControl.Services
                 if (decision.Proxy != null)
                     _logger.Debug("Proxy", $"  ↳ Routing via {decision.Proxy.Name} [{decision.Proxy.Type}]: {decision.Proxy.Endpoint} ({decision.Proxy.CountryCode ?? "?"})");
 
-                if (decision.Action == RuleAction.Block && decision.BlockDir == BlockDirection.Both) return;
+                if (decision.Action == RuleAction.Block && decision.BlockDir == BlockDirection.Both)
+                {
+                    string reasonText = !string.IsNullOrWhiteSpace(decision.ReasonCode)
+                        ? $"Blocked by policy ({decision.ReasonCode}): {decision.Explanation}"
+                        : $"Blocked by policy for {targetHost}:{targetPort}.";
+                    await SendHttpErrorResponseAsync(clientStream, 403, "Forbidden", reasonText, CancellationToken.None);
+                    return;
+                }
 
                 ProxyItem? targetProxy = decision.Proxy;
                 TcpClient? remoteServer = null;
@@ -848,9 +939,14 @@ namespace ProxyControl.Services
             }
             catch { }
 
-            ImageSource? icon = !string.IsNullOrEmpty(processPath)
-                ? IconHelper.GetIconByPath(processPath, processName)
-                : IconHelper.GetIconByProcessName(processName);
+            ImageSource? icon = null;
+            try
+            {
+                icon = !string.IsNullOrEmpty(processPath)
+                    ? IconHelper.GetIconByPath(processPath, processName)
+                    : IconHelper.GetIconByProcessName(processName);
+            }
+            catch { }
             return (processName, processPath, icon);
         }
 
@@ -985,6 +1081,16 @@ namespace ProxyControl.Services
 
         private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir) ResolveAction(string app, string host)
         {
+            var detailed = ResolveActionWithReason(app, host, 0, "TCP");
+            return (detailed.Action, detailed.Proxy, detailed.BlockDir);
+        }
+
+        private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir, string? ReasonCode, string? Explanation) ResolveActionWithReason(
+            string app,
+            string host,
+            int port,
+            string protocol)
+        {
             // WebRTC Protection: Spoof/Block STUN/TURN servers to prevent IP leaks
             if (_isWebRtcBlockingEnabled && IsStunServer(host))
             {
@@ -992,53 +1098,148 @@ namespace ProxyControl.Services
 
                 if (webRtcProxy != null)
                 {
-                    // Spoof: Route STUN/TURN through Proxy
-                    // _logger.Debug("WebRTC", $"Spoofing STUN/TURN server: {host} via {webRtcProxy.IpAddress}");
-                    return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both);
+                    return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both, "WebRtcSpoof", "Routed STUN/TURN via proxy.");
                 }
 
                 _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
-                return (RuleAction.Block, null, BlockDirection.Both);
+                return (RuleAction.Block, null, BlockDirection.Both, "WebRtcBlocked", "Blocked STUN/TURN server without active proxy.");
+            }
+
+            // Coordinator-driven policy evaluation (ADR 0002 / 0005 / 0007: Default Deny + BlackList/WhiteList + BlockOverlay + LAN-only + fail-closed)
+            if (_coordinator != null)
+            {
+                string zone = ClassifyNetworkZone(host);
+                CoordinatorSimulationResultDto sim = _coordinator.EvaluateConnection(new PolicySimulateRequestDto
+                {
+                    AppId = app,
+                    Destination = host,
+                    Zone = zone,
+                    ViaLocalProxyEndpoint = true
+                });
+
+                if (string.Equals(sim.Action, "Block", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
+                    {
+                        TimestampUtc = DateTimeOffset.UtcNow,
+                        AppId = app,
+                        Destination = host,
+                        Port = port,
+                        Protocol = protocol,
+                        Transport = sim.EffectiveTransport,
+                        ReasonCode = sim.ReasonCode,
+                        Explanation = sim.Explanation
+                    });
+                    return (RuleAction.Block, null, BlockDirection.Both, sim.ReasonCode, sim.Explanation);
+                }
+
+                if (string.Equals(sim.Action, "Proxy", StringComparison.OrdinalIgnoreCase))
+                {
+                    ProxyItem? targetProxy = !string.IsNullOrWhiteSpace(sim.ProfileId)
+                        ? _localProxies.FirstOrDefault(p => p.IsEnabled && string.Equals(p.Id, sim.ProfileId, StringComparison.OrdinalIgnoreCase))
+                        : GetMainProxy();
+
+                    // Fail-closed: NEVER fall back to Direct if proxy profile is missing or disabled!
+                    if (targetProxy == null)
+                    {
+                        _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
+                        {
+                            TimestampUtc = DateTimeOffset.UtcNow,
+                            AppId = app,
+                            Destination = host,
+                            Port = port,
+                            Protocol = protocol,
+                            Transport = sim.EffectiveTransport,
+                            ReasonCode = "MissingOrDisabledProxyProfile",
+                            Explanation = $"Proxy profile '{sim.ProfileId}' is missing or disabled; hidden Direct fallback is forbidden."
+                        });
+                        return (RuleAction.Block, null, BlockDirection.Both, "MissingOrDisabledProxyProfile", "Proxy profile missing or disabled (fail-closed).");
+                    }
+
+                    return (RuleAction.Proxy, targetProxy, BlockDirection.Both, sim.ReasonCode, sim.Explanation);
+                }
+
+                return (RuleAction.Direct, null, BlockDirection.Both, sim.ReasonCode, sim.Explanation);
             }
 
             var mainProxy = GetMainProxy();
 
             if (_currentMode == RuleMode.BlackList)
             {
-                // Fix for Scenario A (sing-box routing):
-                // If the incoming connection is from sing-box (TUN), it means sing-box already decided to proxy this traffic.
-                // We should trust it and not re-evaluate rules that might block it (e.g. if we can't identify the original process).
                 if (app.Contains("sing-box", StringComparison.OrdinalIgnoreCase) || app.Contains("System/TUN", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
+                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both, null, null);
                 }
 
                 if (_fastBlackIndex.Match(app, host, DateTime.Now, out var matchedRule))
                 {
-                    return GetRuleDecision(matchedRule!, mainProxy);
+                    var d = GetRuleDecision(matchedRule!, mainProxy);
+                    return (d.Item1, d.Item2, d.Item3, null, null);
                 }
 
-                if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
-                return (RuleAction.Direct, null, BlockDirection.Both);
+                if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both, null, null);
+                return (RuleAction.Direct, null, BlockDirection.Both, null, null);
             }
             else
             {
-                // Fix for Scenario A (sing-box routing):
-                // In Whitelist mode, if sing-box routed traffic here, it matched a whitelist rule in sing-box.
-                // We MUST proxy it upstream. If we default to Direct here (because we see "sing-box" instead of "Chrome"),
-                // we bypass the upstream proxy, breaking the user's intent.
                 if (app.Contains("sing-box", StringComparison.OrdinalIgnoreCase) || app.Contains("System/TUN", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
+                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both, null, null);
                 }
 
                 if (_fastWhiteIndex.Match(app, host, DateTime.Now, out var matchedRule))
                 {
-                    return GetRuleDecision(matchedRule!, mainProxy);
+                    var d = GetRuleDecision(matchedRule!, mainProxy);
+                    return (d.Item1, d.Item2, d.Item3, null, null);
                 }
 
-                return (RuleAction.Direct, null, BlockDirection.Both);
+                return (RuleAction.Direct, null, BlockDirection.Both, null, null);
             }
+        }
+
+        private static bool TryExtractHeaderAppOverride(string headerStr, out string appName)
+        {
+            appName = string.Empty;
+            using var reader = new StringReader(headerStr);
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                if (line.StartsWith("X-ProxyControl-App:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string val = line.Substring("X-ProxyControl-App:".Length).Trim();
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        appName = val;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static string ClassifyNetworkZone(string host)
+        {
+            if (string.IsNullOrWhiteSpace(host)) return "Internet";
+            if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)) return "Loopback";
+
+            if (IPAddress.TryParse(host, out IPAddress? ip))
+            {
+                if (IPAddress.IsLoopback(ip)) return "Loopback";
+                if (ip.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    byte[] b = ip.GetAddressBytes();
+                    if (b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254))
+                    {
+                        return "Lan";
+                    }
+                }
+                else if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal)
+                {
+                    return "Lan";
+                }
+            }
+
+            return "Internet";
         }
 
         private ProxyItem? GetMainProxy()

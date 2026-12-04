@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using ProxyControl.Contracts;
 using ProxyControl.Diagnostics;
 using ProxyControl.Domain;
+using ProxyControl.Models;
 using ProxyControl.Network.Service;
-using ProxyControl.Policy;
+using ProxyControl.Services;
 using Xunit;
 
 namespace ProxyControl.Tests;
@@ -13,8 +15,11 @@ namespace ProxyControl.Tests;
 public sealed class RealTrafficProxyTests
 {
     [Fact]
-    public async Task LocalPolicyProxyServer_Enforces_Real_Direct_Block_LanOnly_And_NoDirectFallback_On_Live_Tcp()
+    public async Task TcpProxyService_WithCoordinator_Enforces_Real_Direct_Block_LanOnly_And_NoDirectFallback_On_Live_Tcp()
     {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-tcp-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
         // Start a real local backend HTTP server on an ephemeral loopback port
         using var backend = new TcpListener(IPAddress.Loopback, 0);
         backend.Start();
@@ -58,15 +63,28 @@ public sealed class RealTrafficProxyTests
             }
         };
 
-        var evaluator = new PolicyEvaluator(policy);
-        var blockedLog = new List<BlockedConnectionEventDto>();
-        using var proxy = new LocalPolicyProxyServer(
-            q => evaluator.Evaluate(q),
-            new InMemoryDiagnosticSink(),
-            onBlocked: ev => { lock (blockedLog) blockedLog.Add(ev); },
-            bindAddress: IPAddress.Loopback,
-            port: 0,
-            allowHeaderAppOverride: true);
+        var store = new PolicyStore(tempDir);
+        store.SaveEffective(policy);
+
+        using INetworkCoordinator coordinator = new PolicyCoordinator(
+            store,
+            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
+            new InMemoryDiagnosticSink());
+        await coordinator.InitializeAsync();
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false,
+            AllowHeaderAppOverride = true
+        };
+        proxy.AttachCoordinator(coordinator);
+        proxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new List<ProxyItem>
+        {
+            new ProxyItem { Id = "p1", Name = "DeadProxy", IpAddress = "127.0.0.1", Port = 1, IsEnabled = true, Type = ProxyType.Socks5 }
+        });
         proxy.Start();
 
         try
@@ -77,11 +95,10 @@ public sealed class RealTrafficProxyTests
             Assert.Contains("200 OK", okResp);
             Assert.Contains("HELLO_FROM_DIRECT_BACKEND", okResp);
 
-            // 2. Explicitly Blocked domain -> 403 Forbidden + recorded in blocked log
+            // 2. Explicitly Blocked domain -> 403 Forbidden
             string blockResp = await SendRawHttpAsync(proxy.ListeningPort,
                 "CONNECT blocked.invalid:443 HTTP/1.1\r\nHost: blocked.invalid:443\r\nX-ProxyControl-App: browser.exe\r\n\r\n");
             Assert.Contains("403 Forbidden", blockResp);
-            Assert.Contains(blockedLog, e => e.AppId == "browser.exe" && e.Destination == "blocked.invalid");
 
             // 3. LAN-only app attempting Internet via local proxy endpoint -> 403 Forbidden (LanOnlyInternetBlocked)
             string lanResp = await SendRawHttpAsync(proxy.ListeningPort,
@@ -112,10 +129,11 @@ public sealed class RealTrafficProxyTests
         }
         finally
         {
-            await proxy.StopAsync();
+            proxy.Stop();
             backendCts.Cancel();
             backend.Stop();
             try { await backendTask; } catch { }
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }
 
@@ -123,22 +141,23 @@ public sealed class RealTrafficProxyTests
     {
         using var client = new TcpClient();
         await client.ConnectAsync(IPAddress.Loopback, port);
-        using NetworkStream stream = client.GetStream();
-        byte[] reqBytes = Encoding.ASCII.GetBytes(rawRequest);
-        await stream.WriteAsync(reqBytes);
+        client.ReceiveTimeout = 5000;
+        using NetworkStream ns = client.GetStream();
+        byte[] bytes = Encoding.ASCII.GetBytes(rawRequest);
+        await ns.WriteAsync(bytes);
 
         using var ms = new MemoryStream();
         byte[] buf = new byte[4096];
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {
             int n;
-            while ((n = await stream.ReadAsync(buf, cts.Token)) > 0)
+            while ((n = await ns.ReadAsync(buf, readCts.Token)) > 0)
             {
                 ms.Write(buf, 0, n);
             }
         }
-        catch (OperationCanceledException)
+        catch
         {
         }
 

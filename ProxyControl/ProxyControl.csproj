@@ -39,6 +39,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\src\ProxyControl.Contracts\ProxyControl.Contracts.csproj" />
+    <ProjectReference Include="..\src\ProxyControl.Diagnostics\ProxyControl.Diagnostics.csproj" />
+    <ProjectReference Include="..\src\ProxyControl.Domain\ProxyControl.Domain.csproj" />
+    <ProjectReference Include="..\src\ProxyControl.Network.Service\ProxyControl.Network.Service.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="proxy.ico">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Resource>

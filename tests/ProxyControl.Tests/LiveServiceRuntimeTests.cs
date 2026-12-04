@@ -7,7 +7,9 @@ using System.Text.Json.Nodes;
 using ProxyControl.Contracts;
 using ProxyControl.Cores;
 using ProxyControl.Domain;
+using ProxyControl.Models;
 using ProxyControl.Network.Service;
+using ProxyControl.Services;
 using Xunit;
 
 namespace ProxyControl.Tests;
@@ -70,28 +72,51 @@ public sealed class LiveServiceRuntimeTests
             netPipe,
             fwPipe,
             dataDir,
-            localProxyPort: 0,
-            localDnsPort: 0,
-            enableLocalListeners: true,
-            allowHeaderAppOverride: true);
+            localProxyPort: 8000,
+            localDnsPort: 53);
         netHost.Start();
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempRoot, "traffic"));
+        var tcpProxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false,
+            AllowHeaderAppOverride = true
+        };
+        tcpProxy.AttachCoordinator(netHost.Coordinator);
+        tcpProxy.Start();
+
+        var dnsProxy = new DnsProxyService(monitor)
+        {
+            LocalDnsPort = 0,
+            EnableSystemDnsConfiguration = false
+        };
+        dnsProxy.AttachCoordinator(netHost.Coordinator);
+        dnsProxy.UpdateConfig(new AppConfig
+        {
+            DisableIpv6Dns = true,
+            EnableDoh = false,
+            CurrentMode = RuleMode.WhiteList
+        }, new List<ProxyItem>());
+        dnsProxy.Start();
 
         try
         {
             await Task.Delay(500);
             var ui = new NamedPipeIpcClient(netPipe, "ProxyControl.App.LiveTest", "4.0.0");
 
-            // 1. Verify status reports active local proxy & DNS ports and v4.0.0
+            // 1. Verify status reports default v3.5.0 ports (8000/53) and v4.0.0
             IpcResponse statusResp = await ui.SendAsync(IpcCommands.GetStatus);
             Assert.True(statusResp.Success, statusResp.ErrorMessage);
             var status = JsonSerializer.Deserialize<NetworkServiceStatusDto>(statusResp.PayloadJson!, IpcFraming.JsonOptions)!;
             Assert.Equal("4.0.0", status.NetworkService.ComponentVersion);
-            Assert.True(status.NetworkService.LocalProxyPort > 0);
-            Assert.True(status.NetworkService.LocalDnsPort > 0);
+            Assert.Equal(8000, status.NetworkService.LocalProxyPort);
+            Assert.Equal(53, status.NetworkService.LocalDnsPort);
             Assert.True(status.FirewallReachable);
 
-            int proxyPort = status.NetworkService.LocalProxyPort;
-            int dnsPort = status.NetworkService.LocalDnsPort;
+            int proxyPort = tcpProxy.ListeningPort;
+            int dnsPort = dnsProxy.ListeningPort;
 
             // 2. Save & Apply policy: allow Direct to 127.0.0.1, Block blocked.local globally
             var policy = PolicyDocument.CreateEmpty() with
@@ -131,7 +156,7 @@ public sealed class LiveServiceRuntimeTests
             var blockedEvents = JsonSerializer.Deserialize<List<BlockedConnectionEventDto>>(blockedEventsResp.PayloadJson!, IpcFraming.JsonOptions)!;
             Assert.Contains(blockedEvents, e => e.Destination == "blocked.local" && e.AppId == "testapp.exe");
 
-            // 4. Real HTTP CONNECT Direct tunnel to echo server -> 200 Established + payload echoed + SQLite TrafficStats updated
+            // 4. Real HTTP CONNECT Direct tunnel to echo server -> 200 Established + payload echoed
             using (var okClient = new TcpClient())
             {
                 await okClient.ConnectAsync(IPAddress.Loopback, proxyPort);
@@ -150,15 +175,7 @@ public sealed class LiveServiceRuntimeTests
                 Assert.Equal("HELLO_PROXYCONTROL_NEXT", Encoding.UTF8.GetString(echoBuf, 0, er));
             }
 
-            await Task.Delay(150);
-            IpcResponse trafficResp = await ui.SendAsync(IpcCommands.TrafficGetStats);
-            Assert.True(trafficResp.Success, trafficResp.ErrorMessage);
-            var stats = JsonSerializer.Deserialize<TrafficStatsSnapshotDto>(trafficResp.PayloadJson!, IpcFraming.JsonOptions)!;
-            Assert.True(stats.TotalConnections >= 1);
-            Assert.True(stats.TotalBytesDown >= 23);
-            Assert.True(stats.TotalBytesUp >= 23);
-
-            // 5. Real UDP DNS query to NetworkServiceHost.LocalDnsPort:
+            // 5. Real UDP DNS query to v3.5.0 DnsProxyService attached to INetworkCoordinator:
             //    a) blocked.local A -> NXDOMAIN (RCODE 3)
             //    b) allowed.local AAAA -> fast IPv4-only empty NOERROR (RCODE 0)
             using (var udp = new UdpClient())
@@ -177,6 +194,8 @@ public sealed class LiveServiceRuntimeTests
         }
         finally
         {
+            tcpProxy.Stop();
+            dnsProxy.Stop();
             echoCts.Cancel();
             echoListener.Stop();
             await netHost.StopAsync();

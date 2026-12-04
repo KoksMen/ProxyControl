@@ -57,14 +57,22 @@ namespace ProxyControl.Services
 
         public bool IsLiveMode { get; set; } = true;
 
-        public TrafficMonitorService()
+        public TrafficMonitorService(string? dataDirectory = null)
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _logsPath = Path.Combine(appData, "ProxyManagerApp", "TrafficLogs");
-            if (!Directory.Exists(_logsPath)) Directory.CreateDirectory(_logsPath);
+            if (!string.IsNullOrWhiteSpace(dataDirectory))
+            {
+                _logsPath = dataDirectory;
+                if (!Directory.Exists(_logsPath)) Directory.CreateDirectory(_logsPath);
+            }
+            else
+            {
+                var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                _logsPath = Path.Combine(appData, "ProxyManagerApp", "TrafficLogs");
+                if (!Directory.Exists(_logsPath)) Directory.CreateDirectory(_logsPath);
 
-            var oldLogsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TrafficLogs");
-            MigrateLegacyLogs(oldLogsPath, _logsPath);
+                var oldLogsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TrafficLogs");
+                MigrateLegacyLogs(oldLogsPath, _logsPath);
+            }
 
             _dbPath = Path.Combine(_logsPath, "traffic.db");
             _connectionString = $"Data Source={_dbPath}";
@@ -105,7 +113,7 @@ namespace ProxyControl.Services
 
                 if (IsLiveMode)
                 {
-                    Application.Current.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                    Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
                     {
                         if (!DisplayedProcessList.Any(p => p.ProcessName == name))
                             DisplayedProcessList.Add(newData);
@@ -496,7 +504,7 @@ namespace ProxyControl.Services
         {
             IsLiveMode = true;
             _uiBatchTimer.Start();
-            Application.Current.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
             {
                 DisplayedProcessList.Clear();
                 foreach (var p in _liveProcessStats.Values)

@@ -41,6 +41,12 @@ public enum FirewallProtectionMode
     Disabled = 3
 }
 
+public enum PolicyListMode
+{
+    BlackList = 0,
+    WhiteList = 1
+}
+
 public enum FirewallSystemException
 {
     Dhcp = 0,

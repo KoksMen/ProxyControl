@@ -90,6 +90,9 @@ public sealed class PolicyStateEnvelopeDto
     public List<string> PendingRestartReasons { get; set; } = new List<string>();
     public int ActiveBlockOverlayCount { get; set; }
     public int ConflictCount { get; set; }
+    public RuleApplicationMode RuleApplicationMode { get; set; } = RuleApplicationMode.PendingRestart;
+    public int LocalProxyPort { get; set; } = 8000;
+    public bool AutoRestoredOnStartup { get; set; }
     public string? LastError { get; set; }
 }
 

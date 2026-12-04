@@ -3,6 +3,15 @@ using ProxyControl.Contracts;
 
 namespace ProxyControl.Network.Service;
 
+public sealed record CompletedConnectionInfo(
+    string AppId,
+    string Destination,
+    int Port,
+    string Action,
+    string? ProfileId,
+    long BytesDown,
+    long BytesUp);
+
 /// <summary>
 /// Real SQLite WAL traffic history store (30-day retention) and live byte counters.
 /// </summary>

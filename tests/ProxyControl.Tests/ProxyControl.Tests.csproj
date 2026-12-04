@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\ProxyControl.Cores\ProxyControl.Cores.csproj" />
     <ProjectReference Include="..\..\src\ProxyControl.Updater\ProxyControl.Updater.csproj" />
     <ProjectReference Include="..\..\src\ProxyControl.Network.Service\ProxyControl.Network.Service.csproj" />
+    <ProjectReference Include="..\..\ProxyControl\ProxyControl.csproj" />
   </ItemGroup>
 
 </Project>

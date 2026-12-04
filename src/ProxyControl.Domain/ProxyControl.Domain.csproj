@@ -8,4 +8,8 @@
     <Product>ProxyControl NEXT</Product>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\ProxyControl.Contracts\ProxyControl.Contracts.csproj" />
+  </ItemGroup>
+
 </Project>

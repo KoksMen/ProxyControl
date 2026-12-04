@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using ProxyControl.Contracts;
 using ProxyControl.Models;
 using ProxyControl.Services;
 using ProxyControl.Helpers;
@@ -27,6 +28,7 @@ namespace ProxyControl.ViewModels
 {
     public class MainViewModel : INotifyPropertyChanged
     {
+        private readonly INetworkCoordinator _networkCoordinator;
         private readonly TcpProxyService _proxyService;
         private readonly DnsProxyService _dnsProxyService;
         private readonly TunService _tunService;
@@ -34,6 +36,7 @@ namespace ProxyControl.ViewModels
         private readonly GithubUpdateService _updateService;
         private readonly TrafficMonitorService _trafficMonitorService;
         private readonly SiteIconCacheService _siteIconCacheService;
+        private bool _hasPendingRestart;
 
 
 
@@ -560,6 +563,50 @@ namespace ProxyControl.ViewModels
                 RequestSaveSettings();
             }
         }
+
+        public int LocalProxyPort
+        {
+            get => _config.LocalProxyPort is >= 1 and <= 65535 ? _config.LocalProxyPort : 8000;
+            set
+            {
+                int normalized = value is >= 1 and <= 65535 ? value : 8000;
+                if (_config.LocalProxyPort == normalized) return;
+                _config.LocalProxyPort = normalized;
+                _networkCoordinator.LocalProxyPort = normalized;
+                if (_proxyService != null) _proxyService.LocalPort = normalized;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
+        }
+
+        public bool UseImmediateRuleReapplyV350
+        {
+            get => _config.UseImmediateRuleReapplyV350;
+            set
+            {
+                if (_config.UseImmediateRuleReapplyV350 == value) return;
+                _config.UseImmediateRuleReapplyV350 = value;
+                _networkCoordinator.RuleApplicationMode = value
+                    ? RuleApplicationMode.ImmediateV350
+                    : RuleApplicationMode.PendingRestart;
+                if (_proxyService != null) _proxyService.UseImmediateRuleReapplyV350 = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
+        }
+
+        public bool HasPendingRestart
+        {
+            get => _hasPendingRestart;
+            private set
+            {
+                if (_hasPendingRestart == value) return;
+                _hasPendingRestart = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public ICommand ApplyPendingRestartCommand { get; }
 
         // Grid-based rules UI - Groups as cards
         public IEnumerable<RuleGroupInfo> RuleGroups
@@ -2047,8 +2094,13 @@ namespace ProxyControl.ViewModels
         public ICommand SelectRuleCommand { get; }
 
 
-        public MainViewModel()
+        public MainViewModel() : this(null)
         {
+        }
+
+        public MainViewModel(INetworkCoordinator? coordinator)
+        {
+            _networkCoordinator = coordinator ?? NetworkCoordinatorFactory.CreateInProcess();
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
             _trafficMonitorService.OverallStatsUpdated += OnOverallStatsUpdated;
@@ -2056,12 +2108,17 @@ namespace ProxyControl.ViewModels
             _ = Task.Run(() => ProcessConnectionIconQueueAsync(_connectionIconCts.Token));
             _proxyService = new TcpProxyService(_trafficMonitorService);
             _dnsProxyService = new DnsProxyService(_trafficMonitorService);
+            _proxyService.AttachCoordinator(_networkCoordinator);
+            _dnsProxyService.AttachCoordinator(_networkCoordinator);
+            _networkCoordinator.PolicyChanged += OnCoordinatorPolicyChanged;
             _tunService = new TunService();
             _tunService.TrafficObserved += OnTunTrafficObserved;
 
             _settingsService = new SettingsService();
             _updateService = new GithubUpdateService();
             _config = new AppConfig();
+            ApplyPendingRestartCommand = new RelayCommand(_ => _ = ApplyPendingRestartAsync());
+            _ = InitializeCoordinatorAsync();
 
             _connectionLogTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
@@ -3655,6 +3712,8 @@ namespace ProxyControl.ViewModels
                 IsWebRtcBlockingEnabled = _config.IsWebRtcBlockingEnabled,
                 IsTunMode = _config.IsTunMode,
                 IsSystemProxyEnabled = _config.IsSystemProxyEnabled,
+                LocalProxyPort = LocalProxyPort,
+                UseImmediateRuleReapplyV350 = UseImmediateRuleReapplyV350,
                 RoutingMode = _config.RoutingMode,
                 UseAdvancedLogFilters = _config.UseAdvancedLogFilters,
                 DnsProvider = _config.DnsProvider,
@@ -4948,6 +5007,56 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private async Task InitializeCoordinatorAsync()
+        {
+            try
+            {
+                PolicyStateEnvelopeDto state = await _networkCoordinator.InitializeAsync().ConfigureAwait(false);
+                HasPendingRestart = state.HasPendingRestart;
+                if (state.AutoRestoredOnStartup && state.LocalProxyPort is >= 1 and <= 65535)
+                {
+                    _config.LocalProxyPort = state.LocalProxyPort;
+                    _proxyService.LocalPort = state.LocalProxyPort;
+                    _config.UseImmediateRuleReapplyV350 = state.RuleApplicationMode == RuleApplicationMode.ImmediateV350;
+                    _proxyService.UseImmediateRuleReapplyV350 = _config.UseImmediateRuleReapplyV350;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Coordinator", $"Coordinator initialization warning: {ex.Message}");
+            }
+        }
+
+        private void OnCoordinatorPolicyChanged()
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    PolicyStateEnvelopeDto state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
+                    HasPendingRestart = state.HasPendingRestart;
+                }
+                catch { }
+            });
+        }
+
+        private async Task ApplyPendingRestartAsync()
+        {
+            try
+            {
+                PolicyApplyResponseDto res = await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
+                HasPendingRestart = res.State.HasPendingRestart;
+                if (!res.Success && !string.IsNullOrWhiteSpace(res.ErrorMessage))
+                {
+                    AppLoggerService.Instance.Warning("Coordinator", $"ApplyAndRestart failed: {res.ErrorMessage}");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Error("Coordinator", $"ApplyAndRestart exception: {ex.Message}");
+            }
+        }
+
         public void Cleanup()
         {
             try
@@ -4956,6 +5065,9 @@ namespace ProxyControl.ViewModels
                 _monitorPeriodCts?.Dispose();
                 _monitorPeriodCts = null;
                 _connectionLogTimer.Stop();
+                _networkCoordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
+                _proxyService.AttachCoordinator(null);
+                _dnsProxyService.AttachCoordinator(null);
                 _proxyService.OnConnectionLog -= OnLogReceived;
                 _dnsProxyService.OnConnectionLog -= OnLogReceived;
                 _trafficMonitorService.ConnectionCreated -= OnMonitorConnectionCreated;
@@ -4966,6 +5078,7 @@ namespace ProxyControl.ViewModels
                 _proxyService?.Stop();
                 _dnsProxyService?.Stop();
                 _tunService?.Stop();
+                _networkCoordinator.Dispose();
                 _siteIconCacheService.Dispose();
             }
             catch { }

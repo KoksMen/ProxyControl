@@ -1,3 +1,4 @@
+using ProxyControl.Contracts;
 using ProxyControl.Models;
 using System;
 using System.Collections.Concurrent;
@@ -15,12 +16,47 @@ namespace ProxyControl.Services
 {
     public class DnsProxyService
     {
-        private const int LocalDnsPort = 53;
+        private int _localDnsPort = 53;
         private int RemoteDnsPort = 53;
         private string _remoteDnsHost = "8.8.8.8";
         private string _fallbackDnsHost = "1.1.1.1";
         private AppConfig _config = new AppConfig();
         private string _lastAppliedDnsConfigSignature = string.Empty;
+        private INetworkCoordinator? _coordinator;
+
+        public int LocalDnsPort
+        {
+            get => _localDnsPort;
+            set => _localDnsPort = value is >= 0 and <= 65535 ? value : 53;
+        }
+
+        public int UpstreamDnsPort
+        {
+            get => RemoteDnsPort;
+            set => RemoteDnsPort = value is >= 1 and <= 65535 ? value : 53;
+        }
+
+        public int ListeningPort => (_udpListener?.Client?.LocalEndPoint as IPEndPoint)?.Port ?? _localDnsPort;
+        public bool EnableSystemDnsConfiguration { get; set; } = true;
+
+        public void AttachCoordinator(INetworkCoordinator? coordinator)
+        {
+            if (_coordinator != null)
+            {
+                _coordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
+            }
+
+            _coordinator = coordinator;
+            if (_coordinator != null)
+            {
+                _coordinator.PolicyChanged += OnCoordinatorPolicyChanged;
+            }
+        }
+
+        private void OnCoordinatorPolicyChanged()
+        {
+            _dnsCache.Clear();
+        }
 
         private UdpClient? _udpListener;
         private bool _isRunning;
@@ -164,7 +200,7 @@ namespace ProxyControl.Services
 
             ClearConnectionPool();
 
-            if (_isRunning)
+            if (_isRunning && EnableSystemDnsConfiguration)
             {
                 ApplySystemDnsIfNeeded(force: false);
             }
@@ -198,11 +234,14 @@ namespace ProxyControl.Services
             {
                 // ИСПРАВЛЕНО: Вернул Loopback (127.0.0.1). 
                 // Any (0.0.0.0) часто блокируется фаерволом Windows для пользовательских приложений.
-                _udpListener = new UdpClient(new IPEndPoint(IPAddress.Loopback, LocalDnsPort));
+                _udpListener = new UdpClient(new IPEndPoint(IPAddress.Loopback, _localDnsPort));
                 _isRunning = true;
                 _cts = new CancellationTokenSource();
 
-                ApplySystemDnsIfNeeded(force: true);
+                if (EnableSystemDnsConfiguration)
+                {
+                    ApplySystemDnsIfNeeded(force: true);
+                }
 
                 Task.Run(ListenLoop, _cts.Token);
 
@@ -230,7 +269,10 @@ namespace ProxyControl.Services
             _udpListener = null;
 
             ClearConnectionPool();
-            SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+            if (EnableSystemDnsConfiguration)
+            {
+                SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+            }
         }
 
         private void CleanupStaleConnections()
@@ -299,6 +341,27 @@ namespace ProxyControl.Services
                 if (!TryParseQuestion(dnsQuery, out string domain, out ushort qtype, out int questionEndOffset))
                 {
                     await ForwardDnsDirectly(dnsQuery, clientEndpoint, cacheKey: null);
+                    return;
+                }
+
+                // Coordinator Global Block / Immediate BlockOverlay check -> instant NXDOMAIN (RCODE=3)
+                if (_coordinator != null && string.Equals(_coordinator.EvaluateDomainAction(domain), "Block", StringComparison.OrdinalIgnoreCase))
+                {
+                    byte[] nxdomain = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: 3);
+                    if (_udpListener != null)
+                    {
+                        await _udpListener.SendAsync(nxdomain, nxdomain.Length, clientEndpoint);
+                    }
+                    _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "BLOCKED (Policy)", "NXDOMAIN", null, "#FF5555");
+                    OnConnectionLog?.Invoke(new ConnectionLog
+                    {
+                        Time = DateTime.Now.ToString("HH:mm:ss"),
+                        ProcessName = "DNS System",
+                        Host = domain,
+                        Result = "BLOCKED (Policy)",
+                        Color = "#FF5555",
+                        Type = TrafficType.DNS
+                    });
                     return;
                 }
 
@@ -723,8 +786,8 @@ namespace ProxyControl.Services
                     var response = await QueryDnsDirectAsync(dnsQuery, server, serverTimeout.Token);
                     if (IsUsableDnsResponse(response) && _udpListener != null)
                     {
-                        await _udpListener.SendAsync(response!, response!.Length, clientEndpoint);
                         if (cacheKey != null) CacheDnsResponse(cacheKey, response!);
+                        await _udpListener.SendAsync(response!, response!.Length, clientEndpoint);
                         return;
                     }
                 }
@@ -747,8 +810,8 @@ namespace ProxyControl.Services
                 if (IsUsableDnsResponse(response) && _udpListener != null)
                 {
                     timeoutCts.Cancel();
-                    await _udpListener.SendAsync(response!, response!.Length, clientEndpoint);
                     if (cacheKey != null) CacheDnsResponse(cacheKey, response!);
+                    await _udpListener.SendAsync(response!, response!.Length, clientEndpoint);
                     return;
                 }
             }
@@ -773,7 +836,7 @@ namespace ProxyControl.Services
                 using var udpForwarder = new UdpClient();
                 var serverAddress = await DnsOverHttpsClient.ResolveHostAsync(dnsServer, token);
                 if (serverAddress == null) return null;
-                udpForwarder.Connect(serverAddress, 53);
+                udpForwarder.Connect(serverAddress, RemoteDnsPort);
                 await udpForwarder.SendAsync(dnsQuery, token);
                 var result = await udpForwarder.ReceiveAsync(token);
                 return result.Buffer;

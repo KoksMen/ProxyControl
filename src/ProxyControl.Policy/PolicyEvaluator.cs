@@ -235,10 +235,58 @@ public sealed class PolicyEvaluator
             return FinalizeDecision(globalAllow.Rule.Decision, transport, PriorityLevel.GlobalDirectOrProxyDestination, globalAllow.Rule.RuleId, "GlobalDirectOrProxyDestination", query, app, hasPendingRestart);
         }
 
+        // Mode-derived default for explicitly allowed apps (ADR 0007: BlackList -> Proxy, WhiteList -> Direct over Default Deny)
+        if (app != null)
+        {
+            if (_policy.ListMode == PolicyListMode.BlackList)
+            {
+                string? defaultProxyId = ResolveDefaultProxyProfileId();
+                return FinalizeDecision(
+                    new RouteDecision(RouteAction.Proxy, defaultProxyId),
+                    transport,
+                    PriorityLevel.AppDefault,
+                    $"app:{app.AppId}:mode-blacklist",
+                    "BlackListModeDefaultProxy",
+                    query,
+                    app,
+                    hasPendingRestart);
+            }
+
+            return FinalizeDecision(
+                new RouteDecision(RouteAction.Direct),
+                transport,
+                PriorityLevel.AppDefault,
+                $"app:{app.AppId}:mode-whitelist",
+                "WhiteListModeDefaultDirect",
+                query,
+                app,
+                hasPendingRestart);
+        }
+
         // Level 9: Global default route
         if (_policy.GlobalDefaultRoute != null)
         {
             return FinalizeDecision(_policy.GlobalDefaultRoute, transport, PriorityLevel.GlobalDefault, "global:default", "GlobalDefaultRoute", query, app, hasPendingRestart);
+        }
+
+        // AllowOutgoing / Disabled firewall mode permits unmatched outgoing connections Direct
+        if (_policy.ProtectionMode is FirewallProtectionMode.AllowOutgoing or FirewallProtectionMode.Disabled)
+        {
+            string modeReason = _policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing
+                ? "ProtectionModeAllowOutgoing"
+                : "ProtectionModeDisabled";
+            return new PolicyEvaluationResult(
+                RouteAction.Direct,
+                null,
+                transport,
+                PriorityLevel.GlobalDefault,
+                null,
+                modeReason,
+                $"Firewall protection mode '{_policy.ProtectionMode}' permits unmatched outgoing connection Direct.",
+                _policy.Generation,
+                AppliedFromBlockOverlay: false,
+                HasPendingRestart: hasPendingRestart,
+                IsLanOnly: false);
         }
 
         // Level 10: Default deny
@@ -277,6 +325,21 @@ public sealed class PolicyEvaluator
         if (active.GlobalDefaultRoute != proposed.GlobalDefaultRoute)
         {
             pendingReasons.Add("GlobalDefaultRoute changed (requires tunnel restart).");
+        }
+
+        if (active.ListMode != proposed.ListMode)
+        {
+            pendingReasons.Add($"ListMode changed: {active.ListMode} -> {proposed.ListMode}");
+        }
+
+        if (!string.Equals(active.DefaultProxyProfileId, proposed.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase))
+        {
+            pendingReasons.Add("DefaultProxyProfileId changed (requires tunnel restart).");
+        }
+
+        if (active.LocalProxyPort != proposed.LocalProxyPort)
+        {
+            pendingReasons.Add($"LocalProxyPort changed: {active.LocalProxyPort} -> {proposed.LocalProxyPort}");
         }
 
         var activeRulesById = active.Rules
@@ -424,10 +487,16 @@ public sealed class PolicyEvaluator
         }
 
         // Proxy profile availability & health policy check (NO hidden Direct fallback!)
+        string? resolvedProfileId = decision.ProfileId;
         if (decision.Action == RouteAction.Proxy)
         {
-            if (string.IsNullOrWhiteSpace(decision.ProfileId)
-                || !_profilesById.TryGetValue(decision.ProfileId!, out ProxyProfile? profile)
+            if (string.IsNullOrWhiteSpace(resolvedProfileId))
+            {
+                resolvedProfileId = ResolveDefaultProxyProfileId();
+            }
+
+            if (string.IsNullOrWhiteSpace(resolvedProfileId)
+                || !_profilesById.TryGetValue(resolvedProfileId!, out ProxyProfile? profile)
                 || !profile.IsEnabled)
             {
                 return new PolicyEvaluationResult(
@@ -437,7 +506,7 @@ public sealed class PolicyEvaluator
                     PriorityLevel.ConflictBlock,
                     ruleId,
                     "MissingOrDisabledProxyProfile",
-                    $"Referenced proxy profile '{decision.ProfileId}' is missing or disabled; hidden Direct fallback is forbidden.",
+                    $"Referenced proxy profile '{resolvedProfileId}' is missing or disabled; hidden Direct fallback is forbidden.",
                     _policy.Generation,
                     AppliedFromBlockOverlay: false,
                     HasPendingRestart: hasPendingRestart,
@@ -463,16 +532,32 @@ public sealed class PolicyEvaluator
 
         return new PolicyEvaluationResult(
             decision.Action,
-            decision.Action == RouteAction.Proxy ? decision.ProfileId : null,
+            decision.Action == RouteAction.Proxy ? resolvedProfileId : null,
             transport,
             level,
             ruleId,
             reasonCode,
-            $"Matched {level} ({ruleId}) -> {decision.Action}" + (decision.ProfileId != null ? $"({decision.ProfileId})" : string.Empty),
+            $"Matched {level} ({ruleId}) -> {decision.Action}" + (resolvedProfileId != null ? $"({resolvedProfileId})" : string.Empty),
             _policy.Generation,
             AppliedFromBlockOverlay: false,
             HasPendingRestart: hasPendingRestart,
             IsLanOnly: decision.LanOnly);
+    }
+
+    private string? ResolveDefaultProxyProfileId()
+    {
+        if (!string.IsNullOrWhiteSpace(_policy.DefaultProxyProfileId))
+        {
+            return _policy.DefaultProxyProfileId;
+        }
+
+        if (_policy.GlobalDefaultRoute?.Action == RouteAction.Proxy
+            && !string.IsNullOrWhiteSpace(_policy.GlobalDefaultRoute.ProfileId))
+        {
+            return _policy.GlobalDefaultRoute.ProfileId;
+        }
+
+        return null;
     }
 
     private (PolicyRule? Rule, PolicyConflict? Conflict) FindWinningRule(

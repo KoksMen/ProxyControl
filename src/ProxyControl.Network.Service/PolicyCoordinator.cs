@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using ProxyControl.Contracts;
 using ProxyControl.Cores;
@@ -8,13 +9,15 @@ using ProxyControl.Policy;
 namespace ProxyControl.Network.Service;
 
 /// <summary>
-/// Single policy coordinator (ADR 0001 / 0002 / 0003).
-/// Owns active routing generation, PendingRestart, immediate BlockOverlay,
-/// transactional apply/rollback with recovery journal, and FirewallPlan compilation.
+/// Single policy coordinator (ADR 0001 / 0002 / 0003 / 0005 / 0007).
+/// Owns active routing generation, PendingRestart vs ImmediateV350, immediate BlockOverlay,
+/// transactional apply/rollback with recovery journal, startup auto-restore, and FirewallPlan compilation.
 /// </summary>
-public sealed class PolicyCoordinator : IDisposable
+public sealed class PolicyCoordinator : INetworkCoordinator
 {
     public const int CoreInternalMixedPort = 10809;
+    public const int DefaultLocalProxyPort = 8000;
+    public const int DefaultLocalDnsPort = 53;
 
     private readonly PolicyStore _store;
     private readonly NamedPipeIpcClient _firewallClient;
@@ -27,6 +30,9 @@ public sealed class PolicyCoordinator : IDisposable
     private PolicyGenerationStatus _status;
     private bool _isInitialSetupRequired;
     private bool _hasPendingRestart;
+    private bool _autoRestoredOnStartup;
+    private RuleApplicationMode _ruleApplicationMode;
+    private int _localProxyPort;
     private List<string> _pendingRestartReasons = new();
     private string? _lastError;
     private bool _disposed;
@@ -49,6 +55,8 @@ public sealed class PolicyCoordinator : IDisposable
         _isInitialSetupRequired = loaded.IsFirstRun;
         _status = loaded.IsDegraded ? PolicyGenerationStatus.Degraded : PolicyGenerationStatus.Active;
         _lastError = loaded.Error;
+        _ruleApplicationMode = _activePolicy.RuleApplicationMode;
+        _localProxyPort = NormalizePort(_activePolicy.LocalProxyPort, DefaultLocalProxyPort);
 
         if (!string.IsNullOrWhiteSpace(loaded.Error))
         {
@@ -61,6 +69,69 @@ public sealed class PolicyCoordinator : IDisposable
     public int ActiveBlockOverlayCount => _activePolicy.BlockOverlays.Count;
     public bool IsCoreRunning => _coreManager.IsRunning;
     public TransportMode ActiveTransportMode => _activePolicy.GlobalTransportMode;
+    public bool AutoRestoredOnStartup => _autoRestoredOnStartup;
+
+    public int LocalProxyPort
+    {
+        get => _localProxyPort;
+        set => _localProxyPort = NormalizePort(value, DefaultLocalProxyPort);
+    }
+
+    public int LocalDnsPort => DefaultLocalDnsPort;
+
+    public RuleApplicationMode RuleApplicationMode
+    {
+        get => _ruleApplicationMode;
+        set => _ruleApplicationMode = value;
+    }
+
+    private static int NormalizePort(int port, int fallback) =>
+        port is >= 1 and <= 65535 ? port : fallback;
+
+    public async Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!_isInitialSetupRequired && _status != PolicyGenerationStatus.Degraded && _activePolicy.Generation > 0)
+            {
+                _localProxyPort = NormalizePort(_activePolicy.LocalProxyPort, DefaultLocalProxyPort);
+                _ruleApplicationMode = _activePolicy.RuleApplicationMode;
+                _autoRestoredOnStartup = true;
+
+                try
+                {
+                    FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false);
+                    IpcResponse fwResp = await _firewallClient.SendAsync(
+                        IpcCommands.FirewallApplyPlan,
+                        fwPlan,
+                        correlationId: "startup-restore",
+                        connectTimeout: TimeSpan.FromMilliseconds(500),
+                        requestTimeout: TimeSpan.FromSeconds(2),
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                    _diagnostics.Record(
+                        fwResp.Success ? "Info" : "Warning",
+                        "PolicyCoordinator",
+                        "startup-restore",
+                        $"Auto-restored valid policy generation {_activePolicy.Generation} on startup (firewallSync={fwResp.Success}).");
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
+                        SecretSanitizer.Sanitize($"Auto-restored policy gen {_activePolicy.Generation} locally; firewall sync skipped: {ex.Message}"));
+                }
+
+                PolicyChanged?.Invoke();
+            }
+
+            return GetStateEnvelope();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     public int? GetActiveCoreSocksPort() => _coreManager.IsRunning ? CoreInternalMixedPort : null;
 
@@ -116,6 +187,9 @@ public sealed class PolicyCoordinator : IDisposable
             PendingRestartReasons = new List<string>(_pendingRestartReasons),
             ActiveBlockOverlayCount = _activePolicy.BlockOverlays.Count,
             ConflictCount = validation.Conflicts.Count,
+            RuleApplicationMode = _ruleApplicationMode,
+            LocalProxyPort = _localProxyPort,
+            AutoRestoredOnStartup = _autoRestoredOnStartup,
             LastError = _lastError
         };
     }
@@ -160,19 +234,85 @@ public sealed class PolicyCoordinator : IDisposable
                 }
 
                 List<FirewallRuleEntryDto> overlayDtos = CompileBlockOverlays(reconciledOverlays);
-                IpcResponse fwResp = await _firewallClient.SendAsync(
-                    IpcCommands.FirewallApplyBlockOverlay,
-                    overlayDtos,
-                    correlationId: correlationId,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    IpcResponse fwResp = await _firewallClient.SendAsync(
+                        IpcCommands.FirewallApplyBlockOverlay,
+                        overlayDtos,
+                        correlationId: correlationId,
+                        connectTimeout: TimeSpan.FromMilliseconds(500),
+                        requestTimeout: TimeSpan.FromSeconds(2),
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
 
-                _diagnostics.Record(fwResp.Success ? "Info" : "Warning", "PolicyCoordinator", correlationId,
-                    $"BlockOverlay reconciled ({overlayDtos.Count} rules): success={fwResp.Success}");
+                    _diagnostics.Record(fwResp.Success ? "Info" : "Warning", "PolicyCoordinator", correlationId,
+                        $"BlockOverlay reconciled ({overlayDtos.Count} rules): success={fwResp.Success}");
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics.Record("Warning", "PolicyCoordinator", correlationId,
+                        SecretSanitizer.Sanitize($"BlockOverlay applied locally; firewall sync skipped: {ex.Message}"));
+                }
+
                 PolicyChanged?.Invoke();
             }
 
-            // 2. Direct/Proxy/Transport/Delete changes become PendingRestart
-            _draftPolicy = proposed with { BlockOverlays = _activePolicy.BlockOverlays };
+            // 2. Apply mode: ImmediateV350 promotes Direct/Proxy immediately; PendingRestart (default) defers until tunnel restart
+            RuleApplicationMode effectiveApplyMode = _ruleApplicationMode == RuleApplicationMode.ImmediateV350
+                || proposed.RuleApplicationMode == RuleApplicationMode.ImmediateV350
+                    ? RuleApplicationMode.ImmediateV350
+                    : RuleApplicationMode.PendingRestart;
+            _ruleApplicationMode = effectiveApplyMode;
+            _localProxyPort = NormalizePort(proposed.LocalProxyPort, _localProxyPort);
+
+            if (effectiveApplyMode == RuleApplicationMode.ImmediateV350)
+            {
+                long nextGen = diff.RequiresTunnelRestart || _isInitialSetupRequired
+                    ? _activePolicy.Generation + 1
+                    : _activePolicy.Generation;
+                PolicyDocument promoted = proposed with
+                {
+                    Generation = nextGen,
+                    RuleApplicationMode = RuleApplicationMode.ImmediateV350,
+                    LocalProxyPort = _localProxyPort,
+                    BlockOverlays = Array.Empty<BlockOverlayEntry>()
+                };
+
+                _activePolicy = promoted;
+                _draftPolicy = promoted;
+                _isInitialSetupRequired = false;
+                _hasPendingRestart = false;
+                _pendingRestartReasons.Clear();
+                _status = PolicyGenerationStatus.Active;
+                _store.SaveEffective(_activePolicy);
+                _store.SaveDraft(_draftPolicy);
+
+                try
+                {
+                    FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false);
+                    await _firewallClient.SendAsync(
+                        IpcCommands.FirewallApplyPlan,
+                        fwPlan,
+                        correlationId: correlationId,
+                        connectTimeout: TimeSpan.FromMilliseconds(500),
+                        requestTimeout: TimeSpan.FromSeconds(2),
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Firewall service may be offline in local/in-process mode; in-process routing is active immediately.
+                }
+
+                PolicyChanged?.Invoke();
+                return GetStateEnvelope();
+            }
+
+            // PendingRestart mode (ADR 0002 default): Direct/Proxy/Transport/Delete changes wait for tunnel restart
+            _draftPolicy = proposed with
+            {
+                RuleApplicationMode = RuleApplicationMode.PendingRestart,
+                LocalProxyPort = _localProxyPort,
+                BlockOverlays = _activePolicy.BlockOverlays
+            };
             _store.SaveDraft(_draftPolicy);
 
             if (diff.RequiresTunnelRestart || _isInitialSetupRequired)
@@ -508,22 +648,25 @@ public sealed class PolicyCoordinator : IDisposable
         }
 
         // Explicit narrow loopback proxy & DNS endpoint rules (replaces TinyWall blanket IS_LOOPBACK bypass)
+        int localProxyPort = policy.LocalProxyPort is >= 1 and <= 65535
+            ? policy.LocalProxyPort
+            : DefaultLocalProxyPort;
         rules.Add(new FirewallRuleEntryDto
         {
             RuleId = "loopback-local-proxy",
             Action = FirewallRuleAction.Allow,
             ScopeKind = FirewallRuleScopeKind.Global,
-            DestinationPattern = "127.0.0.1:10808",
+            DestinationPattern = $"127.0.0.1:{localProxyPort}",
             NetworkZone = FirewallNetworkZone.Loopback,
             IsLoopbackProxyRule = true,
-            Reason = "Local proxy endpoint (app + final destination re-validated by Network.Service)"
+            Reason = "Local proxy endpoint (app + final destination re-validated by Network Coordinator)"
         });
         rules.Add(new FirewallRuleEntryDto
         {
             RuleId = "loopback-local-dns",
             Action = FirewallRuleAction.Allow,
             ScopeKind = FirewallRuleScopeKind.Global,
-            DestinationPattern = "127.0.0.1:5353",
+            DestinationPattern = $"127.0.0.1:{DefaultLocalDnsPort}",
             NetworkZone = FirewallNetworkZone.Loopback,
             IsLoopbackProxyRule = true,
             Reason = "Local DNS proxy endpoint"
@@ -632,6 +775,248 @@ public sealed class PolicyCoordinator : IDisposable
         }
         return null;
     }
+
+    #region INetworkCoordinator implementation
+
+    Task<PolicyStateEnvelopeDto> INetworkCoordinator.GetPolicyStateAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(GetStateEnvelope());
+
+    async Task<PolicyStateEnvelopeDto> INetworkCoordinator.SaveDraftAsync(
+        PolicySaveRequestDto request,
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        PolicyDocument? policy = string.IsNullOrWhiteSpace(request.PolicyJson)
+            ? null
+            : JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, PolicyStore.JsonOptions);
+        if (policy == null)
+        {
+            throw new ArgumentException("Invalid PolicyDocument JSON.", nameof(request));
+        }
+
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        return await SaveDraftAsync(policy, corrId, cancellationToken).ConfigureAwait(false);
+    }
+
+    async Task<PolicyApplyResponseDto> INetworkCoordinator.ApplyAndRestartAsync(
+        PolicyApplyRestartRequestDto? request,
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        var (success, code, error, state) = await ApplyAndRestartAsync(
+            corrId,
+            request?.SimulateFirewallFailure ?? false,
+            cancellationToken).ConfigureAwait(false);
+
+        return new PolicyApplyResponseDto
+        {
+            Success = success,
+            ErrorCode = code,
+            ErrorMessage = error,
+            State = state
+        };
+    }
+
+    public CoordinatorSimulationResultDto EvaluateConnection(PolicySimulateRequestDto request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        NetworkZone zone = Enum.TryParse<NetworkZone>(request.Zone, ignoreCase: true, out NetworkZone parsedZone)
+            ? parsedZone
+            : NetworkZone.Internet;
+
+        PolicyEvaluationResult result = Simulate(new ConnectionQuery(
+            request.AppId ?? string.Empty,
+            request.Destination ?? string.Empty,
+            zone,
+            request.ViaLocalProxyEndpoint));
+
+        return new CoordinatorSimulationResultDto
+        {
+            Action = result.Action.ToString(),
+            ProfileId = result.ProfileId,
+            EffectiveTransport = result.EffectiveTransport.ToString(),
+            WinningLevel = (int)result.WinningLevel,
+            WinningRuleId = result.WinningRuleId,
+            ReasonCode = result.ReasonCode,
+            Explanation = result.Explanation,
+            ActiveGeneration = result.ActiveGeneration,
+            AppliedFromBlockOverlay = result.AppliedFromBlockOverlay,
+            HasPendingRestart = result.HasPendingRestart,
+            IsLanOnly = result.IsLanOnly
+        };
+    }
+
+    string INetworkCoordinator.EvaluateDomainAction(string domain) => EvaluateDomainAction(domain).ToString();
+
+    async Task<CoordinatorActionResultDto> INetworkCoordinator.ImportShareUriAsync(
+        ImportUriRequestDto request,
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        var (success, error, state) = await ImportShareUriAsync(request?.Uri ?? string.Empty, corrId, cancellationToken).ConfigureAwait(false);
+        return new CoordinatorActionResultDto { Success = success, ErrorMessage = error, State = state };
+    }
+
+    async Task<CoordinatorActionResultDto> INetworkCoordinator.ImportSubscriptionAsync(
+        ImportSubscriptionRequestDto request,
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        var (result, state) = await ImportSubscriptionAsync(request.SubscriptionId, request.RawPayload, corrId, cancellationToken).ConfigureAwait(false);
+        return new CoordinatorActionResultDto { Success = result.Success, ErrorMessage = result.Error, State = state };
+    }
+
+    async Task<CoordinatorActionResultDto> INetworkCoordinator.AddAndFetchSubscriptionUrlAsync(
+        AddSubscriptionUrlRequestDto request,
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        var (success, error, state) = await AddAndFetchSubscriptionUrlAsync(request.Name, request.Url, corrId, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return new CoordinatorActionResultDto { Success = success, ErrorMessage = error, State = state };
+    }
+
+    async Task<CoordinatorActionResultDto> INetworkCoordinator.RefreshAllSubscriptionsAsync(
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        var (_, errors, state) = await RefreshAllSubscriptionsAsync(corrId, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return new CoordinatorActionResultDto
+        {
+            Success = errors.Count == 0,
+            ErrorMessage = errors.Count == 0 ? null : SecretSanitizer.Sanitize(string.Join("; ", errors)),
+            State = state
+        };
+    }
+
+    async Task<PolicyStateEnvelopeDto> INetworkCoordinator.StopProtectionAsync(
+        ProtectionStopRequestDto request,
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        return await StopProtectionAsync(
+            request?.KeepWfpPolicy ?? true,
+            request?.FullCleanup ?? false,
+            corrId,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    async Task<NetworkServiceStatusDto> INetworkCoordinator.GetStatusAsync(
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        var status = new NetworkServiceStatusDto
+        {
+            CorrelationId = corrId,
+            NetworkService = new ComponentHealthDto
+            {
+                ComponentName = "ProxyControl.NetworkCoordinator",
+                ComponentVersion = "4.0.0",
+                RuntimeFramework = RuntimeInformation.FrameworkDescription,
+                ProtocolVersion = IpcConstants.ProtocolVersion,
+                IsHealthy = _status != PolicyGenerationStatus.Degraded,
+                TunActive = IsCoreRunning && ActiveTransportMode is TransportMode.TunOnly or TransportMode.Mixed,
+                ActiveRoutingGeneration = ActiveGeneration,
+                HasPendingRestart = HasPendingRestart,
+                ActiveBlockOverlayCount = ActiveBlockOverlayCount,
+                LocalProxyPort = LocalProxyPort,
+                LocalDnsPort = LocalDnsPort,
+                CoreRunning = IsCoreRunning,
+                TimestampUtc = DateTimeOffset.UtcNow,
+                CorrelationId = corrId
+            }
+        };
+
+        IpcResponse fwResp = await _firewallClient.SendAsync(
+            IpcCommands.GetHealth,
+            correlationId: corrId,
+            connectTimeout: TimeSpan.FromSeconds(1),
+            requestTimeout: TimeSpan.FromSeconds(2),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        if (fwResp.Success && !string.IsNullOrWhiteSpace(fwResp.PayloadJson))
+        {
+            status.FirewallService = JsonSerializer.Deserialize<ComponentHealthDto>(fwResp.PayloadJson!, IpcFraming.JsonOptions);
+            status.FirewallReachable = status.FirewallService != null;
+        }
+        else
+        {
+            status.FirewallReachable = false;
+            status.FirewallError = SecretSanitizer.Sanitize(fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString());
+        }
+
+        return status;
+    }
+
+    async Task<IReadOnlyList<BlockedConnectionEventDto>> INetworkCoordinator.GetBlockedEventsAsync(CancellationToken cancellationToken)
+    {
+        IpcResponse resp = await _firewallClient.SendAsync(
+            IpcCommands.FirewallGetBlockedEvents,
+            connectTimeout: TimeSpan.FromSeconds(1),
+            requestTimeout: TimeSpan.FromSeconds(3),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!resp.Success || string.IsNullOrWhiteSpace(resp.PayloadJson))
+        {
+            return Array.Empty<BlockedConnectionEventDto>();
+        }
+
+        return JsonSerializer.Deserialize<List<BlockedConnectionEventDto>>(resp.PayloadJson!, IpcFraming.JsonOptions)
+            ?? (IReadOnlyList<BlockedConnectionEventDto>)Array.Empty<BlockedConnectionEventDto>();
+    }
+
+    async Task INetworkCoordinator.RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _firewallClient.SendAsync(
+                IpcCommands.FirewallRecordBlockedEvent,
+                blockedEvent,
+                connectTimeout: TimeSpan.FromMilliseconds(500),
+                requestTimeout: TimeSpan.FromSeconds(2),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort forwarding when Firewall.Service is unavailable.
+        }
+    }
+
+    async Task<HostsStatusDto?> INetworkCoordinator.GetHostsStatusAsync(CancellationToken cancellationToken) =>
+        await SendHostsCommandAsync(IpcCommands.HostsGetStatus, null, cancellationToken).ConfigureAwait(false);
+
+    async Task<HostsStatusDto?> INetworkCoordinator.ApproveHostsBaselineAsync(CancellationToken cancellationToken) =>
+        await SendHostsCommandAsync(IpcCommands.HostsApproveBaseline, null, cancellationToken).ConfigureAwait(false);
+
+    async Task<HostsStatusDto?> INetworkCoordinator.SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken) =>
+        await SendHostsCommandAsync(IpcCommands.HostsSetPolicy, request, cancellationToken).ConfigureAwait(false);
+
+    async Task<HostsStatusDto?> INetworkCoordinator.RestoreHostsBaselineAsync(CancellationToken cancellationToken) =>
+        await SendHostsCommandAsync(IpcCommands.HostsRestoreBaseline, null, cancellationToken).ConfigureAwait(false);
+
+    private async Task<HostsStatusDto?> SendHostsCommandAsync(string command, object? payload, CancellationToken cancellationToken)
+    {
+        IpcResponse resp = await _firewallClient.SendAsync(
+            command,
+            payload,
+            connectTimeout: TimeSpan.FromSeconds(1),
+            requestTimeout: TimeSpan.FromSeconds(3),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!resp.Success || string.IsNullOrWhiteSpace(resp.PayloadJson))
+        {
+            return null;
+        }
+
+        return JsonSerializer.Deserialize<HostsStatusDto>(resp.PayloadJson!, IpcFraming.JsonOptions);
+    }
+
+    #endregion
 
     public void Dispose()
     {

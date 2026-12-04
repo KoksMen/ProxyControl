@@ -1,3 +1,5 @@
+using ProxyControl.Contracts;
+
 namespace ProxyControl.Domain;
 
 public sealed record RouteDecision(
@@ -123,7 +125,11 @@ public sealed record PolicyDocument(
     IReadOnlyList<BlockOverlayEntry> BlockOverlays,
     IReadOnlyDictionary<string, string>? ManualConflictWinners = null,
     IReadOnlyList<SubscriptionSource>? Subscriptions = null,
-    IReadOnlyList<FirewallSystemException>? EnabledSystemExceptions = null)
+    IReadOnlyList<FirewallSystemException>? EnabledSystemExceptions = null,
+    PolicyListMode ListMode = PolicyListMode.BlackList,
+    string? DefaultProxyProfileId = null,
+    RuleApplicationMode RuleApplicationMode = RuleApplicationMode.PendingRestart,
+    int LocalProxyPort = 8000)
 {
     public static PolicyDocument CreateEmpty() => new(
         SchemaVersion: 1,
@@ -139,7 +145,11 @@ public sealed record PolicyDocument(
         BlockOverlays: Array.Empty<BlockOverlayEntry>(),
         ManualConflictWinners: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
         Subscriptions: Array.Empty<SubscriptionSource>(),
-        EnabledSystemExceptions: Array.Empty<FirewallSystemException>());
+        EnabledSystemExceptions: Array.Empty<FirewallSystemException>(),
+        ListMode: PolicyListMode.BlackList,
+        DefaultProxyProfileId: null,
+        RuleApplicationMode: RuleApplicationMode.PendingRestart,
+        LocalProxyPort: 8000);
 }
 
 public sealed record ConnectionQuery(

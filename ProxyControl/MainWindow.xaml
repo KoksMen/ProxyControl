@@ -3833,6 +3833,35 @@
                                                     Text="{Binding ProxySpeedTestUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                     ToolTip="Direct file URL downloaded through proxy to measure speed in MB/s" />
                                             </Grid>
+
+                                            <!-- Local Proxy Port (default 8000) & Rule Application Mode -->
+                                            <Grid Margin="0,14,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="180" />
+                                                    <ColumnDefinition Width="16" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock
+                                                        Margin="0,0,0,6"
+                                                        FontSize="12"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="Local Proxy Port" />
+                                                    <TextBox
+                                                        Height="34"
+                                                        Padding="10,6"
+                                                        Text="{Binding LocalProxyPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                        ToolTip="Local HTTP/SOCKS5 proxy listening port (default 8000)" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                    <CheckBox
+                                                        Content="Immediate rule reapply with connection disconnect (v3.5.0 mode)"
+                                                        IsChecked="{Binding UseImmediateRuleReapplyV350, Mode=TwoWay}"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        ToolTip="Unchecked (default): Direct/Proxy changes wait for PendingRestart while BlockOverlay applies immediately. Checked: immediately reapply and disconnect active sessions like v3.5.0." />
+                                                </StackPanel>
+                                            </Grid>
                                         </StackPanel>
                                     </Border>
 

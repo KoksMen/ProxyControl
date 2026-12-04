@@ -24,33 +24,33 @@ public sealed class NetworkServiceHost : IDisposable
     private readonly PolicyStore _policyStore;
     private readonly TrafficHistoryStore _trafficStore;
     private readonly PolicyCoordinator _coordinator;
-    private readonly LocalPolicyProxyServer? _localProxy;
-    private readonly LocalDnsProxyService? _localDns;
-    private readonly int _requestedDnsPort;
     private readonly NamedPipeIpcServer _ipcServer;
-    private bool _systemProxyEnabled;
     private bool _disposed;
 
-    public int LocalProxyPort => _localProxy?.IsRunning == true ? _localProxy.ListeningPort : 0;
-    public int LocalDnsPort => _localDns?.ListeningPort ?? 0;
+    public int LocalProxyPort => _coordinator.LocalProxyPort;
+    public int LocalDnsPort => _coordinator.LocalDnsPort;
+    public INetworkCoordinator Coordinator => _coordinator;
 
     public NetworkServiceHost(
         string? networkPipeName = null,
         string? firewallPipeName = null,
         string? dataDirectory = null,
         int maxMessageBytes = IpcConstants.MaxMessageBytes,
-        int localProxyPort = 10808,
-        int localDnsPort = 5353,
-        bool enableLocalListeners = true,
+        int localProxyPort = PolicyCoordinator.DefaultLocalProxyPort,
+        int localDnsPort = PolicyCoordinator.DefaultLocalDnsPort,
+        bool enableLocalListeners = false,
         bool allowHeaderAppOverride = false)
     {
+        _ = localDnsPort;
+        _ = enableLocalListeners;
+        _ = allowHeaderAppOverride;
+
         _networkPipeName = string.IsNullOrWhiteSpace(networkPipeName)
             ? IpcConstants.NetworkServicePipeName
             : networkPipeName!;
         _firewallPipeName = string.IsNullOrWhiteSpace(firewallPipeName)
             ? IpcConstants.FirewallServicePipeName
             : firewallPipeName!;
-        _requestedDnsPort = localDnsPort;
 
         _diagnostics = new InMemoryDiagnosticSink();
         _firewallClient = new NamedPipeIpcClient(
@@ -62,23 +62,10 @@ public sealed class NetworkServiceHost : IDisposable
         _policyStore = new PolicyStore(dataDirectory);
         _trafficStore = new TrafficHistoryStore(_policyStore.DataDirectory);
         _trafficStore.PruneOlderThanDays(30);
-        _coordinator = new PolicyCoordinator(_policyStore, _firewallClient, _diagnostics);
-
-        if (enableLocalListeners)
+        _coordinator = new PolicyCoordinator(_policyStore, _firewallClient, _diagnostics)
         {
-            _localProxy = new LocalPolicyProxyServer(
-                query => _coordinator.Simulate(query),
-                _diagnostics,
-                profileId => _coordinator.FindProfile(profileId),
-                () => _coordinator.GetActiveCoreSocksPort(),
-                ev => _ = ForwardBlockedEventSafeAsync(ev),
-                info => _trafficStore.Record(info),
-                port: localProxyPort,
-                allowHeaderAppOverride: allowHeaderAppOverride);
-
-            _localDns = new LocalDnsProxyService(domain => _coordinator.EvaluateDomainAction(domain));
-            _coordinator.PolicyChanged += () => _localDns.InvalidateCache();
-        }
+            LocalProxyPort = localProxyPort
+        };
 
         _ipcServer = new NamedPipeIpcServer(
             _networkPipeName,
@@ -92,51 +79,11 @@ public sealed class NetworkServiceHost : IDisposable
     {
         _diagnostics.Record("Info", ComponentName, "startup", $"Starting Network Service IPC on pipe '{_networkPipeName}' (Firewall pipe: '{_firewallPipeName}', DataDir: '{_policyStore.DataDirectory}').");
         _ipcServer.Start();
-
-        if (_localProxy != null)
-        {
-            try
-            {
-                _localProxy.Start();
-            }
-            catch (Exception ex)
-            {
-                _diagnostics.Record("Warning", ComponentName, "startup", $"Local proxy bind warning: {SecretSanitizer.Sanitize(ex.Message)}");
-            }
-        }
-
-        if (_localDns != null)
-        {
-            try
-            {
-                _localDns.Start(_requestedDnsPort);
-                _diagnostics.Record("Info", ComponentName, "startup", $"Local DNS proxy listening on 127.0.0.1:{_localDns.ListeningPort}.");
-            }
-            catch (Exception ex)
-            {
-                try
-                {
-                    _localDns.Start(0);
-                    _diagnostics.Record("Info", ComponentName, "startup", $"Local DNS proxy fallback listening on 127.0.0.1:{_localDns.ListeningPort}.");
-                }
-                catch
-                {
-                    _diagnostics.Record("Warning", ComponentName, "startup", $"Local DNS bind warning: {SecretSanitizer.Sanitize(ex.Message)}");
-                }
-            }
-        }
     }
 
     public async Task StopAsync()
     {
-        _diagnostics.Record("Info", ComponentName, "shutdown", "Stopping Network Service IPC and local listeners.");
-        if (_systemProxyEnabled)
-        {
-            try { WinInetProxyManager.RestorePreviousProxy(); } catch { }
-            _systemProxyEnabled = false;
-        }
-        if (_localProxy != null) await _localProxy.StopAsync().ConfigureAwait(false);
-        if (_localDns != null) await _localDns.StopAsync().ConfigureAwait(false);
+        _diagnostics.Record("Info", ComponentName, "shutdown", "Stopping Network Service IPC.");
         await _ipcServer.StopAsync().ConfigureAwait(false);
     }
 
@@ -415,12 +362,6 @@ public sealed class NetworkServiceHost : IDisposable
             ? null
             : JsonSerializer.Deserialize<ProtectionStopRequestDto>(payloadJson!, IpcFraming.JsonOptions);
 
-        if (_systemProxyEnabled)
-        {
-            try { WinInetProxyManager.RestorePreviousProxy(); } catch { }
-            _systemProxyEnabled = false;
-        }
-
         PolicyStateEnvelopeDto state = await _coordinator.StopProtectionAsync(
             req?.KeepWfpPolicy ?? true,
             req?.FullCleanup ?? false,
@@ -490,30 +431,12 @@ public sealed class NetworkServiceHost : IDisposable
 
     private IpcResponse HandleSystemProxySet(string correlationId, string? payloadJson)
     {
-        SystemProxyRequestDto? req = string.IsNullOrWhiteSpace(payloadJson)
-            ? null
-            : JsonSerializer.Deserialize<SystemProxyRequestDto>(payloadJson!, IpcFraming.JsonOptions);
-
-        bool enable = req?.Enable ?? false;
-        if (enable)
-        {
-            int port = LocalProxyPort;
-            if (port <= 0)
-            {
-                return IpcResponse.Fail(correlationId, IpcErrorCode.DependencyUnavailable, "Local proxy listener is not running.");
-            }
-
-            string endpoint = $"127.0.0.1:{port}";
-            WinInetProxyManager.EnableLocalProxy(endpoint);
-            _systemProxyEnabled = true;
-            _diagnostics.Record("Info", ComponentName, correlationId, $"WinINet system proxy enabled -> {endpoint}.");
-            return IpcResponse.Ok(correlationId, JsonSerializer.Serialize(new SystemProxyStatusDto { Enabled = true, Endpoint = endpoint }, IpcFraming.JsonOptions));
-        }
-
-        WinInetProxyManager.RestorePreviousProxy();
-        _systemProxyEnabled = false;
-        _diagnostics.Record("Info", ComponentName, correlationId, "WinINet system proxy restored.");
-        return IpcResponse.Ok(correlationId, JsonSerializer.Serialize(new SystemProxyStatusDto { Enabled = false }, IpcFraming.JsonOptions));
+        // WinINet is managed in the active user session by ProxyControl (SystemProxyHelper), not in a LocalSystem service (ADR 0005 / spec).
+        _ = payloadJson;
+        return IpcResponse.Fail(
+            correlationId,
+            IpcErrorCode.ValidationFailed,
+            "WinINet system proxy is managed in the active user process (ProxyControl) via SystemProxyHelper.");
     }
 
     private async Task<IpcResponse> ForwardToFirewallAsync(string command, string? payloadJson, string correlationId, CancellationToken cancellationToken)
@@ -551,7 +474,7 @@ public sealed class NetworkServiceHost : IDisposable
         LocalProxyPort = LocalProxyPort,
         LocalDnsPort = LocalDnsPort,
         CoreRunning = _coordinator.IsCoreRunning,
-        SystemProxyEnabled = _systemProxyEnabled,
+        SystemProxyEnabled = false,
         TimestampUtc = DateTimeOffset.UtcNow,
         CorrelationId = correlationId
     };
@@ -592,8 +515,6 @@ public sealed class NetworkServiceHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _localProxy?.Dispose();
-        _localDns?.Dispose();
         _ipcServer.Dispose();
         _coordinator.Dispose();
         _trafficStore.Dispose();
