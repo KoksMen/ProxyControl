@@ -684,10 +684,13 @@ public sealed class PolicyEvaluator
     {
         if (string.IsNullOrWhiteSpace(policyScopeId) || string.IsNullOrWhiteSpace(queryAppId)) return false;
         if (string.Equals(policyScopeId, queryAppId, StringComparison.OrdinalIgnoreCase)) return true;
-        string pFile = Path.GetFileName(policyScopeId);
-        string qFile = Path.GetFileName(queryAppId);
+        string pFile = StripExeSuffix(Path.GetFileName(policyScopeId));
+        string qFile = StripExeSuffix(Path.GetFileName(queryAppId));
         return string.Equals(pFile, qFile, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static string StripExeSuffix(string name) =>
+        name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
 
     private static bool OverlayMatches(BlockOverlayEntry overlay, ConnectionQuery query, IReadOnlyList<PolicyGroup> groupChain)
     {

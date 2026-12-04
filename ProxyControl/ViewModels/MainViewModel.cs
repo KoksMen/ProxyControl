@@ -5174,6 +5174,10 @@ namespace ProxyControl.ViewModels
 
             return baseDoc with
             {
+                // Until T07 adds the Firewall Mode UI (Normal/AllowOutgoing/BlockAll/Disabled) and Allowed Apps list,
+                // keep v3.5.0 UI-generated policies in AllowOutgoing when no explicit Firewall apps are configured yet
+                // so changing port or adding proxy rules doesn't lock out the browser without a Firewall UI toggle.
+                ProtectionMode = baseDoc.Apps.Count > 0 ? baseDoc.ProtectionMode : FirewallProtectionMode.AllowOutgoing,
                 ListMode = config.CurrentMode == RuleMode.BlackList ? PolicyListMode.BlackList : PolicyListMode.WhiteList,
                 DefaultProxyProfileId = config.BlackListSelectedProxyId?.ToString(),
                 LocalProxyPort = LocalProxyPort,
