@@ -3765,10 +3765,14 @@ namespace ProxyControl.ViewModels
                 _proxyService.UpdateConfig(runtimeConfig, proxies);
                 _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
             }
-            else if (LocalProxyPort != _proxyService.LocalPort)
+            else
             {
-                // Port changes should rebind immediately without prematurely activating unapplied Direct/Proxy rules.
-                _proxyService.UpdatePortOnly(LocalProxyPort);
+                _proxyService.SyncProxies(proxies);
+                if (LocalProxyPort != _proxyService.LocalPort)
+                {
+                    // Port changes should rebind immediately without prematurely activating unapplied Direct/Proxy rules.
+                    _proxyService.UpdatePortOnly(LocalProxyPort);
+                }
             }
 
             if (!_suppressSave)
@@ -4393,6 +4397,11 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(ProxySpeedTestUrl));
                 OnPropertyChanged(nameof(LocalProxyPort));
                 OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
+
+                var initialRuntimeConfig = CreateRuntimeConfig();
+                var initialProxies = Proxies.ToList();
+                _proxyService?.UpdateConfig(initialRuntimeConfig, initialProxies);
+                _dnsProxyService?.UpdateConfig(initialRuntimeConfig, initialProxies);
 
                 IsProxyRunning = d.IsProxyRunning;
             }

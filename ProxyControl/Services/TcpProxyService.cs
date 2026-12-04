@@ -245,6 +245,24 @@ namespace ProxyControl.Services
             catch { }
         }
 
+        public void SyncProxies(List<ProxyItem> proxies)
+        {
+            _localProxies = proxies.Select(p => new ProxyItem
+            {
+                Id = p.Id,
+                Name = p.Name,
+                IpAddress = p.IpAddress,
+                Port = p.Port,
+                Username = p.Username,
+                Password = p.Password,
+                IsEnabled = p.IsEnabled,
+                CountryCode = p.CountryCode,
+                UseTls = p.UseTls,
+                UseSsl = p.UseSsl,
+                Type = p.Type
+            }).ToList();
+        }
+
         public void UpdatePortOnly(int newPort)
         {
             if (newPort is < 1 or > 65535 || newPort == _localPort) return;
