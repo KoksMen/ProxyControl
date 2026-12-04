@@ -575,8 +575,8 @@ namespace ProxyControl.ViewModels
                 if (_config.LocalProxyPort == normalized) return;
                 _config.LocalProxyPort = normalized;
                 _networkCoordinator.LocalProxyPort = normalized;
-                if (_proxyService != null) _proxyService.LocalPort = normalized;
                 OnPropertyChanged();
+                ApplyConfig();
                 RequestSaveSettings();
             }
         }
@@ -4366,9 +4366,17 @@ namespace ProxyControl.ViewModels
                 {
                     _proxyService.ProxyCheckUrl = ProxyCheckUrl;
                     _proxyService.ProxySpeedTestUrl = ProxySpeedTestUrl;
+                    _proxyService.LocalPort = LocalProxyPort;
+                    _proxyService.UseImmediateRuleReapplyV350 = UseImmediateRuleReapplyV350;
                 }
+                _networkCoordinator.LocalProxyPort = LocalProxyPort;
+                _networkCoordinator.RuleApplicationMode = UseImmediateRuleReapplyV350
+                    ? RuleApplicationMode.ImmediateV350
+                    : RuleApplicationMode.PendingRestart;
                 OnPropertyChanged(nameof(ProxyCheckUrl));
                 OnPropertyChanged(nameof(ProxySpeedTestUrl));
+                OnPropertyChanged(nameof(LocalProxyPort));
+                OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
 
                 IsProxyRunning = d.IsProxyRunning;
             }

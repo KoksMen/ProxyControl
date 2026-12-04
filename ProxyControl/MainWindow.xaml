@@ -3780,7 +3780,7 @@
                                                     VerticalAlignment="Center"
                                                     HorizontalContentAlignment="Center"
                                                     VerticalContentAlignment="Center"
-                                                    Text="{Binding LocalProxyPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                    Text="{Binding LocalProxyPort, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                     ToolTip="{Binding LocalProxyPortTooltip}" />
                                             </Grid>
 

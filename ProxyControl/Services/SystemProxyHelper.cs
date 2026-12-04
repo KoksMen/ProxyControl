@@ -27,7 +27,7 @@ namespace ProxyControl.Services
         private const string AppName = "ProxyManagerSafetyNet";
         private const string InternetSettingsKey = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
         private const string StateKey = @"Software\ProxyControl\SystemState";
-        private const string ManagedProxyServer = "127.0.0.1:8000";
+        private static string _managedProxyServer = "127.0.0.1:8000";
         private static readonly object ProxyStateLock = new object();
         private static readonly object ManagedDnsLock = new object();
         private static readonly HashSet<string> ManagedDnsServers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -218,8 +218,9 @@ namespace ProxyControl.Services
                     if (enable)
                     {
                         CaptureProxyStateIfNeeded(key);
+                        _managedProxyServer = $"{host}:{port}";
                         key.SetValue("ProxyEnable", 1);
-                        key.SetValue("ProxyServer", $"{host}:{port}");
+                        key.SetValue("ProxyServer", _managedProxyServer);
                         key.SetValue("ProxyOverride", "<local>");
                     }
                     else
@@ -245,8 +246,9 @@ namespace ProxyControl.Services
                     if (enabled == null || enabled == 0 || !string.Equals(currentServer, $"{host}:{port}", StringComparison.OrdinalIgnoreCase))
                     {
                         CaptureProxyStateIfNeeded(key);
+                        _managedProxyServer = $"{host}:{port}";
                         key.SetValue("ProxyEnable", 1);
-                        key.SetValue("ProxyServer", $"{host}:{port}");
+                        key.SetValue("ProxyServer", _managedProxyServer);
                         key.SetValue("ProxyOverride", "<local>");
                         RefreshSettings();
                     }
@@ -293,7 +295,8 @@ namespace ProxyControl.Services
             // Recover installations that predate ownership tracking without touching
             // a proxy configured by another application or by the user.
             string currentServer = internetSettings.GetValue("ProxyServer") as string ?? string.Empty;
-            if (string.Equals(currentServer, ManagedProxyServer, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(currentServer, _managedProxyServer, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(currentServer, "127.0.0.1:8000", StringComparison.OrdinalIgnoreCase))
             {
                 internetSettings.SetValue("ProxyEnable", 0, RegistryValueKind.DWord);
                 internetSettings.DeleteValue("ProxyServer", false);
