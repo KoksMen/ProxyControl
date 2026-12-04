@@ -67,6 +67,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     public long ActiveGeneration => _activePolicy.Generation;
     public bool HasPendingRestart => _hasPendingRestart;
     public int ActiveBlockOverlayCount => _activePolicy.BlockOverlays.Count;
+    public bool HasActivePolicy => !_isInitialSetupRequired || _activePolicy.Generation > 0 || _activePolicy.BlockOverlays.Count > 0;
     public bool IsCoreRunning => _coreManager.IsRunning;
     public TransportMode ActiveTransportMode => _activePolicy.GlobalTransportMode;
     public bool AutoRestoredOnStartup => _autoRestoredOnStartup;
@@ -120,6 +121,46 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 {
                     _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
                         SecretSanitizer.Sanitize($"Auto-restored policy gen {_activePolicy.Generation} locally; firewall sync skipped: {ex.Message}"));
+                }
+
+                // Restore managed core if active policy has enabled profiles and a bundled core binary is present
+                List<ProxyProfile> enabledProfiles = _activePolicy.Profiles.Where(p => p.IsEnabled).ToList();
+                string? singBoxExe = enabledProfiles.Count > 0 ? FindCoreExecutable("sing-box.exe") : null;
+                if (singBoxExe != null)
+                {
+                    try
+                    {
+                        var sbOptions = new SingBoxRuntimeOptions(
+                            TransportMode: _activePolicy.GlobalTransportMode,
+                            LocalMixedPort: CoreInternalMixedPort);
+                        string generatedJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
+                            enabledProfiles,
+                            sbOptions,
+                            _activePolicy,
+                            _activePolicy.DefaultProxyProfileId ?? _activePolicy.GlobalDefaultRoute?.ProfileId);
+                        string genDir = Path.Combine(_store.DataDirectory, "generated");
+                        Directory.CreateDirectory(genDir);
+                        string activeConfigPath = Path.Combine(genDir, "sing-box.active.json");
+                        File.WriteAllText(activeConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                        CliConfigValidationResult cliRes = await _coreManager.ValidateConfigViaCliAsync(
+                            CoreEngineKind.SingBox, singBoxExe, generatedJson, "startup-restore", cancellationToken).ConfigureAwait(false);
+                        if (cliRes.IsValid)
+                        {
+                            await _coreManager.StartAsync(CoreEngineKind.SingBox, singBoxExe, activeConfigPath, "startup-restore", cancellationToken).ConfigureAwait(false);
+                            _diagnostics.Record("Info", "PolicyCoordinator", "startup-restore", $"Auto-restored managed sing-box core on 127.0.0.1:{CoreInternalMixedPort}.");
+                        }
+                        else
+                        {
+                            _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
+                                SecretSanitizer.Sanitize($"Skipped core auto-restore due to CLI check failure: {cliRes.SanitizedOutput}"));
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
+                            SecretSanitizer.Sanitize($"Managed core auto-restore warning: {ex.Message}"));
+                    }
                 }
 
                 PolicyChanged?.Invoke();
@@ -256,11 +297,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 PolicyChanged?.Invoke();
             }
 
-            // 2. Apply mode: ImmediateV350 promotes Direct/Proxy immediately; PendingRestart (default) defers until tunnel restart
-            RuleApplicationMode effectiveApplyMode = _ruleApplicationMode == RuleApplicationMode.ImmediateV350
-                || proposed.RuleApplicationMode == RuleApplicationMode.ImmediateV350
-                    ? RuleApplicationMode.ImmediateV350
-                    : RuleApplicationMode.PendingRestart;
+            // 2. Apply mode: honor proposed.RuleApplicationMode so switching PendingRestart <-> ImmediateV350 works in both directions
+            RuleApplicationMode effectiveApplyMode = proposed.RuleApplicationMode;
             _ruleApplicationMode = effectiveApplyMode;
             _localProxyPort = NormalizePort(proposed.LocalProxyPort, _localProxyPort);
 
@@ -289,17 +327,23 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 try
                 {
                     FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false);
-                    await _firewallClient.SendAsync(
+                    IpcResponse fwResp = await _firewallClient.SendAsync(
                         IpcCommands.FirewallApplyPlan,
                         fwPlan,
                         correlationId: correlationId,
                         connectTimeout: TimeSpan.FromMilliseconds(500),
                         requestTimeout: TimeSpan.FromSeconds(2),
                         cancellationToken: cancellationToken).ConfigureAwait(false);
+                    if (!fwResp.Success)
+                    {
+                        _diagnostics.Record("Warning", "PolicyCoordinator", correlationId,
+                            SecretSanitizer.Sanitize($"ImmediateV350 firewall sync returned error: {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}"));
+                    }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Firewall service may be offline in local/in-process mode; in-process routing is active immediately.
+                    _diagnostics.Record("Warning", "PolicyCoordinator", correlationId,
+                        SecretSanitizer.Sanitize($"ImmediateV350 applied locally; firewall sync skipped: {ex.Message}"));
                 }
 
                 PolicyChanged?.Invoke();
@@ -955,10 +999,15 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         return status;
     }
 
+    private static string EnsureCorrelationId(string? correlationId) =>
+        string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+
     async Task<IReadOnlyList<BlockedConnectionEventDto>> INetworkCoordinator.GetBlockedEventsAsync(CancellationToken cancellationToken)
     {
+        string corrId = EnsureCorrelationId(null);
         IpcResponse resp = await _firewallClient.SendAsync(
             IpcCommands.FirewallGetBlockedEvents,
+            correlationId: corrId,
             connectTimeout: TimeSpan.FromSeconds(1),
             requestTimeout: TimeSpan.FromSeconds(3),
             cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -973,18 +1022,21 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
     async Task INetworkCoordinator.RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken)
     {
+        string corrId = EnsureCorrelationId(null);
         try
         {
             await _firewallClient.SendAsync(
                 IpcCommands.FirewallRecordBlockedEvent,
                 blockedEvent,
+                correlationId: corrId,
                 connectTimeout: TimeSpan.FromMilliseconds(500),
                 requestTimeout: TimeSpan.FromSeconds(2),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
-            // Best-effort forwarding when Firewall.Service is unavailable.
+            _diagnostics.Record("Warning", "PolicyCoordinator", corrId,
+                SecretSanitizer.Sanitize($"Failed to forward blocked event to Firewall.Service: {ex.Message}"));
         }
     }
 
@@ -1002,9 +1054,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
     private async Task<HostsStatusDto?> SendHostsCommandAsync(string command, object? payload, CancellationToken cancellationToken)
     {
+        string corrId = EnsureCorrelationId(null);
         IpcResponse resp = await _firewallClient.SendAsync(
             command,
             payload,
+            correlationId: corrId,
             connectTimeout: TimeSpan.FromSeconds(1),
             requestTimeout: TimeSpan.FromSeconds(3),
             cancellationToken: cancellationToken).ConfigureAwait(false);

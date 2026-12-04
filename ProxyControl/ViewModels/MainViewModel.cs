@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using ProxyControl.Contracts;
+using ProxyControl.Diagnostics;
 using ProxyControl.Models;
 using ProxyControl.Services;
 using ProxyControl.Helpers;
@@ -607,6 +608,19 @@ namespace ProxyControl.ViewModels
         }
 
         public ICommand ApplyPendingRestartCommand { get; }
+
+        private static readonly System.Resources.ResourceManager StringsRes =
+            new("ProxyControl.Resources.Strings", typeof(MainViewModel).Assembly);
+
+        private static string GetLocalizedString(string key, string fallback) =>
+            StringsRes.GetString(key, System.Globalization.CultureInfo.CurrentUICulture) ?? fallback;
+
+        public string LocalProxyPortLabel => GetLocalizedString("LocalProxyPortLabel", "Local Proxy Port");
+        public string LocalProxyPortTooltip => GetLocalizedString("LocalProxyPortTooltip", "Local HTTP/SOCKS5 proxy listening port (default 8000)");
+        public string ImmediateReapplyOptionLabel => GetLocalizedString("ImmediateReapplyOption", "Immediate reapply (v3.5.0 mode, drops active connections)");
+        public string ImmediateReapplyTooltip => GetLocalizedString("ImmediateReapplyTooltip", "Unchecked (default): Direct/Proxy changes wait for PendingRestart while BlockOverlay applies immediately.");
+        public string PendingRestartBannerText => GetLocalizedString("PendingRestartBanner", "Pending tunnel restart to apply routing changes");
+        public string ApplyAndRestartLabel => GetLocalizedString("ApplyAndRestart", "Apply & Restart Tunnel");
 
         // Grid-based rules UI - Groups as cards
         public IEnumerable<RuleGroupInfo> RuleGroups
@@ -5011,7 +5025,7 @@ namespace ProxyControl.ViewModels
         {
             try
             {
-                PolicyStateEnvelopeDto state = await _networkCoordinator.InitializeAsync().ConfigureAwait(false);
+                PolicyStateEnvelopeDto state = await _networkCoordinator.InitializeAsync();
                 HasPendingRestart = state.HasPendingRestart;
                 if (state.AutoRestoredOnStartup && state.LocalProxyPort is >= 1 and <= 65535)
                 {
@@ -5019,41 +5033,51 @@ namespace ProxyControl.ViewModels
                     _proxyService.LocalPort = state.LocalProxyPort;
                     _config.UseImmediateRuleReapplyV350 = state.RuleApplicationMode == RuleApplicationMode.ImmediateV350;
                     _proxyService.UseImmediateRuleReapplyV350 = _config.UseImmediateRuleReapplyV350;
+                    OnPropertyChanged(nameof(LocalProxyPort));
+                    OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
                 }
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Warning("Coordinator", $"Coordinator initialization warning: {ex.Message}");
+                AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"Coordinator initialization warning: {ex.Message}"));
             }
         }
 
         private void OnCoordinatorPolicyChanged()
         {
-            _ = Task.Run(async () =>
+            _ = RefreshCoordinatorStateAsync();
+        }
+
+        private async Task RefreshCoordinatorStateAsync()
+        {
+            try
             {
-                try
+                PolicyStateEnvelopeDto state = await _networkCoordinator.GetPolicyStateAsync();
+                Application.Current?.Dispatcher?.BeginInvoke(DispatcherPriority.Background, () =>
                 {
-                    PolicyStateEnvelopeDto state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
                     HasPendingRestart = state.HasPendingRestart;
-                }
-                catch { }
-            });
+                });
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"Coordinator state refresh warning: {ex.Message}"));
+            }
         }
 
         private async Task ApplyPendingRestartAsync()
         {
             try
             {
-                PolicyApplyResponseDto res = await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
+                PolicyApplyResponseDto res = await _networkCoordinator.ApplyAndRestartAsync();
                 HasPendingRestart = res.State.HasPendingRestart;
                 if (!res.Success && !string.IsNullOrWhiteSpace(res.ErrorMessage))
                 {
-                    AppLoggerService.Instance.Warning("Coordinator", $"ApplyAndRestart failed: {res.ErrorMessage}");
+                    AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"ApplyAndRestart failed: {res.ErrorMessage}"));
                 }
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Error("Coordinator", $"ApplyAndRestart exception: {ex.Message}");
+                AppLoggerService.Instance.Error("Coordinator", SecretSanitizer.Sanitize($"ApplyAndRestart exception: {ex.Message}"));
             }
         }
 

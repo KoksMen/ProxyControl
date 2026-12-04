@@ -57,4 +57,7 @@
   <data name="ExitKeepWfp" xml:space="preserve"><value>Keep Firewall WFP Protection Active</value></data>
   <data name="ExitRemoveWfp" xml:space="preserve"><value>Disable Firewall WFP Rules on Exit</value></data>
   <data name="LanguageLabel" xml:space="preserve"><value>Interface Language</value></data>
+  <data name="LocalProxyPortLabel" xml:space="preserve"><value>Local Proxy Port</value></data>
+  <data name="LocalProxyPortTooltip" xml:space="preserve"><value>Local HTTP/SOCKS5 proxy listening port (default 8000)</value></data>
+  <data name="ImmediateReapplyTooltip" xml:space="preserve"><value>Unchecked (default): Direct/Proxy changes wait for PendingRestart while BlockOverlay applies immediately. Checked: immediately reapply and disconnect active sessions like v3.5.0.</value></data>
 </root>

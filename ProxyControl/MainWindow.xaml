@@ -3847,19 +3847,34 @@
                                                         FontSize="12"
                                                         FontWeight="SemiBold"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="Local Proxy Port" />
+                                                        Text="{Binding LocalProxyPortLabel}" />
                                                     <TextBox
                                                         Height="34"
                                                         Padding="10,6"
                                                         Text="{Binding LocalProxyPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                        ToolTip="Local HTTP/SOCKS5 proxy listening port (default 8000)" />
+                                                        ToolTip="{Binding LocalProxyPortTooltip}" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                                     <CheckBox
-                                                        Content="Immediate rule reapply with connection disconnect (v3.5.0 mode)"
+                                                        Content="{Binding ImmediateReapplyOptionLabel}"
                                                         IsChecked="{Binding UseImmediateRuleReapplyV350, Mode=TwoWay}"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        ToolTip="Unchecked (default): Direct/Proxy changes wait for PendingRestart while BlockOverlay applies immediately. Checked: immediately reapply and disconnect active sessions like v3.5.0." />
+                                                        ToolTip="{Binding ImmediateReapplyTooltip}" />
+                                                    <StackPanel
+                                                        Margin="0,8,0,0"
+                                                        Orientation="Horizontal"
+                                                        Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock
+                                                            VerticalAlignment="Center"
+                                                            Margin="0,0,10,0"
+                                                            FontSize="11"
+                                                            Foreground="#F59E0B"
+                                                            Text="{Binding PendingRestartBannerText}" />
+                                                        <Button
+                                                            Content="{Binding ApplyAndRestartLabel}"
+                                                            Style="{StaticResource PresetPillBtn}"
+                                                            Command="{Binding ApplyPendingRestartCommand}" />
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </Grid>
                                         </StackPanel>

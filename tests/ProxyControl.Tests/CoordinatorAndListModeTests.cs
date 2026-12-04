@@ -2,8 +2,10 @@ using System.Text.Json;
 using ProxyControl.Contracts;
 using ProxyControl.Diagnostics;
 using ProxyControl.Domain;
+using ProxyControl.Models;
 using ProxyControl.Network.Service;
 using ProxyControl.Policy;
+using ProxyControl.Services;
 using Xunit;
 
 namespace ProxyControl.Tests;
@@ -231,6 +233,24 @@ public sealed class CoordinatorAndListModeTests
             // Block rule is still enforced immediately in ImmediateV350 mode too
             CoordinatorSimulationResultDto immediateBlockSim = coordPending.EvaluateConnection(new PolicySimulateRequestDto { AppId = "chrome.exe", Destination = "evil.test" });
             Assert.Equal("Block", immediateBlockSim.Action);
+
+            // Switch BACK from ImmediateV350 -> PendingRestart: subsequent Direct/Proxy changes wait for restart again
+            var backToPending = proposed with
+            {
+                RuleApplicationMode = RuleApplicationMode.PendingRestart,
+                Rules = new[]
+                {
+                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct))
+                }
+            };
+            PolicyStateEnvelopeDto afterSwitchBack = await coordPending.SaveDraftAsync(new PolicySaveRequestDto
+            {
+                PolicyJson = JsonSerializer.Serialize(backToPending, PolicyStore.JsonOptions)
+            });
+            Assert.Equal(RuleApplicationMode.PendingRestart, coordPending.RuleApplicationMode);
+            Assert.True(afterSwitchBack.HasPendingRestart);
+            // Active generation still routes example.com -> Proxy until ApplyAndRestart
+            Assert.Equal("Proxy", coordPending.EvaluateConnection(new PolicySimulateRequestDto { AppId = "chrome.exe", Destination = "example.com" }).Action);
         }
         finally
         {
@@ -296,5 +316,52 @@ public sealed class CoordinatorAndListModeTests
         var customPortPolicy = defaultPolicy with { LocalProxyPort = 8123 };
         FirewallPlanDto customPlan = PolicyCoordinator.CompileFirewallPlan(customPortPolicy, simulateFailure: false);
         Assert.Contains(customPlan.Rules, r => r.RuleId == "loopback-local-proxy" && r.DestinationPattern == "127.0.0.1:8123");
+    }
+
+    [Fact]
+    public void Differential_V350FastRuleIndex_Vs_NextPolicyEvaluator_HighlightsDefaultDenyAndFailClosed()
+    {
+        // v3.5.0 FastRuleIndex with a single rule for allowed.exe -> corp.local Direct
+        var v350Rule = new TrafficRule
+        {
+            IsEnabled = true,
+            Action = RuleAction.Direct,
+            TargetApps = new List<string> { "allowed.exe" },
+            TargetHosts = new List<string> { "corp.local" }
+        };
+        var v350Index = new FastRuleIndex(new List<TrafficRule> { v350Rule });
+
+        // Equivalent NEXT PolicyDocument in BlackList mode over Default Deny
+        var nextBlackList = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            ListMode = PolicyListMode.BlackList,
+            DefaultProxyProfileId = "proxy-main",
+            Profiles = new[] { HealthyProxy() },
+            Apps = new[] { new AppPolicyEntry("allowed.exe", "Allowed", Array.Empty<string>(), DefaultRoute: null) },
+            Rules = new[]
+            {
+                new PolicyRule("r-direct", RuleScopeKind.App, "allowed.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
+            }
+        };
+        var nextEval = new PolicyEvaluator(nextBlackList);
+
+        // 1. Parity on explicit rule: both v3.5.0 FastRuleIndex and NEXT PolicyEvaluator match allowed.exe -> corp.local = Direct
+        Assert.True(v350Index.Match("allowed.exe", "corp.local", DateTime.Now, out TrafficRule? matched));
+        Assert.Equal(RuleAction.Direct, matched!.Action);
+        Assert.Equal(RouteAction.Direct, nextEval.Evaluate(new ConnectionQuery("allowed.exe", "corp.local")).Action);
+
+        // 2. Intentional ADR 0007 delta on unknown app: v3.5.0 has no match (would leak to default proxy/direct),
+        //    whereas NEXT enforces Default Deny (Block) for unknown apps in both BlackList and WhiteList!
+        Assert.False(v350Index.Match("unknown.exe", "example.com", DateTime.Now, out _));
+        Assert.Equal(RouteAction.Block, nextEval.Evaluate(new ConnectionQuery("unknown.exe", "example.com")).Action);
+        Assert.Equal(RouteAction.Block, new PolicyEvaluator(nextBlackList with { ListMode = PolicyListMode.WhiteList })
+            .Evaluate(new ConnectionQuery("unknown.exe", "example.com")).Action);
+
+        // 3. Allowed app unmatched destination: NEXT routes BlackList -> Proxy, WhiteList -> Direct
+        Assert.Equal(RouteAction.Proxy, nextEval.Evaluate(new ConnectionQuery("allowed.exe", "example.com")).Action);
+        Assert.Equal(RouteAction.Direct, new PolicyEvaluator(nextBlackList with { ListMode = PolicyListMode.WhiteList })
+            .Evaluate(new ConnectionQuery("allowed.exe", "example.com")).Action);
     }
 }

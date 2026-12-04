@@ -57,4 +57,7 @@
   <data name="ExitKeepWfp" xml:space="preserve"><value>Оставить защиту фаервола WFP активной</value></data>
   <data name="ExitRemoveWfp" xml:space="preserve"><value>Снять правила WFP при выходе</value></data>
   <data name="LanguageLabel" xml:space="preserve"><value>Язык интерфейса</value></data>
+  <data name="LocalProxyPortLabel" xml:space="preserve"><value>Локальный порт прокси</value></data>
+  <data name="LocalProxyPortTooltip" xml:space="preserve"><value>Локальный порт прослушивания HTTP/SOCKS5-прокси (по умолчанию 8000)</value></data>
+  <data name="ImmediateReapplyTooltip" xml:space="preserve"><value>Выключено (по умолчанию): изменения Direct/Proxy ожидают PendingRestart, а BlockOverlay применяется немедленно. Включено: немедленное переприменение с разрывом соединений как в v3.5.0.</value></data>
 </root>

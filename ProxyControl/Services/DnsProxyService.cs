@@ -345,12 +345,12 @@ namespace ProxyControl.Services
                 }
 
                 // Coordinator Global Block / Immediate BlockOverlay check -> instant NXDOMAIN (RCODE=3)
-                if (_coordinator != null && string.Equals(_coordinator.EvaluateDomainAction(domain), "Block", StringComparison.OrdinalIgnoreCase))
+                if (_coordinator != null && _coordinator.HasActivePolicy && string.Equals(_coordinator.EvaluateDomainAction(domain), "Block", StringComparison.OrdinalIgnoreCase))
                 {
                     byte[] nxdomain = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: 3);
                     if (_udpListener != null)
                     {
-                        await _udpListener.SendAsync(nxdomain, nxdomain.Length, clientEndpoint);
+                        await _udpListener.SendAsync(nxdomain, nxdomain.Length, clientEndpoint).ConfigureAwait(false);
                     }
                     _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "BLOCKED (Policy)", "NXDOMAIN", null, "#FF5555");
                     OnConnectionLog?.Invoke(new ConnectionLog
@@ -787,7 +787,7 @@ namespace ProxyControl.Services
                     if (IsUsableDnsResponse(response) && _udpListener != null)
                     {
                         if (cacheKey != null) CacheDnsResponse(cacheKey, response!);
-                        await _udpListener.SendAsync(response!, response!.Length, clientEndpoint);
+                        await _udpListener.SendAsync(response!, response!.Length, clientEndpoint).ConfigureAwait(false);
                         return;
                     }
                 }
@@ -811,7 +811,7 @@ namespace ProxyControl.Services
                 {
                     timeoutCts.Cancel();
                     if (cacheKey != null) CacheDnsResponse(cacheKey, response!);
-                    await _udpListener.SendAsync(response!, response!.Length, clientEndpoint);
+                    await _udpListener.SendAsync(response!, response!.Length, clientEndpoint).ConfigureAwait(false);
                     return;
                 }
             }
@@ -834,11 +834,11 @@ namespace ProxyControl.Services
             try
             {
                 using var udpForwarder = new UdpClient();
-                var serverAddress = await DnsOverHttpsClient.ResolveHostAsync(dnsServer, token);
+                var serverAddress = await DnsOverHttpsClient.ResolveHostAsync(dnsServer, token).ConfigureAwait(false);
                 if (serverAddress == null) return null;
                 udpForwarder.Connect(serverAddress, RemoteDnsPort);
-                await udpForwarder.SendAsync(dnsQuery, token);
-                var result = await udpForwarder.ReceiveAsync(token);
+                await udpForwarder.SendAsync(dnsQuery, token).ConfigureAwait(false);
+                var result = await udpForwarder.ReceiveAsync(token).ConfigureAwait(false);
                 return result.Buffer;
             }
             catch { return null; }

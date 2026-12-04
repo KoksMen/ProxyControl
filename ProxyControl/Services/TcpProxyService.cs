@@ -83,11 +83,13 @@ namespace ProxyControl.Services
             }
         }
 
+        private bool IsImmediateReapplyMode =>
+            UseImmediateRuleReapplyV350 || _coordinator?.RuleApplicationMode == RuleApplicationMode.ImmediateV350;
+
         private void OnCoordinatorPolicyChanged()
         {
             if (!_isRunning) return;
-            bool immediate = _coordinator?.RuleApplicationMode == RuleApplicationMode.ImmediateV350 || UseImmediateRuleReapplyV350;
-            if (immediate)
+            if (IsImmediateReapplyMode)
             {
                 EnforceActiveConnectionPolicies("immediate policy reapply");
             }
@@ -200,14 +202,24 @@ namespace ProxyControl.Services
             _isTunMode = config.IsTunMode;
             _isSystemProxyEnabled = config.IsSystemProxyEnabled;
             UseImmediateRuleReapplyV350 = config.UseImmediateRuleReapplyV350;
-            if (config.LocalProxyPort is >= 1 and <= 65535)
+            bool portChanged = false;
+            if (config.LocalProxyPort is >= 1 and <= 65535 && config.LocalProxyPort != _localPort)
             {
                 _localPort = config.LocalProxyPort;
+                portChanged = true;
             }
             _routingFingerprint = nextRoutingFingerprint;
 
             try
             {
+                if (_isRunning && portChanged)
+                {
+                    _logger.Info("Proxy", $"Rebinding local proxy listener to port {_localPort}.");
+                    Stop();
+                    Start();
+                    return;
+                }
+
                 if (_isRunning && EnableSystemProxyManagement)
                 {
                     if (_isSystemProxyEnabled)
@@ -218,9 +230,7 @@ namespace ProxyControl.Services
 
                 if (shouldHardDisconnect)
                 {
-                    bool immediate = UseImmediateRuleReapplyV350
-                        || _coordinator?.RuleApplicationMode == RuleApplicationMode.ImmediateV350;
-                    if (immediate)
+                    if (IsImmediateReapplyMode)
                     {
                         _logger.Debug("Schedule", "Hard-disconnecting active sessions due to ImmediateV350 routing/rule change.");
                         DisconnectAllClients();
@@ -349,7 +359,7 @@ namespace ProxyControl.Services
                             SystemProxyHelper.EnforceSystemProxy("127.0.0.1", ListeningPort);
                         }
 
-                        if (UseImmediateRuleReapplyV350 || _coordinator?.RuleApplicationMode == RuleApplicationMode.ImmediateV350)
+                        if (IsImmediateReapplyMode)
                         {
                             EnforceActiveConnectionPolicies("schedule/rule change");
                         }
@@ -774,7 +784,7 @@ namespace ProxyControl.Services
                     string reasonText = !string.IsNullOrWhiteSpace(decision.ReasonCode)
                         ? $"Blocked by policy ({decision.ReasonCode}): {decision.Explanation}"
                         : $"Blocked by policy for {targetHost}:{targetPort}.";
-                    await SendHttpErrorResponseAsync(clientStream, 403, "Forbidden", reasonText, CancellationToken.None);
+                    await SendHttpErrorResponseAsync(clientStream, 403, "Forbidden", reasonText, ctx.Cts.Token).ConfigureAwait(false);
                     return;
                 }
 
@@ -1106,7 +1116,7 @@ namespace ProxyControl.Services
             }
 
             // Coordinator-driven policy evaluation (ADR 0002 / 0005 / 0007: Default Deny + BlackList/WhiteList + BlockOverlay + LAN-only + fail-closed)
-            if (_coordinator != null)
+            if (_coordinator != null && _coordinator.HasActivePolicy)
             {
                 string zone = ClassifyNetworkZone(host);
                 CoordinatorSimulationResultDto sim = _coordinator.EvaluateConnection(new PolicySimulateRequestDto
