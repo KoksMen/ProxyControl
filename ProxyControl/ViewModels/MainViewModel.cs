@@ -3822,12 +3822,32 @@ namespace ProxyControl.ViewModels
                 var output = await proc.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
                 await proc.WaitForExitAsync().ConfigureAwait(false);
 
-                if (proc.ExitCode == 0 && output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
+                if (proc.ExitCode != 0)
+                {
+                    var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
+                    if (!File.Exists(serviceExe))
+                    {
+                        FirewallServiceStatusText = "Service EXE not found";
+                        return;
+                    }
+
+                    var createCode = await RunScAsync($"create ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand").ConfigureAwait(false);
+                    if (createCode == 0)
+                    {
+                        var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
+                        FirewallServiceStatusText = startCode == 0 ? "Registered & Running" : $"Registered (start code {startCode})";
+                    }
+                    else
+                    {
+                        FirewallServiceStatusText = $"Auto-register failed (code {createCode})";
+                    }
+                }
+                else if (output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
                 {
                     var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
                     FirewallServiceStatusText = startCode == 0 ? "Running" : $"Stopped (start code {startCode})";
                 }
-                else if (proc.ExitCode == 0 && output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+                else if (output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
                 {
                     FirewallServiceStatusText = "Running";
                 }
@@ -3840,10 +3860,12 @@ namespace ProxyControl.ViewModels
 
         private static async Task<int> RunScAsync(string args)
         {
+            var isAdmin = SystemProxyHelper.IsAdministrator();
             var psi = new ProcessStartInfo("sc.exe", args)
             {
-                UseShellExecute = true,
-                Verb = "runas",
+                UseShellExecute = !isAdmin,
+                Verb = isAdmin ? "" : "runas",
+                CreateNoWindow = isAdmin,
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             using var proc = Process.Start(psi);
