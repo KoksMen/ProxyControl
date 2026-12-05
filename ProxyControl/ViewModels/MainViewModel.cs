@@ -3742,7 +3742,7 @@ namespace ProxyControl.ViewModels
                     ? new System.Text.Json.Nodes.JsonObject()
                     : System.Text.Json.Nodes.JsonNode.Parse(state.DraftPolicyJson)?.AsObject() ?? new System.Text.Json.Nodes.JsonObject();
 
-                policyNode["FirewallMode"] = SelectedFirewallMode.ToString();
+                policyNode["ProtectionMode"] = SelectedFirewallMode.ToString();
                 var exceptionsArray = new System.Text.Json.Nodes.JsonArray();
                 if (AllowSystemDhcp) exceptionsArray.Add(SystemExceptionKind.Dhcp.ToString());
                 if (AllowSystemDns) exceptionsArray.Add(SystemExceptionKind.Dns.ToString());
@@ -3753,9 +3753,14 @@ namespace ProxyControl.ViewModels
                     PolicyJson = policyNode.ToJsonString(CoordinatorJsonOptions)
                 }).ConfigureAwait(false);
 
-                await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
+                var applyResult = await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
                 await Application.Current.Dispatcher.InvokeAsync(() =>
-                    RequestShowNotification?.Invoke("Firewall", $"Mode: {SelectedFirewallMode}", 0));
+                {
+                    if (applyResult.Success)
+                        RequestShowNotification?.Invoke("Firewall", $"Mode applied: {SelectedFirewallMode}", 0);
+                    else
+                        RequestShowNotification?.Invoke("Firewall Error", SecretSanitizer.Sanitize(applyResult.ErrorMessage ?? "Apply failed"), 0);
+                });
             }
             catch (Exception ex)
             {
