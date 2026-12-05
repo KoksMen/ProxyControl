@@ -1631,13 +1631,6 @@
                             ToolTip="Expand or collapse the proxy panel" />
                     </Grid>
 
-                    <views:SubscriptionsSidebarControl
-                        Grid.Row="1"
-                        DataContext="{Binding SubscriptionsVm}"
-                        Visibility="{Binding DataContext.IsProxyPanelExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
-
-
-
                     <ListBox
                         Grid.Row="2"
                         Background="Transparent"
@@ -1737,6 +1730,7 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
+                                <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -1745,10 +1739,32 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
+                                    <ToggleButton
+                                        Margin="0,0,5,0"
+                                        Padding="2,0"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Content="{Binding ExpandGlyph}"
+                                        FontSize="10"
+                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                        IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                        Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}" />
+
                                     <CheckBox
                                         Margin="0,0,5,0"
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" />
+                                        IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}">
+                                        <CheckBox.Style>
+                                            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSubscription}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </CheckBox.Style>
+                                    </CheckBox>
 
                                     <Image
                                         Grid.Column="1"
@@ -1869,6 +1885,84 @@
                                     </Border>
 
                                 </Grid>
+
+                                <!-- Subscription Servers (all when expanded, pinned only when collapsed) -->
+                                <ItemsControl
+                                    Margin="14,6,0,0"
+                                    ItemsSource="{Binding VisibleSubscriptionServers}"
+                                    Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border
+                                                x:Name="SubServerRow"
+                                                Margin="0,2,0,0"
+                                                Padding="6,4"
+                                                Background="#131822"
+                                                BorderBrush="#262E3F"
+                                                BorderThickness="1"
+                                                CornerRadius="4">
+                                                <Border.InputBindings>
+                                                    <MouseBinding
+                                                        Command="{Binding DataContext.SelectProxyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        MouseAction="LeftClick" />
+                                                </Border.InputBindings>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border
+                                                        Margin="0,0,6,0"
+                                                        Padding="4,1"
+                                                        VerticalAlignment="Center"
+                                                        Background="{DynamicResource SurfaceDarkBrush}"
+                                                        CornerRadius="3">
+                                                        <TextBlock
+                                                            FontSize="9"
+                                                            FontWeight="Bold"
+                                                            Foreground="{DynamicResource PrimaryAccentBrush}"
+                                                            Text="{Binding ProtocolBadge}" />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="11.5"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding Name}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <Button
+                                                        x:Name="PinButton"
+                                                        Grid.Column="2"
+                                                        Padding="4,1"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="📌"
+                                                        FontSize="11"
+                                                        ToolTip="Закрепить / открепить сервер">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=SubServerRow}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -5990,26 +6084,44 @@
                             FontSize="11.5"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="Proxy Name" />
-                        <TextBox
+                            Text="Proxy Type" />
+                        <ComboBox
                             Margin="0,0,0,15"
                             Padding="8,6"
-                            Text="{Binding ProxyModalName, UpdateSourceTrigger=PropertyChanged}"
-                            ToolTip="Leave empty to use the proxy ID as its name" />
+                            IsEnabled="{Binding CanChangeProxyModalKind}"
+                            ItemsSource="{Binding ProxyModalTypeOptions}"
+                            SelectedItem="{Binding SelectedProxyModalKind}" />
+
+                        <!-- Subscription URL (shown only for Подписка) -->
+                        <StackPanel Visibility="{Binding IsSubscriptionModalMode, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="11.5"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                Text="URL" />
+                            <TextBox
+                                Margin="0,0,0,15"
+                                Padding="8,6"
+                                Text="{Binding ProxyModalSubscriptionUrl, UpdateSourceTrigger=PropertyChanged}"
+                                ToolTip="https://... или happ://crypt5/..." />
+                        </StackPanel>
 
                         <TextBlock
                             Margin="0,0,0,6"
                             FontSize="11.5"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="Proxy Type" />
-                        <ComboBox
+                            Text="Название (опционально)" />
+                        <TextBox
                             Margin="0,0,0,15"
                             Padding="8,6"
-                            ItemsSource="{Binding ProxyTypes}"
-                            SelectedItem="{Binding ProxyModalType}" />
+                            Text="{Binding ProxyModalName, UpdateSourceTrigger=PropertyChanged}"
+                            ToolTip="По умолчанию из Profile-Title или домена (для подписки) / ID прокси" />
 
-                        <Grid Margin="0,0,0,15">
+                        <!-- Standard Proxy Fields (hidden for Подписка) -->
+                        <StackPanel Visibility="{Binding IsStandardProxyModalMode, Converter={StaticResource BoolToVis}}">
+                            <Grid Margin="0,0,0,15">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="2*" />
                                 <ColumnDefinition Width="10" />
@@ -6067,6 +6179,7 @@
                             Content="Use SSL (Legacy/Compat Mode)"
                             Foreground="{DynamicResource ForegroundBrush}"
                             IsChecked="{Binding ProxyModalUseSsl}" />
+                        </StackPanel>
 
                     </StackPanel>
 

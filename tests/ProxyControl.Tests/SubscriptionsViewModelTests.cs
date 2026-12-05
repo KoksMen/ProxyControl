@@ -15,7 +15,7 @@ public sealed class SubscriptionsViewModelTests
 {
     private sealed class FakeCoordinator : INetworkCoordinator
     {
-        public PolicyDocument Draft { get; set; } = PolicyDocument.CreateDefault();
+        public PolicyDocument Draft { get; set; } = PolicyDocument.CreateEmpty();
 
         public List<PolicyConflict> Conflicts { get; set; } = new();
         public Func<AddSubscriptionUrlRequestDto, CoordinatorActionResultDto>? OnAddUrl { get; set; }
@@ -199,7 +199,7 @@ public sealed class SubscriptionsViewModelTests
         var existingProfile = new ProxyProfile("p1", "Existing-1", ProfileProtocol.Trojan, "9.9.9.9", 443, true, SubscriptionId: "sub-1");
         var coord = new FakeCoordinator
         {
-            Draft = PolicyDocument.CreateDefault() with
+            Draft = PolicyDocument.CreateEmpty() with
             {
                 Profiles = new[] { existingProfile },
                 Subscriptions = new[] { existingSub }
@@ -230,7 +230,7 @@ public sealed class SubscriptionsViewModelTests
         var profile = new ProxyProfile("p1", "Server-1", ProfileProtocol.VLess, "1.1.1.1", 443, true, SubscriptionId: "sub-1");
         var coord = new FakeCoordinator
         {
-            Draft = PolicyDocument.CreateDefault() with
+            Draft = PolicyDocument.CreateEmpty() with
             {
                 Profiles = new[] { profile },
                 Subscriptions = new[] { sub }
@@ -251,5 +251,56 @@ public sealed class SubscriptionsViewModelTests
         Assert.Equal(1, coord.SaveDraftCalls);
         Assert.Empty(vm.Subscriptions);
         Assert.Contains(notifications, n => n.Contains("Conflict (Block)", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task TogglePinServerAsync_UnpinningReferencedServer_TransitionsRuleToConflictBlockWithNotification()
+    {
+        var sub = new SubscriptionSource("sub-1", "Provider", "https://a.example.com/sub/tok1", LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow);
+        var profile = new ProxyProfile("p1", "Server-1", ProfileProtocol.VLess, "1.1.1.1", 443, true, SubscriptionId: "sub-1", IsPinned: true);
+        var app = new AppPolicyEntry("app-1", "Chrome", Array.Empty<string>(), DefaultRoute: new RouteDecision(RouteAction.Proxy, "p1"));
+        var coord = new FakeCoordinator
+        {
+            Draft = PolicyDocument.CreateEmpty() with
+            {
+                Profiles = new[] { profile },
+                Subscriptions = new[] { sub },
+                Apps = new[] { app }
+            }
+        };
+
+        var notifications = new List<string>();
+        var vm = new SubscriptionsViewModel(coord);
+        vm.NotificationRequested += msg => notifications.Add(msg);
+        await vm.ReloadAsync();
+        Assert.True(vm.Subscriptions[0].Servers[0].IsPinned);
+
+        await vm.TogglePinServerAsync("p1");
+
+        Assert.False(vm.Subscriptions[0].Servers[0].IsPinned);
+        Assert.Equal(RouteAction.Block, coord.Draft.Apps[0].DefaultRoute?.Action);
+        Assert.Null(coord.Draft.Apps[0].DefaultRoute?.ProfileId);
+        Assert.Contains(notifications, n => n.Contains("Conflict (Block)", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task UpdateSubscriptionAsync_UpdatesNameAndUrl()
+    {
+        var sub = new SubscriptionSource("sub-1", "OldName", "https://old.example.com/sub", LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow);
+        var coord = new FakeCoordinator
+        {
+            Draft = PolicyDocument.CreateEmpty() with
+            {
+                Subscriptions = new[] { sub }
+            }
+        };
+
+        var vm = new SubscriptionsViewModel(coord);
+        await vm.ReloadAsync();
+
+        await vm.UpdateSubscriptionAsync("sub-1", "NewName", "https://new.example.com/sub");
+
+        Assert.Equal("NewName", vm.Subscriptions[0].Name);
+        Assert.Equal("https://new.example.com/sub", vm.Subscriptions[0].Url);
     }
 }

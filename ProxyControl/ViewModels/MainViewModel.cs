@@ -1418,6 +1418,35 @@ namespace ProxyControl.ViewModels
             set { _proxyModalType = value; OnPropertyChanged(); }
         }
 
+        public IReadOnlyList<string> ProxyModalTypeOptions { get; } = new[] { "HTTP", "SOCKS5", "Подписка" };
+
+        private string _selectedProxyModalKind = "HTTP";
+        public string SelectedProxyModalKind
+        {
+            get => _selectedProxyModalKind;
+            set
+            {
+                if (_selectedProxyModalKind == value) return;
+                _selectedProxyModalKind = value;
+                if (value == "HTTP") ProxyModalType = ProxyType.Http;
+                else if (value == "SOCKS5") ProxyModalType = ProxyType.Socks5;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsSubscriptionModalMode));
+                OnPropertyChanged(nameof(IsStandardProxyModalMode));
+            }
+        }
+
+        private string _proxyModalSubscriptionUrl = "";
+        public string ProxyModalSubscriptionUrl
+        {
+            get => _proxyModalSubscriptionUrl;
+            set { _proxyModalSubscriptionUrl = value; OnPropertyChanged(); }
+        }
+
+        public bool IsSubscriptionModalMode => string.Equals(SelectedProxyModalKind, "Подписка", StringComparison.Ordinal);
+        public bool IsStandardProxyModalMode => !IsSubscriptionModalMode;
+        public bool CanChangeProxyModalKind => _editingProxyItem == null;
+
         private ProxyItem? _editingProxyItem;
 
         private string _searchText = "";
@@ -1993,6 +2022,14 @@ namespace ProxyControl.ViewModels
                 .Where(t => t != ProxyType.Socks4)
                 .ToArray();
 
+        /// <summary>
+        /// Proxies available for selection in routing rules: regular HTTP/SOCKS5 proxies
+        /// plus pinned servers from subscriptions.
+        /// </summary>
+        public IEnumerable<ProxyItem> AvailableRuleProxies =>
+            Proxies.Where(p => !p.IsSubscription)
+                .Concat(Proxies.Where(p => p.IsSubscription).SelectMany(s => s.SubscriptionServers.Where(srv => srv.IsPinned)));
+
         public ProxyItem? SelectedBlackListMainProxy
         {
             get => Proxies.FirstOrDefault(p => p.Id == _config.BlackListSelectedProxyId.ToString());
@@ -2047,6 +2084,7 @@ namespace ProxyControl.ViewModels
         public ICommand OpenAddProxyModalCommand { get; }
         public ICommand OpenEditProxyModalCommand { get; }
         public ICommand SaveProxyModalCommand { get; }
+        public ICommand TogglePinServerCommand { get; }
         public ICommand CloseProxyModalCommand { get; }
         public ICommand PasteProxyCommand { get; }
         public ICommand RemoveProxyCommand { get; }
@@ -2179,6 +2217,13 @@ namespace ProxyControl.ViewModels
             OpenAddProxyModalCommand = new RelayCommand(_ => OpenProxyModal(null));
             OpenEditProxyModalCommand = new RelayCommand(p => OpenProxyModal(p as ProxyItem));
             SaveProxyModalCommand = new RelayCommand(_ => SaveProxyFromModal());
+            TogglePinServerCommand = new RelayCommand(p =>
+            {
+                if (p is ProxyItem server && !string.IsNullOrEmpty(server.Id))
+                {
+                    _ = TogglePinServerAsync(server);
+                }
+            });
             CloseProxyModalCommand = new RelayCommand(_ => IsProxyModalVisible = false);
 
             PasteProxyCommand = new RelayCommand(_ => PasteProxy());
@@ -2681,28 +2726,111 @@ namespace ProxyControl.ViewModels
                    });
         }
 
+        private async Task TogglePinServerAsync(ProxyItem server)
+        {
+            if (SubscriptionsVm == null || string.IsNullOrEmpty(server.Id)) return;
+            await SubscriptionsVm.TogglePinServerAsync(server.Id);
+            SyncSubscriptionsToProxies();
+        }
+
+        public void SyncSubscriptionsToProxies()
+        {
+            if (SubscriptionsVm == null) return;
+            var expandedIds = Proxies
+                .Where(p => p.IsSubscription && p.IsExpanded && !string.IsNullOrEmpty(p.SubscriptionId))
+                .Select(p => p.SubscriptionId!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var existingSubs = Proxies.Where(p => p.IsSubscription).ToList();
+            foreach (var old in existingSubs)
+            {
+                Proxies.Remove(old);
+            }
+
+            foreach (var sub in SubscriptionsVm.Subscriptions)
+            {
+                var subItem = new ProxyItem
+                {
+                    Id = $"sub:{sub.SubscriptionId}",
+                    Name = sub.Name,
+                    IsSubscription = true,
+                    SubscriptionId = sub.SubscriptionId,
+                    SubscriptionUrl = sub.Url,
+                    IsExpanded = expandedIds.Contains(sub.SubscriptionId),
+                    Status = sub.LastError != null ? "Error" : $"{sub.Servers.Count} servers",
+                    ProtocolBadge = "SUB"
+                };
+
+                foreach (var s in sub.Servers)
+                {
+                    var parts = s.Endpoint.Split(':');
+                    int.TryParse(parts.Length > 1 ? parts[1] : "0", out int port);
+                    subItem.SubscriptionServers.Add(new ProxyItem
+                    {
+                        Id = s.ProfileId,
+                        Name = s.Name,
+                        IpAddress = parts.Length > 0 ? parts[0] : "",
+                        Port = port,
+                        IsEnabled = s.IsEnabled,
+                        IsPinned = s.IsPinned,
+                        SubscriptionId = sub.SubscriptionId,
+                        ProtocolBadge = s.ProtocolBadge
+                    });
+                }
+
+                subItem.RefreshVisibleSubscriptionServers();
+                Proxies.Add(subItem);
+            }
+        }
+
         private void OpenProxyModal(ProxyItem? item)
         {
             _editingProxyItem = item;
+            OnPropertyChanged(nameof(CanChangeProxyModalKind));
             if (item == null)
             {
                 ProxyModalTitle = "Add Proxy"; ProxyModalIp = ""; ProxyModalPort = 8080;
                 ProxyModalName = "";
+                ProxyModalSubscriptionUrl = "";
                 ProxyModalUser = ""; ProxyModalPass = ""; ProxyModalUseTls = false; ProxyModalUseSsl = false;
-                ProxyModalType = ProxyType.Http;
+                SelectedProxyModalKind = "HTTP";
+            }
+            else if (item.IsSubscription)
+            {
+                ProxyModalTitle = "Edit Subscription";
+                ProxyModalName = item.Name;
+                ProxyModalSubscriptionUrl = item.SubscriptionUrl ?? "";
+                SelectedProxyModalKind = "Подписка";
             }
             else
             {
                 ProxyModalTitle = "Edit Proxy"; ProxyModalIp = item.IpAddress; ProxyModalPort = item.Port;
                 ProxyModalName = item.Name;
                 ProxyModalUser = item.Username; ProxyModalPass = item.Password; ProxyModalUseTls = item.UseTls; ProxyModalUseSsl = item.UseSsl;
-                ProxyModalType = item.Type == ProxyType.Socks4 ? ProxyType.Socks5 : item.Type;
+                SelectedProxyModalKind = item.Type == ProxyType.Socks5 ? "SOCKS5" : "HTTP";
             }
             IsProxyModalVisible = true;
         }
 
         private async void SaveProxyFromModal()
         {
+            if (IsSubscriptionModalMode && SubscriptionsVm != null)
+            {
+                if (_editingProxyItem == null)
+                {
+                    SubscriptionsVm.SubscriptionUrlInput = ProxyModalSubscriptionUrl;
+                    SubscriptionsVm.SubscriptionNameInput = ProxyModalName;
+                    await SubscriptionsVm.AddSubscriptionAsync();
+                }
+                else if (_editingProxyItem.IsSubscription && !string.IsNullOrEmpty(_editingProxyItem.SubscriptionId))
+                {
+                    await SubscriptionsVm.UpdateSubscriptionAsync(_editingProxyItem.SubscriptionId, ProxyModalName, ProxyModalSubscriptionUrl);
+                }
+                SyncSubscriptionsToProxies();
+                IsProxyModalVisible = false;
+                return;
+            }
+
             if (_editingProxyItem == null)
             {
                 var newProxy = new ProxyItem { IpAddress = ProxyModalIp, Port = ProxyModalPort, Username = ProxyModalUser, Password = ProxyModalPass, UseTls = ProxyModalUseTls, UseSsl = ProxyModalUseSsl, IsEnabled = true, Status = "New", Type = ProxyModalType };
@@ -2734,6 +2862,19 @@ namespace ProxyControl.ViewModels
                     ProxyCheckDetails = _editingProxyItem.Endpoint;
                 }
             }
+            if (_editingProxyItem != null && !string.IsNullOrEmpty(_editingProxyItem.SubscriptionId) && SubscriptionsVm != null)
+            {
+                await SubscriptionsVm.UpdateSubscriptionServerAsync(
+                    _editingProxyItem.Id,
+                    _editingProxyItem.Name,
+                    _editingProxyItem.IpAddress,
+                    _editingProxyItem.Port,
+                    _editingProxyItem.Username,
+                    _editingProxyItem.Password,
+                    _editingProxyItem.UseTls);
+                SyncSubscriptionsToProxies();
+            }
+
             IsProxyModalVisible = false;
             _saveDebounceCts?.Cancel();
             if (!await SaveSettingsCoreAsync())
@@ -3857,6 +3998,23 @@ namespace ProxyControl.ViewModels
         {
             if (SelectedProxy != null)
             {
+                if (SelectedProxy.IsSubscription && SubscriptionsVm != null && !string.IsNullOrEmpty(SelectedProxy.SubscriptionId))
+                {
+                    var group = SubscriptionsVm.Subscriptions.FirstOrDefault(s => string.Equals(s.SubscriptionId, SelectedProxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
+                    if (group != null)
+                    {
+                        ShowConfirmation(
+                            "Delete Subscription?",
+                            $"Are you sure you want to delete subscription '{SelectedProxy.Name}'?",
+                            async () =>
+                            {
+                                await SubscriptionsVm.RemoveSubscriptionAsync(group);
+                                SyncSubscriptionsToProxies();
+                            });
+                    }
+                    return;
+                }
+
                 ShowConfirmation(
                     "Delete Proxy?",
                     $"Are you sure you want to delete proxy '{SelectedProxy.Name}' ({SelectedProxy.Endpoint})?",
@@ -4052,6 +4210,16 @@ namespace ProxyControl.ViewModels
         {
             var proxy = SelectedProxy;
             if (proxy == null || IsProxyCheckInProgress) return;
+            if (proxy.IsSubscription && SubscriptionsVm != null && !string.IsNullOrEmpty(proxy.SubscriptionId))
+            {
+                var group = SubscriptionsVm.Subscriptions.FirstOrDefault(s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
+                if (group != null)
+                {
+                    await SubscriptionsVm.RefreshSubscriptionAsync(group);
+                    SyncSubscriptionsToProxies();
+                }
+                return;
+            }
 
             IsProxyCheckInProgress = true;
             ProxyCheckStatus = "Checking...";

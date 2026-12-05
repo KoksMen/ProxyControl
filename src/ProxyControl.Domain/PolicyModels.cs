@@ -49,7 +49,8 @@ public sealed record ProxyProfile(
     StreamTransportSettings? Transport = null,
     StreamSecuritySettings? Security = null,
     CoreEngineKind? PreferredCore = null,
-    string? StableSourceKey = null);
+    string? StableSourceKey = null,
+    bool IsPinned = false);
 
 public sealed record SubscriptionSource(
     string SubscriptionId,
@@ -129,7 +130,8 @@ public sealed record PolicyDocument(
     PolicyListMode ListMode = PolicyListMode.BlackList,
     string? DefaultProxyProfileId = null,
     RuleApplicationMode RuleApplicationMode = RuleApplicationMode.PendingRestart,
-    int LocalProxyPort = 8000)
+    int LocalProxyPort = 8000,
+    CoreEngineKind ActiveCore = CoreEngineKind.SingBox)
 {
     public static PolicyDocument CreateEmpty() => new(
         SchemaVersion: 1,

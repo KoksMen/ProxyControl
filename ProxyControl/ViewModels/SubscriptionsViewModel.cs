@@ -21,6 +21,7 @@ public sealed class SubscriptionServerItem
     public string ProtocolBadge { get; init; } = string.Empty;
     public string Endpoint { get; init; } = string.Empty;
     public bool IsEnabled { get; init; }
+    public bool IsPinned { get; init; }
 }
 
 public sealed class SubscriptionGroupItem
@@ -139,7 +140,8 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                     Name = p.Name,
                     ProtocolBadge = FormatProtocol(p.Protocol),
                     Endpoint = $"{p.Host}:{p.Port}",
-                    IsEnabled = p.IsEnabled
+                    IsEnabled = p.IsEnabled,
+                    IsPinned = p.IsPinned
                 });
             }
 
@@ -330,6 +332,144 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         ProfileProtocol.Https => "HTTPS",
         _ => protocol.ToString().ToUpperInvariant()
     };
+
+    public async Task TogglePinServerAsync(string profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId) || IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync();
+            if (string.IsNullOrWhiteSpace(state.DraftPolicyJson)) return;
+            PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson, JsonOpts);
+            if (draft == null) return;
+
+            bool unpinned = false;
+            var updatedProfiles = (draft.Profiles ?? Array.Empty<ProxyProfile>())
+                .Select(p =>
+                {
+                    if (!string.Equals(p.ProfileId, profileId, StringComparison.OrdinalIgnoreCase))
+                        return p;
+                    bool nextPinned = !p.IsPinned;
+                    unpinned = !nextPinned;
+                    return p with { IsPinned = nextPinned };
+                })
+                .ToArray();
+
+            PolicyDocument updatedDraft = draft with { Profiles = updatedProfiles };
+            if (unpinned)
+            {
+                updatedDraft = TransitionReferencingRulesToConflictBlock(updatedDraft, new[] { profileId });
+            }
+
+            PolicyStateEnvelopeDto saved = await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(saved);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task UpdateSubscriptionAsync(string subscriptionId, string newName, string newUrl)
+    {
+        if (string.IsNullOrWhiteSpace(subscriptionId) || IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync();
+            if (string.IsNullOrWhiteSpace(state.DraftPolicyJson)) return;
+            PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson, JsonOpts);
+            if (draft == null) return;
+
+            var updatedSubs = (draft.Subscriptions ?? Array.Empty<SubscriptionSource>())
+                .Select(s => string.Equals(s.SubscriptionId, subscriptionId, StringComparison.OrdinalIgnoreCase)
+                    ? s with { Name = string.IsNullOrWhiteSpace(newName) ? s.Name : newName.Trim(), Url = string.IsNullOrWhiteSpace(newUrl) ? s.Url : newUrl.Trim() }
+                    : s)
+                .ToArray();
+
+            PolicyDocument updatedDraft = draft with { Subscriptions = updatedSubs };
+            PolicyStateEnvelopeDto saved = await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(saved);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task UpdateSubscriptionServerAsync(string profileId, string name, string host, int port, string? username, string? password, bool useTls)
+    {
+        if (string.IsNullOrWhiteSpace(profileId) || IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync();
+            if (string.IsNullOrWhiteSpace(state.DraftPolicyJson)) return;
+            PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson, JsonOpts);
+            if (draft == null) return;
+
+            var updatedProfiles = (draft.Profiles ?? Array.Empty<ProxyProfile>())
+                .Select(p => string.Equals(p.ProfileId, profileId, StringComparison.OrdinalIgnoreCase)
+                    ? p with
+                    {
+                        Name = string.IsNullOrWhiteSpace(name) ? p.Name : name.Trim(),
+                        Host = host,
+                        Port = port,
+                        Username = username,
+                        Password = password,
+                        UseTls = useTls
+                    }
+                    : p)
+                .ToArray();
+
+            PolicyDocument updatedDraft = draft with { Profiles = updatedProfiles };
+            PolicyStateEnvelopeDto saved = await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(saved);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private PolicyDocument TransitionReferencingRulesToConflictBlock(PolicyDocument draft, IEnumerable<string> removedOrUnpinnedProfileIds)
+    {
+        var ids = new HashSet<string>(removedOrUnpinnedProfileIds, StringComparer.OrdinalIgnoreCase);
+        if (ids.Count == 0) return draft;
+
+        int affectedCount = 0;
+        var updatedGroups = (draft.Groups ?? Array.Empty<PolicyGroup>())
+            .Select(g =>
+            {
+                if (g.DefaultRoute?.ProfileId != null && ids.Contains(g.DefaultRoute.ProfileId))
+                {
+                    affectedCount++;
+                    return g with { DefaultRoute = new RouteDecision(RouteAction.Block, null) };
+                }
+                return g;
+            })
+            .ToArray();
+
+        var updatedApps = (draft.Apps ?? Array.Empty<AppPolicyEntry>())
+            .Select(a =>
+            {
+                if (a.DefaultRoute?.ProfileId != null && ids.Contains(a.DefaultRoute.ProfileId))
+                {
+                    affectedCount++;
+                    return a with { DefaultRoute = new RouteDecision(RouteAction.Block, null) };
+                }
+                return a;
+            })
+            .ToArray();
+
+        if (affectedCount > 0)
+        {
+            NotificationRequested?.Invoke($"Rule(s) transitioned to Conflict (Block): {affectedCount} rule(s) referenced an unpinned or removed subscription server.");
+        }
+
+        return draft with { Groups = updatedGroups, Apps = updatedApps };
+    }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
