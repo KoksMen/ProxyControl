@@ -60,4 +60,25 @@
   <data name="LocalProxyPortLabel" xml:space="preserve"><value>Локальный порт прокси</value></data>
   <data name="LocalProxyPortTooltip" xml:space="preserve"><value>Локальный порт прослушивания HTTP/SOCKS5-прокси (по умолчанию 8000)</value></data>
   <data name="ImmediateReapplyTooltip" xml:space="preserve"><value>Выключено (по умолчанию): изменения Direct/Proxy ожидают PendingRestart, а BlockOverlay применяется немедленно. Включено: немедленное переприменение с разрывом соединений как в v3.5.0.</value></data>
+  <data name="Loc_Logs_BlockedWfp" xml:space="preserve"><value>Заблокированные (WFP)</value></data>
+  <data name="Loc_Logs_RefreshWfp" xml:space="preserve"><value>Обновить WFP</value></data>
+  <data name="Loc_Logs_AllowDirect" xml:space="preserve"><value>Разрешить Direct</value></data>
+  <data name="Loc_Logs_AllowProxy" xml:space="preserve"><value>Разрешить Через прокси</value></data>
+  <data name="Loc_Settings_FirewallHosts" xml:space="preserve"><value>Фаервол и Hosts</value></data>
+  <data name="Loc_Settings_FirewallHostsDesc" xml:space="preserve"><value>Режим WFP-фаервола, регистрация службы, системные исключения, защита hosts и очистка</value></data>
+  <data name="Loc_Settings_FirewallMode" xml:space="preserve"><value>Режим фаервола</value></data>
+  <data name="Loc_Settings_FirewallService" xml:space="preserve"><value>Служба Firewall.Service</value></data>
+  <data name="Loc_Settings_RegisterService" xml:space="preserve"><value>Зарегистрировать</value></data>
+  <data name="Loc_Settings_UnregisterService" xml:space="preserve"><value>Удалить</value></data>
+  <data name="Loc_Settings_SystemExceptions" xml:space="preserve"><value>Системные исключения (явные)</value></data>
+  <data name="Loc_Settings_AllowDhcp" xml:space="preserve"><value>Разрешить DHCP</value></data>
+  <data name="Loc_Settings_AllowDns" xml:space="preserve"><value>Разрешить DNS</value></data>
+  <data name="Loc_Settings_ApplyExceptions" xml:space="preserve"><value>Применить</value></data>
+  <data name="Loc_Settings_HostsProtection" xml:space="preserve"><value>Защита hosts</value></data>
+  <data name="Loc_Settings_HostsRefresh" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Loc_Settings_HostsApprove" xml:space="preserve"><value>Утвердить эталон</value></data>
+  <data name="Loc_Settings_HostsRestore" xml:space="preserve"><value>Откатить</value></data>
+  <data name="Loc_Settings_AskWfpOnExit" xml:space="preserve"><value>Спрашивать про WFP при выходе</value></data>
+  <data name="Loc_Settings_KeepWfpOnExit" xml:space="preserve"><value>Оставлять WFP-правила при выходе</value></data>
+  <data name="Loc_Settings_FullCleanup" xml:space="preserve"><value>Полный Cleanup</value></data>
 </root>

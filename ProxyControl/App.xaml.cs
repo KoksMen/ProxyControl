@@ -64,14 +64,28 @@ namespace ProxyControl
             this.DispatcherUnhandledException += (s, args) =>
             {
                 SystemProxyHelper.RestoreSystemProxy();
-                // Также пытаемся сбросить DNS при краше
                 if (SystemProxyHelper.IsAdministrator()) SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+
+                var sanitized = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(args.Exception.ToString());
+                ProxyControl.Services.AppLoggerService.Instance.Error("UI", $"Unhandled UI exception: {sanitized}");
+                MessageBox.Show(
+                    $"An unexpected error occurred:\n\n{ProxyControl.Diagnostics.SecretSanitizer.Sanitize(args.Exception.Message)}",
+                    "ProxyControl Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                args.Handled = true;
             };
 
             System.AppDomain.CurrentDomain.UnhandledException += (s, args) =>
             {
                 SystemProxyHelper.RestoreSystemProxy();
                 if (SystemProxyHelper.IsAdministrator()) SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+
+                if (args.ExceptionObject is Exception ex)
+                {
+                    var sanitized = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.ToString());
+                    ProxyControl.Services.AppLoggerService.Instance.Error("AppDomain", $"Unhandled domain exception: {sanitized}");
+                }
             };
 
             var mainWindow = new MainWindow();

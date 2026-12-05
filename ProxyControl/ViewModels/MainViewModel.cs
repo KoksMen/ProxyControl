@@ -406,6 +406,23 @@ namespace ProxyControl.ViewModels
         public IReadOnlyList<string> LogTypeFilters { get; } = new[] { "All", "TCP", "UDP", "DNS", "HTTPS", "WebSocket" };
         public IReadOnlyList<string> LogResultFilters { get; } = new[] { "All", "Proxy", "Direct", "Blocked" };
 
+        private bool _showWfpBlockedOnly;
+        public bool ShowWfpBlockedOnly
+        {
+            get => _showWfpBlockedOnly;
+            set
+            {
+                if (_showWfpBlockedOnly == value) return;
+                _showWfpBlockedOnly = value;
+                OnPropertyChanged();
+                RefreshConnectionLogFilters();
+                if (value)
+                {
+                    _ = RefreshWfpBlockedEventsAsync();
+                }
+            }
+        }
+
         private string _logSearchText = "";
         public string LogSearchText
         {
@@ -2207,6 +2224,16 @@ namespace ProxyControl.ViewModels
         public ICommand CheckUpdateCommand { get; }
         public ICommand ClearLogsCommand { get; }
         public ICommand ClearLogFiltersCommand { get; }
+        public ICommand RefreshWfpBlockedEventsCommand { get; }
+        public ICommand QuickAllowDirectFromLogCommand { get; }
+        public ICommand QuickAllowProxyFromLogCommand { get; }
+        public ICommand RegisterFirewallServiceCommand { get; }
+        public ICommand UnregisterFirewallServiceCommand { get; }
+        public ICommand ApplySystemExceptionsCommand { get; }
+        public ICommand RefreshHostsStatusCommand { get; }
+        public ICommand ApproveHostsBaselineCommand { get; }
+        public ICommand RestoreHostsBaselineCommand { get; }
+        public ICommand FullFirewallCleanupCommand { get; }
         public ICommand ClearMonitorFiltersCommand { get; }
         public ICommand OpenRuleModalCommand { get; }
         public ICommand SaveModalRuleCommand { get; }
@@ -2414,15 +2441,7 @@ namespace ProxyControl.ViewModels
                 }
             });
 
-            ExitAppCommand = new RelayCommand(_ =>
-            {
-                _proxyService.Stop();
-                _dnsProxyService.Stop();
-                if (IsTunMode) _tunService.Stop();
-                SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
-                MainWindow.AllowClose = true;
-                Application.Current.Shutdown();
-            });
+            ExitAppCommand = new RelayCommand(_ => _ = ExitApplicationAsync());
 
             ToggleProxyCommand = new RelayCommand(_ => ToggleService());
             ImportConfigCommand = new RelayCommand(_ => ImportConfig());
@@ -2431,6 +2450,16 @@ namespace ProxyControl.ViewModels
             CheckUpdateCommand = new RelayCommand(async _ => await PerformUpdateCheck(silent: false));
             ClearLogsCommand = new RelayCommand(_ => Logs.Clear());
             ClearLogFiltersCommand = new RelayCommand(_ => ClearLogFilters());
+            RefreshWfpBlockedEventsCommand = new RelayCommand(_ => _ = RefreshWfpBlockedEventsAsync());
+            QuickAllowDirectFromLogCommand = new RelayCommand(obj => _ = QuickCreateRuleFromLogAsync(obj as ConnectionLog, viaProxy: false));
+            QuickAllowProxyFromLogCommand = new RelayCommand(obj => _ = QuickCreateRuleFromLogAsync(obj as ConnectionLog, viaProxy: true));
+            RegisterFirewallServiceCommand = new RelayCommand(_ => _ = ManageFirewallServiceAsync(register: true));
+            UnregisterFirewallServiceCommand = new RelayCommand(_ => _ = ManageFirewallServiceAsync(register: false));
+            ApplySystemExceptionsCommand = new RelayCommand(_ => _ = ApplyFirewallSettingsAsync());
+            RefreshHostsStatusCommand = new RelayCommand(_ => _ = RefreshHostsStatusAsync());
+            ApproveHostsBaselineCommand = new RelayCommand(_ => _ = ApproveHostsBaselineAsync());
+            RestoreHostsBaselineCommand = new RelayCommand(_ => _ = RestoreHostsBaselineAsync());
+            FullFirewallCleanupCommand = new RelayCommand(_ => _ = FullFirewallCleanupAsync());
             ClearMonitorFiltersCommand = new RelayCommand(_ => ClearMonitorFilters());
 
             OpenRuleModalCommand = new RelayCommand(obj => OpenRuleModal(obj));
@@ -3532,6 +3561,7 @@ namespace ProxyControl.ViewModels
         private bool FilterConnectionLog(object obj)
         {
             if (obj is not ConnectionLog log) return false;
+            if (ShowWfpBlockedOnly && !log.IsWfpBlocked) return false;
             if (!MatchesTypeFilter(log.Type.ToString(), LogTypeFilter)) return false;
             if (!MatchesResultCategory(log.Result, LogResultFilter)) return false;
 
@@ -3543,7 +3573,7 @@ namespace ProxyControl.ViewModels
                     && MatchesText(log.CountryFlagUrl, LogCountryFilter);
             }
 
-            return MatchesAny(LogSearchText, log.ProcessName, log.Host, log.Result, log.TypeStr, log.CountryFlagUrl);
+            return MatchesAny(LogSearchText, log.ProcessName, log.Host, log.Result, log.TypeStr, log.CountryFlagUrl, log.BlockReason);
         }
 
         private bool FilterMonitorConnection(object obj)
@@ -3613,10 +3643,387 @@ namespace ProxyControl.ViewModels
             LogSearchText = "";
             LogTypeFilter = "All";
             LogResultFilter = "All";
+            ShowWfpBlockedOnly = false;
             LogProcessFilter = "";
             LogHostFilter = "";
             LogResultTextFilter = "";
             LogCountryFilter = "";
+        }
+
+        public IReadOnlyList<FirewallMode> FirewallModes { get; } = new[]
+        {
+            FirewallMode.Normal,
+            FirewallMode.AllowOutgoing,
+            FirewallMode.BlockAll,
+            FirewallMode.Disabled
+        };
+
+        private FirewallMode _selectedFirewallMode = FirewallMode.Normal;
+        public FirewallMode SelectedFirewallMode
+        {
+            get => _selectedFirewallMode;
+            set
+            {
+                if (_selectedFirewallMode == value) return;
+                _selectedFirewallMode = value;
+                OnPropertyChanged();
+                _ = ApplyFirewallSettingsAsync();
+            }
+        }
+
+        private bool _allowSystemDhcp;
+        public bool AllowSystemDhcp
+        {
+            get => _allowSystemDhcp;
+            set { if (_allowSystemDhcp != value) { _allowSystemDhcp = value; OnPropertyChanged(); } }
+        }
+
+        private bool _allowSystemDns;
+        public bool AllowSystemDns
+        {
+            get => _allowSystemDns;
+            set { if (_allowSystemDns != value) { _allowSystemDns = value; OnPropertyChanged(); } }
+        }
+
+        public IReadOnlyList<HostsProtectionPolicy> HostsPolicies { get; } = new[]
+        {
+            HostsProtectionPolicy.NotifyOnly,
+            HostsProtectionPolicy.RestoreBaseline
+        };
+
+        private HostsProtectionPolicy _selectedHostsPolicy = HostsProtectionPolicy.NotifyOnly;
+        public HostsProtectionPolicy SelectedHostsPolicy
+        {
+            get => _selectedHostsPolicy;
+            set
+            {
+                if (_selectedHostsPolicy == value) return;
+                _selectedHostsPolicy = value;
+                OnPropertyChanged();
+                _ = SetHostsPolicyAsync(value);
+            }
+        }
+
+        private string _hostsStatusText = "Unknown";
+        public string HostsStatusText
+        {
+            get => _hostsStatusText;
+            set { _hostsStatusText = value; OnPropertyChanged(); }
+        }
+
+        private string _firewallServiceStatusText = "Not checked";
+        public string FirewallServiceStatusText
+        {
+            get => _firewallServiceStatusText;
+            set { _firewallServiceStatusText = value; OnPropertyChanged(); }
+        }
+
+        private bool _keepWfpOnExit;
+        public bool KeepWfpOnExit
+        {
+            get => _keepWfpOnExit;
+            set { if (_keepWfpOnExit != value) { _keepWfpOnExit = value; OnPropertyChanged(); } }
+        }
+
+        private bool _askWfpOnExit = true;
+        public bool AskWfpOnExit
+        {
+            get => _askWfpOnExit;
+            set { if (_askWfpOnExit != value) { _askWfpOnExit = value; OnPropertyChanged(); } }
+        }
+
+        private async Task ApplyFirewallSettingsAsync()
+        {
+            try
+            {
+                var state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
+                var policyNode = string.IsNullOrWhiteSpace(state.DraftPolicyJson)
+                    ? new System.Text.Json.Nodes.JsonObject()
+                    : System.Text.Json.Nodes.JsonNode.Parse(state.DraftPolicyJson)?.AsObject() ?? new System.Text.Json.Nodes.JsonObject();
+
+                policyNode["FirewallMode"] = SelectedFirewallMode.ToString();
+                var exceptionsArray = new System.Text.Json.Nodes.JsonArray();
+                if (AllowSystemDhcp) exceptionsArray.Add(SystemExceptionKind.Dhcp.ToString());
+                if (AllowSystemDns) exceptionsArray.Add(SystemExceptionKind.Dns.ToString());
+                policyNode["SystemExceptions"] = exceptionsArray;
+
+                await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                {
+                    PolicyJson = policyNode.ToJsonString(CoordinatorJsonOptions)
+                }).ConfigureAwait(false);
+
+                await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                    RequestShowNotification?.Invoke("Firewall", $"Mode: {SelectedFirewallMode}", 0));
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Firewall", $"Failed to apply firewall settings: {sanitized}");
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                    RequestShowNotification?.Invoke("Firewall Error", sanitized, 0));
+            }
+        }
+
+        private async Task ManageFirewallServiceAsync(bool register)
+        {
+            try
+            {
+                var action = register ? "create" : "delete";
+                var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
+                var args = register
+                    ? $"{action} ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand"
+                    : $"{action} ProxyControl.Firewall.Service";
+
+                var psi = new ProcessStartInfo("sc.exe", args)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                using var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    await proc.WaitForExitAsync().ConfigureAwait(false);
+                    FirewallServiceStatusText = proc.ExitCode == 0
+                        ? (register ? "Registered" : "Removed")
+                        : $"Exit code {proc.ExitCode}";
+                }
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                FirewallServiceStatusText = sanitized;
+                AppLoggerService.Instance.Warning("Firewall", $"Service {(register ? "registration" : "removal")} failed: {sanitized}");
+            }
+        }
+
+        private async Task RefreshHostsStatusAsync()
+        {
+            try
+            {
+                var status = await _networkCoordinator.GetHostsStatusAsync().ConfigureAwait(false);
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    if (status == null)
+                    {
+                        HostsStatusText = "Unavailable";
+                        return;
+                    }
+                    HostsStatusText = $"Policy: {status.Policy}";
+                    _selectedHostsPolicy = status.Policy;
+                    OnPropertyChanged(nameof(SelectedHostsPolicy));
+                });
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Hosts", $"Failed to get hosts status: {sanitized}");
+            }
+        }
+
+        private async Task SetHostsPolicyAsync(HostsProtectionPolicy policy)
+        {
+            try
+            {
+                var status = await _networkCoordinator.SetHostsPolicyAsync(new SetHostsPolicyRequestDto { Policy = policy }).ConfigureAwait(false);
+                if (status != null)
+                {
+                    await Application.Current.Dispatcher.InvokeAsync(() =>
+                        HostsStatusText = $"Policy: {status.Policy}");
+                }
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Hosts", $"Failed to set hosts policy: {sanitized}");
+            }
+        }
+
+        private async Task ApproveHostsBaselineAsync()
+        {
+            try
+            {
+                var status = await _networkCoordinator.ApproveHostsBaselineAsync().ConfigureAwait(false);
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    HostsStatusText = status != null ? $"Baseline approved ({status.Policy})" : "Baseline approved";
+                    RequestShowNotification?.Invoke("Hosts", "Baseline approved", 0);
+                });
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Hosts", $"Failed to approve hosts baseline: {sanitized}");
+            }
+        }
+
+        private async Task RestoreHostsBaselineAsync()
+        {
+            try
+            {
+                var status = await _networkCoordinator.RestoreHostsBaselineAsync().ConfigureAwait(false);
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    HostsStatusText = status != null ? $"Restored ({status.Policy})" : "Restored";
+                    RequestShowNotification?.Invoke("Hosts", "Baseline restored", 0);
+                });
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Hosts", $"Failed to restore hosts baseline: {sanitized}");
+            }
+        }
+
+        private async Task FullFirewallCleanupAsync()
+        {
+            try
+            {
+                await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                {
+                    KeepWfpPolicy = false,
+                    FullCleanup = true
+                }).ConfigureAwait(false);
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                    RequestShowNotification?.Invoke("Firewall", "Full WFP cleanup completed", 0));
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Error("Firewall", $"Full cleanup failed: {sanitized}");
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                    RequestShowNotification?.Invoke("Cleanup Error", sanitized, 0));
+            }
+        }
+
+        private async Task ExitApplicationAsync()
+        {
+            bool keepWfp = KeepWfpOnExit;
+            if (AskWfpOnExit)
+            {
+                var result = MessageBox.Show(
+                    "Keep WFP firewall rules active after exiting ProxyControl?\n\nYes = Keep WFP rules\nNo = Remove WFP rules (Cleanup)\nCancel = Stay running",
+                    "ProxyControl Exit",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question);
+
+                if (result == MessageBoxResult.Cancel)
+                {
+                    return;
+                }
+                keepWfp = result == MessageBoxResult.Yes;
+            }
+
+            try
+            {
+                _proxyService.Stop();
+                _dnsProxyService.Stop();
+                if (IsTunMode) await _tunService.StopAsync().ConfigureAwait(true);
+                SystemProxyHelper.RestoreSystemProxy();
+                if (SystemProxyHelper.IsAdministrator())
+                {
+                    SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+                }
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                {
+                    KeepWfpPolicy = keepWfp,
+                    FullCleanup = !keepWfp
+                }, cancellationToken: cts.Token).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Exit cleanup warning: {ex.Message}"));
+            }
+            finally
+            {
+                MainWindow.AllowClose = true;
+                Application.Current.Shutdown();
+            }
+        }
+
+        public async Task RefreshWfpBlockedEventsAsync()
+        {
+            try
+            {
+                var events = await _networkCoordinator.GetBlockedEventsAsync().ConfigureAwait(false);
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    for (int i = Logs.Count - 1; i >= 0; i--)
+                    {
+                        if (Logs[i].IsWfpBlocked)
+                        {
+                            Logs.RemoveAt(i);
+                        }
+                    }
+
+                    foreach (var evt in events.OrderByDescending(e => e.TimestampUtc))
+                    {
+                        var host = evt.Port > 0 ? $"{evt.Destination}:{evt.Port}" : evt.Destination;
+                        var reason = string.IsNullOrWhiteSpace(evt.Explanation)
+                            ? evt.ReasonCode
+                            : $"{evt.ReasonCode}: {evt.Explanation}";
+                        Logs.Add(new ConnectionLog
+                        {
+                            Time = evt.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"),
+                            ProcessName = string.IsNullOrWhiteSpace(evt.AppId) ? "System" : evt.AppId,
+                            Host = host,
+                            Result = "Blocked (WFP)",
+                            Color = "#EF4444",
+                            IsWfpBlocked = true,
+                            BlockReason = reason
+                        });
+                    }
+
+                    RefreshConnectionLogFilters();
+                });
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Firewall", $"Failed to fetch WFP blocked events: {sanitized}");
+            }
+        }
+
+        private async Task QuickCreateRuleFromLogAsync(ConnectionLog? log, bool viaProxy)
+        {
+            if (log == null) return;
+            try
+            {
+                var hostOnly = log.Host;
+                var colonIdx = hostOnly.LastIndexOf(':');
+                if (colonIdx > 0 && int.TryParse(hostOnly.Substring(colonIdx + 1), out _))
+                {
+                    hostOnly = hostOnly.Substring(0, colonIdx);
+                }
+
+                var rule = new TrafficRule
+                {
+                    TargetHosts = string.IsNullOrWhiteSpace(hostOnly) ? new List<string>() : new List<string> { hostOnly },
+                    Action = viaProxy ? RuleAction.Proxy : RuleAction.Direct,
+                    GroupName = "QuickRules",
+                    IsEnabled = true
+                };
+
+                RulesList.Add(rule);
+                RequestSaveSettings();
+
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    RequestShowNotification?.Invoke("Rule Added", $"{log.ProcessName} -> {hostOnly} ({(viaProxy ? "Proxy" : "Direct")})", 0);
+                });
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Error("Rules", $"Quick rule creation failed: {sanitized}");
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    RequestShowNotification?.Invoke("Error", sanitized, 0);
+                });
+            }
         }
 
         private void ClearMonitorFilters()

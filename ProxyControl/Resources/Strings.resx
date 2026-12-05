@@ -60,4 +60,25 @@
   <data name="LocalProxyPortLabel" xml:space="preserve"><value>Local Proxy Port</value></data>
   <data name="LocalProxyPortTooltip" xml:space="preserve"><value>Local HTTP/SOCKS5 proxy listening port (default 8000)</value></data>
   <data name="ImmediateReapplyTooltip" xml:space="preserve"><value>Unchecked (default): Direct/Proxy changes wait for PendingRestart while BlockOverlay applies immediately. Checked: immediately reapply and disconnect active sessions like v3.5.0.</value></data>
+  <data name="Loc_Logs_BlockedWfp" xml:space="preserve"><value>Blocked (WFP)</value></data>
+  <data name="Loc_Logs_RefreshWfp" xml:space="preserve"><value>Refresh WFP</value></data>
+  <data name="Loc_Logs_AllowDirect" xml:space="preserve"><value>Allow Direct</value></data>
+  <data name="Loc_Logs_AllowProxy" xml:space="preserve"><value>Allow via Proxy</value></data>
+  <data name="Loc_Settings_FirewallHosts" xml:space="preserve"><value>Firewall &amp; Hosts</value></data>
+  <data name="Loc_Settings_FirewallHostsDesc" xml:space="preserve"><value>Configure WFP firewall mode, service registration, system exceptions, hosts protection, and cleanup</value></data>
+  <data name="Loc_Settings_FirewallMode" xml:space="preserve"><value>Firewall Mode</value></data>
+  <data name="Loc_Settings_FirewallService" xml:space="preserve"><value>Firewall.Service</value></data>
+  <data name="Loc_Settings_RegisterService" xml:space="preserve"><value>Register</value></data>
+  <data name="Loc_Settings_UnregisterService" xml:space="preserve"><value>Unregister</value></data>
+  <data name="Loc_Settings_SystemExceptions" xml:space="preserve"><value>System Exceptions (Explicit)</value></data>
+  <data name="Loc_Settings_AllowDhcp" xml:space="preserve"><value>Allow DHCP</value></data>
+  <data name="Loc_Settings_AllowDns" xml:space="preserve"><value>Allow DNS</value></data>
+  <data name="Loc_Settings_ApplyExceptions" xml:space="preserve"><value>Apply</value></data>
+  <data name="Loc_Settings_HostsProtection" xml:space="preserve"><value>Hosts Protection</value></data>
+  <data name="Loc_Settings_HostsRefresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Loc_Settings_HostsApprove" xml:space="preserve"><value>Approve Baseline</value></data>
+  <data name="Loc_Settings_HostsRestore" xml:space="preserve"><value>Restore</value></data>
+  <data name="Loc_Settings_AskWfpOnExit" xml:space="preserve"><value>Ask WFP behavior on Exit</value></data>
+  <data name="Loc_Settings_KeepWfpOnExit" xml:space="preserve"><value>Keep WFP rules on Exit</value></data>
+  <data name="Loc_Settings_FullCleanup" xml:space="preserve"><value>Full Cleanup</value></data>
 </root>

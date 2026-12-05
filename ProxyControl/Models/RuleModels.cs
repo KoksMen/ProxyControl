@@ -268,6 +268,8 @@ namespace ProxyControl.Models
         }
         public string Result { get; set; } = ""; // Blocked, Proxy IP, etc.
         public string Color { get; set; } = "#White";
+        public bool IsWfpBlocked { get; set; }
+        public string BlockReason { get; set; } = "";
         public ImageSource? AppIcon { get; set; }
         public string? CountryFlagUrl { get; set; }
 

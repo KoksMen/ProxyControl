@@ -4379,6 +4379,153 @@
                                         </Grid>
                                     </Border>
 
+                                    <!--  Firewall & Hosts Section  -->
+                                    <Border
+                                        Margin="0,12,0,0"
+                                        Padding="16"
+                                        Background="{DynamicResource SurfaceLightBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="10">
+                                        <StackPanel>
+                                            <TextBlock
+                                                FontSize="14"
+                                                FontWeight="SemiBold"
+                                                Foreground="{DynamicResource ForegroundBrush}"
+                                                Text="{DynamicResource Loc_Settings_FirewallHosts}" />
+                                            <TextBlock
+                                                Margin="0,2,0,12"
+                                                FontSize="11"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="{DynamicResource Loc_Settings_FirewallHostsDesc}" />
+
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{DynamicResource Loc_Settings_FirewallMode}" />
+                                                <ComboBox
+                                                    Grid.Column="1"
+                                                    Width="180"
+                                                    ItemsSource="{Binding FirewallModes}"
+                                                    SelectedItem="{Binding SelectedFirewallMode}" />
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{DynamicResource Loc_Settings_FirewallService}" />
+                                                    <TextBlock
+                                                        FontSize="10"
+                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                        Text="{Binding FirewallServiceStatusText}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                    <Button
+                                                        Margin="0,0,8,0"
+                                                        Padding="10,5"
+                                                        Command="{Binding RegisterFirewallServiceCommand}"
+                                                        Content="{DynamicResource Loc_Settings_RegisterService}" />
+                                                    <Button
+                                                        Padding="10,5"
+                                                        Command="{Binding UnregisterFirewallServiceCommand}"
+                                                        Content="{DynamicResource Loc_Settings_UnregisterService}" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <StackPanel Margin="0,0,0,10">
+                                                <TextBlock
+                                                    Margin="0,0,0,6"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{DynamicResource Loc_Settings_SystemExceptions}" />
+                                                <StackPanel Orientation="Horizontal">
+                                                    <CheckBox
+                                                        Margin="0,0,14,0"
+                                                        Content="{DynamicResource Loc_Settings_AllowDhcp}"
+                                                        IsChecked="{Binding AllowSystemDhcp}" />
+                                                    <CheckBox
+                                                        Margin="0,0,14,0"
+                                                        Content="{DynamicResource Loc_Settings_AllowDns}"
+                                                        IsChecked="{Binding AllowSystemDns}" />
+                                                    <Button
+                                                        Padding="10,4"
+                                                        Command="{Binding ApplySystemExceptionsCommand}"
+                                                        Content="{DynamicResource Loc_Settings_ApplyExceptions}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{DynamicResource Loc_Settings_HostsProtection}" />
+                                                    <TextBlock
+                                                        FontSize="10"
+                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                        Text="{Binding HostsStatusText}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                    <ComboBox
+                                                        Width="140"
+                                                        Margin="0,0,8,0"
+                                                        ItemsSource="{Binding HostsPolicies}"
+                                                        SelectedItem="{Binding SelectedHostsPolicy}" />
+                                                    <Button
+                                                        Margin="0,0,8,0"
+                                                        Padding="8,4"
+                                                        Command="{Binding RefreshHostsStatusCommand}"
+                                                        Content="{DynamicResource Loc_Settings_HostsRefresh}" />
+                                                    <Button
+                                                        Margin="0,0,8,0"
+                                                        Padding="8,4"
+                                                        Command="{Binding ApproveHostsBaselineCommand}"
+                                                        Content="{DynamicResource Loc_Settings_HostsApprove}" />
+                                                    <Button
+                                                        Padding="8,4"
+                                                        Command="{Binding RestoreHostsBaselineCommand}"
+                                                        Content="{DynamicResource Loc_Settings_HostsRestore}" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <CheckBox
+                                                        Margin="0,0,14,0"
+                                                        Content="{DynamicResource Loc_Settings_AskWfpOnExit}"
+                                                        IsChecked="{Binding AskWfpOnExit}" />
+                                                    <CheckBox
+                                                        Content="{DynamicResource Loc_Settings_KeepWfpOnExit}"
+                                                        IsChecked="{Binding KeepWfpOnExit}" />
+                                                </StackPanel>
+                                                <Button
+                                                    Grid.Column="1"
+                                                    Padding="12,5"
+                                                    Background="#7F1D1D"
+                                                    Foreground="White"
+                                                    Command="{Binding FullFirewallCleanupCommand}"
+                                                    Content="{DynamicResource Loc_Settings_FullCleanup}" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
                                     <!--  Section 5: Updates & What's New  -->
                                     <Border
                                         Margin="0,0,0,18"
@@ -5356,13 +5503,24 @@
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
                                                     Text="LOG FILTERS" />
-                                                <CheckBox
-                                                    Grid.Column="1"
-                                                    Margin="0,0,12,0"
-                                                    VerticalAlignment="Center"
-                                                    Content="Advanced filters"
-                                                    IsChecked="{Binding UseAdvancedLogFilters}"
-                                                    Style="{StaticResource FilterModeButtonStyle}" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                    <CheckBox
+                                                        Margin="0,0,10,0"
+                                                        VerticalAlignment="Center"
+                                                        Content="{DynamicResource Loc_Logs_BlockedWfp}"
+                                                        IsChecked="{Binding ShowWfpBlockedOnly}"
+                                                        Style="{StaticResource FilterModeButtonStyle}" />
+                                                    <Button
+                                                        Margin="0,0,10,0"
+                                                        Padding="9,4"
+                                                        Command="{Binding RefreshWfpBlockedEventsCommand}"
+                                                        Content="{DynamicResource Loc_Logs_RefreshWfp}" />
+                                                    <CheckBox
+                                                        VerticalAlignment="Center"
+                                                        Content="Advanced filters"
+                                                        IsChecked="{Binding UseAdvancedLogFilters}"
+                                                        Style="{StaticResource FilterModeButtonStyle}" />
+                                                </StackPanel>
                                                 <Button
                                                     Grid.Column="2"
                                                     Padding="9,4"
@@ -5520,7 +5678,20 @@
                                             <DataTemplate>
                                                     <Border
                                                         Padding="14"
+                                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
                                                         Style="{StaticResource DataCardStyle}">
+                                                        <Border.ContextMenu>
+                                                            <ContextMenu>
+                                                                <MenuItem
+                                                                    Header="{DynamicResource Loc_Logs_AllowDirect}"
+                                                                    Command="{Binding PlacementTarget.Tag.QuickAllowDirectFromLogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                    CommandParameter="{Binding}" />
+                                                                <MenuItem
+                                                                    Header="{DynamicResource Loc_Logs_AllowProxy}"
+                                                                    Command="{Binding PlacementTarget.Tag.QuickAllowProxyFromLogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                    CommandParameter="{Binding}" />
+                                                            </ContextMenu>
+                                                        </Border.ContextMenu>
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="Auto" />
@@ -5610,6 +5781,14 @@
                                                                         Foreground="{DynamicResource ForegroundBrush}"
                                                                         Text="{Binding Host}"
                                                                         TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock
+                                                                        Margin="10,0,0,0"
+                                                                        VerticalAlignment="Center"
+                                                                        FontSize="11"
+                                                                        Foreground="#FCA5A5"
+                                                                        Text="{Binding BlockReason}"
+                                                                        TextTrimming="CharacterEllipsis"
+                                                                        Visibility="{Binding IsWfpBlocked, Converter={StaticResource BoolToVis}}" />
                                                                 </StackPanel>
                                                             </StackPanel>
 
