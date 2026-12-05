@@ -293,6 +293,18 @@ public sealed class UnifiedCoreRoutingTests
         Assert.Equal(StreamSecurityKind.Tls, p2.Security?.Kind);
         Assert.Equal("h2,http/1.1", p2.Security?.Alpn);
         Assert.True(ProfileCoreValidator.Validate(p2, CoreEngineKind.Xray).IsValid);
+
+        // Re-importing the same subscription must preserve IsPinned and ProfileId
+        PolicyDocument pinnedPolicy = res.ResultingPolicy with
+        {
+            Profiles = res.ResultingPolicy.Profiles.Select(p => p with { IsPinned = true }).ToArray()
+        };
+        SubscriptionImportResult reimport = SubscriptionImporter.ApplySubscriptionPayload(pinnedPolicy, "sub-test", xraySubJson);
+        Assert.True(reimport.Success, reimport.Error);
+        Assert.Equal(p1.ProfileId, reimport.ResultingPolicy.Profiles[0].ProfileId);
+        Assert.True(reimport.ResultingPolicy.Profiles[0].IsPinned);
+        Assert.Equal(p2.ProfileId, reimport.ResultingPolicy.Profiles[1].ProfileId);
+        Assert.True(reimport.ResultingPolicy.Profiles[1].IsPinned);
     }
 
     private static string? FindCoreExe(string name)

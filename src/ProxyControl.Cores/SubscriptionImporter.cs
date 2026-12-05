@@ -67,7 +67,8 @@ public static class SubscriptionImporter
                 {
                     ProfileId = match.ProfileId,
                     HealthPolicy = match.HealthPolicy,
-                    IsEnabled = match.IsEnabled
+                    IsEnabled = match.IsEnabled,
+                    IsPinned = match.IsPinned
                 });
             }
             else

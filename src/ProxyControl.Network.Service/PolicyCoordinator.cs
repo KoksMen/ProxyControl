@@ -326,6 +326,52 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 _store.SaveEffective(_activePolicy);
                 _store.SaveDraft(_draftPolicy);
 
+                if (diff.RequiresTunnelRestart || _isInitialSetupRequired || !_coreManager.IsRunning)
+                {
+                    List<ProxyProfile> enabledProfiles = promoted.Profiles.Where(p => p.IsEnabled).ToList();
+                    CoreEngineKind activeCore = promoted.ActiveCore;
+                    string coreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
+                    string? coreExe = enabledProfiles.Count > 0 ? FindCoreExecutable(coreExeName) : null;
+                    if (coreExe != null)
+                    {
+                        try
+                        {
+                            string generatedJson = GenerateCoreConfig(promoted, enabledProfiles, _coreInternalMixedPort);
+                            string genDir = Path.Combine(_store.DataDirectory, "generated");
+                            Directory.CreateDirectory(genDir);
+                            string activeConfigName = activeCore == CoreEngineKind.Xray ? "xray.active.json" : "sing-box.active.json";
+                            string activeConfigPath = Path.Combine(genDir, activeConfigName);
+                            File.WriteAllText(activeConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                            CliConfigValidationResult cliRes = await _coreManager.ValidateConfigViaCliAsync(
+                                activeCore, coreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
+                            if (cliRes.IsValid)
+                            {
+                                _coreManager.Stop();
+                                await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken).ConfigureAwait(false);
+                                _lastError = null;
+                                _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"ImmediateV350 restarted {activeCore} core on 127.0.0.1:{_coreInternalMixedPort}.");
+                            }
+                            else
+                            {
+                                _coreManager.Stop();
+                                _lastError = SecretSanitizer.Sanitize($"ImmediateV350 core validation failed: {cliRes.SanitizedOutput}");
+                                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, _lastError);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _coreManager.Stop();
+                            _lastError = SecretSanitizer.Sanitize($"ImmediateV350 core restart failed: {ex.Message}");
+                            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, _lastError);
+                        }
+                    }
+                    else
+                    {
+                        _coreManager.Stop();
+                    }
+                }
+
                 try
                 {
                     FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false);

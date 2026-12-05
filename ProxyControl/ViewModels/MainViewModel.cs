@@ -638,6 +638,7 @@ namespace ProxyControl.ViewModels
                     : RuleApplicationMode.PendingRestart;
                 if (_proxyService != null) _proxyService.UseImmediateRuleReapplyV350 = value;
                 OnPropertyChanged();
+                ApplyConfig();
                 RequestSaveSettings();
             }
         }
@@ -2937,9 +2938,17 @@ namespace ProxyControl.ViewModels
             {
                 if (_editingProxyItem == null)
                 {
+                    int beforeCount = SubscriptionsVm.Subscriptions.Count;
                     SubscriptionsVm.SubscriptionUrlInput = ProxyModalSubscriptionUrl;
                     SubscriptionsVm.SubscriptionNameInput = ProxyModalName;
                     await SubscriptionsVm.AddSubscriptionAsync();
+                    if (SubscriptionsVm.Subscriptions.Count <= beforeCount &&
+                        !string.IsNullOrWhiteSpace(SubscriptionsVm.StatusMessage) &&
+                        !SubscriptionsVm.StatusMessage.EndsWith("updated.", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ShowMessage("Subscription", SubscriptionsVm.StatusMessage);
+                        return;
+                    }
                 }
                 else if (_editingProxyItem.IsSubscription && !string.IsNullOrEmpty(_editingProxyItem.SubscriptionId))
                 {
@@ -4612,12 +4621,9 @@ namespace ProxyControl.ViewModels
                 {
                     _proxyService.Start();
                     UpdateDnsServiceState();
-                    if (IsTunMode)
-                    {
-                        var tunConfig = CreateTunRulesConfig();
-                        // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray TUN lifecycle
-                        _ = _tunService.StopAsync();
-                    }
+                    // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray lifecycle in all modes
+                    _ = _tunService.StopAsync();
+                    _ = ApplyPendingRestartAsync();
                 }
                 catch (Exception ex)
                 {
@@ -4629,7 +4635,27 @@ namespace ProxyControl.ViewModels
             {
                 _proxyService.Stop();
                 _dnsProxyService.Stop();
-                if (IsTunMode) _ = _tunService.StopAsync(); // Stop TUN if main proxy stops
+                _ = _tunService.StopAsync();
+                _ = StopCoordinatorProtectionOnToggleOffAsync();
+            }
+        }
+
+        private async Task StopCoordinatorProtectionOnToggleOffAsync()
+        {
+            try
+            {
+                await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                {
+                    KeepWfpPolicy = true,
+                    FullCleanup = false
+                });
+                _lastCoreError = null;
+                TunStatusDescription = "Inactive";
+                OnPropertyChanged(nameof(TunModeStatus));
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"Failed to stop core on toggle off: {ex.Message}"));
             }
         }
 
@@ -5415,6 +5441,12 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
                 }
                 SyncUiIndicatorsFromEnvelope(state);
+                if (state.AutoRestoredOnStartup && !IsProxyRunning)
+                {
+                    IsProxyRunning = true;
+                    _proxyService.Start();
+                    UpdateDnsServiceState();
+                }
                 await RulesNextVm.LoadAsync();
             }
             catch (Exception ex)
