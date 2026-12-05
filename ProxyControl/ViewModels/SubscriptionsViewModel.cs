@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows.Input;
 using ProxyControl.Contracts;
 using ProxyControl.Diagnostics;
@@ -102,7 +103,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
     public async Task ReloadAsync()
     {
-        PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync().ConfigureAwait(false);
+        PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync();
         ApplyState(state);
     }
 
@@ -149,6 +150,12 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
     public async Task AddSubscriptionAsync()
     {
         string rawUrl = (SubscriptionUrlInput ?? string.Empty).Trim();
+        if (rawUrl.StartsWith("happ://crypt", StringComparison.OrdinalIgnoreCase))
+        {
+            StatusMessage = "Encrypted happ://crypt5/ links cannot be decrypted without Happ's proprietary key. Please paste the https:// subscription URL.";
+            return;
+        }
+
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
@@ -165,7 +172,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         try
         {
             CoordinatorActionResultDto res = await _coordinator.AddAndFetchSubscriptionUrlAsync(
-                new AddSubscriptionUrlRequestDto { Name = name, Url = rawUrl }).ConfigureAwait(false);
+                new AddSubscriptionUrlRequestDto { Name = name, Url = rawUrl });
 
             if (!res.Success)
             {
@@ -201,7 +208,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         try
         {
             CoordinatorActionResultDto res = await _coordinator.AddAndFetchSubscriptionUrlAsync(
-                new AddSubscriptionUrlRequestDto { Name = item.Name, Url = item.Url }).ConfigureAwait(false);
+                new AddSubscriptionUrlRequestDto { Name = item.Name, Url = item.Url });
 
             if (!res.Success)
             {
@@ -234,7 +241,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         StatusMessage = "Refreshing all subscriptions...";
         try
         {
-            CoordinatorActionResultDto res = await _coordinator.RefreshAllSubscriptionsAsync().ConfigureAwait(false);
+            CoordinatorActionResultDto res = await _coordinator.RefreshAllSubscriptionsAsync();
             if (res.State != null)
             {
                 ApplyState(res.State);
@@ -261,7 +268,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         IsBusy = true;
         try
         {
-            PolicyStateEnvelopeDto current = await _coordinator.GetPolicyStateAsync().ConfigureAwait(false);
+            PolicyStateEnvelopeDto current = await _coordinator.GetPolicyStateAsync();
             if (string.IsNullOrWhiteSpace(current.DraftPolicyJson)) return;
 
             PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(current.DraftPolicyJson, JsonOpts);
@@ -282,7 +289,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             PolicyStateEnvelopeDto nextState = await _coordinator.SaveDraftAsync(new PolicySaveRequestDto
             {
                 PolicyJson = JsonSerializer.Serialize(updated, JsonOpts)
-            }).ConfigureAwait(false);
+            });
 
             ApplyState(nextState);
             NotifyIfConflicts(nextState);
@@ -300,7 +307,8 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter() }
     };
 
     private void NotifyIfConflicts(PolicyStateEnvelopeDto state)

@@ -38,6 +38,10 @@ public static class SecretSanitizer
         @"(?i)\b((?:password|pwd|token|secret|pbk|sid|apikey|api_key)\s*[=:]\s*)([^\s;,&""']+)",
         RegexOptions.Compiled);
 
+    private static readonly Regex HappCryptUriRegex = new Regex(
+        @"(?i)\bhapp://(?<ver>crypt\d*)/(?<payload>[^\s#]+)",
+        RegexOptions.Compiled);
+
     public static string Sanitize(string? input)
     {
         if (string.IsNullOrEmpty(input))
@@ -53,6 +57,7 @@ public static class SecretSanitizer
         result = SensitiveQueryParamRegex.Replace(result, "$1" + Redacted);
         result = SensitiveJsonFieldRegex.Replace(result, "$1" + Redacted + "$3");
         result = KeyValueSecretRegex.Replace(result, "$1" + Redacted);
+        result = HappCryptUriRegex.Replace(result, "happ://${ver}/" + Redacted);
         return result;
     }
 }

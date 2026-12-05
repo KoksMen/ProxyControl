@@ -15,25 +15,18 @@ public sealed class SubscriptionsViewModelTests
 {
     private sealed class FakeCoordinator : INetworkCoordinator
     {
-        public PolicyDocument Draft { get; set; } = new(
-            SchemaVersion: 1,
-            Revision: 1,
-            DefaultPolicy: DefaultPolicyAction.Block,
-            Profiles: Array.Empty<ProxyProfile>(),
-            Rules: Array.Empty<TrafficRule>(),
-            ActiveCore: CoreKind.SingBox,
-            RuleApplicationMode: RuleApplicationMode.PendingRestart,
-            Subscriptions: Array.Empty<SubscriptionSource>());
+        public PolicyDocument Draft { get; set; } = PolicyDocument.CreateDefault();
 
         public List<PolicyConflict> Conflicts { get; set; } = new();
         public Func<AddSubscriptionUrlRequestDto, CoordinatorActionResultDto>? OnAddUrl { get; set; }
         public Func<CoordinatorActionResultDto>? OnRefreshAll { get; set; }
         public int SaveDraftCalls { get; private set; }
 
-        public bool IsRunning => false;
         public int LocalProxyPort { get; set; } = 8000;
-        public bool RuleApplicationMode { get; set; }
-        public event EventHandler<PolicyStateEnvelopeDto>? PolicyChanged;
+        public int LocalDnsPort => 53;
+        public Contracts.RuleApplicationMode RuleApplicationMode { get; set; }
+        public bool HasActivePolicy => true;
+        public event Action? PolicyChanged;
 
         public PolicyStateEnvelopeDto BuildEnvelope()
         {
@@ -53,12 +46,12 @@ public sealed class SubscriptionsViewModelTests
         public Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(BuildEnvelope());
 
-        public Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, CancellationToken cancellationToken = default)
+        public Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
         {
             SaveDraftCalls++;
             Draft = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? Draft;
             var env = BuildEnvelope();
-            PolicyChanged?.Invoke(this, env);
+            PolicyChanged?.Invoke();
             return Task.FromResult(env);
         }
 
@@ -102,29 +95,43 @@ public sealed class SubscriptionsViewModelTests
             });
         }
 
-        public Task<PolicyApplyResponseDto> ApplyAndRestartAsync(string? correlationId = null, CancellationToken cancellationToken = default)
+        public Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildEnvelope() });
+
+        public CoordinatorSimulationResultDto EvaluateConnection(PolicySimulateRequestDto request)
+            => new();
+
+        public string EvaluateDomainAction(string domain) => "Block";
+
+        public Task<CoordinatorActionResultDto> ImportShareUriAsync(ImportUriRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new CoordinatorActionResultDto { Success = true, State = BuildEnvelope() });
 
         public Task<CoordinatorActionResultDto> ImportSubscriptionAsync(ImportSubscriptionRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new CoordinatorActionResultDto { Success = true, State = BuildEnvelope() });
 
-        public Task<CoordinatorActionResultDto> SetBlockOverlayAsync(bool enabled, string? correlationId = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(new CoordinatorActionResultDto { Success = true, State = BuildEnvelope() });
+        public Task<PolicyStateEnvelopeDto> StopProtectionAsync(ProtectionStopRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(BuildEnvelope());
 
-        public Task<CoordinatorActionResultDto> ResolveConflictAsync(string conflictId, string winnerRuleId, string? correlationId = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(new CoordinatorActionResultDto { Success = true, State = BuildEnvelope() });
+        public Task<NetworkServiceStatusDto> GetStatusAsync(string? correlationId = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new NetworkServiceStatusDto());
 
-        public Task<CoordinatorActionResultDto> SwitchCoreAsync(CoreKind core, string? correlationId = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(new CoordinatorActionResultDto { Success = true, State = BuildEnvelope() });
+        public Task<IReadOnlyList<BlockedConnectionEventDto>> GetBlockedEventsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<BlockedConnectionEventDto>>(Array.Empty<BlockedConnectionEventDto>());
 
-        public Task<CoreDiagnosticsDto> GetDiagnosticsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(new CoreDiagnosticsDto());
+        public Task RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
 
-        public Task<FirewallStatusDto> GetFirewallStatusAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(new FirewallStatusDto());
+        public Task<HostsStatusDto?> GetHostsStatusAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<HostsStatusDto?>(null);
 
-        public Task<CoordinatorActionResultDto> ApplyFirewallModeAsync(FirewallMode mode, string? correlationId = null, CancellationToken cancellationToken = default)
-            => Task.FromResult(new CoordinatorActionResultDto { Success = true, State = BuildEnvelope() });
+        public Task<HostsStatusDto?> ApproveHostsBaselineAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<HostsStatusDto?>(null);
+
+        public Task<HostsStatusDto?> SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken = default)
+            => Task.FromResult<HostsStatusDto?>(null);
+
+        public Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<HostsStatusDto?>(null);
 
         public void Dispose() { }
     }
@@ -192,13 +199,11 @@ public sealed class SubscriptionsViewModelTests
         var existingProfile = new ProxyProfile("p1", "Existing-1", ProfileProtocol.Trojan, "9.9.9.9", 443, true, SubscriptionId: "sub-1");
         var coord = new FakeCoordinator
         {
-            Draft = new PolicyDocument(
-                1, 1, DefaultPolicyAction.Block,
-                new[] { existingProfile },
-                Array.Empty<TrafficRule>(),
-                CoreKind.SingBox,
-                RuleApplicationMode.PendingRestart,
-                new[] { existingSub })
+            Draft = PolicyDocument.CreateDefault() with
+            {
+                Profiles = new[] { existingProfile },
+                Subscriptions = new[] { existingSub }
+            }
         };
         coord.OnAddUrl = _ => new CoordinatorActionResultDto
         {
@@ -225,13 +230,11 @@ public sealed class SubscriptionsViewModelTests
         var profile = new ProxyProfile("p1", "Server-1", ProfileProtocol.VLess, "1.1.1.1", 443, true, SubscriptionId: "sub-1");
         var coord = new FakeCoordinator
         {
-            Draft = new PolicyDocument(
-                1, 1, DefaultPolicyAction.Block,
-                new[] { profile },
-                Array.Empty<TrafficRule>(),
-                CoreKind.SingBox,
-                RuleApplicationMode.PendingRestart,
-                new[] { sub }),
+            Draft = PolicyDocument.CreateDefault() with
+            {
+                Profiles = new[] { profile },
+                Subscriptions = new[] { sub }
+            },
             Conflicts = new List<PolicyConflict>
             {
                 new("c1", RuleScopeKind.Global, null, null, "MissingProxyProfile", "Rule 'r1' references missing profile 'p1'", new[] { "r1" })

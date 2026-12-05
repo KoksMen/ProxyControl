@@ -32,11 +32,13 @@ public static class SubscriptionFetcher
         try
         {
             using var client = messageHandler == null
-                ? new HttpClient()
+                ? new HttpClient(new HttpClientHandler { UseProxy = false })
                 : new HttpClient(messageHandler, disposeHandler: false);
 
             client.Timeout = timeout ?? TimeSpan.FromSeconds(15);
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("ProxyControlNEXT/4.0");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Happ/2.0");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Hwid", BuildDeviceHwid());
+            client.DefaultRequestHeaders.TryAddWithoutValidation("X-Device-OS", "Windows");
 
             using HttpResponseMessage response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
@@ -69,7 +71,15 @@ public static class SubscriptionFetcher
         }
         catch (Exception ex)
         {
-            return new(false, null, SecretSanitizer.Sanitize($"Failed to fetch subscription: {ex.Message}"));
+            string detail = ex.InnerException != null ? $"{ex.Message} ({ex.InnerException.Message})" : ex.Message;
+            return new(false, null, SecretSanitizer.Sanitize($"Failed to fetch subscription: {detail}"));
         }
+    }
+
+    private static string BuildDeviceHwid()
+    {
+        byte[] bytes = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"{Environment.MachineName}:{Environment.UserName}:ProxyControlNEXT"));
+        return Convert.ToHexString(bytes)[..32].ToLowerInvariant();
     }
 }

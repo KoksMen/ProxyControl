@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ProxyControl.Domain;
 using ProxyControl.Policy;
 
@@ -101,7 +102,7 @@ public static class SubscriptionImporter
     {
         var list = new List<ProxyProfile>();
 
-        // Try SIP008 JSON first
+        // Try SIP008 JSON first, then Xray JSON array (3x-ui / Happ format)
         if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
         {
             try
@@ -115,6 +116,22 @@ public static class SubscriptionImporter
             }
             catch
             {
+            }
+
+            if (trimmed.StartsWith('['))
+            {
+                try
+                {
+                    IReadOnlyList<ProxyProfile> xrayProfiles = ParseXrayJsonArray(trimmed, subscriptionId);
+                    if (xrayProfiles.Count > 0)
+                    {
+                        list.AddRange(xrayProfiles);
+                        return list;
+                    }
+                }
+                catch
+                {
+                }
             }
         }
 
@@ -169,5 +186,77 @@ public static class SubscriptionImporter
             && e.Protocol == candidate.Protocol
             && string.Equals(e.Host, candidate.Host, StringComparison.OrdinalIgnoreCase)
             && e.Port == candidate.Port);
+    }
+
+    private static IReadOnlyList<ProxyProfile> ParseXrayJsonArray(string json, string subscriptionId)
+    {
+        var result = new List<ProxyProfile>();
+        using JsonDocument doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (JsonElement item in doc.RootElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            string? remarks = item.TryGetProperty("remarks", out JsonElement remEl) && remEl.ValueKind == JsonValueKind.String
+                ? remEl.GetString()
+                : null;
+
+            if (!item.TryGetProperty("outbounds", out JsonElement outboundsEl) || outboundsEl.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            foreach (JsonElement ob in outboundsEl.EnumerateArray())
+            {
+                if (ob.ValueKind != JsonValueKind.Object) continue;
+                string? protoStr = ob.TryGetProperty("protocol", out JsonElement pEl) && pEl.ValueKind == JsonValueKind.String
+                    ? pEl.GetString()
+                    : null;
+
+                ProfileProtocol? protocol = protoStr?.ToLowerInvariant() switch
+                {
+                    "vless" => ProfileProtocol.VLess,
+                    "vmess" => ProfileProtocol.VMess,
+                    "trojan" => ProfileProtocol.Trojan,
+                    "shadowsocks" => ProfileProtocol.Shadowsocks,
+                    _ => null
+                };
+                if (protocol == null) continue;
+
+                if (!ob.TryGetProperty("settings", out JsonElement settingsEl) || settingsEl.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                string? host = settingsEl.TryGetProperty("address", out JsonElement addrEl) && addrEl.ValueKind == JsonValueKind.String
+                    ? addrEl.GetString()
+                    : null;
+                int port = settingsEl.TryGetProperty("port", out JsonElement portEl) && portEl.ValueKind == JsonValueKind.Number
+                    ? portEl.GetInt32()
+                    : 0;
+
+                if (string.IsNullOrWhiteSpace(host) || port <= 0 || port > 65535) continue;
+
+                string name = !string.IsNullOrWhiteSpace(remarks) ? remarks!.Trim() : $"{host}:{port}";
+                string stableKey = $"{subscriptionId}:{protocol}:{host}:{port}:{name}";
+                string profileId = $"sub-{Guid.NewGuid().ToString("N")[..8]}";
+
+                result.Add(new ProxyProfile(
+                    ProfileId: profileId,
+                    Name: name,
+                    Protocol: protocol.Value,
+                    Host: host!.Trim(),
+                    Port: port,
+                    IsEnabled: true,
+                    SubscriptionId: subscriptionId,
+                    StableSourceKey: stableKey));
+                break; // One primary profile per Xray config entry
+            }
+        }
+
+        return result;
     }
 }
