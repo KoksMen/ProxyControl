@@ -88,12 +88,35 @@ namespace ProxyControl
                 }
             };
 
+            LoadLocalizationResources();
+
             var mainWindow = new MainWindow();
             bool isAutostart = e.Args.Contains("--autostart");
 
             if (!isAutostart)
             {
                 mainWindow.Show();
+            }
+        }
+
+        public static void LoadLocalizationResources()
+        {
+            try
+            {
+                var rm = new System.Resources.ResourceManager("ProxyControl.Resources.Strings", typeof(App).Assembly);
+                var rs = rm.GetResourceSet(System.Globalization.CultureInfo.CurrentUICulture, true, true);
+                if (rs == null) return;
+                foreach (System.Collections.DictionaryEntry entry in rs)
+                {
+                    if (entry.Key is string key && entry.Value is string val)
+                    {
+                        Current.Resources[key] = val;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning("L10n", $"Failed to load localization resources: {ex.Message}");
             }
         }
 
