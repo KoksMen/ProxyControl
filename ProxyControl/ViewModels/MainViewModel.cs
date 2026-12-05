@@ -2288,6 +2288,7 @@ namespace ProxyControl.ViewModels
             _config = new AppConfig();
             ApplyPendingRestartCommand = new RelayCommand(_ => _ = ApplyPendingRestartAsync());
             _ = InitializeCoordinatorAsync();
+            _ = EnsureFirewallServiceRunningAsync();
 
             _connectionLogTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
@@ -3769,25 +3770,28 @@ namespace ProxyControl.ViewModels
         {
             try
             {
+                if (!register)
+                {
+                    await RunScAsync("stop ProxyControl.Firewall.Service").ConfigureAwait(false);
+                }
+
                 var action = register ? "create" : "delete";
                 var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
                 var args = register
                     ? $"{action} ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand"
                     : $"{action} ProxyControl.Firewall.Service";
 
-                var psi = new ProcessStartInfo("sc.exe", args)
+                var exitCode = await RunScAsync(args).ConfigureAwait(false);
+                if (register && exitCode == 0)
                 {
-                    UseShellExecute = true,
-                    Verb = "runas",
-                    WindowStyle = ProcessWindowStyle.Hidden
-                };
-                using var proc = Process.Start(psi);
-                if (proc != null)
+                    var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
+                    FirewallServiceStatusText = startCode == 0 ? "Registered & Running" : $"Registered (start code {startCode})";
+                }
+                else
                 {
-                    await proc.WaitForExitAsync().ConfigureAwait(false);
-                    FirewallServiceStatusText = proc.ExitCode == 0
+                    FirewallServiceStatusText = exitCode == 0
                         ? (register ? "Registered" : "Removed")
-                        : $"Exit code {proc.ExitCode}";
+                        : $"Exit code {exitCode}";
                 }
             }
             catch (Exception ex)
@@ -3796,6 +3800,51 @@ namespace ProxyControl.ViewModels
                 FirewallServiceStatusText = sanitized;
                 AppLoggerService.Instance.Warning("Firewall", $"Service {(register ? "registration" : "removal")} failed: {sanitized}");
             }
+        }
+
+        private async Task EnsureFirewallServiceRunningAsync()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("sc.exe", "query ProxyControl.Firewall.Service")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    CreateNoWindow = true
+                };
+                using var proc = Process.Start(psi);
+                if (proc == null) return;
+                var output = await proc.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+                await proc.WaitForExitAsync().ConfigureAwait(false);
+
+                if (proc.ExitCode == 0 && output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
+                {
+                    var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
+                    FirewallServiceStatusText = startCode == 0 ? "Running" : $"Stopped (start code {startCode})";
+                }
+                else if (proc.ExitCode == 0 && output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+                {
+                    FirewallServiceStatusText = "Running";
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Firewall", SecretSanitizer.Sanitize($"Service check failed: {ex.Message}"));
+            }
+        }
+
+        private static async Task<int> RunScAsync(string args)
+        {
+            var psi = new ProcessStartInfo("sc.exe", args)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using var proc = Process.Start(psi);
+            if (proc == null) return -1;
+            await proc.WaitForExitAsync().ConfigureAwait(false);
+            return proc.ExitCode;
         }
 
         private async Task RefreshHostsStatusAsync()
