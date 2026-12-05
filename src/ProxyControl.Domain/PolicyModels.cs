@@ -15,7 +15,8 @@ public sealed record StreamTransportSettings(
     string? ServiceName = null,
     string? Mode = null,
     int MaxEarlyData = 0,
-    string? EarlyDataHeaderName = null);
+    string? EarlyDataHeaderName = null,
+    string? Seed = null);
 
 public sealed record StreamSecuritySettings(
     StreamSecurityKind Kind = StreamSecurityKind.None,

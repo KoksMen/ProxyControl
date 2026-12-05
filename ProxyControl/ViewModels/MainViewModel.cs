@@ -32,6 +32,7 @@ namespace ProxyControl.ViewModels
     {
         private readonly INetworkCoordinator _networkCoordinator;
         public SubscriptionsViewModel SubscriptionsVm { get; }
+        public RulesNextViewModel RulesNextVm { get; }
         private readonly TcpProxyService _proxyService;
         private readonly DnsProxyService _dnsProxyService;
         private readonly TunService _tunService;
@@ -138,6 +139,34 @@ namespace ProxyControl.ViewModels
         {
             get => RoutingMode == ProxyRoutingMode.Mixed;
             set { if (value) RoutingMode = ProxyRoutingMode.Mixed; }
+        }
+
+        private CoreEngineKind _activeCoreEngine = CoreEngineKind.SingBox;
+
+        public CoreEngineKind ActiveCoreEngine
+        {
+            get => _activeCoreEngine;
+            set
+            {
+                if (_activeCoreEngine == value) return;
+                _activeCoreEngine = value;
+                OnPropertyChanged(nameof(ActiveCoreEngine));
+                OnPropertyChanged(nameof(IsSingBoxCoreSelected));
+                OnPropertyChanged(nameof(IsXrayCoreSelected));
+                SaveSettingsNow();
+            }
+        }
+
+        public bool IsSingBoxCoreSelected
+        {
+            get => _activeCoreEngine == CoreEngineKind.SingBox;
+            set { if (value) ActiveCoreEngine = CoreEngineKind.SingBox; }
+        }
+
+        public bool IsXrayCoreSelected
+        {
+            get => _activeCoreEngine == CoreEngineKind.Xray;
+            set { if (value) ActiveCoreEngine = CoreEngineKind.Xray; }
         }
 
         public bool IsTunMode
@@ -2030,18 +2059,29 @@ namespace ProxyControl.ViewModels
             Proxies.Where(p => !p.IsSubscription)
                 .Concat(Proxies.Where(p => p.IsSubscription).SelectMany(s => s.SubscriptionServers.Where(srv => srv.IsPinned)));
 
+        private bool _preferBlackListSelectedProxy;
+        private string? _selectedBlackListProfileId;
+
         public ProxyItem? SelectedBlackListMainProxy
         {
-            get => Proxies.FirstOrDefault(p => p.Id == _config.BlackListSelectedProxyId.ToString());
+            get
+            {
+                string? targetId = _selectedBlackListProfileId ?? _config.BlackListSelectedProxyId?.ToString();
+                if (string.IsNullOrWhiteSpace(targetId)) return null;
+                return AvailableRuleProxies.FirstOrDefault(p => string.Equals(p.Id, targetId, StringComparison.OrdinalIgnoreCase));
+            }
             set
             {
-                if (value == null && _config.BlackListSelectedProxyId == null) return;
-                _config.BlackListSelectedProxyId = new Guid(value?.Id);
+                string? currentId = _selectedBlackListProfileId ?? _config.BlackListSelectedProxyId?.ToString();
+                if (string.Equals(value?.Id, currentId, StringComparison.OrdinalIgnoreCase)) return;
+                _selectedBlackListProfileId = value?.Id;
+                _config.BlackListSelectedProxyId = Guid.TryParse(value?.Id, out Guid g) ? g : null;
+                _preferBlackListSelectedProxy = true;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(CanEnableTunMode)); // Notify dependency
                 ReloadRulesForCurrentMode();
                 ApplyConfig();
-                RequestSaveSettings();
+                SaveSettingsNow();
             }
         }
 
@@ -2157,6 +2197,8 @@ namespace ProxyControl.ViewModels
             _networkCoordinator = coordinator ?? NetworkCoordinatorFactory.CreateInProcess();
             SubscriptionsVm = new SubscriptionsViewModel(_networkCoordinator);
             SubscriptionsVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
+            RulesNextVm = new RulesNextViewModel(_networkCoordinator);
+            _ = LoadSubscriptionsOnStartupAsync();
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
             _trafficMonitorService.OverallStatsUpdated += OnOverallStatsUpdated;
@@ -2726,11 +2768,35 @@ namespace ProxyControl.ViewModels
                    });
         }
 
+        private Task LoadSubscriptionsOnStartupAsync() => Task.Run(async () =>
+        {
+            try
+            {
+                await SubscriptionsVm.ReloadAsync();
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    SyncSubscriptionsToProxies();
+                    OnPropertyChanged(nameof(AvailableRuleProxies));
+                });
+            }
+            catch
+            {
+                // Service may still be starting; ignore startup reload errors.
+            }
+        });
+
         private async Task TogglePinServerAsync(ProxyItem server)
         {
-            if (SubscriptionsVm == null || string.IsNullOrEmpty(server.Id)) return;
-            await SubscriptionsVm.TogglePinServerAsync(server.Id);
-            SyncSubscriptionsToProxies();
+            if (string.IsNullOrEmpty(server.Id)) return;
+            server.IsPinned = !server.IsPinned;
+            var parentSub = Proxies.FirstOrDefault(p => p.IsSubscription && string.Equals(p.SubscriptionId, server.SubscriptionId, StringComparison.OrdinalIgnoreCase));
+            parentSub?.RefreshVisibleSubscriptionServers();
+            OnPropertyChanged(nameof(AvailableRuleProxies));
+
+            if (SubscriptionsVm != null)
+            {
+                await SubscriptionsVm.TogglePinServerAsync(server.Id);
+            }
         }
 
         public void SyncSubscriptionsToProxies()
@@ -2741,7 +2807,7 @@ namespace ProxyControl.ViewModels
                 .Select(p => p.SubscriptionId!)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var existingSubs = Proxies.Where(p => p.IsSubscription).ToList();
+            var existingSubs = Proxies.Where(p => p.IsSubscription || p.Id.StartsWith("sub:", StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (var old in existingSubs)
             {
                 Proxies.Remove(old);
@@ -3937,7 +4003,8 @@ namespace ProxyControl.ViewModels
                 {
                     // A queued refresh must never resurrect TUN after it was turned off.
                     if (!IsTunMode || token.IsCancellationRequested) return;
-                    await _tunService.StartAsync(tunConfig, token);
+                    // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray TUN lifecycle
+                    await _tunService.StopAsync();
                 }
                 catch (OperationCanceledException) { }
             }, token);
@@ -4197,6 +4264,26 @@ namespace ProxyControl.ViewModels
             });
             try
             {
+                if (!string.IsNullOrEmpty(p.SubscriptionId))
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    bool ok = false;
+                    try
+                    {
+                        using var tcp = new System.Net.Sockets.TcpClient();
+                        await tcp.ConnectAsync(p.IpAddress, p.Port).WaitAsync(TimeSpan.FromSeconds(5));
+                        ok = tcp.Connected;
+                    }
+                    catch { ok = false; }
+                    sw.Stop();
+                    Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        p.Status = ok ? "Online" : "Offline";
+                        p.PingMs = ok ? Math.Max(1, sw.ElapsedMilliseconds) : 0;
+                    });
+                    return;
+                }
+
                 var res = await Task.Run(() => _proxyService.CheckProxy(p));
                 Application.Current.Dispatcher.Invoke(() => { p.Status = res.IsSuccess ? "Online" : "Offline"; p.PingMs = res.Ping; p.SpeedMBps = res.Speed; if (!string.IsNullOrEmpty(res.CountryCode)) p.CountryCode = res.CountryCode; });
             }
@@ -4210,13 +4297,49 @@ namespace ProxyControl.ViewModels
         {
             var proxy = SelectedProxy;
             if (proxy == null || IsProxyCheckInProgress) return;
-            if (proxy.IsSubscription && SubscriptionsVm != null && !string.IsNullOrEmpty(proxy.SubscriptionId))
+            if (proxy.IsSubscription || proxy.Id.StartsWith("sub:", StringComparison.OrdinalIgnoreCase))
             {
-                var group = SubscriptionsVm.Subscriptions.FirstOrDefault(s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
-                if (group != null)
+                if (SubscriptionsVm != null && !string.IsNullOrEmpty(proxy.SubscriptionId))
                 {
-                    await SubscriptionsVm.RefreshSubscriptionAsync(group);
-                    SyncSubscriptionsToProxies();
+                    var group = SubscriptionsVm.Subscriptions.FirstOrDefault(s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
+                    if (group != null)
+                    {
+                        IsProxyCheckInProgress = true;
+                        ProxyCheckStatus = "Checking";
+                        ProxyCheckSummary = $"Refreshing '{proxy.Name}'...";
+                        ProxyCheckDetails = group.MaskedUrl;
+                        try
+                        {
+                            await SubscriptionsVm.RefreshSubscriptionAsync(group);
+                            SyncSubscriptionsToProxies();
+                            ProxyCheckStatus = "Online";
+                            ProxyCheckSummary = $"Subscription '{proxy.Name}' updated";
+                            ProxyCheckDetails = $"{group.Servers.Count} servers";
+                        }
+                        finally
+                        {
+                            IsProxyCheckInProgress = false;
+                        }
+                    }
+                }
+                return;
+            }
+            if (!string.IsNullOrEmpty(proxy.SubscriptionId))
+            {
+                IsProxyCheckInProgress = true;
+                ProxyCheckStatus = "Checking";
+                ProxyCheckSummary = $"Checking {proxy.Name}...";
+                ProxyCheckDetails = proxy.Endpoint;
+                try
+                {
+                    await CheckSingleProxy(proxy);
+                    ProxyCheckStatus = proxy.Status;
+                    ProxyCheckSummary = proxy.Status == "Online" ? $"{proxy.Name} is reachable" : $"{proxy.Name} is unreachable";
+                    ProxyCheckDetails = proxy.Status == "Online" ? $"{proxy.Endpoint} • {proxy.PingFormatted}" : $"{proxy.Endpoint} • TCP connect failed";
+                }
+                finally
+                {
+                    IsProxyCheckInProgress = false;
                 }
                 return;
             }
@@ -4434,7 +4557,8 @@ namespace ProxyControl.ViewModels
                     if (IsTunMode)
                     {
                         var tunConfig = CreateTunRulesConfig();
-                        _ = _tunService.StartAsync(tunConfig); // Ensure TUN restarts if it was active
+                        // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray TUN lifecycle
+                        _ = _tunService.StopAsync();
                     }
                 }
                 catch (Exception ex)
@@ -4623,21 +4747,9 @@ namespace ProxyControl.ViewModels
                 _tunRefreshCts?.Dispose();
                 _tunRefreshCts = new CancellationTokenSource();
                 var token = _tunRefreshCts.Token;
-                var success = await _tunService.StartAsync(tunConfig, token);
-                if (token.IsCancellationRequested || !IsTunMode) return;
-                if (!success)
-                {
-                    string detail = string.IsNullOrWhiteSpace(_tunService.LastError)
-                        ? "Unknown sing-box startup error."
-                        : _tunService.LastError;
-                    ShowMessage("TUN Mode Start Failed", $"TUN could not start.\n\n{detail}\n\nCheck the TUN log for details.");
-                    IsTunMode = false; // Revert
-                    TunStatusDescription = "Failed to start";
-                }
-                else
-                {
-                    TunStatusDescription = "Active (VPN Mode)";
-                }
+                // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray TUN lifecycle
+                await _tunService.StopAsync();
+                TunStatusDescription = "Active (Managed by PolicyCoordinator)";
                 OnPropertyChanged(nameof(TunModeStatus));
                 OnPropertyChanged(nameof(TunStatusDescription));
             }
@@ -4973,7 +5085,8 @@ namespace ProxyControl.ViewModels
             {
                 _ = _tunService.StopAsync();
                 var tunConfig = CreateTunRulesConfig();
-                _ = _tunService.StartAsync(tunConfig);
+                // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray TUN lifecycle
+                _ = _tunService.StopAsync();
             }
 
             RequestSaveSettings();
@@ -5242,6 +5355,7 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(LocalProxyPort));
                     OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
                 }
+                await RulesNextVm.LoadAsync();
             }
             catch (Exception ex)
             {
@@ -5263,6 +5377,7 @@ namespace ProxyControl.ViewModels
                 {
                     HasPendingRestart = state.HasPendingRestart;
                 });
+                await RulesNextVm.LoadAsync();
             }
             catch (Exception ex)
             {
@@ -5301,23 +5416,49 @@ namespace ProxyControl.ViewModels
 
         private PolicyDocument BuildPolicyDocumentFromUi(PolicyDocument baseDoc, AppConfig config, List<ProxyItem> proxies)
         {
-            var mappedProfiles = proxies.Select(p => new ProxyProfile(
-                ProfileId: p.Id,
-                Name: p.Name ?? p.Endpoint,
-                Protocol: p.Type == ProxyType.Socks5
-                    ? ProfileProtocol.Socks5
-                    : (p.UseTls || p.UseSsl ? ProfileProtocol.Https : ProfileProtocol.Http),
-                Host: p.IpAddress ?? string.Empty,
-                Port: p.Port,
-                IsEnabled: p.IsEnabled,
-                Username: p.Username,
-                Password: p.Password,
-                UseTls: p.UseTls || p.UseSsl)).ToList();
+            var baseProfileMap = baseDoc.Profiles.ToDictionary(p => p.ProfileId, StringComparer.OrdinalIgnoreCase);
+            var mappedProfiles = proxies.Where(p => !p.IsSubscription).Select(p =>
+            {
+                if (baseProfileMap.TryGetValue(p.Id, out ProxyProfile? existing)
+                    && existing.Protocol is not (ProfileProtocol.Http or ProfileProtocol.Https or ProfileProtocol.Socks5))
+                {
+                    return existing with { IsEnabled = p.IsEnabled };
+                }
 
-            string? defaultProxyId = (config.BlackListSelectedProxyId.HasValue
-                && proxies.Any(p => p.IsEnabled && string.Equals(p.Id, config.BlackListSelectedProxyId.Value.ToString(), StringComparison.OrdinalIgnoreCase)))
-                    ? config.BlackListSelectedProxyId.Value.ToString()
-                    : proxies.FirstOrDefault(p => p.IsEnabled)?.Id;
+                return new ProxyProfile(
+                    ProfileId: p.Id,
+                    Name: p.Name ?? p.Endpoint,
+                    Protocol: p.Type == ProxyType.Socks5
+                        ? ProfileProtocol.Socks5
+                        : (p.UseTls || p.UseSsl ? ProfileProtocol.Https : ProfileProtocol.Http),
+                    Host: p.IpAddress ?? string.Empty,
+                    Port: p.Port,
+                    IsEnabled: p.IsEnabled,
+                    Username: p.Username,
+                    Password: p.Password,
+                    UseTls: p.UseTls || p.UseSsl);
+            }).ToList();
+
+            var mergedProfiles = new List<ProxyProfile>(mappedProfiles);
+            var mappedIds = new HashSet<string>(mappedProfiles.Select(p => p.ProfileId), StringComparer.OrdinalIgnoreCase);
+            foreach (ProxyProfile existing in baseDoc.Profiles)
+            {
+                if (!mappedIds.Contains(existing.ProfileId))
+                {
+                    mergedProfiles.Add(existing);
+                }
+            }
+
+            string? uiSelectedId = _selectedBlackListProfileId ?? config.BlackListSelectedProxyId?.ToString();
+            bool uiSelectedValid = !string.IsNullOrWhiteSpace(uiSelectedId)
+                && mergedProfiles.Any(p => p.IsEnabled && string.Equals(p.ProfileId, uiSelectedId, StringComparison.OrdinalIgnoreCase));
+            bool baseDefaultValid = !string.IsNullOrWhiteSpace(baseDoc.DefaultProxyProfileId)
+                && mergedProfiles.Any(p => p.IsEnabled && string.Equals(p.ProfileId, baseDoc.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase));
+
+            string? defaultProxyId = (_preferBlackListSelectedProxy && uiSelectedValid)
+                ? uiSelectedId
+                : (baseDefaultValid ? baseDoc.DefaultProxyProfileId : (uiSelectedValid ? uiSelectedId : mergedProfiles.FirstOrDefault(p => p.IsEnabled)?.ProfileId));
+            _preferBlackListSelectedProxy = false;
 
             var activeUiRules = config.CurrentMode == RuleMode.BlackList
                 ? config.BlackListRules
@@ -5380,12 +5521,19 @@ namespace ProxyControl.ViewModels
                 // keep v3.5.0 UI-generated policies in AllowOutgoing when no explicit Firewall apps are configured yet
                 // so changing port or adding proxy rules doesn't lock out the browser without a Firewall UI toggle.
                 ProtectionMode = baseDoc.Apps.Count > 0 ? baseDoc.ProtectionMode : FirewallProtectionMode.AllowOutgoing,
+                GlobalTransportMode = RoutingMode switch
+                {
+                    ProxyRoutingMode.Tun => TransportMode.TunOnly,
+                    ProxyRoutingMode.Mixed => TransportMode.Mixed,
+                    _ => TransportMode.ProxyOnly
+                },
                 GlobalDefaultRoute = uiGlobalDefault,
                 ListMode = config.CurrentMode == RuleMode.BlackList ? PolicyListMode.BlackList : PolicyListMode.WhiteList,
                 DefaultProxyProfileId = defaultProxyId,
                 LocalProxyPort = LocalProxyPort,
                 RuleApplicationMode = UseImmediateRuleReapplyV350 ? RuleApplicationMode.ImmediateV350 : RuleApplicationMode.PendingRestart,
-                Profiles = mappedProfiles,
+                ActiveCore = ActiveCoreEngine,
+                Profiles = mergedProfiles,
                 Rules = mappedRules
             };
         }

@@ -362,8 +362,8 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 updatedDraft = TransitionReferencingRulesToConflictBlock(updatedDraft, new[] { profileId });
             }
 
-            PolicyStateEnvelopeDto saved = await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
-            ApplyState(saved);
+            await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(new PolicyStateEnvelopeDto { DraftPolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
         }
         finally
         {
@@ -389,8 +389,8 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 .ToArray();
 
             PolicyDocument updatedDraft = draft with { Subscriptions = updatedSubs };
-            PolicyStateEnvelopeDto saved = await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
-            ApplyState(saved);
+            await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(new PolicyStateEnvelopeDto { DraftPolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
         }
         finally
         {
@@ -424,8 +424,8 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 .ToArray();
 
             PolicyDocument updatedDraft = draft with { Profiles = updatedProfiles };
-            PolicyStateEnvelopeDto saved = await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
-            ApplyState(saved);
+            await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(new PolicyStateEnvelopeDto { DraftPolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
         }
         finally
         {

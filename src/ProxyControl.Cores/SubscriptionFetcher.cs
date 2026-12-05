@@ -79,7 +79,7 @@ public static class SubscriptionFetcher
     private static string BuildDeviceHwid()
     {
         byte[] bytes = System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes($"{Environment.MachineName}:{Environment.UserName}:ProxyControlNEXT"));
+            System.Text.Encoding.UTF8.GetBytes($"{Environment.MachineName}:ProxyControlNEXT"));
         return Convert.ToHexString(bytes)[..32].ToLowerInvariant();
     }
 }

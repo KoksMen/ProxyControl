@@ -1740,16 +1740,24 @@
                                     </Grid.ColumnDefinitions>
 
                                     <ToggleButton
-                                        Margin="0,0,5,0"
-                                        Padding="2,0"
+                                        Margin="0,0,6,0"
+                                        Padding="4,2"
                                         VerticalAlignment="Center"
                                         Background="Transparent"
                                         BorderThickness="0"
-                                        Content="{Binding ExpandGlyph}"
-                                        FontSize="10"
+                                        Cursor="Hand"
+                                        FontSize="12"
                                         Foreground="{DynamicResource ForegroundMutedBrush}"
                                         IsChecked="{Binding IsExpanded, Mode=TwoWay}"
-                                        Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}" />
+                                        Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                                                    <TextBlock Text="{Binding ExpandGlyph}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center" />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
 
                                     <CheckBox
                                         Margin="0,0,5,0"
@@ -1793,7 +1801,7 @@
                                                     FontSize="9"
                                                     FontWeight="Bold"
                                                     Foreground="{DynamicResource PrimaryAccentBrush}"
-                                                    Text="{Binding Type}" />
+                                                    Text="{Binding ProtocolBadge}" />
                                             </Border>
                                             <TextBlock
                                                 Grid.Column="1"
@@ -1802,7 +1810,7 @@
                                                 TextTrimming="CharacterEllipsis"
                                                 ToolTip="{Binding Name}" />
                                         </Grid>
-                                        <Grid>
+                                        <Grid Visibility="{Binding IsSubscription, Converter={StaticResource InvBoolToVis}}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" MinWidth="0" />
                                                 <ColumnDefinition Width="Auto" />
@@ -1888,19 +1896,41 @@
 
                                 <!-- Subscription Servers (all when expanded, pinned only when collapsed) -->
                                 <ItemsControl
-                                    Margin="14,6,0,0"
+                                    Margin="0,8,0,0"
                                     ItemsSource="{Binding VisibleSubscriptionServers}"
                                     Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Border
                                                 x:Name="SubServerRow"
-                                                Margin="0,2,0,0"
-                                                Padding="6,4"
-                                                Background="#131822"
-                                                BorderBrush="#262E3F"
-                                                BorderThickness="1"
-                                                CornerRadius="4">
+                                                Margin="0,4,0,0"
+                                                Padding="10,8"
+                                                CornerRadius="6"
+                                                Cursor="Hand">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#131822" />
+                                                        <Setter Property="BorderBrush" Value="#262E3F" />
+                                                        <Setter Property="BorderThickness" Value="1" />
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Background" Value="#1E2536" />
+                                                                <Setter Property="BorderBrush" Value="#3B4761" />
+                                                            </Trigger>
+                                                            <DataTrigger Value="True">
+                                                                <DataTrigger.Binding>
+                                                                    <MultiBinding Converter="{StaticResource EqualityConverter}">
+                                                                        <Binding Path="Id" />
+                                                                        <Binding Path="DataContext.SelectedProxy.Id" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                                    </MultiBinding>
+                                                                </DataTrigger.Binding>
+                                                                <Setter Property="Background" Value="#1B1E2B" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
                                                 <Border.InputBindings>
                                                     <MouseBinding
                                                         Command="{Binding DataContext.SelectProxyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -1912,15 +1942,17 @@
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <Border
-                                                        Margin="0,0,6,0"
-                                                        Padding="4,1"
+                                                        Margin="0,0,8,0"
+                                                        Padding="5,2"
                                                         VerticalAlignment="Center"
                                                         Background="{DynamicResource SurfaceDarkBrush}"
-                                                        CornerRadius="3">
+                                                        CornerRadius="4">
                                                         <TextBlock
-                                                            FontSize="9"
+                                                            FontSize="9.5"
                                                             FontWeight="Bold"
                                                             Foreground="{DynamicResource PrimaryAccentBrush}"
                                                             Text="{Binding ProtocolBadge}" />
@@ -1928,27 +1960,45 @@
                                                     <TextBlock
                                                         Grid.Column="1"
                                                         VerticalAlignment="Center"
-                                                        FontSize="11.5"
+                                                        FontSize="12"
                                                         Foreground="{DynamicResource ForegroundBrush}"
                                                         Text="{Binding Name}"
                                                         TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        Margin="6,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="10"
+                                                        Foreground="#38BDF8"
+                                                        Text="{Binding PingFormatted}" />
+                                                    <TextBlock
+                                                        Grid.Column="3"
+                                                        Margin="6,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="9.5"
+                                                        Foreground="{Binding Status, Converter={StaticResource StatusColor}}"
+                                                        Text="{Binding Status}" />
                                                     <Button
                                                         x:Name="PinButton"
-                                                        Grid.Column="2"
-                                                        Padding="4,1"
+                                                        Grid.Column="4"
+                                                        Margin="6,0,0,0"
+                                                        Padding="5,2"
                                                         Background="Transparent"
                                                         BorderThickness="0"
                                                         Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                         CommandParameter="{Binding}"
                                                         Content="📌"
-                                                        FontSize="11"
+                                                        Cursor="Hand"
+                                                        FontSize="12"
                                                         ToolTip="Закрепить / открепить сервер">
                                                         <Button.Style>
                                                             <Style TargetType="Button">
                                                                 <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Setter Property="Foreground" Value="#E2E8F0" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding IsPinned}" Value="True">
                                                                         <Setter Property="Visibility" Value="Visible" />
+                                                                        <Setter Property="Foreground" Value="#F59E0B" />
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding IsMouseOver, ElementName=SubServerRow}" Value="True">
                                                                         <Setter Property="Visibility" Value="Visible" />
@@ -2538,7 +2588,7 @@
                                                     Width="180"
                                                     Height="28"
                                                     HorizontalAlignment="Left"
-                                                    ItemsSource="{Binding Proxies}"
+                                                    ItemsSource="{Binding AvailableRuleProxies}"
                                                     SelectedItem="{Binding SelectedBlackListMainProxy}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
@@ -2574,7 +2624,7 @@
                                                                         FontSize="9"
                                                                         FontWeight="Bold"
                                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                                        Text="{Binding Type}" />
+                                                                        Text="{Binding ProtocolBadge}" />
                                                                 </Border>
                                                             </Grid>
                                                         </DataTemplate>
@@ -2735,15 +2785,20 @@
                             </Border>
 
 
-                            <!--  Rule Navigation: 3 Independent Scrollable Panels  -->
-                            <Grid Grid.Row="2">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="0.8*" MinWidth="130" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="0.9*" MinWidth="140" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="1.7*" MinWidth="280" />
-                                </Grid.ColumnDefinitions>
+                            <!--  Rule Navigation: v3.5.0 3-panel view + NEXT Groups/LAN-only/Conflicts/Simulator  -->
+                            <TabControl
+                                Grid.Row="2"
+                                Background="Transparent"
+                                BorderThickness="0">
+                                <TabItem Header="📋 Правила и расписания (v3.5.0)">
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="0.8*" MinWidth="130" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="0.9*" MinWidth="140" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="1.7*" MinWidth="280" />
+                                        </Grid.ColumnDefinitions>
 
                                 <!--  PANEL 1: Groups (own ScrollViewer)  -->
                                 <Border
@@ -3362,7 +3417,7 @@
                                                                     Grid.Column="4"
                                                                     VerticalAlignment="Center"
                                                                     DisplayMemberPath="Name"
-                                                                    ItemsSource="{Binding DataContext.Proxies, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    ItemsSource="{Binding DataContext.AvailableRuleProxies, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     SelectedValue="{Binding ProxyId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                     SelectedValuePath="Id"
                                                                     ToolTip="Change proxy for this rule"
@@ -3434,7 +3489,12 @@
                                         </Grid>
                                     </Grid>
                                 </Border>
-                            </Grid>
+                                    </Grid>
+                                </TabItem>
+                                <TabItem Header="🧩 Группы, LAN-only, Конфликты и Симулятор">
+                                    <views:RulesNextView DataContext="{Binding RulesNextVm}" />
+                                </TabItem>
+                            </TabControl>
 
                             <Border
                                 Grid.Row="3"
@@ -3558,6 +3618,41 @@
                                                 </Border>
                                             </StackPanel>
                                         </Grid>
+                                    </Border>
+
+                                    <!--  Section 0: Active Network Core (Happ Mode)  -->
+                                    <Border
+                                        Margin="0,0,0,14"
+                                        Padding="16,14"
+                                        Background="{DynamicResource SurfaceLightBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                        <StackPanel>
+                                            <TextBlock
+                                                FontSize="13.5"
+                                                FontWeight="SemiBold"
+                                                Foreground="{DynamicResource ForegroundBrush}"
+                                                Text="Active Network Core" />
+                                            <TextBlock
+                                                Margin="0,2,0,10"
+                                                FontSize="11.5"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="Explicitly switch between sing-box and Xray (only the selected core runs, including TUN)" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton
+                                                    Margin="0,0,20,0"
+                                                    Content="sing-box"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    GroupName="ActiveCoreEngineGroup"
+                                                    IsChecked="{Binding IsSingBoxCoreSelected}" />
+                                                <RadioButton
+                                                    Content="Xray (Proxy + TUN + XHTTP / mKCP)"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    GroupName="ActiveCoreEngineGroup"
+                                                    IsChecked="{Binding IsXrayCoreSelected}" />
+                                            </StackPanel>
+                                        </StackPanel>
                                     </Border>
 
                                     <!--  Section 1: Profiles Management  -->
@@ -5990,7 +6085,7 @@
                                 <ComboBox
                                     MinHeight="40"
                                     Padding="12,10"
-                                    ItemsSource="{Binding Proxies}"
+                                    ItemsSource="{Binding AvailableRuleProxies}"
                                     SelectedItem="{Binding ModalSelectedProxy}">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
