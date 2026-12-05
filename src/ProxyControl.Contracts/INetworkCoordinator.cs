@@ -54,6 +54,7 @@ public interface INetworkCoordinator : IDisposable
     int LocalDnsPort { get; }
     RuleApplicationMode RuleApplicationMode { get; set; }
     bool HasActivePolicy { get; }
+    int? GetActiveCoreSocksPort();
 
     Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default);
     Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default);

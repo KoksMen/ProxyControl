@@ -121,6 +121,7 @@ public sealed class SubscriptionsViewModelTests
         public Task RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
 
+        public int? GetActiveCoreSocksPort() => null;
         public Task<HostsStatusDto?> GetHostsStatusAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<HostsStatusDto?>(null);
 

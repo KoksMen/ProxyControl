@@ -27,3 +27,10 @@ This repository incorporates or adapts concepts, specifications, and (in subsequ
    - Bundled version: `v1.14.7` (`sing-box-1.14.7-windows-amd64.zip`, `cores/sing-box.exe`)
    - License: GPL-3.0-or-later
    - SHA-256 (`cores/sing-box.exe`): `314ef85ceff7a847c8c44d99cbfabfb906b1c00e227655ad38b1dbbb2aa563a3`
+
+5. **Xray-core**
+   - Repository: https://github.com/XTLS/Xray-core
+   - Bundled version: `v26.11.9` (`Xray-windows-64.zip`, `cores/xray.exe`)
+   - License: MPL-2.0
+   - SHA-256 (`Xray-windows-64.zip`): `1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d`
+   - SHA-256 (`cores/xray.exe`): `1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185`

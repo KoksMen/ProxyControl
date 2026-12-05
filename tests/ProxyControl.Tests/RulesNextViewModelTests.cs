@@ -19,10 +19,13 @@ public sealed class RulesNextViewModelTests
             SchemaVersion: 1,
             Generation: 1,
             PolicyId: "pol-1",
-            ProtectionMode: FirewallProtectionMode.Enforcing,
+            ProtectionMode: FirewallProtectionMode.Normal,
             GlobalTransportMode: TransportMode.ProxyOnly,
             GlobalDefaultRoute: new RouteDecision(RouteAction.Block),
-            Profiles: Array.Empty<ProxyProfile>(),
+            Profiles: new[]
+            {
+                new ProxyProfile("p1", "TestProxy", ProfileProtocol.Socks5, "127.0.0.1", 1080)
+            },
             Subscriptions: Array.Empty<SubscriptionSource>(),
             Groups: new[]
             {
@@ -36,8 +39,8 @@ public sealed class RulesNextViewModelTests
             },
             Rules: new[]
             {
-                new PolicyRule("r1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.DomainSuffix, "example.com", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r2", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.DomainSuffix, "example.com", new RouteDecision(RouteAction.Proxy, "p1"))
+                new PolicyRule("r1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r2", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "p1"))
             },
             BlockOverlays: Array.Empty<BlockOverlayEntry>());
     }
@@ -147,7 +150,7 @@ public sealed class RulesNextViewModelTests
             DraftPolicyJson = JsonSerializer.Serialize(CurrentDocument),
             HasPendingRestart = HasPendingRestart,
             PendingRestartReasons = new List<string>(PendingRestartReasons),
-            ConflictCount = CurrentDocument.Conflicts.Count,
+            ConflictCount = new ProxyControl.Policy.PolicyEvaluator(CurrentDocument).Validate().Conflicts.Count,
             RuleApplicationMode = RuleApplicationMode
         };
 
@@ -193,6 +196,7 @@ public sealed class RulesNextViewModelTests
         public Task<NetworkServiceStatusDto> GetStatusAsync(string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<BlockedConnectionEventDto>> GetBlockedEventsAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public int? GetActiveCoreSocksPort() => null;
         public Task<HostsStatusDto?> GetHostsStatusAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<HostsStatusDto?> ApproveHostsBaselineAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<HostsStatusDto?> SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken = default) => throw new NotImplementedException();

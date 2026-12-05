@@ -123,6 +123,9 @@ public sealed class RulesNextViewModel : RulesObservableObject
         ToggleAppLanOnlyCommand = new RulesRelayCommand(p => _ = ToggleAppLanOnlyAsync(p as AppPolicyItemViewModel));
         SetAppTransportCommand = new RulesRelayCommand(p => _ = SetAppTransportAsync(p));
         ResolveConflictCommand = new RulesRelayCommand(p => _ = ResolveConflictAsync(p as PolicyConflictItemViewModel));
+        AssignSelectedAppToSelectedGroupCommand = new RulesRelayCommand(
+            _ => _ = AssignAppToGroupAsync(SelectedApp?.AppId ?? string.Empty, SelectedGroup?.GroupId),
+            _ => SelectedApp != null && SelectedGroup != null);
     }
 
     public ObservableCollection<GroupTreeItemViewModel> RootGroups { get; } = new();
@@ -186,16 +189,28 @@ public sealed class RulesNextViewModel : RulesObservableObject
         get => _selectedGroup;
         set
         {
-            if (SetProperty(ref _selectedGroup, value) && value != null)
-                SelectedParentGroupId = value.GroupId;
+            if (SetProperty(ref _selectedGroup, value))
+            {
+                if (value != null)
+                    SelectedParentGroupId = value.GroupId;
+                ((RulesRelayCommand)AssignSelectedAppToSelectedGroupCommand).RaiseCanExecuteChanged();
+            }
         }
     }
 
     public AppPolicyItemViewModel? SelectedApp
     {
         get => _selectedApp;
-        set => SetProperty(ref _selectedApp, value);
+        set
+        {
+            if (SetProperty(ref _selectedApp, value))
+                ((RulesRelayCommand)AssignSelectedAppToSelectedGroupCommand).RaiseCanExecuteChanged();
+        }
     }
+
+    public bool HasNoGroups => RootGroups.Count == 0;
+    public bool HasNoConflicts => Conflicts.Count == 0;
+    public bool HasUnassignedApps => UnassignedApps.Count > 0;
 
     public string SimulatorAppId
     {
@@ -240,6 +255,7 @@ public sealed class RulesNextViewModel : RulesObservableObject
     public ICommand ToggleAppLanOnlyCommand { get; }
     public ICommand SetAppTransportCommand { get; }
     public ICommand ResolveConflictCommand { get; }
+    public ICommand AssignSelectedAppToSelectedGroupCommand { get; }
 
     public async Task LoadAsync()
     {
@@ -248,6 +264,18 @@ public sealed class RulesNextViewModel : RulesObservableObject
     }
 
     private void ApplyState(PolicyStateEnvelopeDto state)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.CheckAccess())
+        {
+            dispatcher.Invoke(() => ApplyStateCore(state));
+            return;
+        }
+
+        ApplyStateCore(state);
+    }
+
+    private void ApplyStateCore(PolicyStateEnvelopeDto state)
     {
         HasPendingRestart = state.HasPendingRestart;
         IsImmediateMode = state.RuleApplicationMode == RuleApplicationMode.ImmediateV350;
@@ -273,6 +301,9 @@ public sealed class RulesNextViewModel : RulesObservableObject
 
         RebuildTree(_currentDocument);
         RebuildConflicts(_currentDocument);
+        OnPropertyChanged(nameof(HasNoGroups));
+        OnPropertyChanged(nameof(HasNoConflicts));
+        OnPropertyChanged(nameof(HasUnassignedApps));
     }
 
     private void RebuildTree(PolicyDocument doc)
@@ -322,7 +353,7 @@ public sealed class RulesNextViewModel : RulesObservableObject
     private void RebuildConflicts(PolicyDocument doc)
     {
         Conflicts.Clear();
-        var detected = new ProxyControl.Policy.PolicyEvaluator(doc).Conflicts;
+        var detected = new ProxyControl.Policy.PolicyEvaluator(doc).Validate().Conflicts;
         var winners = doc.ManualConflictWinners ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var c in detected)
         {
@@ -397,6 +428,19 @@ public sealed class RulesNextViewModel : RulesObservableObject
             var currentRoute = a.DefaultRoute ?? new RouteDecision(RouteAction.Block);
             return a with { DefaultRoute = currentRoute with { LanOnly = newLanOnly } };
         }).ToList();
+
+        await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
+    }
+
+    public async Task UpdateAppTransportAsync(AppPolicyItemViewModel? appVm, TransportMode? mode)
+    {
+        if (_currentDocument == null || appVm == null || mode == null)
+            return;
+
+        var updatedApps = _currentDocument.Apps.Select(a =>
+            string.Equals(a.AppId, appVm.AppId, StringComparison.OrdinalIgnoreCase)
+                ? a with { TransportOverride = mode.Value }
+                : a).ToList();
 
         await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
     }

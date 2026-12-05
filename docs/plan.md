@@ -35,7 +35,7 @@
 
 ### 4. Добавить (недостающие части)
 - Официальный бинарник `cores\xray.exe` с проверкой SHA-256 и CLI-тестом `xray.exe run -test -c`.
-- Органичные расширения UI v3.5.0: подписки по URL (как `3x-ui`) в сайдбаре, группы/`LAN-only`/per-app транспорт/конфликты/симулятор во вкладке `RULES`, фильтр WFP-блокировок во вкладке `CONNECTION LOGS`, секция **Firewall & Hosts**, переключатель ядер (`sing-box` / `Xray`), настройка порта и режима применения, выбор WFP при `Exit` и `RU`/`EN` локализация.
+- Органичные расширения UI v3.5.0: подписки по URL (как `3x-ui`, включая зашифрованные ссылки `happ://crypt5/...` с локальной расшифровкой) в сайдбаре через единую кнопку `Add`, сворачиваемая карточка подписки с закреплением (`Pin`) нужных серверов для правил, группы/`LAN-only`/per-app транспорт/конфликты/симулятор во вкладке `RULES`, фильтр WFP-блокировок во вкладке `CONNECTION LOGS`, секция **Firewall & Hosts**, переключатель ядер (`sing-box` / `Xray`), настройка порта и режима применения, выбор WFP при `Exit` и `RU`/`EN` локализация.
 - Differential-тесты (v3.5.0 vs NEXT), CLI-тесты обоих ядер, финальный portable ZIP и живая приёмка в изолированной Windows 11 VM.
 
 ---
@@ -48,6 +48,7 @@
 2. [T02 — Исправление критических багов `Firewall.Service` и полный `Cleanup`](../tickets/02-firewall-service-fixes-cleanup.md) *(старт сразу, параллельно с T01)*
 3. [T03 — Контракт `INetworkCoordinator`, `BlackList`/`WhiteList` поверх `Default Deny` и интеграция в стек v3.5.0](../tickets/03-coordinator-policy-v350-stack.md) *(после T01)*
 4. [T04 — Подписки по URL (как `3x-ui`) и единые карточки серверов в сайдбаре v3.5.0](../tickets/04-subscriptions-url-sidebar.md) *(после T03)*
+   - [T04a — Редизайн UI подписок (единая форма `Add`, сворачиваемая карточка без лишних кнопок, `Pin` серверов и фильтрация только закреплённых в правилах)](../tickets/04a-subscriptions-ui-redesign.md) *(после T04)*
 5. [T05 — Два ядра (`sing-box` и `Xray`) с явным переключением как в Happ (Proxy + TUN)](../tickets/05-dual-cores-singbox-xray-switch.md) *(после T03, T04)*
 6. [T06 — Группы приложений, `LAN-only`, конфликты и симулятор в вкладке `RULES` v3.5.0](../tickets/06-rules-groups-lanonly-simulator.md) *(после T03)*
 7. [T07 — Интеграция с `Firewall.Service`, журнал WFP-блокировок, защита `hosts`, жизненный цикл и `RU`/`EN`](../tickets/07-firewall-ui-hosts-lifecycle-l10n.md) *(после T02, T03, T05)*
