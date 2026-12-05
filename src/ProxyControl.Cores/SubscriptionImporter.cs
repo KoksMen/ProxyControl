@@ -240,6 +240,18 @@ public static class SubscriptionImporter
 
                 if (string.IsNullOrWhiteSpace(host) || port <= 0 || port > 65535) continue;
 
+                string? password = GetJsonString(settingsEl, "id") ?? GetJsonString(settingsEl, "password");
+                string? encryption = GetJsonString(settingsEl, "encryption") ?? GetJsonString(settingsEl, "method");
+                string? flow = GetJsonString(settingsEl, "flow");
+
+                StreamTransportSettings? transport = null;
+                StreamSecuritySettings? security = null;
+                if (ob.TryGetProperty("streamSettings", out JsonElement streamEl) && streamEl.ValueKind == JsonValueKind.Object)
+                {
+                    transport = ParseXrayStreamTransport(streamEl);
+                    security = ParseXrayStreamSecurity(streamEl, host!);
+                }
+
                 string name = !string.IsNullOrWhiteSpace(remarks) ? remarks!.Trim() : $"{host}:{port}";
                 string stableKey = $"{subscriptionId}:{protocol}:{host}:{port}:{name}";
                 string profileId = $"sub-{Guid.NewGuid().ToString("N")[..8]}";
@@ -251,6 +263,12 @@ public static class SubscriptionImporter
                     Host: host!.Trim(),
                     Port: port,
                     IsEnabled: true,
+                    Password: password,
+                    Encryption: encryption,
+                    Flow: flow,
+                    UseTls: security?.Kind is StreamSecurityKind.Tls or StreamSecurityKind.Reality,
+                    Transport: transport,
+                    Security: security,
                     SubscriptionId: subscriptionId,
                     StableSourceKey: stableKey));
                 break; // One primary profile per Xray config entry
@@ -258,5 +276,116 @@ public static class SubscriptionImporter
         }
 
         return result;
+    }
+
+    private static string? GetJsonString(JsonElement obj, string propertyName)
+    {
+        return obj.TryGetProperty(propertyName, out JsonElement el) && el.ValueKind == JsonValueKind.String
+            ? el.GetString()
+            : null;
+    }
+
+    private static StreamTransportSettings? ParseXrayStreamTransport(JsonElement streamEl)
+    {
+        string network = (GetJsonString(streamEl, "network") ?? "raw").Trim().ToLowerInvariant();
+        StreamTransportKind kind = network switch
+        {
+            "ws" => StreamTransportKind.Ws,
+            "grpc" => StreamTransportKind.Grpc,
+            "httpupgrade" => StreamTransportKind.HttpUpgrade,
+            "xhttp" or "splithttp" => StreamTransportKind.XHttp,
+            "kcp" => StreamTransportKind.Kcp,
+            _ => StreamTransportKind.Raw
+        };
+
+        string? path = null;
+        string? host = null;
+        string? mode = null;
+        string? serviceName = null;
+        string? headerType = null;
+
+        if (kind == StreamTransportKind.XHttp && streamEl.TryGetProperty("xhttpSettings", out JsonElement xh) && xh.ValueKind == JsonValueKind.Object)
+        {
+            path = GetJsonString(xh, "path");
+            host = GetJsonString(xh, "host");
+            mode = GetJsonString(xh, "mode");
+        }
+        else if (kind == StreamTransportKind.Ws && streamEl.TryGetProperty("wsSettings", out JsonElement ws) && ws.ValueKind == JsonValueKind.Object)
+        {
+            path = GetJsonString(ws, "path");
+            host = GetJsonString(ws, "host");
+        }
+        else if (kind == StreamTransportKind.HttpUpgrade && streamEl.TryGetProperty("httpupgradeSettings", out JsonElement hu) && hu.ValueKind == JsonValueKind.Object)
+        {
+            path = GetJsonString(hu, "path");
+            host = GetJsonString(hu, "host");
+        }
+        else if (kind == StreamTransportKind.Grpc && streamEl.TryGetProperty("grpcSettings", out JsonElement gr) && gr.ValueKind == JsonValueKind.Object)
+        {
+            serviceName = GetJsonString(gr, "serviceName");
+            if (gr.TryGetProperty("multiMode", out JsonElement mm) && mm.ValueKind == JsonValueKind.True)
+            {
+                mode = "multi";
+            }
+        }
+        else if (kind == StreamTransportKind.Raw && streamEl.TryGetProperty("tcpSettings", out JsonElement tcp) && tcp.ValueKind == JsonValueKind.Object
+            && tcp.TryGetProperty("header", out JsonElement hdr) && hdr.ValueKind == JsonValueKind.Object)
+        {
+            headerType = GetJsonString(hdr, "type");
+        }
+
+        return new StreamTransportSettings(
+            Kind: kind,
+            Host: string.IsNullOrWhiteSpace(host) ? null : host,
+            Path: string.IsNullOrWhiteSpace(path) ? null : path,
+            ServiceName: string.IsNullOrWhiteSpace(serviceName) ? null : serviceName,
+            Mode: string.IsNullOrWhiteSpace(mode) ? null : mode,
+            HeaderType: string.IsNullOrWhiteSpace(headerType) ? null : headerType);
+    }
+
+    private static StreamSecuritySettings? ParseXrayStreamSecurity(JsonElement streamEl, string fallbackHost)
+    {
+        string secStr = (GetJsonString(streamEl, "security") ?? "none").Trim().ToLowerInvariant();
+        if (secStr == "reality" && streamEl.TryGetProperty("realitySettings", out JsonElement real) && real.ValueKind == JsonValueKind.Object)
+        {
+            return new StreamSecuritySettings(
+                Kind: StreamSecurityKind.Reality,
+                ServerName: GetJsonString(real, "serverName") ?? fallbackHost,
+                Fingerprint: GetJsonString(real, "fingerprint"),
+                PublicKey: GetJsonString(real, "publicKey"),
+                ShortId: GetJsonString(real, "shortId"),
+                SpiderX: GetJsonString(real, "spiderX"));
+        }
+
+        if (secStr == "tls")
+        {
+            string? sni = fallbackHost;
+            string? fp = null;
+            string? alpn = null;
+            bool allowInsecure = false;
+
+            if (streamEl.TryGetProperty("tlsSettings", out JsonElement tls) && tls.ValueKind == JsonValueKind.Object)
+            {
+                sni = GetJsonString(tls, "serverName") ?? fallbackHost;
+                fp = GetJsonString(tls, "fingerprint");
+                if (tls.TryGetProperty("allowInsecure", out JsonElement ins) && ins.ValueKind == JsonValueKind.True)
+                {
+                    allowInsecure = true;
+                }
+                if (tls.TryGetProperty("alpn", out JsonElement alpnEl) && alpnEl.ValueKind == JsonValueKind.Array)
+                {
+                    alpn = string.Join(",", alpnEl.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()));
+                }
+            }
+
+            return new StreamSecuritySettings(
+                Kind: StreamSecurityKind.Tls,
+                ServerName: sni,
+                AllowInsecure: allowInsecure,
+                Fingerprint: fp,
+                Alpn: string.IsNullOrWhiteSpace(alpn) ? null : alpn);
+        }
+
+        return null;
     }
 }

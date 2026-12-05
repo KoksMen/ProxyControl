@@ -46,6 +46,7 @@ namespace ProxyControl.Models
 
         public RuleMode CurrentMode { get; set; } = RuleMode.BlackList;
         public Guid? BlackListSelectedProxyId { get; set; }
+        public string? DefaultProxyProfileId { get; set; }
         public string? TunProxyId { get; set; }
 
         public bool EnableDnsProtection { get; set; } = false;
@@ -97,6 +98,7 @@ namespace ProxyControl.Models
         public string Name { get; set; } = "New Profile";
         public RuleMode CurrentMode { get; set; } = RuleMode.BlackList;
         public Guid? BlackListSelectedProxyId { get; set; }
+        public string? DefaultProxyProfileId { get; set; }
         public string? TunProxyId { get; set; }
         public ProxyRoutingMode? RoutingMode { get; set; }
         public List<ProxyItem> Proxies { get; set; } = new List<ProxyItem>();

@@ -99,7 +99,7 @@ public sealed class CoreProcessManager : IDisposable
         }
     }
 
-    public Task StartAsync(
+    public async Task StartAsync(
         CoreEngineKind core,
         string executablePath,
         string configFilePath,
@@ -128,11 +128,13 @@ public sealed class CoreProcessManager : IDisposable
             psi.ArgumentList.Add("--disable-color");
         }
 
+        var startupErrors = new List<string>();
         var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         proc.OutputDataReceived += (_, e) =>
         {
             if (!string.IsNullOrWhiteSpace(e.Data))
             {
+                RecordStartupLine(startupErrors, e.Data);
                 _diagnostics.Record("Info", $"Core:{core}", correlationId, e.Data);
             }
         };
@@ -140,6 +142,7 @@ public sealed class CoreProcessManager : IDisposable
         {
             if (!string.IsNullOrWhiteSpace(e.Data))
             {
+                RecordStartupLine(startupErrors, e.Data);
                 _diagnostics.Record("Warning", $"Core:{core}", correlationId, e.Data);
             }
         };
@@ -158,7 +161,36 @@ public sealed class CoreProcessManager : IDisposable
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
         _activeProcess = proc;
-        return Task.CompletedTask;
+
+        // Verify the core stays alive past initial config/TUN/port binding (250ms)
+        for (int i = 0; i < 5; i++)
+        {
+            if (proc.HasExited) break;
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (proc.HasExited)
+        {
+            Interlocked.CompareExchange(ref _activeProcess, null, proc);
+            string detail;
+            lock (startupErrors)
+            {
+                detail = startupErrors.Count > 0
+                    ? SecretSanitizer.Sanitize(string.Join(" | ", startupErrors))
+                    : $"exit code {proc.ExitCode}";
+            }
+            int exitCode = proc.ExitCode;
+            proc.Dispose();
+            throw new InvalidOperationException($"{core} failed during startup (exit {exitCode}): {detail}");
+        }
+    }
+
+    private static void RecordStartupLine(List<string> startupErrors, string line)
+    {
+        lock (startupErrors)
+        {
+            if (startupErrors.Count < 10) startupErrors.Add(line);
+        }
     }
 
     public void Stop()
@@ -172,6 +204,8 @@ public sealed class CoreProcessManager : IDisposable
             {
                 proc.Kill(entireProcessTree: true);
                 proc.WaitForExit(3000);
+                // Allow Windows Wintun driver a brief moment to release the TUN interface and IPv4 address
+                Thread.Sleep(300);
             }
         }
         catch

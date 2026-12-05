@@ -153,6 +153,7 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(ActiveCoreEngine));
                 OnPropertyChanged(nameof(IsSingBoxCoreSelected));
                 OnPropertyChanged(nameof(IsXrayCoreSelected));
+                ApplyConfig();
                 SaveSettingsNow();
             }
         }
@@ -214,13 +215,27 @@ namespace ProxyControl.ViewModels
                 return Proxies.Any(p => p.IsEnabled);
             }
         }
-        public string TunModeStatus => RoutingMode switch
+        private string? _lastCoreError;
+
+        public string TunModeStatus
         {
-            ProxyRoutingMode.SystemProxy => "System proxy",
-            ProxyRoutingMode.Tun => _isTunMode ? "TUN active" : "TUN off",
-            ProxyRoutingMode.Mixed => _isTunMode ? "Mixed active" : "Mixed starting",
-            _ => "Off"
-        };
+            get
+            {
+                if (!string.IsNullOrWhiteSpace(_lastCoreError))
+                {
+                    return GetLocalizedString("CoreErrorStatus", "Core error");
+                }
+
+                string coreLabel = _activeCoreEngine == CoreEngineKind.Xray ? "Xray" : "sing-box";
+                return RoutingMode switch
+                {
+                    ProxyRoutingMode.SystemProxy => $"{GetLocalizedString("SystemProxyStatus", "System proxy")} ({coreLabel})",
+                    ProxyRoutingMode.Tun => _isTunMode ? $"TUN ({coreLabel})" : GetLocalizedString("TunOffStatus", "TUN off"),
+                    ProxyRoutingMode.Mixed => _isTunMode ? $"Mixed ({coreLabel})" : GetLocalizedString("MixedStartingStatus", "Mixed starting"),
+                    _ => GetLocalizedString("OffStatus", "Off")
+                };
+            }
+        }
 
         public IEnumerable<RuleAction> ActionTypes => Enum.GetValues(typeof(RuleAction)).Cast<RuleAction>();
         public IEnumerable<BlockDirection> BlockDirectionTypes => Enum.GetValues(typeof(BlockDirection)).Cast<BlockDirection>();
@@ -2055,9 +2070,35 @@ namespace ProxyControl.ViewModels
         /// Proxies available for selection in routing rules: regular HTTP/SOCKS5 proxies
         /// plus pinned servers from subscriptions.
         /// </summary>
-        public IEnumerable<ProxyItem> AvailableRuleProxies =>
-            Proxies.Where(p => !p.IsSubscription)
-                .Concat(Proxies.Where(p => p.IsSubscription).SelectMany(s => s.SubscriptionServers.Where(srv => srv.IsPinned)));
+        private string? GetEffectiveDefaultProxyId(AppConfig? config = null)
+        {
+            var cfg = config ?? _config;
+            return _selectedBlackListProfileId ?? cfg.DefaultProxyProfileId ?? cfg.BlackListSelectedProxyId?.ToString();
+        }
+
+        public IEnumerable<ProxyItem> AvailableRuleProxies
+        {
+            get
+            {
+                var regular = Proxies.Where(p => !p.IsSubscription);
+                var pinnedSubServers = Proxies.Where(p => p.IsSubscription)
+                    .SelectMany(s => s.SubscriptionServers.Where(srv => srv.IsPinned));
+
+                string? activeId = GetEffectiveDefaultProxyId();
+                if (!string.IsNullOrWhiteSpace(activeId))
+                {
+                    var selectedSub = Proxies.Where(p => p.IsSubscription)
+                        .SelectMany(s => s.SubscriptionServers)
+                        .FirstOrDefault(srv => !srv.IsPinned && string.Equals(srv.Id, activeId, StringComparison.OrdinalIgnoreCase));
+                    if (selectedSub != null)
+                    {
+                        return regular.Concat(pinnedSubServers).Append(selectedSub);
+                    }
+                }
+
+                return regular.Concat(pinnedSubServers);
+            }
+        }
 
         private bool _preferBlackListSelectedProxy;
         private string? _selectedBlackListProfileId;
@@ -2066,17 +2107,19 @@ namespace ProxyControl.ViewModels
         {
             get
             {
-                string? targetId = _selectedBlackListProfileId ?? _config.BlackListSelectedProxyId?.ToString();
+                string? targetId = GetEffectiveDefaultProxyId();
                 if (string.IsNullOrWhiteSpace(targetId)) return null;
                 return AvailableRuleProxies.FirstOrDefault(p => string.Equals(p.Id, targetId, StringComparison.OrdinalIgnoreCase));
             }
             set
             {
-                string? currentId = _selectedBlackListProfileId ?? _config.BlackListSelectedProxyId?.ToString();
+                string? currentId = GetEffectiveDefaultProxyId();
                 if (string.Equals(value?.Id, currentId, StringComparison.OrdinalIgnoreCase)) return;
                 _selectedBlackListProfileId = value?.Id;
+                _config.DefaultProxyProfileId = value?.Id;
                 _config.BlackListSelectedProxyId = Guid.TryParse(value?.Id, out Guid g) ? g : null;
                 _preferBlackListSelectedProxy = true;
+                OnPropertyChanged(nameof(AvailableRuleProxies));
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(CanEnableTunMode)); // Notify dependency
                 ReloadRulesForCurrentMode();
@@ -2285,7 +2328,17 @@ namespace ProxyControl.ViewModels
             CopyRuleAppsCommand = new RelayCommand(r => CopyRuleApps(r as TrafficRule ?? SelectedRule));
 
             // Proxies ContextMenu Commands
-            SelectProxyCommand = new RelayCommand(p => { if (p is ProxyItem proxy) SelectedProxy = proxy; });
+            SelectProxyCommand = new RelayCommand(p =>
+            {
+                if (p is ProxyItem proxy)
+                {
+                    SelectedProxy = proxy;
+                    if (!proxy.IsSubscription && proxy.IsEnabled)
+                    {
+                        SelectedBlackListMainProxy = proxy;
+                    }
+                }
+            });
             CheckSpecificProxyCommand = new RelayCommand(p => _ = CheckSpecificProxy(p as ProxyItem ?? SelectedProxy));
             SetAsMainProxyCommand = new RelayCommand(p => SetAsMainProxy(p as ProxyItem ?? SelectedProxy));
             SetAsTunProxyCommand = new RelayCommand(p => SetAsTunProxy(p as ProxyItem ?? SelectedProxy));
@@ -3932,6 +3985,7 @@ namespace ProxyControl.ViewModels
             {
                 CurrentMode = _config.CurrentMode,
                 BlackListSelectedProxyId = _config.BlackListSelectedProxyId,
+                DefaultProxyProfileId = _selectedBlackListProfileId ?? _config.DefaultProxyProfileId,
                 TunProxyId = _config.TunProxyId,
                 EnableDnsProtection = _config.EnableDnsProtection,
                 IsWebRtcBlockingEnabled = _config.IsWebRtcBlockingEnabled,
@@ -4094,9 +4148,12 @@ namespace ProxyControl.ViewModels
                         wl.ForEach(r => _config.WhiteListRules.Remove(r));
                         _temporaryBlackListRules.RemoveAll(r => r.ProxyId == pid);
                         _temporaryWhiteListRules.RemoveAll(r => r.ProxyId == pid);
-                        if (_config.BlackListSelectedProxyId.ToString() == pid)
+                        if (string.Equals(GetEffectiveDefaultProxyId(), pid, StringComparison.OrdinalIgnoreCase))
                         {
+                            _selectedBlackListProfileId = null;
+                            _config.DefaultProxyProfileId = null;
                             _config.BlackListSelectedProxyId = null;
+                            OnPropertyChanged(nameof(AvailableRuleProxies));
                             OnPropertyChanged(nameof(SelectedBlackListMainProxy));
                         }
                         Proxies.Remove(SelectedProxy);
@@ -4202,8 +4259,9 @@ namespace ProxyControl.ViewModels
         {
             if (proxy == null) return;
             TunProxy = proxy;
+            SelectedBlackListMainProxy = proxy;
             RequestSaveSettings();
-            ShowMessage("TUN Proxy", $"'{proxy.Name}' ({proxy.Endpoint}) is now the TUN mode proxy.");
+            ShowMessage("TUN Proxy", $"'{proxy.Name}' ({proxy.Endpoint}) is now the default & TUN proxy.");
         }
 
         private void CopyProxyEndpoint(ProxyItem? proxy)
@@ -4915,6 +4973,7 @@ namespace ProxyControl.ViewModels
                 Name = name,
                 CurrentMode = _config.CurrentMode,
                 BlackListSelectedProxyId = _config.BlackListSelectedProxyId,
+                DefaultProxyProfileId = _selectedBlackListProfileId ?? _config.DefaultProxyProfileId,
                 TunProxyId = _config.TunProxyId,
                 RoutingMode = _config.RoutingMode,
                 Proxies = DeepClone(Proxies.ToList()),
@@ -5355,6 +5414,7 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(LocalProxyPort));
                     OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
                 }
+                SyncUiIndicatorsFromEnvelope(state);
                 await RulesNextVm.LoadAsync();
             }
             catch (Exception ex)
@@ -5376,12 +5436,69 @@ namespace ProxyControl.ViewModels
                 Application.Current?.Dispatcher?.BeginInvoke(DispatcherPriority.Background, () =>
                 {
                     HasPendingRestart = state.HasPendingRestart;
+                    SyncUiIndicatorsFromEnvelope(state);
                 });
                 await RulesNextVm.LoadAsync();
             }
             catch (Exception ex)
             {
                 AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"Coordinator state refresh warning: {ex.Message}"));
+            }
+        }
+
+        private void SyncUiIndicatorsFromEnvelope(PolicyStateEnvelopeDto? state)
+        {
+            if (state == null) return;
+            string? json = !string.IsNullOrWhiteSpace(state.DraftPolicyJson)
+                ? state.DraftPolicyJson
+                : state.ActivePolicyJson;
+            if (string.IsNullOrWhiteSpace(json)) return;
+
+            try
+            {
+                PolicyDocument? doc = JsonSerializer.Deserialize<PolicyDocument>(json, CoordinatorJsonOptions);
+                if (doc == null) return;
+
+                if (_activeCoreEngine != doc.ActiveCore)
+                {
+                    _activeCoreEngine = doc.ActiveCore;
+                    OnPropertyChanged(nameof(ActiveCoreEngine));
+                    OnPropertyChanged(nameof(IsSingBoxCoreSelected));
+                    OnPropertyChanged(nameof(IsXrayCoreSelected));
+                }
+
+                if (!string.Equals(_selectedBlackListProfileId, doc.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedBlackListProfileId = doc.DefaultProxyProfileId;
+                    _config.DefaultProxyProfileId = doc.DefaultProxyProfileId;
+                    _config.BlackListSelectedProxyId = Guid.TryParse(doc.DefaultProxyProfileId, out Guid g) ? g : null;
+                    OnPropertyChanged(nameof(AvailableRuleProxies));
+                    OnPropertyChanged(nameof(SelectedBlackListMainProxy));
+                }
+
+                ProxyRoutingMode docRoutingMode = doc.GlobalTransportMode switch
+                {
+                    TransportMode.TunOnly => ProxyRoutingMode.Tun,
+                    TransportMode.Mixed => ProxyRoutingMode.Mixed,
+                    _ => ProxyRoutingMode.SystemProxy
+                };
+                if (RoutingMode != docRoutingMode && !UsesTun(docRoutingMode) || (UsesTun(docRoutingMode) && CanEnableTunMode && RoutingMode != docRoutingMode))
+                {
+                    _config.RoutingMode = docRoutingMode;
+                    SynchronizeLegacyRoutingFlags(docRoutingMode);
+                    OnPropertyChanged(nameof(RoutingMode));
+                    OnPropertyChanged(nameof(IsTunMode));
+                    OnPropertyChanged(nameof(IsSystemProxyEnabled));
+                    OnPropertyChanged(nameof(IsSystemProxyMode));
+                    OnPropertyChanged(nameof(IsTunOnlyMode));
+                    OnPropertyChanged(nameof(IsMixedMode));
+                }
+
+                OnPropertyChanged(nameof(TunModeStatus));
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"Failed to sync UI indicators from policy envelope: {ex.Message}"));
             }
         }
 
@@ -5449,15 +5566,15 @@ namespace ProxyControl.ViewModels
                 }
             }
 
-            string? uiSelectedId = _selectedBlackListProfileId ?? config.BlackListSelectedProxyId?.ToString();
+            string? uiSelectedId = GetEffectiveDefaultProxyId(config);
             bool uiSelectedValid = !string.IsNullOrWhiteSpace(uiSelectedId)
                 && mergedProfiles.Any(p => p.IsEnabled && string.Equals(p.ProfileId, uiSelectedId, StringComparison.OrdinalIgnoreCase));
             bool baseDefaultValid = !string.IsNullOrWhiteSpace(baseDoc.DefaultProxyProfileId)
                 && mergedProfiles.Any(p => p.IsEnabled && string.Equals(p.ProfileId, baseDoc.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase));
 
-            string? defaultProxyId = (_preferBlackListSelectedProxy && uiSelectedValid)
+            string? defaultProxyId = uiSelectedValid
                 ? uiSelectedId
-                : (baseDefaultValid ? baseDoc.DefaultProxyProfileId : (uiSelectedValid ? uiSelectedId : mergedProfiles.FirstOrDefault(p => p.IsEnabled)?.ProfileId));
+                : (baseDefaultValid ? baseDoc.DefaultProxyProfileId : mergedProfiles.FirstOrDefault(p => p.IsEnabled)?.ProfileId);
             _preferBlackListSelectedProxy = false;
 
             var activeUiRules = config.CurrentMode == RuleMode.BlackList
@@ -5511,8 +5628,10 @@ namespace ProxyControl.ViewModels
 
             RouteDecision? uiGlobalDefault = baseDoc.Apps.Count > 0
                 ? baseDoc.GlobalDefaultRoute
-                : (config.CurrentMode == RuleMode.BlackList && !string.IsNullOrWhiteSpace(defaultProxyId)
-                    ? new RouteDecision(RouteAction.Proxy, defaultProxyId)
+                : (config.CurrentMode == RuleMode.BlackList
+                    ? (!string.IsNullOrWhiteSpace(defaultProxyId)
+                        ? new RouteDecision(RouteAction.Proxy, defaultProxyId)
+                        : new RouteDecision(RouteAction.Block))
                     : new RouteDecision(RouteAction.Direct));
 
             return baseDoc with
@@ -5558,19 +5677,31 @@ namespace ProxyControl.ViewModels
         {
             try
             {
+                var runtimeConfig = CreateRuntimeConfig();
+                var proxies = Proxies.ToList();
+                await SyncUiPolicyToCoordinatorAsync(runtimeConfig, proxies);
+
                 PolicyApplyResponseDto res = await _networkCoordinator.ApplyAndRestartAsync();
                 HasPendingRestart = res.State.HasPendingRestart;
+                SyncUiIndicatorsFromEnvelope(res.State);
+
                 if (res.Success)
                 {
-                    var runtimeConfig = CreateRuntimeConfig();
-                    var proxies = Proxies.ToList();
+                    _lastCoreError = null;
                     _proxyService.UpdateConfig(runtimeConfig, proxies);
                     _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
                     _proxyService.RestartActiveConnections();
+                    TunStatusDescription = UsesTun(RoutingMode)
+                        ? $"Active ({ActiveCoreEngine})"
+                        : $"ProxyOnly ({ActiveCoreEngine})";
+                    OnPropertyChanged(nameof(TunModeStatus));
                 }
-                else if (!string.IsNullOrWhiteSpace(res.ErrorMessage))
+                else
                 {
-                    string safeError = SecretSanitizer.Sanitize(res.ErrorMessage);
+                    string safeError = SecretSanitizer.Sanitize(string.IsNullOrWhiteSpace(res.ErrorMessage) ? res.ErrorCode.ToString() : res.ErrorMessage);
+                    _lastCoreError = safeError;
+                    TunStatusDescription = safeError;
+                    OnPropertyChanged(nameof(TunModeStatus));
                     AppLoggerService.Instance.Warning("Coordinator", $"ApplyAndRestart failed: {safeError}");
                     ShowMessage("Apply & Restart", safeError);
                 }
@@ -5578,6 +5709,9 @@ namespace ProxyControl.ViewModels
             catch (Exception ex)
             {
                 string safeError = SecretSanitizer.Sanitize(ex.Message);
+                _lastCoreError = safeError;
+                TunStatusDescription = safeError;
+                OnPropertyChanged(nameof(TunModeStatus));
                 AppLoggerService.Instance.Error("Coordinator", $"ApplyAndRestart exception: {safeError}");
                 ShowMessage("Apply & Restart", safeError);
             }

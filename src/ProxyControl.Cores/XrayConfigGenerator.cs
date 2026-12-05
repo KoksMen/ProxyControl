@@ -10,10 +10,18 @@ public sealed record ProxyOnlyConfigOptions(
     int LocalHttpPort = 10809,
     bool EnableUdp = true);
 
+public sealed record XrayRuntimeOptions(
+    TransportMode TransportMode = TransportMode.ProxyOnly,
+    string ListenAddress = "127.0.0.1",
+    int LocalSocksPort = 10808,
+    int LocalHttpPort = 10809,
+    bool EnableUdp = true,
+    string TunInterfaceName = "ProxyControlNextTUN",
+    int TunMtu = 1400);
+
 /// <summary>
-/// Generates Xray-core JSON configs for ProxyOnly mode.
+/// Generates Xray-core JSON configs for ProxyOnly, TunOnly, and Mixed modes.
 /// Adapted from v2rayN V2rayOutboundService.cs (SHA 19d16763ac30fed73aa18338a92a9bc53c773996).
-/// Per ADR 0001, Xray never owns TUN.
 /// </summary>
 public static class XrayConfigGenerator
 {
@@ -23,52 +31,210 @@ public static class XrayConfigGenerator
     {
         ArgumentNullException.ThrowIfNull(profile);
         options ??= new ProxyOnlyConfigOptions();
+        return GenerateTransportConfig(
+            profile,
+            new XrayRuntimeOptions(
+                TransportMode: TransportMode.ProxyOnly,
+                ListenAddress: options.ListenAddress,
+                LocalSocksPort: options.LocalSocksPort,
+                LocalHttpPort: options.LocalHttpPort,
+                EnableUdp: options.EnableUdp));
+    }
 
-        CoreValidationResult validation = ProfileCoreValidator.Validate(profile, CoreEngineKind.Xray);
-        if (!validation.IsValid)
+    public static string GenerateTransportConfig(
+        ProxyProfile profile,
+        XrayRuntimeOptions? options = null,
+        PolicyDocument? policy = null)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return GenerateMultiProfileTransportConfig(new[] { profile }, options, policy, profile.ProfileId);
+    }
+
+    public static string GenerateMultiProfileTransportConfig(
+        IReadOnlyList<ProxyProfile> profiles,
+        XrayRuntimeOptions? options = null,
+        PolicyDocument? policy = null,
+        string? defaultProfileId = null)
+    {
+        ArgumentNullException.ThrowIfNull(profiles);
+        options ??= new XrayRuntimeOptions();
+
+        List<ProxyProfile> enabledProfiles = profiles.Where(p => p.IsEnabled).ToList();
+        if (enabledProfiles.Count == 0)
         {
-            throw new InvalidOperationException($"Xray profile validation failed: {string.Join("; ", validation.Errors)}");
+            throw new InvalidOperationException("At least one enabled profile is required to generate Xray config.");
         }
+
+        var validProfiles = new List<ProxyProfile>();
+        var validationErrors = new List<string>();
+        foreach (ProxyProfile p in enabledProfiles)
+        {
+            CoreValidationResult validation = ProfileCoreValidator.Validate(p, CoreEngineKind.Xray);
+            if (validation.IsValid)
+            {
+                validProfiles.Add(p);
+            }
+            else
+            {
+                validationErrors.Add($"{p.Name}: {string.Join(", ", validation.Errors)}");
+            }
+        }
+
+        if (validProfiles.Count == 0)
+        {
+            throw new InvalidOperationException($"Xray profile validation failed: {string.Join("; ", validationErrors)}");
+        }
+
+        ProxyProfile? defaultProfile = !string.IsNullOrWhiteSpace(defaultProfileId)
+            ? validProfiles.FirstOrDefault(p => string.Equals(p.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase))
+            : validProfiles[0];
+
+        if (defaultProfile == null)
+        {
+            string? specificError = validationErrors.FirstOrDefault(e =>
+                enabledProfiles.Any(ep => string.Equals(ep.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase) && e.StartsWith(ep.Name + ":", StringComparison.Ordinal)));
+            throw new InvalidOperationException(specificError != null
+                ? $"Selected server is not supported by Xray ({specificError})."
+                : $"Selected default profile '{defaultProfileId}' is not available in enabled Xray profiles.");
+        }
+
+        var profileTagMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var outbounds = new JsonArray();
+
+        profileTagMap[defaultProfile.ProfileId] = "proxy";
+        outbounds.Add(BuildOutbound(defaultProfile, "proxy"));
+
+        foreach (ProxyProfile p in validProfiles)
+        {
+            if (profileTagMap.ContainsKey(p.ProfileId)) continue;
+            string tag = $"proxy-{p.ProfileId}";
+            profileTagMap[p.ProfileId] = tag;
+            outbounds.Add(BuildOutbound(p, tag));
+        }
+
+        outbounds.Add(new JsonObject { ["tag"] = "direct", ["protocol"] = "freedom" });
+        outbounds.Add(new JsonObject { ["tag"] = "block", ["protocol"] = "blackhole" });
+
+        var inbounds = new JsonArray();
+        if (options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
+        {
+            var socksSettings = new JsonObject
+            {
+                ["auth"] = validProfiles.Count > 1 ? "password" : "noauth",
+                ["udp"] = options.EnableUdp
+            };
+            var httpSettings = new JsonObject();
+
+            if (validProfiles.Count > 1)
+            {
+                var socksAccounts = new JsonArray();
+                var httpAccounts = new JsonArray();
+                foreach (ProxyProfile p in validProfiles)
+                {
+                    socksAccounts.Add(new JsonObject
+                    {
+                        ["user"] = p.ProfileId,
+                        ["pass"] = "pcn"
+                    });
+                    httpAccounts.Add(new JsonObject
+                    {
+                        ["user"] = p.ProfileId,
+                        ["pass"] = "pcn"
+                    });
+                }
+                socksSettings["accounts"] = socksAccounts;
+                httpSettings["accounts"] = httpAccounts;
+            }
+
+            inbounds.Add(new JsonObject
+            {
+                ["tag"] = "socks-in",
+                ["listen"] = options.ListenAddress,
+                ["port"] = options.LocalSocksPort,
+                ["protocol"] = "socks",
+                ["settings"] = socksSettings
+            });
+            inbounds.Add(new JsonObject
+            {
+                ["tag"] = "http-in",
+                ["listen"] = options.ListenAddress,
+                ["port"] = options.LocalHttpPort,
+                ["protocol"] = "http",
+                ["settings"] = httpSettings
+            });
+        }
+
+        if (options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed)
+        {
+            inbounds.Add(new JsonObject
+            {
+                ["tag"] = "tun-in",
+                ["port"] = 0,
+                ["protocol"] = "tun",
+                ["settings"] = new JsonObject
+                {
+                    ["name"] = options.TunInterfaceName,
+                    ["MTU"] = options.TunMtu,
+                    ["userLevel"] = 0
+                }
+            });
+        }
+
+        var routingRules = new JsonArray();
+
+        if (policy != null)
+        {
+            foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
+            {
+                JsonObject? rule = BuildXrayRouteRule(overlay.ScopeKind, overlay.MatchKind, overlay.DestinationPattern, "block", lanOnly: false);
+                if (rule != null) routingRules.Add(rule);
+            }
+        }
+
+        if (validProfiles.Count > 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
+        {
+            foreach (KeyValuePair<string, string> kv in profileTagMap)
+            {
+                routingRules.Add(new JsonObject
+                {
+                    ["type"] = "field",
+                    ["inboundTag"] = new JsonArray { "socks-in", "http-in" },
+                    ["user"] = new JsonArray { kv.Key },
+                    ["outboundTag"] = kv.Value
+                });
+            }
+        }
+
+        if (policy != null)
+        {
+            foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled))
+            {
+                string outboundTag = ResolveOutboundTag(pRule.Decision, profileTagMap, "block");
+                JsonObject? rule = BuildXrayRouteRule(pRule.ScopeKind, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly);
+                if (rule != null) routingRules.Add(rule);
+            }
+        }
+
+        string finalOutbound = policy == null
+            ? "proxy"
+            : ResolveOutboundTag(policy.GlobalDefaultRoute, profileTagMap, "block");
+
+        routingRules.Add(new JsonObject
+        {
+            ["type"] = "field",
+            ["network"] = "tcp,udp",
+            ["outboundTag"] = finalOutbound
+        });
 
         var root = new JsonObject
         {
             ["log"] = new JsonObject { ["loglevel"] = "warning" },
-            ["inbounds"] = new JsonArray
-            {
-                new JsonObject
-                {
-                    ["tag"] = "socks-in",
-                    ["listen"] = options.ListenAddress,
-                    ["port"] = options.LocalSocksPort,
-                    ["protocol"] = "socks",
-                    ["settings"] = new JsonObject { ["auth"] = "noauth", ["udp"] = options.EnableUdp }
-                },
-                new JsonObject
-                {
-                    ["tag"] = "http-in",
-                    ["listen"] = options.ListenAddress,
-                    ["port"] = options.LocalHttpPort,
-                    ["protocol"] = "http"
-                }
-            },
-            ["outbounds"] = new JsonArray
-            {
-                BuildOutbound(profile, "proxy"),
-                new JsonObject { ["tag"] = "direct", ["protocol"] = "freedom" },
-                new JsonObject { ["tag"] = "block", ["protocol"] = "blackhole" }
-            },
+            ["inbounds"] = inbounds,
+            ["outbounds"] = outbounds,
             ["routing"] = new JsonObject
             {
                 ["domainStrategy"] = "AsIs",
-                ["rules"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["type"] = "field",
-                        ["network"] = "tcp,udp",
-                        ["outboundTag"] = "proxy"
-                    }
-                }
+                ["rules"] = routingRules
             }
         };
 
@@ -181,6 +347,78 @@ public static class XrayConfigGenerator
         return outbound;
     }
 
+    private static string ResolveOutboundTag(
+        RouteDecision? decision,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        string fallbackOutbound)
+    {
+        if (decision == null) return fallbackOutbound;
+        return decision.Action switch
+        {
+            RouteAction.Direct => "direct",
+            RouteAction.Proxy => !string.IsNullOrWhiteSpace(decision.ProfileId)
+                && profileTagMap.TryGetValue(decision.ProfileId!, out string? mappedTag)
+                    ? mappedTag
+                    : "proxy",
+            _ => fallbackOutbound
+        };
+    }
+
+    private static JsonObject? BuildXrayRouteRule(
+        RuleScopeKind scopeKind,
+        DestinationMatchKind matchKind,
+        string pattern,
+        string outboundTag,
+        bool lanOnly)
+    {
+        // Xray routing rules on Windows do not filter by process_name; app/group rules are enforced by TcpProxyService/WFP.
+        // Never widen an App or Group rule into a Global Xray rule.
+        if (scopeKind != RuleScopeKind.Global)
+        {
+            return null;
+        }
+
+        var rule = new JsonObject
+        {
+            ["type"] = "field",
+            ["outboundTag"] = outboundTag
+        };
+
+        switch (matchKind)
+        {
+            case DestinationMatchKind.ExactDomain:
+                rule["domain"] = new JsonArray { $"full:{pattern.Trim().ToLowerInvariant()}" };
+                break;
+            case DestinationMatchKind.WildcardDomain:
+                string suffix = pattern.Trim().TrimStart('*').TrimStart('.').ToLowerInvariant();
+                rule["domain"] = new JsonArray { $"domain:{suffix}" };
+                break;
+            case DestinationMatchKind.ExactIp:
+                rule["ip"] = new JsonArray { pattern.Contains(':') ? pattern.Trim() + "/128" : pattern.Trim() + "/32" };
+                break;
+            case DestinationMatchKind.Cidr:
+                rule["ip"] = new JsonArray { pattern.Trim() };
+                break;
+            case DestinationMatchKind.Any:
+                if (!lanOnly) return null;
+                break;
+        }
+
+        if (lanOnly && matchKind == DestinationMatchKind.Any)
+        {
+            rule["ip"] = new JsonArray
+            {
+                "10.0.0.0/8",
+                "172.16.0.0/12",
+                "192.168.0.0/16",
+                "127.0.0.0/8",
+                "169.254.0.0/16"
+            };
+        }
+
+        return rule;
+    }
+
     private static JsonObject BuildSocksOrHttpOutbound(ProxyProfile profile, string tag, string protocol)
     {
         var server = new JsonObject
@@ -201,12 +439,22 @@ public static class XrayConfigGenerator
             };
         }
 
-        return new JsonObject
+        var outbound = new JsonObject
         {
             ["tag"] = tag,
             ["protocol"] = protocol,
             ["settings"] = new JsonObject { ["servers"] = new JsonArray { server } }
         };
+
+        if (profile.Protocol == ProfileProtocol.Https || profile.UseTls)
+        {
+            outbound["streamSettings"] = BuildStreamSettings(profile with
+            {
+                Security = profile.Security ?? new StreamSecuritySettings(StreamSecurityKind.Tls, ServerName: profile.Host)
+            });
+        }
+
+        return outbound;
     }
 
     private static JsonObject BuildStreamSettings(ProxyProfile profile)
@@ -298,6 +546,24 @@ public static class XrayConfigGenerator
                 };
                 if (!string.IsNullOrWhiteSpace(transport.Host)) xh["host"] = transport.Host;
                 stream["xhttpSettings"] = xh;
+                break;
+
+            case StreamTransportKind.Kcp:
+                var kcp = new JsonObject
+                {
+                    ["mtu"] = 1350,
+                    ["tti"] = 50,
+                    ["uplinkCapacity"] = 5,
+                    ["downlinkCapacity"] = 20,
+                    ["congestion"] = false,
+                    ["readBufferSize"] = 2,
+                    ["writeBufferSize"] = 2,
+                    ["header"] = new JsonObject
+                    {
+                        ["type"] = string.IsNullOrWhiteSpace(transport.HeaderType) ? "none" : transport.HeaderType
+                    }
+                };
+                stream["kcpSettings"] = kcp;
                 break;
         }
 

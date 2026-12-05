@@ -23,6 +23,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     private readonly NamedPipeIpcClient _firewallClient;
     private readonly InMemoryDiagnosticSink _diagnostics;
     private readonly CoreProcessManager _coreManager;
+    private readonly int _coreInternalMixedPort;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private PolicyDocument _activePolicy;
@@ -42,11 +43,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     public PolicyCoordinator(
         PolicyStore store,
         NamedPipeIpcClient firewallClient,
-        InMemoryDiagnosticSink diagnostics)
+        InMemoryDiagnosticSink diagnostics,
+        int coreInternalMixedPort = CoreInternalMixedPort)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _firewallClient = firewallClient ?? throw new ArgumentNullException(nameof(firewallClient));
         _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
+        _coreInternalMixedPort = NormalizePort(coreInternalMixedPort, CoreInternalMixedPort);
         _coreManager = new CoreProcessManager(_diagnostics);
 
         var loaded = _store.LoadEffective();
@@ -125,39 +128,38 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
                 // Restore managed core if active policy has enabled profiles and a bundled core binary is present
                 List<ProxyProfile> enabledProfiles = _activePolicy.Profiles.Where(p => p.IsEnabled).ToList();
-                string? singBoxExe = enabledProfiles.Count > 0 ? FindCoreExecutable("sing-box.exe") : null;
-                if (singBoxExe != null)
+                CoreEngineKind activeCore = _activePolicy.ActiveCore;
+                string coreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
+                string? coreExe = enabledProfiles.Count > 0 ? FindCoreExecutable(coreExeName) : null;
+                if (coreExe != null)
                 {
                     try
                     {
-                        var sbOptions = new SingBoxRuntimeOptions(
-                            TransportMode: _activePolicy.GlobalTransportMode,
-                            LocalMixedPort: CoreInternalMixedPort);
-                        string generatedJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
-                            enabledProfiles,
-                            sbOptions,
-                            _activePolicy,
-                            _activePolicy.DefaultProxyProfileId ?? _activePolicy.GlobalDefaultRoute?.ProfileId);
+                        string generatedJson = GenerateCoreConfig(_activePolicy, enabledProfiles, _coreInternalMixedPort);
                         string genDir = Path.Combine(_store.DataDirectory, "generated");
                         Directory.CreateDirectory(genDir);
-                        string activeConfigPath = Path.Combine(genDir, "sing-box.active.json");
+                        string activeConfigName = activeCore == CoreEngineKind.Xray ? "xray.active.json" : "sing-box.active.json";
+                        string activeConfigPath = Path.Combine(genDir, activeConfigName);
                         File.WriteAllText(activeConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
                         CliConfigValidationResult cliRes = await _coreManager.ValidateConfigViaCliAsync(
-                            CoreEngineKind.SingBox, singBoxExe, generatedJson, "startup-restore", cancellationToken).ConfigureAwait(false);
+                            activeCore, coreExe, generatedJson, "startup-restore", cancellationToken).ConfigureAwait(false);
                         if (cliRes.IsValid)
                         {
-                            await _coreManager.StartAsync(CoreEngineKind.SingBox, singBoxExe, activeConfigPath, "startup-restore", cancellationToken).ConfigureAwait(false);
-                            _diagnostics.Record("Info", "PolicyCoordinator", "startup-restore", $"Auto-restored managed sing-box core on 127.0.0.1:{CoreInternalMixedPort}.");
+                            _coreManager.Stop();
+                            await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, "startup-restore", cancellationToken).ConfigureAwait(false);
+                            _diagnostics.Record("Info", "PolicyCoordinator", "startup-restore", $"Auto-restored managed {activeCore} core on 127.0.0.1:{_coreInternalMixedPort}.");
                         }
                         else
                         {
+                            _coreManager.Stop();
                             _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
                                 SecretSanitizer.Sanitize($"Skipped core auto-restore due to CLI check failure: {cliRes.SanitizedOutput}"));
                         }
                     }
                     catch (Exception ex)
                     {
+                        _coreManager.Stop();
                         _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
                             SecretSanitizer.Sanitize($"Managed core auto-restore warning: {ex.Message}"));
                     }
@@ -174,7 +176,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         }
     }
 
-    public int? GetActiveCoreSocksPort() => _coreManager.IsRunning ? CoreInternalMixedPort : null;
+    public int? GetActiveCoreSocksPort() => _coreManager.IsRunning ? _coreInternalMixedPort : null;
 
     public ProxyProfile? FindProfile(string profileId)
     {
@@ -409,36 +411,32 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 candidate.BlockOverlays.Count,
                 "Starting transactional routing generation apply."));
 
-            // Step 2: Compile staged multi-outbound core config (sing-box for TUN/Mixed/ProxyOnly) to verify validity
+            // Step 2: Compile staged multi-outbound core config for the active core (sing-box or Xray) to verify validity
             List<ProxyProfile> enabledProfiles = candidate.Profiles.Where(p => p.IsEnabled).ToList();
+            CoreEngineKind activeCore = candidate.ActiveCore;
+            string coreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
             string? stagedConfigPath = null;
-            string? singBoxExe = null;
+            string? coreExe = null;
             if (enabledProfiles.Count > 0)
             {
                 try
                 {
-                    var sbOptions = new SingBoxRuntimeOptions(
-                        TransportMode: candidate.GlobalTransportMode,
-                        LocalMixedPort: CoreInternalMixedPort);
-                    string generatedJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
-                        enabledProfiles,
-                        sbOptions,
-                        candidate,
-                        candidate.GlobalDefaultRoute?.ProfileId);
+                    string generatedJson = GenerateCoreConfig(candidate, enabledProfiles, _coreInternalMixedPort);
                     string genDir = Path.Combine(_store.DataDirectory, "generated");
                     Directory.CreateDirectory(genDir);
-                    stagedConfigPath = Path.Combine(genDir, "sing-box.staging.json");
+                    string stagingConfigName = activeCore == CoreEngineKind.Xray ? "xray.staging.json" : "sing-box.staging.json";
+                    stagedConfigPath = Path.Combine(genDir, stagingConfigName);
                     File.WriteAllText(stagedConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-                    // If sing-box.exe exists in sibling cores\ folder, run real CLI config validation before activation
-                    singBoxExe = FindCoreExecutable("sing-box.exe");
-                    if (singBoxExe != null)
+                    // If core binary exists in sibling cores\ folder, run real CLI config validation before activation
+                    coreExe = FindCoreExecutable(coreExeName);
+                    if (coreExe != null)
                     {
                         CliConfigValidationResult cliRes = await _coreManager.ValidateConfigViaCliAsync(
-                            CoreEngineKind.SingBox, singBoxExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
+                            activeCore, coreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
                         if (!cliRes.IsValid)
                         {
-                            throw new InvalidOperationException($"sing-box check failed (exit {cliRes.ExitCode}): {cliRes.SanitizedOutput}");
+                            throw new InvalidOperationException($"{activeCore} check failed (exit {cliRes.ExitCode}): {cliRes.SanitizedOutput}");
                         }
                     }
                 }
@@ -454,7 +452,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
 
             // Step 3: Compile WFP FirewallPlanDto (explicit narrow core rules, loopback rules, LAN-only, BlockOverlay)
-            string? resolvedCoreExe = singBoxExe ?? FindCoreExecutable("sing-box.exe");
+            string? resolvedCoreExe = coreExe ?? FindCoreExecutable(coreExeName);
             FirewallPlanDto fwPlan = CompileFirewallPlan(candidate, simulateFirewallFailure, resolvedCoreExe);
 
             IpcResponse fwResp = await _firewallClient.SendAsync(
@@ -498,24 +496,29 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 }
             }
 
-            // Step 4: Promote staging config to sing-box.active.json and start/restart managed core if binary + config are present
-            if (singBoxExe != null && stagedConfigPath != null)
+            // Step 4: Guaranteed stop of previous core (releasing TUN and ports) before starting selected core
+            _coreManager.Stop();
+            if (coreExe != null && stagedConfigPath != null)
             {
-                string activeConfigPath = Path.Combine(Path.GetDirectoryName(stagedConfigPath)!, "sing-box.active.json");
+                string activeConfigName = activeCore == CoreEngineKind.Xray ? "xray.active.json" : "sing-box.active.json";
+                string activeConfigPath = Path.Combine(Path.GetDirectoryName(stagedConfigPath)!, activeConfigName);
                 File.Copy(stagedConfigPath, activeConfigPath, overwrite: true);
                 try
                 {
-                    await _coreManager.StartAsync(CoreEngineKind.SingBox, singBoxExe, activeConfigPath, correlationId, cancellationToken).ConfigureAwait(false);
-                    _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Managed sing-box core started on 127.0.0.1:{CoreInternalMixedPort}.");
+                    await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken).ConfigureAwait(false);
+                    _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Managed {activeCore} core started on 127.0.0.1:{_coreInternalMixedPort}.");
                 }
                 catch (Exception ex)
                 {
-                    _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, SecretSanitizer.Sanitize($"Managed core start warning: {ex.Message}"));
+                    _coreManager.Stop();
+                    string err = SecretSanitizer.Sanitize($"Managed {activeCore} core failed to start (fail-closed): {ex.Message}");
+                    _lastError = err;
+                    _status = PolicyGenerationStatus.RolledBack;
+                    _diagnostics.Record("Error", "PolicyCoordinator", correlationId, err);
+                    _store.WriteJournal(new RecoveryJournalEntry(
+                        DateTimeOffset.UtcNow, correlationId, "RolledBack", prevGen, targetGen, _activePolicy.BlockOverlays.Count, err));
+                    return (false, IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
                 }
-            }
-            else if (enabledProfiles.Count == 0)
-            {
-                _coreManager.Stop();
             }
 
             // Step 5: Promote generation to Active, clear PendingRestart, persist effective snapshot
@@ -814,17 +817,51 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             Reason = o.Reason
         }).ToList();
 
+    private static string GenerateCoreConfig(PolicyDocument doc, IReadOnlyList<ProxyProfile> enabledProfiles, int coreInternalMixedPort = CoreInternalMixedPort)
+    {
+        string? defaultProfileId = doc.DefaultProxyProfileId ?? doc.GlobalDefaultRoute?.ProfileId;
+        if (doc.ActiveCore == CoreEngineKind.Xray)
+        {
+            var xrayOptions = new XrayRuntimeOptions(
+                TransportMode: doc.GlobalTransportMode,
+                LocalSocksPort: coreInternalMixedPort,
+                LocalHttpPort: coreInternalMixedPort + 1);
+            return XrayConfigGenerator.GenerateMultiProfileTransportConfig(
+                enabledProfiles,
+                xrayOptions,
+                doc,
+                defaultProfileId);
+        }
+
+        var sbOptions = new SingBoxRuntimeOptions(
+            TransportMode: doc.GlobalTransportMode,
+            LocalMixedPort: coreInternalMixedPort);
+        return SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
+            enabledProfiles,
+            sbOptions,
+            doc,
+            defaultProfileId);
+    }
+
     private static string? FindCoreExecutable(string exeName)
     {
         string baseDir = AppContext.BaseDirectory;
         string direct = Path.Combine(baseDir, "cores", exeName);
         if (File.Exists(direct)) return direct;
 
-        string? parent = Directory.GetParent(baseDir.TrimEnd(Path.DirectorySeparatorChar))?.FullName;
-        if (parent != null)
+        string? dir = baseDir.TrimEnd(Path.DirectorySeparatorChar);
+        for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
         {
+            string? parent = Directory.GetParent(dir)?.FullName;
+            if (string.IsNullOrEmpty(parent)) break;
+
             string sibling = Path.Combine(parent, "cores", exeName);
             if (File.Exists(sibling)) return sibling;
+
+            string artifactsCore = Path.Combine(parent, "artifacts", "cores", exeName);
+            if (File.Exists(artifactsCore)) return artifactsCore;
+
+            dir = parent;
         }
         return null;
     }

@@ -27,6 +27,7 @@ public static class SingBoxConfigGenerator
 
     private static readonly string[] DefaultCoreBypassProcesses =
     {
+        "ProxyControl.exe",
         "ProxyControl.Network.Service.exe",
         "sing-box.exe",
         "xray.exe"
@@ -87,9 +88,18 @@ public static class SingBoxConfigGenerator
             throw new InvalidOperationException($"sing-box profile validation failed: {string.Join("; ", validationErrors)}");
         }
 
-        ProxyProfile defaultProfile = (!string.IsNullOrWhiteSpace(defaultProfileId)
+        ProxyProfile? defaultProfile = !string.IsNullOrWhiteSpace(defaultProfileId)
             ? validProfiles.FirstOrDefault(p => string.Equals(p.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase))
-            : null) ?? validProfiles[0];
+            : validProfiles[0];
+
+        if (defaultProfile == null)
+        {
+            string? specificError = validationErrors.FirstOrDefault(e =>
+                enabledProfiles.Any(ep => string.Equals(ep.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase) && e.StartsWith(ep.Name + ":", StringComparison.Ordinal)));
+            throw new InvalidOperationException(specificError != null
+                ? $"Selected server is not supported by sing-box ({specificError})."
+                : $"Selected default profile '{defaultProfileId}' is not available in enabled sing-box profiles.");
+        }
 
         var profileTagMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var outbounds = new JsonArray();
@@ -169,6 +179,7 @@ public static class SingBoxConfigGenerator
 
             rules.Add(new JsonObject
             {
+                ["inbound"] = new JsonArray { "tun-in" },
                 ["process_name"] = bypassProcesses,
                 ["outbound"] = "direct"
             });

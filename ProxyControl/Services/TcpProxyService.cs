@@ -1182,11 +1182,29 @@ namespace ProxyControl.Services
 
                 if (string.Equals(sim.Action, "Proxy", StringComparison.OrdinalIgnoreCase))
                 {
-                    ProxyItem? targetProxy = !string.IsNullOrWhiteSpace(sim.ProfileId)
-                        ? _localProxies.FirstOrDefault(p => p.IsEnabled && string.Equals(p.Id, sim.ProfileId, StringComparison.OrdinalIgnoreCase))
-                        : GetMainProxy();
+                    int? coreSocksPort = _coordinator.GetActiveCoreSocksPort();
+                    ProxyItem? targetProxy = null;
+                    if (coreSocksPort is >= 1 and <= 65535)
+                    {
+                        targetProxy = new ProxyItem
+                        {
+                            Id = sim.ProfileId ?? "active-core",
+                            Name = "Active Core",
+                            IpAddress = "127.0.0.1",
+                            Port = coreSocksPort.Value,
+                            Type = ProxyType.Socks5,
+                            Username = !string.IsNullOrWhiteSpace(sim.ProfileId) ? sim.ProfileId : null,
+                            Password = !string.IsNullOrWhiteSpace(sim.ProfileId) ? "pcn" : null,
+                            IsEnabled = true
+                        };
+                    }
+                    else if (!string.IsNullOrWhiteSpace(sim.ProfileId))
+                    {
+                        targetProxy = _localProxies.FirstOrDefault(p =>
+                            p.IsEnabled && !p.IsSubscription && string.Equals(p.Id, sim.ProfileId, StringComparison.OrdinalIgnoreCase));
+                    }
 
-                    // Fail-closed: NEVER fall back to Direct if proxy profile is missing or disabled!
+                    // Fail-closed: NEVER fall back to Direct if active core is not running or profile is missing!
                     if (targetProxy == null)
                     {
                         _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
@@ -1198,9 +1216,9 @@ namespace ProxyControl.Services
                             Protocol = protocol,
                             Transport = sim.EffectiveTransport,
                             ReasonCode = "MissingOrDisabledProxyProfile",
-                            Explanation = $"Proxy profile '{sim.ProfileId}' is missing or disabled; hidden Direct fallback is forbidden."
+                            Explanation = $"Active core is not running or proxy profile '{sim.ProfileId}' is unavailable; hidden Direct fallback is forbidden."
                         });
-                        return (RuleAction.Block, null, BlockDirection.Both, "MissingOrDisabledProxyProfile", "Proxy profile missing or disabled (fail-closed).");
+                        return (RuleAction.Block, null, BlockDirection.Both, "MissingOrDisabledProxyProfile", "Active core not running or proxy profile unavailable (fail-closed).");
                     }
 
                     return (RuleAction.Proxy, targetProxy, BlockDirection.Both, sim.ReasonCode, sim.Explanation);
