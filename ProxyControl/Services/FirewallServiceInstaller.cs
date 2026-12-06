@@ -1,0 +1,192 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+
+namespace ProxyControl.Services;
+
+public interface IScRunner
+{
+    Task<(int ExitCode, string Output)> RunAsync(string args);
+}
+
+public sealed class ProcessScRunner : IScRunner
+{
+    public async Task<(int ExitCode, string Output)> RunAsync(string args)
+    {
+        var isAdmin = SystemProxyHelper.IsAdministrator();
+        var psi = new ProcessStartInfo("sc.exe", args)
+        {
+            UseShellExecute = !isAdmin,
+            Verb = isAdmin ? "" : "runas",
+            RedirectStandardOutput = isAdmin,
+            CreateNoWindow = isAdmin,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        using var proc = Process.Start(psi);
+        if (proc == null)
+        {
+            return (-1, string.Empty);
+        }
+
+        var output = isAdmin
+            ? await proc.StandardOutput.ReadToEndAsync().ConfigureAwait(false)
+            : string.Empty;
+        await proc.WaitForExitAsync().ConfigureAwait(false);
+        return (proc.ExitCode, output);
+    }
+}
+
+public static class FirewallServiceInstaller
+{
+    public const string ServiceName = "ProxyControl.Firewall.Service";
+    public const string AdminRequiredStatus = "WFP disabled (Administrator required)";
+
+    public static string? ParseBinaryPathName(string qcOutput)
+    {
+        if (string.IsNullOrWhiteSpace(qcOutput))
+        {
+            return null;
+        }
+
+        foreach (var rawLine in qcOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var idx = rawLine.IndexOf("BINARY_PATH_NAME", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+            {
+                continue;
+            }
+
+            var colonIdx = rawLine.IndexOf(':', idx);
+            if (colonIdx < 0)
+            {
+                continue;
+            }
+
+            var value = rawLine.Substring(colonIdx + 1).Trim();
+            if (value.StartsWith("\"", StringComparison.Ordinal))
+            {
+                var closeQuoteIdx = value.IndexOf('"', 1);
+                if (closeQuoteIdx > 1)
+                {
+                    return value.Substring(1, closeQuoteIdx - 1);
+                }
+            }
+
+            var spaceIdx = value.IndexOf(' ');
+            if (spaceIdx > 0 && value.Substring(spaceIdx + 1).TrimStart().StartsWith("--", StringComparison.Ordinal))
+            {
+                return value.Substring(0, spaceIdx);
+            }
+
+            return value;
+        }
+
+        return null;
+    }
+
+    public static bool PathsEqual(string? registeredPath, string expectedPath)
+    {
+        if (string.IsNullOrWhiteSpace(registeredPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            var normA = Path.GetFullPath(registeredPath.Trim().Trim('"'));
+            var normB = Path.GetFullPath(expectedPath.Trim().Trim('"'));
+            return string.Equals(normA, normB, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return string.Equals(registeredPath.Trim(), expectedPath.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public static async Task<string> EnsureRunningAsync(
+        IScRunner sc,
+        string serviceExePath,
+        bool isAdmin,
+        Func<string, bool>? fileExists = null)
+    {
+        if (!isAdmin)
+        {
+            return AdminRequiredStatus;
+        }
+
+        fileExists ??= File.Exists;
+        var query = await sc.RunAsync($"query {ServiceName}").ConfigureAwait(false);
+
+        if (query.ExitCode != 0)
+        {
+            if (!fileExists(serviceExePath))
+            {
+                return "Service EXE not found";
+            }
+
+            var binPath = $"\\\"{serviceExePath}\\\" --enable-wfp";
+            var create = await sc.RunAsync($"create {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+            if (create.ExitCode == 1073)
+            {
+                await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+            }
+            else if (create.ExitCode != 0)
+            {
+                return $"Auto-register failed (code {create.ExitCode})";
+            }
+
+            var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
+            return start.ExitCode == 0 || start.ExitCode == 1056
+                ? "Running"
+                : $"Registered (start code {start.ExitCode})";
+        }
+
+        var qc = await sc.RunAsync($"qc {ServiceName}").ConfigureAwait(false);
+        var registeredPath = ParseBinaryPathName(qc.Output);
+        var hasEnableWfp = qc.Output.Contains("--enable-wfp", StringComparison.OrdinalIgnoreCase);
+        if ((registeredPath != null && !PathsEqual(registeredPath, serviceExePath)) || !hasEnableWfp)
+        {
+            if (!fileExists(serviceExePath))
+            {
+                return "Service EXE not found";
+            }
+
+            if (query.Output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+            {
+                await sc.RunAsync($"stop {ServiceName}").ConfigureAwait(false);
+                for (var i = 0; i < 10; i++)
+                {
+                    var poll = await sc.RunAsync($"query {ServiceName}").ConfigureAwait(false);
+                    if (poll.Output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+                    await Task.Delay(250).ConfigureAwait(false);
+                }
+            }
+
+            var binPath = $"\\\"{serviceExePath}\\\" --enable-wfp";
+            await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+            var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
+            return start.ExitCode == 0 || start.ExitCode == 1056
+                ? "Running"
+                : $"Registered (start code {start.ExitCode})";
+        }
+
+        if (query.Output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
+        {
+            var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
+            return start.ExitCode == 0 || start.ExitCode == 1056
+                ? "Running"
+                : $"Stopped (start code {start.ExitCode})";
+        }
+
+        if (query.Output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Running";
+        }
+
+        return "Unknown";
+    }
+}
