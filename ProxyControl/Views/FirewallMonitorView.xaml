@@ -71,11 +71,71 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="SubTabItemStyle" TargetType="TabItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#94A3B8" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="0,0,8,0">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3B82F6" />
+                                <Setter Property="Foreground" Value="#F8FAFC" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#E2E8F0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="DataGridRow">
+            <Setter Property="Background" Value="#0F172A" />
+            <Setter Property="Foreground" Value="#E2E8F0" />
+            <Style.Triggers>
+                <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                    <Setter Property="Background" Value="#111C33" />
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1E293B" />
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#1D4ED8" />
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="DataGridCell">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <Grid Margin="12">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -108,370 +168,534 @@
             </DockPanel>
         </Border>
 
-        <!-- Quick Filters, TinyWall Mode & Search -->
-        <Border Grid.Row="1"
-                Margin="0,0,0,10"
-                Padding="10"
-                CornerRadius="6"
-                Background="#1E293B"
-                BorderBrush="#334155"
-                BorderThickness="1">
-            <DockPanel LastChildFill="False">
-                <WrapPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Mode:"
-                               Foreground="#94A3B8"
-                               VerticalAlignment="Center"
-                               Margin="0,0,6,0" />
-                    <ComboBox Width="125"
-                              Margin="0,0,12,0"
-                              Padding="8,5"
-                              Background="#0F172A"
-                              Foreground="#E2E8F0"
-                              BorderBrush="#334155"
-                              ItemsSource="{Binding AvailableProtectionModes}"
-                              SelectedItem="{Binding SelectedProtectionMode}" />
+        <!-- Sub-tabs matching Rules section -->
+        <TabControl Grid.Row="1"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    ItemContainerStyle="{StaticResource SubTabItemStyle}">
 
-                    <ToggleButton Content="Blocked Only / Только заблокированные"
-                                  Style="{StaticResource FilterToggleStyle}"
-                                  IsChecked="{Binding BlockedOnly}" />
-                    <ToggleButton Content="Proxy"
-                                  Style="{StaticResource FilterToggleStyle}"
-                                  IsChecked="{Binding ProxyOnly}" />
-                    <ToggleButton Content="TUN"
-                                  Style="{StaticResource FilterToggleStyle}"
-                                  IsChecked="{Binding TunOnly}" />
-                    <ToggleButton Content="WFP"
-                                  Style="{StaticResource FilterToggleStyle}"
-                                  IsChecked="{Binding WfpOnly}" />
-
-                    <TextBox Width="240"
-                             Padding="8,6"
-                             Margin="4,0,8,0"
-                             Background="#0F172A"
-                             Foreground="#E2E8F0"
-                             CaretBrush="#E2E8F0"
-                             BorderBrush="#334155"
-                             BorderThickness="1"
-                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             ToolTip="Filter by process, domain/IP, or rule ID" />
-
-                    <Button Content="Refresh"
-                            Style="{StaticResource ActionButtonStyle}"
-                            Command="{Binding RefreshCommand}"
-                            Margin="0,0,8,0" />
-
-                    <Button Content="Clear"
-                            Style="{StaticResource ActionButtonStyle}"
-                            Command="{Binding ClearCommand}" />
-                </WrapPanel>
-
-                <TextBlock DockPanel.Dock="Right"
-                           VerticalAlignment="Center"
-                           Foreground="#94A3B8"
-                           FontSize="12"
-                           Text="{Binding FirewallServiceStatusText, StringFormat='WFP: {0}'}" />
-            </DockPanel>
-        </Border>
-
-        <!-- Unified Live Events Grid + Active Rules Panel -->
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2*" />
-                <ColumnDefinition Width="10" />
-                <ColumnDefinition Width="*" MinWidth="310" />
-            </Grid.ColumnDefinitions>
-
-            <DataGrid Grid.Column="0"
-                      x:Name="EventsGrid"
-                  ItemsSource="{Binding FilteredEvents}"
-                  AutoGenerateColumns="False"
-                  IsReadOnly="True"
-                  SelectionMode="Single"
-                  HeadersVisibility="Column"
-                  GridLinesVisibility="Horizontal"
-                  HorizontalGridLinesBrush="#1E293B"
-                  Background="#0F172A"
-                  Foreground="#E2E8F0"
-                  RowBackground="#0F172A"
-                  AlternatingRowBackground="#111C33"
-                  BorderBrush="#334155"
-                  BorderThickness="1"
-                  RowHeight="34"
-                  FontSize="12.5">
-            <DataGrid.ColumnHeaderStyle>
-                <Style TargetType="DataGridColumnHeader">
-                    <Setter Property="Background" Value="#1E293B" />
-                    <Setter Property="Foreground" Value="#94A3B8" />
-                    <Setter Property="Padding" Value="10,8" />
-                    <Setter Property="BorderBrush" Value="#334155" />
-                    <Setter Property="BorderThickness" Value="0,0,1,1" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                </Style>
-            </DataGrid.ColumnHeaderStyle>
-
-            <DataGrid.ContextMenu>
-                <ContextMenu>
-                    <MenuItem Header="⚙ Configure Rule... / Настроить правило..."
-                              FontWeight="SemiBold"
-                              Command="{Binding PlacementTarget.DataContext.ConfigureRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    <Separator />
-                    <MenuItem Header="Allow Domain (Proxy)"
-                              Command="{Binding PlacementTarget.DataContext.AllowDomainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    <MenuItem Header="Allow Domain (Direct)"
-                              Command="{Binding PlacementTarget.DataContext.AllowDomainDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    <MenuItem Header="Allow *.domain (Proxy)"
-                              Command="{Binding PlacementTarget.DataContext.AllowWildcardDomainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    <MenuItem Header="Allow *.domain (Direct)"
-                              Command="{Binding PlacementTarget.DataContext.AllowWildcardDomainDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    <Separator />
-                    <MenuItem Header="Allow Application (Proxy)"
-                              Command="{Binding PlacementTarget.DataContext.AllowAppProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    <MenuItem Header="Allow Application (Direct)"
-                              Command="{Binding PlacementTarget.DataContext.AllowAppDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    <MenuItem Header="Allow LAN Only (LanOnly)"
-                              Command="{Binding PlacementTarget.DataContext.AllowLanOnlyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                    <Separator />
-                    <MenuItem Header="Block Forever (BlockOverlay)"
-                              Command="{Binding PlacementTarget.DataContext.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                </ContextMenu>
-            </DataGrid.ContextMenu>
-
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" Width="75">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#64748B" />
-                            <Setter Property="VerticalAlignment" Value="Center" />
-                            <Setter Property="Margin" Value="6,0" />
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTemplateColumn Header="Process" Width="175">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,2">
-                                <Image Source="{Binding AppIcon}" Width="16" Height="16" Margin="0,0,8,0" />
-                                <TextBlock Text="{Binding ProcessName}"
-                                           Foreground="#F8FAFC"
-                                           FontWeight="SemiBold"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Destination" Width="230">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding DestinationDisplay}"
-                                       Foreground="#7DD3FC"
-                                       FontFamily="Consolas"
-                                       VerticalAlignment="Center"
-                                       Margin="6,0"
-                                       TextTrimming="CharacterEllipsis" />
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Transport" Width="90">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <Border CornerRadius="4" BorderThickness="1" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#1E3A8A" />
-                                        <Setter Property="BorderBrush" Value="#3B82F6" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding TransportDisplay}" Value="TUN">
-                                                <Setter Property="Background" Value="#3B0764" />
-                                                <Setter Property="BorderBrush" Value="#A855F7" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding TransportDisplay}" Value="WFP">
-                                                <Setter Property="Background" Value="#451A03" />
-                                                <Setter Property="BorderBrush" Value="#F59E0B" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <TextBlock Text="{Binding TransportDisplay}" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" />
-                            </Border>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTemplateColumn Header="Decision" Width="165">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <Border CornerRadius="4" BorderThickness="1" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#064E3B" />
-                                        <Setter Property="BorderBrush" Value="#10B981" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding DecisionDisplay}" Value="Allowed Direct">
-                                                <Setter Property="Background" Value="#164E63" />
-                                                <Setter Property="BorderBrush" Value="#06B6D4" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsBlocked}" Value="True">
-                                                <Setter Property="Background" Value="#450A0A" />
-                                                <Setter Property="BorderBrush" Value="#EF4444" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <TextBlock Text="{Binding DecisionDisplay}" Foreground="#F8FAFC" FontSize="11" FontWeight="SemiBold" />
-                            </Border>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-                <DataGridTextColumn Header="Rule / Reason" Binding="{Binding RuleIdOrReason}" Width="*">
-                    <DataGridTextColumn.ElementStyle>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#94A3B8" />
-                            <Setter Property="VerticalAlignment" Value="Center" />
-                            <Setter Property="Margin" Value="6,0" />
-                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                        </Style>
-                    </DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-                <DataGridTemplateColumn Header="Quick Actions" Width="250">
-                    <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0">
-                                <Button Content="⚙ Rule"
-                                        ToolTip="Open full rule configuration modal"
-                                        Command="{Binding DataContext.ConfigureRuleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                        CommandParameter="{Binding}"
-                                        Background="#1E293B"
-                                        Foreground="#F8FAFC"
-                                        BorderBrush="#475569"
-                                        BorderThickness="1"
-                                        Padding="8,3"
-                                        Margin="0,0,5,0"
-                                        Cursor="Hand"
-                                        FontSize="11"
-                                        FontWeight="SemiBold" />
-                                <Button Content="Proxy"
-                                        ToolTip="Allow Domain (Proxy)"
-                                        Command="{Binding DataContext.AllowDomainProxyCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                        CommandParameter="{Binding}"
-                                        Background="#1E3A8A"
-                                        Foreground="#DBEAFE"
-                                        BorderBrush="#3B82F6"
-                                        BorderThickness="1"
-                                        Padding="8,3"
-                                        Margin="0,0,5,0"
-                                        Cursor="Hand"
-                                        FontSize="11"
-                                        FontWeight="SemiBold" />
-                                <Button Content="Direct"
-                                        ToolTip="Allow Domain (Direct)"
-                                        Command="{Binding DataContext.AllowDomainDirectCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                        CommandParameter="{Binding}"
-                                        Background="#164E63"
-                                        Foreground="#CFFAFE"
-                                        BorderBrush="#06B6D4"
-                                        BorderThickness="1"
-                                        Padding="8,3"
-                                        Margin="0,0,5,0"
-                                        Cursor="Hand"
-                                        FontSize="11"
-                                        FontWeight="SemiBold" />
-                                <Button Content="Block"
-                                        ToolTip="Block Forever (BlockOverlay)"
-                                        Command="{Binding DataContext.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                        CommandParameter="{Binding}"
-                                        Background="#450A0A"
-                                        Foreground="#FECACA"
-                                        BorderBrush="#EF4444"
-                                        BorderThickness="1"
-                                        Padding="8,3"
-                                        Cursor="Hand"
-                                        FontSize="11"
-                                        FontWeight="SemiBold" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                </DataGridTemplateColumn>
-            </DataGrid.Columns>
-        </DataGrid>
-
-            <!-- Active Rules (PolicyDocument.Rules) -->
-            <Border Grid.Column="2"
-                    Background="#0F172A"
-                    BorderBrush="#334155"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="8">
-                <Grid>
+            <!-- Tab 1: Live Connections & Firewall Monitor -->
+            <TabItem Header="📡 Монитор соединений и блокировок">
+                <Grid Margin="0,10,0,0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0"
-                               Text="Active Rules (PolicyDocument.Rules)"
-                               Foreground="#E2E8F0"
-                               FontWeight="SemiBold"
-                               FontSize="13"
-                               Margin="2,0,0,8" />
+
+                    <!-- Quick Filters, TinyWall Mode & Search -->
+                    <Border Grid.Row="0"
+                            Margin="0,0,0,10"
+                            Padding="10"
+                            CornerRadius="6"
+                            Background="#1E293B"
+                            BorderBrush="#334155"
+                            BorderThickness="1">
+                        <DockPanel LastChildFill="False">
+                            <WrapPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Mode:"
+                                           Foreground="#94A3B8"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,0" />
+                                <ComboBox Width="125"
+                                          Margin="0,0,12,0"
+                                          Padding="8,5"
+                                          Background="#0F172A"
+                                          Foreground="#E2E8F0"
+                                          BorderBrush="#334155"
+                                          ItemsSource="{Binding AvailableProtectionModes}"
+                                          SelectedItem="{Binding SelectedProtectionMode}" />
+
+                                <ToggleButton Content="Blocked Only / Только заблокированные"
+                                              Style="{StaticResource FilterToggleStyle}"
+                                              IsChecked="{Binding BlockedOnly}" />
+                                <ToggleButton Content="🟢 Active Only / Активные"
+                                              Style="{StaticResource FilterToggleStyle}"
+                                              IsChecked="{Binding ActiveOnly}" />
+                                <ToggleButton Content="Proxy"
+                                              Style="{StaticResource FilterToggleStyle}"
+                                              IsChecked="{Binding ProxyOnly}" />
+                                <ToggleButton Content="TUN"
+                                              Style="{StaticResource FilterToggleStyle}"
+                                              IsChecked="{Binding TunOnly}" />
+                                <ToggleButton Content="WFP"
+                                              Style="{StaticResource FilterToggleStyle}"
+                                              IsChecked="{Binding WfpOnly}" />
+
+                                <TextBox Width="240"
+                                         Padding="8,6"
+                                         Margin="4,0,8,0"
+                                         Background="#0F172A"
+                                         Foreground="#E2E8F0"
+                                         CaretBrush="#E2E8F0"
+                                         BorderBrush="#334155"
+                                         BorderThickness="1"
+                                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Filter by process, domain/IP, or rule ID" />
+
+                                <Button Content="Refresh"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Command="{Binding RefreshCommand}"
+                                        Margin="0,0,8,0" />
+
+                                <Button Content="Clear"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Command="{Binding ClearCommand}" />
+                            </WrapPanel>
+
+                            <TextBlock DockPanel.Dock="Right"
+                                       VerticalAlignment="Center"
+                                       Foreground="#94A3B8"
+                                       FontSize="12"
+                                       Text="{Binding FirewallServiceStatusText, StringFormat='WFP: {0}'}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Unified Live Events Grid -->
                     <DataGrid Grid.Row="1"
-                              ItemsSource="{Binding ActiveRules}"
+                              x:Name="EventsGrid"
+                              ItemsSource="{Binding FilteredEvents}"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
+                              SelectionMode="Single"
                               HeadersVisibility="Column"
                               GridLinesVisibility="Horizontal"
                               HorizontalGridLinesBrush="#1E293B"
                               Background="#0F172A"
                               Foreground="#E2E8F0"
-                              RowBackground="#0F172A"
-                              AlternatingRowBackground="#111C33"
-                              BorderThickness="0"
-                              RowHeight="30"
-                              FontSize="12">
+                              AlternationCount="2"
+                              BorderBrush="#334155"
+                              BorderThickness="1"
+                              RowHeight="34"
+                              FontSize="12.5">
                         <DataGrid.ColumnHeaderStyle>
                             <Style TargetType="DataGridColumnHeader">
                                 <Setter Property="Background" Value="#1E293B" />
                                 <Setter Property="Foreground" Value="#94A3B8" />
-                                <Setter Property="Padding" Value="8,6" />
+                                <Setter Property="Padding" Value="10,8" />
+                                <Setter Property="BorderBrush" Value="#334155" />
+                                <Setter Property="BorderThickness" Value="0,0,1,1" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Style>
+                        </DataGrid.ColumnHeaderStyle>
+
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="⚙ Configure Rule... / Настроить правило..."
+                                          FontWeight="SemiBold"
+                                          Command="{Binding PlacementTarget.DataContext.ConfigureRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <Separator />
+                                <MenuItem Header="Allow Domain (Proxy)"
+                                          Command="{Binding PlacementTarget.DataContext.AllowDomainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="Allow Domain (Direct)"
+                                          Command="{Binding PlacementTarget.DataContext.AllowDomainDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="Allow *.domain (Proxy)"
+                                          Command="{Binding PlacementTarget.DataContext.AllowWildcardDomainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="Allow *.domain (Direct)"
+                                          Command="{Binding PlacementTarget.DataContext.AllowWildcardDomainDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <Separator />
+                                <MenuItem Header="Allow Application (Proxy)"
+                                          Command="{Binding PlacementTarget.DataContext.AllowAppProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="Allow Application (Direct)"
+                                          Command="{Binding PlacementTarget.DataContext.AllowAppDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="Allow LAN Only (LanOnly)"
+                                          Command="{Binding PlacementTarget.DataContext.AllowLanOnlyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <Separator />
+                                <MenuItem Header="Block Forever (BlockOverlay)"
+                                          Command="{Binding PlacementTarget.DataContext.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
+
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" Width="75">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#64748B" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="Margin" Value="6,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="Process" Width="175">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,2">
+                                            <Image Source="{Binding AppIcon}" Width="16" Height="16" Margin="0,0,8,0" />
+                                            <TextBlock Text="{Binding ProcessName}"
+                                                       Foreground="#F8FAFC"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Destination" Width="230">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DestinationDisplay}"
+                                                   Foreground="#7DD3FC"
+                                                   FontFamily="Consolas"
+                                                   VerticalAlignment="Center"
+                                                   Margin="6,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Transport" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="4" BorderThickness="1" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#1E3A8A" />
+                                                    <Setter Property="BorderBrush" Value="#3B82F6" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TransportDisplay}" Value="TUN">
+                                                            <Setter Property="Background" Value="#3B0764" />
+                                                            <Setter Property="BorderBrush" Value="#A855F7" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TransportDisplay}" Value="WFP">
+                                                            <Setter Property="Background" Value="#451A03" />
+                                                            <Setter Property="BorderBrush" Value="#F59E0B" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding TransportDisplay}" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Decision" Width="165">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="4" BorderThickness="1" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#064E3B" />
+                                                    <Setter Property="BorderBrush" Value="#10B981" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DecisionDisplay}" Value="Allowed Direct">
+                                                            <Setter Property="Background" Value="#164E63" />
+                                                            <Setter Property="BorderBrush" Value="#06B6D4" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                                            <Setter Property="Background" Value="#450A0A" />
+                                                            <Setter Property="BorderBrush" Value="#EF4444" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding DecisionDisplay}" Foreground="#F8FAFC" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Quick Actions" Width="250">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0">
+                                            <Button Content="⚙ Rule"
+                                                    ToolTip="Open full rule configuration modal"
+                                                    Command="{Binding DataContext.ConfigureRuleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="#1E293B"
+                                                    Foreground="#F8FAFC"
+                                                    BorderBrush="#475569"
+                                                    BorderThickness="1"
+                                                    Padding="8,3"
+                                                    Margin="0,0,5,0"
+                                                    Cursor="Hand"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold" />
+                                            <Button Content="Proxy"
+                                                    ToolTip="Allow Domain (Proxy)"
+                                                    Command="{Binding DataContext.AllowDomainProxyCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="#1E3A8A"
+                                                    Foreground="#DBEAFE"
+                                                    BorderBrush="#3B82F6"
+                                                    BorderThickness="1"
+                                                    Padding="8,3"
+                                                    Margin="0,0,5,0"
+                                                    Cursor="Hand"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold" />
+                                            <Button Content="Direct"
+                                                    ToolTip="Allow Domain (Direct)"
+                                                    Command="{Binding DataContext.AllowDomainDirectCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="#164E63"
+                                                    Foreground="#CFFAFE"
+                                                    BorderBrush="#06B6D4"
+                                                    BorderThickness="1"
+                                                    Padding="8,3"
+                                                    Margin="0,0,5,0"
+                                                    Cursor="Hand"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold" />
+                                            <Button Content="Block"
+                                                    ToolTip="Block Forever (BlockOverlay)"
+                                                    Command="{Binding DataContext.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="#450A0A"
+                                                    Foreground="#FECACA"
+                                                    BorderBrush="#EF4444"
+                                                    BorderThickness="1"
+                                                    Padding="8,3"
+                                                    Cursor="Hand"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Rule / Reason" Binding="{Binding RuleIdOrReason}" Width="*">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#94A3B8" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="Margin" Value="6,0" />
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: Firewall Rules (separated from Proxy Rules) -->
+            <TabItem Header="🛡️ Правила Firewall">
+                <Grid Margin="0,10,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Firewall Rules Toolbar -->
+                    <Border Grid.Row="0"
+                            Margin="0,0,0,10"
+                            Padding="10"
+                            CornerRadius="6"
+                            Background="#1E293B"
+                            BorderBrush="#334155"
+                            BorderThickness="1">
+                        <DockPanel LastChildFill="False">
+                            <WrapPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBox Width="240"
+                                         Padding="8,6"
+                                         Margin="0,0,10,0"
+                                         Background="#0F172A"
+                                         Foreground="#E2E8F0"
+                                         CaretBrush="#E2E8F0"
+                                         BorderBrush="#334155"
+                                         BorderThickness="1"
+                                         Text="{Binding RulesSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Search Firewall rules by process, pattern, or action" />
+
+                                <ComboBox Width="110"
+                                          Margin="0,0,10,0"
+                                          Padding="8,5"
+                                          Background="#0F172A"
+                                          Foreground="#E2E8F0"
+                                          BorderBrush="#334155"
+                                          ItemsSource="{Binding AvailableFirewallActionFilters}"
+                                          SelectedItem="{Binding SelectedFirewallActionFilter}" />
+
+                                <ToggleButton Content="Показать правила из Proxy (ui-*)"
+                                              Style="{StaticResource FilterToggleStyle}"
+                                              IsChecked="{Binding ShowProxySyncedRules}" />
+
+                                <Button Content="↻ Refresh"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Command="{Binding RefreshCommand}" />
+                            </WrapPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Firewall Rules DataGrid -->
+                    <DataGrid Grid.Row="1"
+                              ItemsSource="{Binding ActiveRules}"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              SelectionMode="Single"
+                              HeadersVisibility="Column"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#1E293B"
+                              Background="#0F172A"
+                              Foreground="#E2E8F0"
+                              AlternationCount="2"
+                              BorderBrush="#334155"
+                              BorderThickness="1"
+                              RowHeight="34"
+                              FontSize="12.5">
+                        <DataGrid.ColumnHeaderStyle>
+                            <Style TargetType="DataGridColumnHeader">
+                                <Setter Property="Background" Value="#1E293B" />
+                                <Setter Property="Foreground" Value="#94A3B8" />
+                                <Setter Property="Padding" Value="10,8" />
                                 <Setter Property="BorderBrush" Value="#334155" />
                                 <Setter Property="BorderThickness" Value="0,0,1,1" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Style>
                         </DataGrid.ColumnHeaderStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="95" />
-                            <DataGridTextColumn Header="Pattern" Binding="{Binding Pattern}" Width="*" />
-                            <DataGridTextColumn Header="Action" Binding="{Binding Action}" Width="65" />
-                            <DataGridTemplateColumn Header="" Width="62">
+                            <DataGridTemplateColumn Header="Source" Width="95">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Button Content="Delete"
-                                                Command="{Binding DataContext.DeleteRuleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                CommandParameter="{Binding}"
-                                                Background="#450A0A"
-                                                Foreground="#FECACA"
-                                                BorderBrush="#EF4444"
-                                                BorderThickness="1"
-                                                Padding="6,2"
-                                                Cursor="Hand"
-                                                FontSize="11" />
+                                        <Border CornerRadius="4" BorderThickness="1" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#451A03" />
+                                                    <Setter Property="BorderBrush" Value="#F59E0B" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsProxySynced}" Value="True">
+                                                            <Setter Property="Background" Value="#1E3A8A" />
+                                                            <Setter Property="BorderBrush" Value="#3B82F6" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding SourceBadge}" Foreground="#F8FAFC" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Process / Scope" Binding="{Binding Scope}" Width="210">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#F8FAFC" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="Margin" Value="6,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTextColumn Header="Destination Pattern" Binding="{Binding Pattern}" Width="*">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#7DD3FC" />
+                                        <Setter Property="FontFamily" Value="Consolas" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="Margin" Value="6,0" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="Action" Width="110">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="4" BorderThickness="1" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#064E3B" />
+                                                    <Setter Property="BorderBrush" Value="#10B981" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ActionDisplay}" Value="Direct">
+                                                            <Setter Property="Background" Value="#164E63" />
+                                                            <Setter Property="BorderBrush" Value="#06B6D4" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding ActionDisplay}" Value="LanOnly">
+                                                            <Setter Property="Background" Value="#164E63" />
+                                                            <Setter Property="BorderBrush" Value="#06B6D4" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding ActionDisplay}" Value="Block">
+                                                            <Setter Property="Background" Value="#450A0A" />
+                                                            <Setter Property="BorderBrush" Value="#EF4444" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding ActionDisplay}" Foreground="#F8FAFC" FontSize="11" FontWeight="SemiBold" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Actions" Width="150">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0">
+                                            <Button Content="Edit"
+                                                    Command="{Binding DataContext.EditRuleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="#1E293B"
+                                                    Foreground="#F8FAFC"
+                                                    BorderBrush="#475569"
+                                                    BorderThickness="1"
+                                                    Padding="10,3"
+                                                    Margin="0,0,6,0"
+                                                    Cursor="Hand"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold" />
+                                            <Button Content="Delete"
+                                                    Command="{Binding DataContext.DeleteRuleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="#450A0A"
+                                                    Foreground="#FECACA"
+                                                    BorderBrush="#EF4444"
+                                                    BorderThickness="1"
+                                                    Padding="10,3"
+                                                    Cursor="Hand"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold" />
+                                        </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+
+                    <!-- Bottom Action Bar matching Rules tab -->
+                    <Border Grid.Row="2"
+                            Margin="0,10,0,0"
+                            Padding="10"
+                            CornerRadius="6"
+                            Background="#1E293B"
+                            BorderBrush="#334155"
+                            BorderThickness="1">
+                        <DockPanel LastChildFill="False">
+                            <TextBlock DockPanel.Dock="Left"
+                                       VerticalAlignment="Center"
+                                       Foreground="#94A3B8"
+                                       Text="Firewall rule management (правила Proxy синхронизируются автоматически)" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="+ Add Firewall Rule"
+                                        Command="{Binding AddFirewallRuleCommand}"
+                                        Background="#2563EB"
+                                        Foreground="#FFFFFF"
+                                        BorderBrush="#3B82F6"
+                                        BorderThickness="1"
+                                        Padding="14,6"
+                                        Margin="0,0,8,0"
+                                        Cursor="Hand"
+                                        FontWeight="SemiBold" />
+                                <Button Content="🗑 Delete All Firewall Rules"
+                                        Command="{Binding DeleteAllFirewallRulesCommand}"
+                                        Background="#7F1D1D"
+                                        Foreground="#FECACA"
+                                        BorderBrush="#EF4444"
+                                        BorderThickness="1"
+                                        Padding="14,6"
+                                        Cursor="Hand"
+                                        FontWeight="SemiBold" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                 </Grid>
-            </Border>
-        </Grid>
+            </TabItem>
+        </TabControl>
 
         <!-- Status Footer -->
-        <TextBlock Grid.Row="3"
+        <TextBlock Grid.Row="2"
                    Margin="0,8,0,0"
                    Foreground="#94A3B8"
                    Text="{Binding LastActionStatus}" />

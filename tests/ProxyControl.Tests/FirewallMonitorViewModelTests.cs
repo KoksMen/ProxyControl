@@ -15,12 +15,16 @@ public sealed class FirewallMonitorViewModelTests
     private sealed class FakeRuleApplier : IFirewallMonitorRuleApplier
     {
         public List<FirewallMonitorRuleRequest> AppliedRequests { get; } = new();
+        public List<ActiveRuleItem> RulesToReturn { get; } = new();
 
         public Task ApplyRuleAsync(FirewallMonitorRuleRequest request, CancellationToken cancellationToken = default)
         {
             AppliedRequests.Add(request);
             return Task.CompletedTask;
         }
+
+        public Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ActiveRuleItem>>(RulesToReturn);
     }
 
     [Fact]
@@ -209,5 +213,120 @@ public sealed class FirewallMonitorViewModelTests
         Assert.NotNull(captured);
         Assert.Equal("chrome.exe", captured!.ProcessName);
         Assert.Equal("example.org", captured.Destination);
+    }
+
+    [Fact]
+    public async Task ActiveRules_SeparatesFirewallRulesFromProxySyncedRules()
+    {
+        var applier = new FakeRuleApplier();
+        applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "ui-BlackList-1-chrome.exe-example.com", Scope = "chrome.exe", Pattern = "example.com", Action = "Proxy", IsEnabled = true });
+        applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "monitor-123", Scope = "discord.exe", Pattern = "discord.gg", Action = "Direct", IsEnabled = true });
+
+        var vm = new FirewallMonitorViewModel(applier);
+        await vm.LoadActiveRulesAsync();
+
+        Assert.Single(vm.ActiveRules);
+        Assert.Equal("monitor-123", vm.ActiveRules[0].RuleId);
+
+        vm.ShowProxySyncedRules = true;
+        Assert.Equal(2, vm.ActiveRules.Count);
+    }
+
+    [Fact]
+    public void EditRuleCommand_InvokesEditCallbackWithRule()
+    {
+        ActiveRuleItem? captured = null;
+        var vm = new FirewallMonitorViewModel(
+            new FakeRuleApplier(),
+            editRuleModalCallback: r => captured = r);
+
+        var rule = new ActiveRuleItem
+        {
+            RuleId = "fw-1",
+            Scope = "app.exe",
+            Pattern = "example.com",
+            Action = "Block",
+            IsEnabled = true
+        };
+
+        vm.EditRuleCommand.Execute(rule);
+
+        Assert.NotNull(captured);
+        Assert.Equal("fw-1", captured!.RuleId);
+        Assert.Equal("app.exe", captured.Scope);
+    }
+
+    [Fact]
+    public async Task FirewallActionFilter_FiltersByAllowLanOnlyAndBlock()
+    {
+        var applier = new FakeRuleApplier();
+        applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "fw-1", Scope = "a.exe", Pattern = "*", Action = "Direct", IsEnabled = true });
+        applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "fw-2", Scope = "b.exe", Pattern = "*", Action = "Direct", Notes = "LanOnly", IsEnabled = true });
+        applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "fw-3", Scope = "c.exe", Pattern = "*", Action = "Block", IsEnabled = true });
+
+        var vm = new FirewallMonitorViewModel(applier);
+        await vm.LoadActiveRulesAsync();
+        Assert.Equal(3, vm.ActiveRules.Count);
+
+        vm.SelectedFirewallActionFilter = "Allow";
+        Assert.Single(vm.ActiveRules);
+        Assert.Equal("fw-1", vm.ActiveRules[0].RuleId);
+
+        vm.SelectedFirewallActionFilter = "LanOnly";
+        Assert.Single(vm.ActiveRules);
+        Assert.Equal("fw-2", vm.ActiveRules[0].RuleId);
+
+        vm.SelectedFirewallActionFilter = "Block";
+        Assert.Single(vm.ActiveRules);
+        Assert.Equal("fw-3", vm.ActiveRules[0].RuleId);
+    }
+
+    [Fact]
+    public void IngestNewOsConnections_DeduplicatesExistingConnections()
+    {
+        var vm = new FirewallMonitorViewModel(new FakeRuleApplier());
+        var batch1 = new[]
+        {
+            new FirewallMonitorEvent { ProcessName = "Telegram.exe", Destination = "149.154.167.91", Port = 443, Transport = MonitorTransport.Wfp, Decision = MonitorDecision.AllowedDirect }
+        };
+        var batch2 = new[]
+        {
+            new FirewallMonitorEvent { ProcessName = "Telegram.exe", Destination = "149.154.167.91", Port = 443, Transport = MonitorTransport.Wfp, Decision = MonitorDecision.AllowedDirect },
+            new FirewallMonitorEvent { ProcessName = "Discord.exe", Destination = "162.159.130.234", Port = 443, Transport = MonitorTransport.Wfp, Decision = MonitorDecision.AllowedDirect }
+        };
+
+        vm.IngestNewOsConnections(batch1);
+        Assert.Single(vm.FilteredEvents);
+
+        vm.IngestNewOsConnections(batch2);
+        Assert.Equal(2, vm.FilteredEvents.Count);
+    }
+
+    [Fact]
+    public void SelectedProtectionMode_InvokesApplyCallback()
+    {
+        string? appliedMode = null;
+        var vm = new FirewallMonitorViewModel(
+            new FakeRuleApplier(),
+            setProtectionModeCallback: mode =>
+            {
+                appliedMode = mode;
+                return Task.CompletedTask;
+            });
+
+        vm.SelectedProtectionMode = "BlockAll";
+        Assert.Equal("BlockAll", appliedMode);
+    }
+
+    [Fact]
+    public void ActiveOnlyFilter_ShowsOnlyActiveConnections()
+    {
+        var vm = new FirewallMonitorViewModel(new FakeRuleApplier());
+        vm.IngestEvent(new FirewallMonitorEvent { Id = "b1", ProcessName = "a.exe", Destination = "1.1.1.1", IsActiveConnection = false, Decision = MonitorDecision.BlockedWfp });
+        vm.IngestEvent(new FirewallMonitorEvent { Id = "a1", ProcessName = "Telegram.exe", Destination = "149.154.167.91", IsActiveConnection = true, Decision = MonitorDecision.AllowedDirect });
+
+        vm.ActiveOnly = true;
+        Assert.Single(vm.FilteredEvents);
+        Assert.Equal("a1", vm.FilteredEvents[0].Id);
     }
 }

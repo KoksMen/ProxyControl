@@ -6063,6 +6063,58 @@
                     <!--  Content  -->
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
+                        <!--  Rule Mode Switcher (Proxy vs Firewall)  -->
+                        <Grid Margin="0,0,0,16" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
+                            <Grid.Resources>
+                                <Style TargetType="RadioButton">
+                                    <Setter Property="Background" Value="#0F172A" />
+                                    <Setter Property="Foreground" Value="#94A3B8" />
+                                    <Setter Property="BorderBrush" Value="#334155" />
+                                    <Setter Property="BorderThickness" Value="1" />
+                                    <Setter Property="Padding" Value="12,10" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Bd"
+                                                        Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        CornerRadius="8"
+                                                        Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="#1E3A8A" />
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="#3B82F6" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="#60A5FA" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </Grid.Resources>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <RadioButton Grid.Column="0"
+                                         GroupName="ModalRuleTarget"
+                                         Content="🌐 Proxy Rule (+ Firewall)"
+                                         IsChecked="{Binding IsModalProxyMode}" />
+                            <RadioButton Grid.Column="2"
+                                         GroupName="ModalRuleTarget"
+                                         Content="🛡️ Firewall Rule (Allow/Block/LAN)"
+                                         IsChecked="{Binding ModalSaveAsFirewallOnly}" />
+                        </Grid>
+
                         <!--  Process Name with File Browser  -->
                         <StackPanel Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
                             <TextBlock
@@ -6074,6 +6126,7 @@
                             <Grid Margin="0,0,0,16">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
@@ -6089,6 +6142,14 @@
                                     Content="📁 Browse"
                                     FontSize="13"
                                     ToolTip="Browse .exe or .lnk file" />
+                                <Button
+                                    Grid.Column="2"
+                                    Margin="8,0,0,0"
+                                    Padding="12,8"
+                                    Command="{Binding SetModalAllAppsCommand}"
+                                    Content="🌐 Все (*)"
+                                    FontSize="13"
+                                    ToolTip="Применить ко всем приложениям (*)" />
                             </Grid>
 
                             <TextBlock
@@ -6100,6 +6161,7 @@
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
@@ -6141,26 +6203,57 @@
                                 FontWeight="Medium"
                                 Foreground="#A1A1AA"
                                 Text="HOST PATTERN" />
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Grid.Column="0"
+                                    Padding="12,10"
+                                    Text="{Binding ModalHost, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Margin="8,0,0,0"
+                                    Padding="12,8"
+                                    Command="{Binding SetModalAllHostsCommand}"
+                                    Content="🌐 Все (*)"
+                                    FontSize="13"
+                                    ToolTip="Применить ко всем доменам и IP (*)" />
+                            </Grid>
+                        </StackPanel>
+
+                        <!--  Group Selection (Proxy mode only)  -->
+                        <StackPanel Visibility="{Binding IsModalProxyMode, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                Margin="0,0,0,8"
+                                FontSize="12"
+                                FontWeight="Medium"
+                                Foreground="#A1A1AA"
+                                Text="GROUP" />
                             <TextBox
                                 Margin="0,0,0,16"
                                 Padding="12,10"
-                                Text="{Binding ModalHost, UpdateSourceTrigger=PropertyChanged}" />
+                                Text="{Binding ModalGroupName, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
 
-                        <!--  Group Selection  -->
-                        <TextBlock
-                            Margin="0,0,0,8"
-                            FontSize="12"
-                            FontWeight="Medium"
-                            Foreground="#A1A1AA"
-                            Text="GROUP" />
-                        <TextBox
-                            Margin="0,0,0,16"
-                            Padding="12,10"
-                            Text="{Binding ModalGroupName, UpdateSourceTrigger=PropertyChanged}" />
+                        <!--  Firewall Action (Firewall mode only)  -->
+                        <StackPanel Margin="0,0,0,16" Visibility="{Binding ModalSaveAsFirewallOnly, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                Margin="0,0,0,8"
+                                FontSize="12"
+                                FontWeight="Medium"
+                                Foreground="#A1A1AA"
+                                Text="FIREWALL ACTION" />
+                            <ComboBox
+                                MinHeight="40"
+                                Padding="12,10"
+                                ItemsSource="{Binding FirewallActionTypes}"
+                                SelectedItem="{Binding ModalFirewallAction}" />
+                        </StackPanel>
 
-                        <!--  Action and Mode Row  -->
-                        <Grid Margin="0,0,0,16" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
+                        <!--  Action and Mode Row (Proxy mode only)  -->
+                        <Grid Margin="0,0,0,16" Visibility="{Binding IsModalProxyMode, Converter={StaticResource BoolToVis}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="16" />

@@ -285,6 +285,7 @@ namespace ProxyControl.ViewModels
             {
                 _ = RefreshWfpBlockedEventsAsync();
                 _ = FirewallMonitorVm.LoadActiveRulesAsync();
+                _ = PollLiveOsConnectionsAsync();
             }
             if (_currentView == view) return;
 
@@ -1277,6 +1278,34 @@ namespace ProxyControl.ViewModels
             set { _isModalVisible = value; OnPropertyChanged(); }
         }
 
+        private string? _editingFirewallRuleId;
+        private bool _modalSaveAsFirewallOnly;
+        public bool ModalSaveAsFirewallOnly
+        {
+            get => _modalSaveAsFirewallOnly;
+            set
+            {
+                if (_modalSaveAsFirewallOnly == value) return;
+                _modalSaveAsFirewallOnly = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsModalProxyMode));
+            }
+        }
+        public bool IsModalProxyMode
+        {
+            get => !_modalSaveAsFirewallOnly;
+            set => ModalSaveAsFirewallOnly = !value;
+        }
+
+        public IReadOnlyList<string> FirewallActionTypes { get; } = new[] { "Allow", "Block", "LanOnly" };
+
+        private string _modalFirewallAction = "Allow";
+        public string ModalFirewallAction
+        {
+            get => _modalFirewallAction;
+            set { _modalFirewallAction = value ?? "Allow"; OnPropertyChanged(); }
+        }
+
         private string _modalProcessName;
         public string ModalProcessName
         {
@@ -2257,6 +2286,8 @@ namespace ProxyControl.ViewModels
         public ICommand SelectMonitorProcessCommand { get; }
         public ICommand EditRuleCommand { get; }
         public ICommand BrowseAppCommand { get; }
+        public ICommand SetModalAllAppsCommand { get; }
+        public ICommand SetModalAllHostsCommand { get; }
         public ICommand RefreshActiveProcessesCommand { get; }
         public ICommand OpenBulkDeleteModalCommand { get; }
         public ICommand CloseDeleteModalCommand { get; }
@@ -2279,12 +2310,40 @@ namespace ProxyControl.ViewModels
                 new CoordinatorFirewallMonitorRuleApplier(_networkCoordinator),
                 EnsureFirewallServiceRunningAsync,
                 RefreshWfpBlockedEventsAsync,
-                evt => OpenRuleModal(new ConnectionLog
+                evt => OpenFirewallRuleModal(
+                    ruleId: null,
+                    processName: evt.ProcessName,
+                    host: evt.Destination,
+                    action: evt.Transport == MonitorTransport.Wfp ? RuleAction.Direct : RuleAction.Proxy,
+                    firewallOnly: evt.Transport == MonitorTransport.Wfp,
+                    firewallAction: evt.IsBlocked ? "Allow" : "Block"),
+                rule => OpenFirewallRuleModal(
+                    ruleId: rule.RuleId,
+                    processName: rule.Scope == "Global" ? string.Empty : rule.Scope,
+                    host: rule.Pattern,
+                    action: Enum.TryParse<RuleAction>(rule.Action, true, out var parsed) ? parsed : RuleAction.Proxy,
+                    firewallOnly: !rule.IsProxySynced,
+                    firewallAction: rule.Action == "Block" ? "Block" : "Allow"),
+                async mode =>
                 {
-                    ProcessName = evt.ProcessName,
-                    ProcessPath = evt.ProcessPath,
-                    Host = evt.Destination
-                }));
+                    if (Enum.TryParse<FirewallMode>(mode, true, out var fwMode))
+                    {
+                        SelectedFirewallMode = fwMode;
+                        await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
+                        await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
+                    }
+                });
+
+            var fwTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            fwTimer.Tick += (_, _) =>
+            {
+                if (string.Equals(CurrentView, "FirewallMonitor", StringComparison.Ordinal))
+                {
+                    _ = RefreshWfpBlockedEventsAsync();
+                    _ = PollLiveOsConnectionsAsync();
+                }
+            };
+            fwTimer.Start();
             _ = LoadSubscriptionsOnStartupAsync();
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
@@ -2492,6 +2551,8 @@ namespace ProxyControl.ViewModels
             SelectMonitorProcessCommand = new RelayCommand(p => SelectedMonitorProcess = p as ProcessTrafficData);
             EditRuleCommand = new RelayCommand(r => OpenRuleModal(r));
             BrowseAppCommand = new RelayCommand(_ => BrowseAppFile());
+            SetModalAllAppsCommand = new RelayCommand(_ => ModalProcessName = "*");
+            SetModalAllHostsCommand = new RelayCommand(_ => ModalHost = "*");
             RefreshActiveProcessesCommand = new RelayCommand(_ => RefreshActiveProcesses());
 
             // --- NEW MANAGEMENT COMMANDS ---
@@ -3057,8 +3118,23 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private void OpenFirewallRuleModal(string? ruleId, string? processName, string? host, RuleAction action, bool firewallOnly, string firewallAction = "Allow")
+        {
+            OpenRuleModal(new ConnectionLog
+            {
+                ProcessName = processName ?? string.Empty,
+                Host = host ?? string.Empty
+            });
+            _editingFirewallRuleId = ruleId;
+            ModalAction = action;
+            ModalFirewallAction = firewallAction;
+            ModalSaveAsFirewallOnly = firewallOnly;
+        }
+
         private void OpenRuleModal(object? obj)
         {
+            _editingFirewallRuleId = null;
+            ModalSaveAsFirewallOnly = false;
             _isBatchEditMode = false;
             _editingRule = null;
             _modalTitle = null;
@@ -3204,6 +3280,21 @@ namespace ProxyControl.ViewModels
                 }
             }
 
+            if (!IsRenameGroupMode && (ModalSaveAsFirewallOnly || !string.IsNullOrEmpty(_editingFirewallRuleId)))
+            {
+                var editingId = _editingFirewallRuleId;
+                _editingFirewallRuleId = null;
+                var fwAction = ModalFirewallAction switch
+                {
+                    "Block" => RuleAction.Block,
+                    _ => RuleAction.Direct
+                };
+                var notes = ModalFirewallAction == "LanOnly" ? "LanOnly" : null;
+                _ = SaveFirewallOnlyRuleFromModalAsync(editingId, ModalProcessName, ModalHost, fwAction, null, notes);
+                IsModalVisible = false;
+                return;
+            }
+
             if (IsRenameGroupMode)
             {
                 // Rename Group Logic
@@ -3338,6 +3429,76 @@ namespace ProxyControl.ViewModels
             RefreshRuleGroups();
             OnPropertyChanged(nameof(ExistingGroups));
             IsModalVisible = false;
+        }
+
+        private async Task SaveFirewallOnlyRuleFromModalAsync(
+            string? editingRuleId,
+            string processName,
+            string hostPattern,
+            RuleAction action,
+            string? proxyId,
+            string? notes = null)
+        {
+            try
+            {
+                var state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(state.DraftPolicyJson))
+                    return;
+
+                var doc = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson, CoordinatorJsonOptions);
+                if (doc == null)
+                    return;
+
+                var cleanProcess = (processName ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(cleanProcess) && cleanProcess != "*" && !System.IO.Path.IsPathRooted(cleanProcess))
+                {
+                    cleanProcess = FirewallMonitorViewModel.ResolveProcessPath(cleanProcess, null) ?? cleanProcess;
+                }
+                var cleanHost = string.IsNullOrWhiteSpace(hostPattern) ? "*" : hostPattern.Trim();
+                var hasApp = !string.IsNullOrEmpty(cleanProcess) && cleanProcess != "*" && !string.Equals(cleanProcess, "System", StringComparison.OrdinalIgnoreCase);
+
+                var routeAction = action switch
+                {
+                    RuleAction.Block => RouteAction.Block,
+                    RuleAction.Direct => RouteAction.Direct,
+                    _ => RouteAction.Proxy
+                };
+
+                var matchKind = cleanHost == "*"
+                    ? DestinationMatchKind.Any
+                    : cleanHost.StartsWith("*.", StringComparison.Ordinal)
+                        ? DestinationMatchKind.WildcardDomain
+                        : cleanHost.Contains('/')
+                            ? DestinationMatchKind.Cidr
+                            : System.Net.IPAddress.TryParse(cleanHost, out _)
+                                ? DestinationMatchKind.ExactIp
+                                : DestinationMatchKind.ExactDomain;
+
+                var ruleId = !string.IsNullOrWhiteSpace(editingRuleId) ? editingRuleId : $"fw-{Guid.NewGuid():N}";
+                var newRule = new PolicyRule(
+                    RuleId: ruleId,
+                    ScopeKind: hasApp ? RuleScopeKind.App : RuleScopeKind.Global,
+                    ScopeId: hasApp ? cleanProcess : null,
+                    MatchKind: matchKind,
+                    DestinationPattern: cleanHost,
+                    Decision: new RouteDecision(routeAction, routeAction == RouteAction.Proxy ? proxyId : null),
+                    IsEnabled: true,
+                    Notes: notes);
+
+                var updatedRules = doc.Rules.Where(r => !string.Equals(r.RuleId, ruleId, StringComparison.Ordinal)).ToList();
+                updatedRules.Add(newRule);
+
+                var updatedDoc = doc with { Rules = updatedRules };
+                var json = JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOptions);
+                await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = json }).ConfigureAwait(false);
+                await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+                await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Firewall", $"Failed to save firewall rule: {sanitized}");
+            }
         }
 
         private bool FilterActiveProcess(object obj)
@@ -4170,6 +4331,65 @@ namespace ProxyControl.ViewModels
             }
 
             while (Logs.Count > 2500) Logs.RemoveAt(Logs.Count - 1);
+        }
+
+        private async Task PollLiveOsConnectionsAsync()
+        {
+            try
+            {
+                var conns = await Task.Run(() => LiveOsConnectionScanner.GetActiveTcpConnections()).ConfigureAwait(false);
+                var isTun = RoutingMode is ProxyRoutingMode.Tun or ProxyRoutingMode.Mixed;
+                var events = new List<FirewallMonitorEvent>(conns.Count);
+
+                foreach (var c in conns)
+                {
+                    var eval = _networkCoordinator.EvaluateConnection(new PolicySimulateRequestDto
+                    {
+                        AppId = !string.IsNullOrWhiteSpace(c.ProcessPath) ? c.ProcessPath : c.ProcessName,
+                        Destination = c.RemoteIp,
+                        Zone = "Internet",
+                        ViaLocalProxyEndpoint = false
+                    });
+
+                    var decision = eval.Action switch
+                    {
+                        "Block" => eval.ReasonCode.Contains("DefaultDeny", StringComparison.OrdinalIgnoreCase)
+                            ? MonitorDecision.BlockedDefaultDeny
+                            : MonitorDecision.BlockedRule,
+                        "Proxy" => MonitorDecision.AllowedProxy,
+                        _ => MonitorDecision.AllowedDirect
+                    };
+
+                    var reason = string.IsNullOrWhiteSpace(eval.Explanation)
+                        ? eval.ReasonCode
+                        : $"{eval.ReasonCode}: {eval.Explanation}";
+
+                    events.Add(new FirewallMonitorEvent
+                    {
+                        TimestampUtc = DateTimeOffset.UtcNow,
+                        ProcessName = c.ProcessName,
+                        ProcessPath = c.ProcessPath,
+                        AppIcon = !string.IsNullOrWhiteSpace(c.ProcessPath)
+                            ? IconHelper.GetIconByProcessName(c.ProcessPath)
+                            : IconHelper.GetIconByProcessName(c.ProcessName),
+                        Destination = c.RemoteIp,
+                        Port = c.RemotePort,
+                        Transport = isTun ? MonitorTransport.Tun : MonitorTransport.Wfp,
+                        Decision = decision,
+                        RuleIdOrReason = reason,
+                        IsActiveConnection = true
+                    });
+                }
+
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    FirewallMonitorVm.IngestNewOsConnections(events);
+                });
+            }
+            catch
+            {
+                // Ignore transient polling errors
+            }
         }
 
         private static FirewallMonitorEvent MapConnectionLogToMonitorEvent(ConnectionLog log)
@@ -6224,6 +6444,15 @@ namespace ProxyControl.ViewModels
                         ? new RouteDecision(RouteAction.Proxy, defaultProxyId)
                         : new RouteDecision(RouteAction.Block))
                     : new RouteDecision(RouteAction.Direct));
+
+            foreach (PolicyRule existingFwRule in baseDoc.Rules)
+            {
+                if (existingFwRule.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
+                    || existingFwRule.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase))
+                {
+                    mappedRules.Add(existingFwRule);
+                }
+            }
 
             return baseDoc with
             {
