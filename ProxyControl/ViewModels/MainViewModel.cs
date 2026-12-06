@@ -3442,12 +3442,13 @@ namespace ProxyControl.ViewModels
             try
             {
                 var state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
-                if (string.IsNullOrWhiteSpace(state.DraftPolicyJson))
-                    return;
+                var rawJson = !string.IsNullOrWhiteSpace(state.DraftPolicyJson)
+                    ? state.DraftPolicyJson
+                    : state.ActivePolicyJson;
 
-                var doc = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson, CoordinatorJsonOptions);
-                if (doc == null)
-                    return;
+                var doc = !string.IsNullOrWhiteSpace(rawJson)
+                    ? (JsonSerializer.Deserialize<PolicyDocument>(rawJson, CoordinatorJsonOptions) ?? PolicyDocument.CreateEmpty())
+                    : PolicyDocument.CreateEmpty();
 
                 var cleanProcess = (processName ?? string.Empty).Trim();
                 if (!string.IsNullOrEmpty(cleanProcess) && cleanProcess != "*" && !System.IO.Path.IsPathRooted(cleanProcess))
@@ -3490,8 +3491,19 @@ namespace ProxyControl.ViewModels
 
                 var updatedDoc = doc with { Rules = updatedRules };
                 var json = JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOptions);
-                await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = json }).ConfigureAwait(false);
-                await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+                var saveState = await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = json }).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(saveState.LastError))
+                {
+                    RequestShowNotification?.Invoke("Firewall Rule Error", saveState.LastError, 4000);
+                    return;
+                }
+
+                await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
+                var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+                if (!applyResp.Success)
+                {
+                    RequestShowNotification?.Invoke("Firewall Apply Warning", applyResp.State?.LastError ?? "Policy apply returned unsuccessful status.", 4000);
+                }
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
             }
             catch (Exception ex)

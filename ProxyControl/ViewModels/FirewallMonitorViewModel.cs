@@ -117,22 +117,33 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
     }
 
+    private static readonly System.Text.Json.JsonSerializerOptions CoordinatorJsonOpts = CreateJsonOpts();
+
+    private static System.Text.Json.JsonSerializerOptions CreateJsonOpts()
+    {
+        var opts = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        opts.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        return opts;
+    }
+
+    private async Task<ProxyControl.Domain.PolicyDocument> LoadPolicyDocAsync(CancellationToken cancellationToken)
+    {
+        var state = await _coordinator.GetPolicyStateAsync(cancellationToken).ConfigureAwait(false);
+        var rawJson = !string.IsNullOrWhiteSpace(state.DraftPolicyJson)
+            ? state.DraftPolicyJson
+            : state.ActivePolicyJson;
+
+        if (string.IsNullOrWhiteSpace(rawJson))
+            return ProxyControl.Domain.PolicyDocument.CreateEmpty();
+
+        return System.Text.Json.JsonSerializer.Deserialize<ProxyControl.Domain.PolicyDocument>(rawJson, CoordinatorJsonOpts)
+            ?? ProxyControl.Domain.PolicyDocument.CreateEmpty();
+    }
+
     public async Task ApplyRuleAsync(FirewallMonitorRuleRequest request, CancellationToken cancellationToken = default)
     {
         if (request == null) return;
-        var state = await _coordinator.GetPolicyStateAsync(cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(state.DraftPolicyJson))
-            return;
-
-        var jsonOptions = new System.Text.Json.JsonSerializerOptions
-        {
-            PropertyNameCaseInsensitive = true
-        };
-        jsonOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
-
-        var doc = System.Text.Json.JsonSerializer.Deserialize<ProxyControl.Domain.PolicyDocument>(state.DraftPolicyJson, jsonOptions);
-        if (doc == null)
-            return;
+        var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
 
         var ruleId = $"monitor-{Guid.NewGuid():N}";
         var hasSpecificApp = !string.IsNullOrWhiteSpace(request.ProcessName)
@@ -184,7 +195,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
         updatedRules.Add(newRule);
 
         var updatedDoc = doc with { Rules = updatedRules };
-        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, jsonOptions);
+        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
 
         await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
         await _coordinator.ApplyAndRestartAsync(new ProxyControl.Contracts.PolicyApplyRestartRequestDto(), cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -192,15 +203,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
 
     public async Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)
     {
-        var state = await _coordinator.GetPolicyStateAsync(cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(state.DraftPolicyJson))
-            return Array.Empty<ActiveRuleItem>();
-
-        var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        jsonOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
-        var doc = System.Text.Json.JsonSerializer.Deserialize<ProxyControl.Domain.PolicyDocument>(state.DraftPolicyJson, jsonOptions);
-        if (doc == null)
-            return Array.Empty<ActiveRuleItem>();
+        var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
 
         return doc.Rules.Select(r => new ActiveRuleItem
         {
@@ -216,19 +219,11 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
     public async Task DeleteRuleAsync(string ruleId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(ruleId)) return;
-        var state = await _coordinator.GetPolicyStateAsync(cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(state.DraftPolicyJson))
-            return;
-
-        var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        jsonOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
-        var doc = System.Text.Json.JsonSerializer.Deserialize<ProxyControl.Domain.PolicyDocument>(state.DraftPolicyJson, jsonOptions);
-        if (doc == null)
-            return;
+        var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
 
         var updatedRules = doc.Rules.Where(r => !string.Equals(r.RuleId, ruleId, StringComparison.Ordinal)).ToList();
         var updatedDoc = doc with { Rules = updatedRules };
-        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, jsonOptions);
+        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
 
         await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
         await _coordinator.ApplyAndRestartAsync(new ProxyControl.Contracts.PolicyApplyRestartRequestDto(), cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -236,19 +231,11 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
 
     public async Task DeleteAllFirewallRulesAsync(CancellationToken cancellationToken = default)
     {
-        var state = await _coordinator.GetPolicyStateAsync(cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(state.DraftPolicyJson))
-            return;
-
-        var jsonOptions = new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        jsonOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
-        var doc = System.Text.Json.JsonSerializer.Deserialize<ProxyControl.Domain.PolicyDocument>(state.DraftPolicyJson, jsonOptions);
-        if (doc == null)
-            return;
+        var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
 
         var updatedRules = doc.Rules.Where(r => r.RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase)).ToList();
         var updatedDoc = doc with { Rules = updatedRules };
-        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, jsonOptions);
+        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
 
         await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
         await _coordinator.ApplyAndRestartAsync(new ProxyControl.Contracts.PolicyApplyRestartRequestDto(), cancellationToken: cancellationToken).ConfigureAwait(false);
