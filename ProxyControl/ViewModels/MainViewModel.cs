@@ -4097,10 +4097,20 @@ namespace ProxyControl.ViewModels
                     }
 
                     var createCode = await RunScAsync($"create ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand").ConfigureAwait(false);
-                    if (createCode == 0)
+                    if (createCode == 1073)
+                    {
+                        await RunScAsync($"config ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand").ConfigureAwait(false);
+                        var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
+                        FirewallServiceStatusText = startCode == 0 || startCode == 1056
+                            ? "Running"
+                            : $"Registered (start code {startCode})";
+                    }
+                    else if (createCode == 0)
                     {
                         var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
-                        FirewallServiceStatusText = startCode == 0 ? "Registered & Running" : $"Registered (start code {startCode})";
+                        FirewallServiceStatusText = startCode == 0 || startCode == 1056
+                            ? "Registered & Running"
+                            : $"Registered (start code {startCode})";
                     }
                     else
                     {
@@ -4110,7 +4120,9 @@ namespace ProxyControl.ViewModels
                 else if (output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
                 {
                     var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
-                    FirewallServiceStatusText = startCode == 0 ? "Running" : $"Stopped (start code {startCode})";
+                    FirewallServiceStatusText = startCode == 0 || startCode == 1056
+                        ? "Running"
+                        : $"Stopped (start code {startCode})";
                 }
                 else if (output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
                 {
