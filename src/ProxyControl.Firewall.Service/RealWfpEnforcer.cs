@@ -2,6 +2,8 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net;
+using System.Runtime.InteropServices;
+using System.Text;
 using ProxyControl.Contracts;
 using pylorak.Windows.WFP;
 using WfpInterop = pylorak.Windows.WFP.Interop;
@@ -86,7 +88,25 @@ public sealed class RealWfpEnforcer : IDisposable
 
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
-                    RegisterFilterSpecLocked(spec);
+                    try
+                    {
+                        RegisterFilterSpecLocked(spec);
+                    }
+                    catch (Exception ex) when (spec.AppPath != null && !string.IsNullOrWhiteSpace(spec.AppPath) && !spec.IsOverlay)
+                    {
+                        string appPath = spec.AppPath!;
+                        _onBlockedEvent(new BlockedConnectionEventDto
+                        {
+                            TimestampUtc = DateTimeOffset.UtcNow,
+                            AppId = System.IO.Path.GetFileName(appPath),
+                            Destination = spec.RemoteAddress ?? "*",
+                            Port = spec.RemotePort ?? 0,
+                            Protocol = spec.Protocol?.ToString() ?? "IP",
+                            Transport = "WFP",
+                            ReasonCode = "WfpFilterRegistrationFailed",
+                            Explanation = $"Skipped invalid app filter '{spec.Name}': {ex.Message}"
+                        });
+                    }
                 }
 
                 tx.Commit();
@@ -107,7 +127,25 @@ public sealed class RealWfpEnforcer : IDisposable
                 DeleteOverlayFiltersOnlyLocked();
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
-                    RegisterFilterSpecLocked(spec);
+                    try
+                    {
+                        RegisterFilterSpecLocked(spec);
+                    }
+                    catch (Exception ex) when (spec.AppPath != null && !string.IsNullOrWhiteSpace(spec.AppPath) && !spec.IsOverlay)
+                    {
+                        string appPath = spec.AppPath!;
+                        _onBlockedEvent(new BlockedConnectionEventDto
+                        {
+                            TimestampUtc = DateTimeOffset.UtcNow,
+                            AppId = System.IO.Path.GetFileName(appPath),
+                            Destination = spec.RemoteAddress ?? "*",
+                            Port = spec.RemotePort ?? 0,
+                            Protocol = spec.Protocol?.ToString() ?? "IP",
+                            Transport = "WFP",
+                            ReasonCode = "WfpFilterRegistrationFailed",
+                            Explanation = $"Skipped invalid app filter '{spec.Name}': {ex.Message}"
+                        });
+                    }
                 }
                 tx.Commit();
             }
@@ -199,6 +237,32 @@ public sealed class RealWfpEnforcer : IDisposable
             try { _engine.UnregisterFilter(k); } catch { }
         }
         _overlayFilterKeys.Clear();
+
+        foreach (var layer in OverlayLayers)
+        {
+            var keys = new List<Guid>();
+            using (FilterEnumerator en = _engine.EnumerateFilters(false, WfpNextIds.ProviderKey, layer.LayerKey))
+            {
+                foreach (Filter f in en)
+                {
+                    try
+                    {
+                        if (f.SublayerKey == layer.SublayerKey && f.FilterKey != Guid.Empty)
+                        {
+                            keys.Add(f.FilterKey);
+                        }
+                    }
+                    finally
+                    {
+                        f.Dispose();
+                    }
+                }
+            }
+            foreach (Guid k in keys)
+            {
+                try { _engine.UnregisterFilter(k); } catch { }
+            }
+        }
     }
 
     private void DeleteNextFiltersOnlyLocked()
@@ -259,7 +323,19 @@ public sealed class RealWfpEnforcer : IDisposable
 
         if (!string.IsNullOrWhiteSpace(spec.AppPath))
         {
-            conditions.Add(new AppIdFilterCondition(spec.AppPath!, false, true));
+            string appPath = spec.AppPath!.Trim();
+            if (string.Equals(appPath, "System", StringComparison.OrdinalIgnoreCase))
+            {
+                conditions.Add(new AppIdFilterCondition("System", false, false));
+            }
+            else if (TryConvertToKernelDevicePath(appPath, out string kernelPath))
+            {
+                conditions.Add(new AppIdFilterCondition(kernelPath, false, true));
+            }
+            else
+            {
+                conditions.Add(new AppIdFilterCondition(appPath, false, false));
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(spec.RemoteAddress) && IPAddress.TryParse(spec.RemoteAddress, out IPAddress? ip))
@@ -330,6 +406,55 @@ public sealed class RealWfpEnforcer : IDisposable
             ReasonCode = reason,
             Explanation = $"WFP ClassifyDrop filterId={fid}"
         });
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint QueryDosDevice(string lpDeviceName, StringBuilder lpTargetPath, int ucchMax);
+
+    internal static bool TryConvertToKernelDevicePath(string dosPath, out string kernelPath)
+    {
+        kernelPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(dosPath)) return false;
+
+        string trimmed = dosPath.Trim();
+        if (trimmed.StartsWith(@"\device\", StringComparison.OrdinalIgnoreCase))
+        {
+            kernelPath = trimmed.ToLowerInvariant();
+            return true;
+        }
+
+        try
+        {
+            string full = System.IO.Path.GetFullPath(trimmed);
+            if (full.Length < 2 || full[1] != ':') return false;
+
+            string drive = full.Substring(0, 2);
+            var sb = new StringBuilder(512);
+            uint len = QueryDosDevice(drive, sb, sb.Capacity);
+            if (len == 0) return false;
+
+            string devicePrefix = sb.ToString();
+            int nullIdx = devicePrefix.IndexOf('\0');
+            if (nullIdx >= 0) devicePrefix = devicePrefix.Substring(0, nullIdx);
+
+            if (devicePrefix.StartsWith(@"\??\", StringComparison.Ordinal))
+            {
+                string substituted = devicePrefix.Substring(4).TrimEnd('\\') + full.Substring(2);
+                return TryConvertToKernelDevicePath(substituted, out kernelPath);
+            }
+
+            if (!devicePrefix.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            kernelPath = (devicePrefix.TrimEnd('\\') + full.Substring(2)).ToLowerInvariant();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public void Dispose()

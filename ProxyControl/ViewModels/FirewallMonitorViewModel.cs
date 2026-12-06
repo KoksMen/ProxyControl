@@ -177,23 +177,54 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             _ => ProxyControl.Domain.RouteAction.Block
         };
 
-        var matchKind = request.ActionKind is OneClickRuleActionKind.AllowWildcardDomainProxy
+        var isLanOnly = request.ActionKind == OneClickRuleActionKind.AllowLanOnly;
+
+        var destPattern = isAppWide ? "*" : (request.DomainPattern ?? "*").Trim();
+        if (string.IsNullOrWhiteSpace(destPattern)) destPattern = "*";
+
+        ProxyControl.Domain.DestinationMatchKind matchKind;
+        if (isAppWide || destPattern == "*")
+        {
+            matchKind = ProxyControl.Domain.DestinationMatchKind.Any;
+        }
+        else if (request.ActionKind is OneClickRuleActionKind.AllowWildcardDomainProxy
             or OneClickRuleActionKind.AllowWildcardDomainDirect
-            ? ProxyControl.Domain.DestinationMatchKind.WildcardDomain
-            : ProxyControl.Domain.DestinationMatchKind.ExactDomain;
+            || destPattern.StartsWith("*.", StringComparison.Ordinal))
+        {
+            matchKind = ProxyControl.Domain.DestinationMatchKind.WildcardDomain;
+        }
+        else if (ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(destPattern, out _, out var parsedPrefix, out _))
+        {
+            matchKind = parsedPrefix.HasValue
+                ? ProxyControl.Domain.DestinationMatchKind.Cidr
+                : ProxyControl.Domain.DestinationMatchKind.ExactIp;
+        }
+        else
+        {
+            matchKind = ProxyControl.Domain.DestinationMatchKind.ExactDomain;
+        }
 
         var resolvedScopeId = scopeKind == ProxyControl.Domain.RuleScopeKind.App
             ? (FirewallMonitorViewModel.ResolveProcessPath(request.ProcessName, request.ProcessPath) ?? request.ProcessName)
             : null;
+
+        string? targetProfileId = null;
+        if (action == ProxyControl.Domain.RouteAction.Proxy)
+        {
+            targetProfileId = !string.IsNullOrWhiteSpace(doc.DefaultProxyProfileId)
+                ? doc.DefaultProxyProfileId
+                : doc.Profiles.FirstOrDefault(p => p.IsEnabled)?.ProfileId;
+        }
 
         var newRule = new ProxyControl.Domain.PolicyRule(
             RuleId: ruleId,
             ScopeKind: scopeKind,
             ScopeId: resolvedScopeId,
             MatchKind: matchKind,
-            DestinationPattern: isAppWide ? "*" : request.DomainPattern,
-            Decision: new ProxyControl.Domain.RouteDecision(action, null),
-            IsEnabled: true);
+            DestinationPattern: destPattern,
+            Decision: new ProxyControl.Domain.RouteDecision(action, targetProfileId, isLanOnly),
+            IsEnabled: true,
+            Notes: isLanOnly ? "LanOnly" : null);
 
         var updatedRules = doc.Rules.ToList();
         updatedRules.Add(newRule);
@@ -203,7 +234,11 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
         var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
 
         await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await _coordinator.ApplyAndRestartAsync(new ProxyControl.Contracts.PolicyApplyRestartRequestDto(), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var applyResp = await _coordinator.ApplyAndRestartAsync(new ProxyControl.Contracts.PolicyApplyRestartRequestDto(), cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!applyResp.Success && !string.IsNullOrWhiteSpace(applyResp.ErrorMessage))
+        {
+            throw new InvalidOperationException(applyResp.ErrorMessage);
+        }
     }
 
     public async Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)
@@ -216,7 +251,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             Scope = r.ScopeKind == ProxyControl.Domain.RuleScopeKind.App ? (r.ScopeId ?? "App") : "Global",
             Pattern = r.DestinationPattern,
             Action = r.Decision.Action.ToString(),
-            Notes = r.Notes,
+            Notes = r.Decision.LanOnly ? "LanOnly" : r.Notes,
             IsEnabled = r.IsEnabled
         }).ToList();
     }

@@ -263,8 +263,9 @@ public sealed class PolicyEvaluator
                 hasPendingRestart);
         }
 
-        // Level 9: Global default route
-        if (_policy.GlobalDefaultRoute != null)
+        // Level 9: Global default route (only when not in strict Default Deny / BlockAll)
+        if (_policy.ProtectionMode is not (FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll)
+            && _policy.GlobalDefaultRoute != null)
         {
             return FinalizeDecision(_policy.GlobalDefaultRoute, transport, PriorityLevel.GlobalDefault, "global:default", "GlobalDefaultRoute", query, app, hasPendingRestart);
         }
@@ -544,20 +545,22 @@ public sealed class PolicyEvaluator
             IsLanOnly: decision.LanOnly);
     }
 
-    private string? ResolveDefaultProxyProfileId()
+    private string? ResolveDefaultProxyProfileId() => ResolveDefaultProxyProfileId(_policy);
+
+    private static string? ResolveDefaultProxyProfileId(PolicyDocument policy)
     {
-        if (!string.IsNullOrWhiteSpace(_policy.DefaultProxyProfileId))
+        if (!string.IsNullOrWhiteSpace(policy.DefaultProxyProfileId))
         {
-            return _policy.DefaultProxyProfileId;
+            return policy.DefaultProxyProfileId;
         }
 
-        if (_policy.GlobalDefaultRoute?.Action == RouteAction.Proxy
-            && !string.IsNullOrWhiteSpace(_policy.GlobalDefaultRoute.ProfileId))
+        if (policy.GlobalDefaultRoute?.Action == RouteAction.Proxy
+            && !string.IsNullOrWhiteSpace(policy.GlobalDefaultRoute.ProfileId))
         {
-            return _policy.GlobalDefaultRoute.ProfileId;
+            return policy.GlobalDefaultRoute.ProfileId;
         }
 
-        return null;
+        return policy.Profiles.FirstOrDefault(p => p.IsEnabled)?.ProfileId;
     }
 
     private (PolicyRule? Rule, PolicyConflict? Conflict) FindWinningRule(
@@ -794,9 +797,13 @@ public sealed class PolicyEvaluator
         }
 
         // 3. Missing profile references
+        string? defaultProfileId = ResolveDefaultProxyProfileId(policy);
         foreach (PolicyRule rule in policy.Rules.Where(r => r.IsEnabled && r.Decision.Action == RouteAction.Proxy))
         {
-            if (string.IsNullOrWhiteSpace(rule.Decision.ProfileId) || !profiles.ContainsKey(rule.Decision.ProfileId!))
+            string? effectiveProfileId = !string.IsNullOrWhiteSpace(rule.Decision.ProfileId)
+                ? rule.Decision.ProfileId
+                : defaultProfileId;
+            if (string.IsNullOrWhiteSpace(effectiveProfileId) || !profiles.ContainsKey(effectiveProfileId!))
             {
                 conflicts.Add(new PolicyConflict(
                     $"conflict-missing-profile-{rule.RuleId}",

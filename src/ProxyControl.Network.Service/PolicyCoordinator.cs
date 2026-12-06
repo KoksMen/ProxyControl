@@ -499,7 +499,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
             // Step 3: Compile WFP FirewallPlanDto (explicit narrow core rules, loopback rules, LAN-only, BlockOverlay)
             string? resolvedCoreExe = coreExe ?? FindCoreExecutable(coreExeName);
-            FirewallPlanDto fwPlan = CompileFirewallPlan(candidate, simulateFirewallFailure, resolvedCoreExe);
+            FirewallPlanDto fwPlan = CompileFirewallPlan(
+                candidate,
+                simulateFirewallFailure,
+                resolvedCoreExe,
+                coreInternalMixedPort: _coreInternalMixedPort);
 
             IpcResponse fwResp = await _firewallClient.SendAsync(
                 IpcCommands.FirewallApplyPlan,
@@ -523,6 +527,9 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
                 return (false, IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
             }
+
+            _diagnostics.Record("Info", "PolicyCoordinator", correlationId,
+                $"Applying gen={targetGen} ProtectionMode={candidate.ProtectionMode} ListMode={candidate.ListMode} Transport={candidate.GlobalTransportMode} Core={activeCore} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} FwSuccess={fwResp.Success} FwOffline={fwOffline} FwError={fwResp.ErrorCode}");
 
             if (fwOffline)
             {
@@ -725,7 +732,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         PolicyDocument policy,
         bool simulateFailure,
         string? activeCoreExePath = null,
-        IReadOnlyList<SystemExceptionKind>? enabledSystemExceptions = null)
+        IReadOnlyList<SystemExceptionKind>? enabledSystemExceptions = null,
+        int? coreInternalMixedPort = null,
+        string? proxyControlExePath = null,
+        Func<string, System.Net.IPAddress[]>? hostResolver = null)
     {
         var rules = new List<FirewallRuleEntryDto>();
         string coreAppPath = !string.IsNullOrWhiteSpace(activeCoreExePath)
@@ -735,18 +745,59 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         // Explicit narrow rules for own cores to enabled proxy upstream endpoints ONLY (Section 10.6 — no hidden allow-all!)
         foreach (ProxyProfile profile in policy.Profiles.Where(p => p.IsEnabled && !string.IsNullOrWhiteSpace(p.Host)))
         {
-            string destination = FormatCoreUpstreamDestination(profile.Host, profile.Port);
-            rules.Add(new FirewallRuleEntryDto
+            string host = profile.Host.Trim();
+            if (System.Net.IPAddress.TryParse(host, out _))
             {
-                RuleId = $"core-upstream-{profile.ProfileId}",
-                Action = FirewallRuleAction.Allow,
-                ScopeKind = FirewallRuleScopeKind.App,
-                AppPathOrId = coreAppPath,
-                DestinationPattern = destination,
-                NetworkZone = FirewallNetworkZone.Internet,
-                IsCoreBootstrapRule = true,
-                Reason = $"Explicit narrow upstream allow for profile '{profile.Name}'"
-            });
+                string destination = FormatCoreUpstreamDestination(host, profile.Port);
+                rules.Add(new FirewallRuleEntryDto
+                {
+                    RuleId = $"core-upstream-{profile.ProfileId}",
+                    Action = FirewallRuleAction.Allow,
+                    ScopeKind = FirewallRuleScopeKind.App,
+                    AppPathOrId = coreAppPath,
+                    DestinationPattern = destination,
+                    NetworkZone = FirewallNetworkZone.Internet,
+                    IsCoreBootstrapRule = true,
+                    Reason = $"Explicit narrow upstream allow for profile '{profile.Name}'"
+                });
+            }
+            else
+            {
+                System.Net.IPAddress[] resolvedIps = ResolveHostAddressesSafe(host, hostResolver);
+                if (resolvedIps.Length > 0)
+                {
+                    for (int i = 0; i < resolvedIps.Length; i++)
+                    {
+                        string ipDest = FormatCoreUpstreamDestination(resolvedIps[i].ToString(), profile.Port);
+                        rules.Add(new FirewallRuleEntryDto
+                        {
+                            RuleId = i == 0 ? $"core-upstream-{profile.ProfileId}" : $"core-upstream-{profile.ProfileId}-{i}",
+                            Action = FirewallRuleAction.Allow,
+                            ScopeKind = FirewallRuleScopeKind.App,
+                            AppPathOrId = coreAppPath,
+                            DestinationPattern = ipDest,
+                            NetworkZone = FirewallNetworkZone.Internet,
+                            IsCoreBootstrapRule = true,
+                            Reason = $"Resolved upstream IP allow for profile '{profile.Name}' ({host})"
+                        });
+                    }
+                }
+                else
+                {
+                    string destination = FormatCoreUpstreamDestination(host, profile.Port);
+                    rules.Add(new FirewallRuleEntryDto
+                    {
+                        RuleId = $"core-upstream-{profile.ProfileId}",
+                        Action = FirewallRuleAction.Allow,
+                        ScopeKind = FirewallRuleScopeKind.App,
+                        AppPathOrId = coreAppPath,
+                        DestinationPattern = destination,
+                        NetworkZone = FirewallNetworkZone.Internet,
+                        IsCoreBootstrapRule = true,
+                        Reason = $"Explicit narrow upstream allow for profile '{profile.Name}'"
+                    });
+                }
+            }
         }
 
         // Explicit narrow loopback proxy & DNS endpoint rules (replaces TinyWall blanket IS_LOOPBACK bypass)
@@ -774,15 +825,60 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             Reason = "Local DNS proxy endpoint"
         });
 
+        string? resolvedProxyControlExe = !string.IsNullOrWhiteSpace(proxyControlExePath)
+            ? proxyControlExePath
+            : Environment.ProcessPath;
+        if (coreInternalMixedPort is >= 1 and <= 65535
+            && !string.IsNullOrWhiteSpace(resolvedProxyControlExe)
+            && Path.IsPathRooted(resolvedProxyControlExe))
+        {
+            rules.Add(new FirewallRuleEntryDto
+            {
+                RuleId = "loopback-core-mixed",
+                Action = FirewallRuleAction.Allow,
+                ScopeKind = FirewallRuleScopeKind.App,
+                AppPathOrId = resolvedProxyControlExe,
+                DestinationPattern = $"127.0.0.1:{coreInternalMixedPort.Value}",
+                NetworkZone = FirewallNetworkZone.Loopback,
+                IsLoopbackProxyRule = true,
+                Reason = "ProxyControl local forwarding to managed core mixed port"
+            });
+        }
+
         // User policy rules
         foreach (PolicyRule r in policy.Rules.Where(r => r.IsEnabled))
         {
+            if (r.ScopeKind == RuleScopeKind.Group)
+            {
+                if (string.IsNullOrWhiteSpace(r.ScopeId)) continue;
+                foreach (AppPolicyEntry app in policy.Apps.Where(a =>
+                    a.PoliticalParentGroupIds.Any(gid => string.Equals(gid, r.ScopeId, StringComparison.OrdinalIgnoreCase))))
+                {
+                    string appTarget = ResolveRuleAppPath(app.AppId, policy) ?? app.AppId;
+                    rules.Add(new FirewallRuleEntryDto
+                    {
+                        RuleId = $"{r.RuleId}@{app.AppId}",
+                        Action = r.Decision.Action == RouteAction.Block ? FirewallRuleAction.Block : FirewallRuleAction.Allow,
+                        ScopeKind = FirewallRuleScopeKind.App,
+                        AppPathOrId = appTarget,
+                        DestinationPattern = r.DestinationPattern,
+                        NetworkZone = r.Decision.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
+                        Reason = $"User group rule {r.RuleId} ({r.Decision.Action})"
+                    });
+                }
+                continue;
+            }
+
+            string? scopeAppPath = r.ScopeKind == RuleScopeKind.App
+                ? ResolveRuleAppPath(r.ScopeId, policy)
+                : r.ScopeId;
+
             rules.Add(new FirewallRuleEntryDto
             {
                 RuleId = r.RuleId,
                 Action = r.Decision.Action == RouteAction.Block ? FirewallRuleAction.Block : FirewallRuleAction.Allow,
                 ScopeKind = MapScopeKind(r.ScopeKind),
-                AppPathOrId = r.ScopeId,
+                AppPathOrId = scopeAppPath,
                 DestinationPattern = r.DestinationPattern,
                 NetworkZone = r.Decision.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
                 Reason = $"User rule {r.RuleId} ({r.Decision.Action})"
@@ -803,6 +899,66 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             Rules = rules,
             BlockOverlayRules = CompileBlockOverlays(policy.BlockOverlays)
         };
+    }
+
+    private static System.Net.IPAddress[] ResolveHostAddressesSafe(string host, Func<string, System.Net.IPAddress[]>? resolver)
+    {
+        try
+        {
+            System.Net.IPAddress[] ips = resolver != null
+                ? resolver(host)
+                : System.Net.Dns.GetHostAddresses(host);
+            return ips.Distinct().ToArray();
+        }
+        catch
+        {
+            return Array.Empty<System.Net.IPAddress>();
+        }
+    }
+
+    private static string? ResolveRuleAppPath(string? scopeId, PolicyDocument policy)
+    {
+        if (string.IsNullOrWhiteSpace(scopeId)) return scopeId;
+        string trimmed = scopeId.Trim();
+        if (Path.IsPathRooted(trimmed)) return trimmed;
+
+        string targetFileName = trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? trimmed
+            : trimmed + ".exe";
+
+        AppPolicyEntry? matchedApp = policy.Apps.FirstOrDefault(a =>
+            Path.IsPathRooted(a.AppId) && string.Equals(Path.GetFileName(a.AppId), targetFileName, StringComparison.OrdinalIgnoreCase));
+        if (matchedApp != null) return matchedApp.AppId;
+
+        string baseCandidate = Path.Combine(AppContext.BaseDirectory, targetFileName);
+        if (File.Exists(baseCandidate)) return baseCandidate;
+
+        string coresCandidate = Path.Combine(AppContext.BaseDirectory, "cores", targetFileName);
+        if (File.Exists(coresCandidate)) return coresCandidate;
+
+        try
+        {
+            string baseName = Path.GetFileNameWithoutExtension(targetFileName);
+            foreach (System.Diagnostics.Process proc in System.Diagnostics.Process.GetProcessesByName(baseName))
+            {
+                try
+                {
+                    string? fn = proc.MainModule?.FileName;
+                    if (!string.IsNullOrWhiteSpace(fn) && Path.IsPathRooted(fn))
+                    {
+                        return fn;
+                    }
+                }
+                catch { }
+                finally
+                {
+                    proc.Dispose();
+                }
+            }
+        }
+        catch { }
+
+        return trimmed;
     }
 
     private static SystemExceptionKind MapSystemException(FirewallSystemException ex) => ex switch

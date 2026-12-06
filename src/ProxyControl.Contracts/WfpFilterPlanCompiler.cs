@@ -245,18 +245,21 @@ public static class WfpFilterPlanCompiler
             {
                 foreach (WfpLayerKind layer in OutboundCoreLayers)
                 {
-                    compiled.Filters.Add(new WfpFilterSpec
+                    foreach (WfpIpProtocol proto in new[] { WfpIpProtocol.Udp, WfpIpProtocol.Tcp })
                     {
-                        Layer = layer,
-                        Name = $"PCN SystemException DNS Out UDP:53 ({layer})",
-                        Reason = "SystemExceptionDns",
-                        Action = FirewallRuleAction.Allow,
-                        Weight = WeightSystemException,
-                        Persistent = true,
-                        BootTime = false,
-                        Protocol = WfpIpProtocol.Udp,
-                        RemotePort = 53
-                    });
+                        compiled.Filters.Add(new WfpFilterSpec
+                        {
+                            Layer = layer,
+                            Name = $"PCN SystemException DNS Out {proto}:53 ({layer})",
+                            Reason = "SystemExceptionDns",
+                            Action = FirewallRuleAction.Allow,
+                            Weight = WeightSystemException,
+                            Persistent = true,
+                            BootTime = false,
+                            Protocol = proto,
+                            RemotePort = 53
+                        });
+                    }
                 }
             }
         }
@@ -277,6 +280,12 @@ public static class WfpFilterPlanCompiler
             ? WeightBlockOverlay
             : (action == FirewallRuleAction.Block ? WeightBlockRule : WeightAllowRule);
 
+        if (rule.ScopeKind == FirewallRuleScopeKind.Group)
+        {
+            // Group rules must be expanded to App rules by PolicyCoordinator; never widen to Global.
+            return;
+        }
+
         bool isAppScoped = rule.ScopeKind == FirewallRuleScopeKind.App;
         string? validatedAppPath = null;
         if (isAppScoped)
@@ -285,16 +294,15 @@ public static class WfpFilterPlanCompiler
                 || !Path.IsPathRooted(rule.AppPathOrId)
                 || !fileExists(rule.AppPathOrId!))
             {
-                if (rule.IsCoreBootstrapRule)
+                compiled.Diagnostics.Add(new WfpRuleDiagnostic
                 {
-                    compiled.Diagnostics.Add(new WfpRuleDiagnostic
-                    {
-                        RuleId = rule.RuleId,
-                        Code = "CoreRuleInvalidAppPath",
-                        Message = $"Core bootstrap rule '{rule.RuleId}' requires an existing rooted executable path, got '{rule.AppPathOrId ?? string.Empty}'.",
-                        IsError = true
-                    });
-                }
+                    RuleId = rule.RuleId,
+                    Code = rule.IsCoreBootstrapRule ? "CoreRuleInvalidAppPath" : "UserAppRuleSkippedInvalidPath",
+                    Message = rule.IsCoreBootstrapRule
+                        ? $"Core bootstrap rule '{rule.RuleId}' requires an existing rooted executable path, got '{rule.AppPathOrId ?? string.Empty}'."
+                        : $"App rule '{rule.RuleId}' skipped in WFP because path '{rule.AppPathOrId ?? string.Empty}' is not rooted or does not exist.",
+                    IsError = rule.IsCoreBootstrapRule
+                });
                 return;
             }
 
@@ -323,16 +331,15 @@ public static class WfpFilterPlanCompiler
         }
         else if (!TryParseEndpointOrCidr(dest, out parsedIp, out cidrPrefix, out port))
         {
-            if (rule.IsCoreBootstrapRule)
+            compiled.Diagnostics.Add(new WfpRuleDiagnostic
             {
-                compiled.Diagnostics.Add(new WfpRuleDiagnostic
-                {
-                    RuleId = rule.RuleId,
-                    Code = "CoreRuleInvalidDestination",
-                    Message = $"Core bootstrap rule '{rule.RuleId}' has non-IP/CIDR destination '{dest}' and cannot be compiled into a narrow WFP rule.",
-                    IsError = true
-                });
-            }
+                RuleId = rule.RuleId,
+                Code = rule.IsCoreBootstrapRule ? "CoreRuleInvalidDestination" : "UserRuleDomainOnlySkippedInWfp",
+                Message = rule.IsCoreBootstrapRule
+                    ? $"Core bootstrap rule '{rule.RuleId}' has non-IP/CIDR destination '{dest}' and cannot be compiled into a narrow WFP rule."
+                    : $"Rule '{rule.RuleId}' targets domain/non-IP '{dest}' which cannot be enforced directly in WFP IP layers.",
+                IsError = rule.IsCoreBootstrapRule
+            });
             return;
         }
 

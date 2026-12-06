@@ -211,7 +211,7 @@ public static class SingBoxConfigGenerator
 
         if (policy != null)
         {
-            foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled))
+            foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
             {
                 string outboundTag = pRule.Decision.Action switch
                 {
@@ -229,15 +229,17 @@ public static class SingBoxConfigGenerator
 
         string finalOutbound = policy == null
             ? "proxy"
-            : policy.GlobalDefaultRoute?.Action switch
-            {
-                RouteAction.Direct => "direct",
-                RouteAction.Proxy => !string.IsNullOrWhiteSpace(policy.GlobalDefaultRoute.ProfileId)
-                    && profileTagMap.TryGetValue(policy.GlobalDefaultRoute.ProfileId!, out string? defTag)
-                        ? defTag
-                        : "proxy",
-                _ => "block" // Default deny — never hidden Direct fallback
-            };
+            : policy.ProtectionMode is FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll
+                ? "block"
+                : policy.GlobalDefaultRoute?.Action switch
+                {
+                    RouteAction.Direct => "direct",
+                    RouteAction.Proxy => !string.IsNullOrWhiteSpace(policy.GlobalDefaultRoute.ProfileId)
+                        && profileTagMap.TryGetValue(policy.GlobalDefaultRoute.ProfileId!, out string? defTag)
+                            ? defTag
+                            : "proxy",
+                    _ => "block" // Default deny — never hidden Direct fallback
+                };
 
         var root = new JsonObject
         {
@@ -331,6 +333,25 @@ public static class SingBoxConfigGenerator
 
         rule["outbound"] = outboundTag;
         return rule;
+    }
+
+    private static int GetRulePriorityRank(PolicyRule rule)
+    {
+        int actionTie = rule.Decision.Action == RouteAction.Block ? 0 : 1;
+        int level = (rule.ScopeKind, rule.MatchKind, rule.Decision.Action) switch
+        {
+            (RuleScopeKind.App, DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp, _) => 20,
+            (RuleScopeKind.App, DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr, _) => 30,
+            (RuleScopeKind.Global, _, RouteAction.Block) => 40,
+            (RuleScopeKind.App, DestinationMatchKind.Any, _) => 50,
+            (RuleScopeKind.Group, not DestinationMatchKind.Any, _) => 60,
+            (RuleScopeKind.Group, DestinationMatchKind.Any, _) => 70,
+            (RuleScopeKind.Global, DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp, _) => 80,
+            (RuleScopeKind.Global, DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr, _) => 82,
+            (RuleScopeKind.Global, DestinationMatchKind.Any, _) => 84,
+            _ => 90
+        };
+        return level * 10 + actionTie;
     }
 
     public static JsonObject BuildOutbound(ProxyProfile profile, string tag)

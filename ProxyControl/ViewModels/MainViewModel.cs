@@ -3462,7 +3462,8 @@ namespace ProxyControl.ViewModels
             if (doc?.Rules == null) return;
             var savedList = doc.Rules
                 .Where(r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
-                    || r.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase))
+                    || r.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
+                    || r.RuleId.StartsWith("essential-", StringComparison.OrdinalIgnoreCase))
                 .Select(r => new SavedFirewallRule
                 {
                     RuleId = r.RuleId,
@@ -3472,6 +3473,7 @@ namespace ProxyControl.ViewModels
                     DestinationPattern = r.DestinationPattern,
                     Action = r.Decision.Action.ToString(),
                     ProxyId = r.Decision.ProfileId,
+                    LanOnly = r.Decision.LanOnly,
                     IsEnabled = r.IsEnabled,
                     Notes = r.Notes
                 })
@@ -4143,11 +4145,16 @@ namespace ProxyControl.ViewModels
                 Rules = rules,
                 EnabledSystemExceptions = exceptions.ToList()
             };
+            SyncFirewallRulesToConfig(updated);
             await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
             {
                 PolicyJson = JsonSerializer.Serialize(updated, CoordinatorJsonOptions)
             });
-            await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
+            var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
+            if (!applyResp.Success && !string.IsNullOrWhiteSpace(applyResp.ErrorMessage))
+            {
+                throw new InvalidOperationException(applyResp.ErrorMessage);
+            }
         }
 
         private async Task EnsureFirewallServiceRunningAsync()
@@ -6548,16 +6555,18 @@ namespace ProxyControl.ViewModels
                         string pattern = NormalizeUiHostPattern(host);
                         DestinationMatchKind matchKind = pattern == "*"
                             ? DestinationMatchKind.Any
-                            : pattern.Contains('/')
-                                ? DestinationMatchKind.Cidr
-                                : System.Net.IPAddress.TryParse(pattern, out _)
-                                    ? DestinationMatchKind.ExactIp
-                                    : DestinationMatchKind.WildcardDomain;
+                            : ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(pattern, out _, out var cidrPrefix, out _)
+                                ? (cidrPrefix.HasValue ? DestinationMatchKind.Cidr : DestinationMatchKind.ExactIp)
+                                : DestinationMatchKind.WildcardDomain;
+
+                        string? scopeTarget = isGlobal
+                            ? null
+                            : (FirewallMonitorViewModel.ResolveProcessPath(app.Trim(), null) ?? app.Trim());
 
                         mappedRules.Add(new PolicyRule(
                             RuleId: $"ui-{config.CurrentMode}-{idx}-{app}-{pattern}",
                             ScopeKind: isGlobal ? RuleScopeKind.Global : RuleScopeKind.App,
-                            ScopeId: isGlobal ? null : app.Trim(),
+                            ScopeId: scopeTarget,
                             MatchKind: matchKind,
                             DestinationPattern: pattern,
                             Decision: decision,
@@ -6578,7 +6587,8 @@ namespace ProxyControl.ViewModels
             foreach (PolicyRule existingFwRule in baseDoc.Rules)
             {
                 if (existingFwRule.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
-                    || existingFwRule.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase))
+                    || existingFwRule.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
+                    || existingFwRule.RuleId.StartsWith("essential-", StringComparison.OrdinalIgnoreCase))
                 {
                     if (seenFwIds.Add(existingFwRule.RuleId))
                     {
@@ -6604,7 +6614,7 @@ namespace ProxyControl.ViewModels
                         ScopeId: saved.ScopeId,
                         MatchKind: matchKind,
                         DestinationPattern: saved.DestinationPattern,
-                        Decision: new RouteDecision(routeAction, saved.ProxyId),
+                        Decision: new RouteDecision(routeAction, saved.ProxyId, saved.LanOnly),
                         IsEnabled: saved.IsEnabled,
                         Notes: saved.Notes));
                 }

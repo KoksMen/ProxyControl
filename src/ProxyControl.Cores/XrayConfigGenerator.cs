@@ -207,7 +207,7 @@ public static class XrayConfigGenerator
 
         if (policy != null)
         {
-            foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled))
+            foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
             {
                 string outboundTag = ResolveOutboundTag(pRule.Decision, profileTagMap, "block");
                 JsonObject? rule = BuildXrayRouteRule(pRule.ScopeKind, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly);
@@ -217,7 +217,9 @@ public static class XrayConfigGenerator
 
         string finalOutbound = policy == null
             ? "proxy"
-            : ResolveOutboundTag(policy.GlobalDefaultRoute, profileTagMap, "block");
+            : policy.ProtectionMode is FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll
+                ? "block"
+                : ResolveOutboundTag(policy.GlobalDefaultRoute, profileTagMap, "block");
 
         routingRules.Add(new JsonObject
         {
@@ -417,6 +419,22 @@ public static class XrayConfigGenerator
         }
 
         return rule;
+    }
+
+    private static int GetRulePriorityRank(PolicyRule rule)
+    {
+        int actionTie = rule.Decision.Action == RouteAction.Block ? 0 : 1;
+        int level = (rule.ScopeKind, rule.MatchKind, rule.Decision.Action) switch
+        {
+            (RuleScopeKind.Global, DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp, RouteAction.Block) => 40,
+            (RuleScopeKind.Global, DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr, RouteAction.Block) => 42,
+            (RuleScopeKind.Global, DestinationMatchKind.Any, RouteAction.Block) => 44,
+            (RuleScopeKind.Global, DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp, _) => 80,
+            (RuleScopeKind.Global, DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr, _) => 82,
+            (RuleScopeKind.Global, DestinationMatchKind.Any, _) => 84,
+            _ => 90
+        };
+        return level * 10 + actionTie;
     }
 
     private static JsonObject BuildSocksOrHttpOutbound(ProxyProfile profile, string tag, string protocol)
