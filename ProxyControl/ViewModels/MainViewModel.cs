@@ -4052,10 +4052,16 @@ namespace ProxyControl.ViewModels
                     : $"{action} ProxyControl.Firewall.Service";
 
                 var exitCode = await RunScAsync(args).ConfigureAwait(false);
-                if (register && exitCode == 0)
+                if (register && (exitCode == 0 || exitCode == 1073))
                 {
+                    if (exitCode == 1073)
+                    {
+                        await RunScAsync($"config ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand").ConfigureAwait(false);
+                    }
                     var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
-                    FirewallServiceStatusText = startCode == 0 ? "Registered & Running" : $"Registered (start code {startCode})";
+                    FirewallServiceStatusText = startCode == 0 || startCode == 1056
+                        ? "Running"
+                        : $"Registered (start code {startCode})";
                 }
                 else
                 {
