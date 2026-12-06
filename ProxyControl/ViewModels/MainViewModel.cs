@@ -33,6 +33,7 @@ namespace ProxyControl.ViewModels
         private readonly INetworkCoordinator _networkCoordinator;
         public SubscriptionsViewModel SubscriptionsVm { get; }
         public RulesNextViewModel RulesNextVm { get; }
+        public FirewallMonitorViewModel FirewallMonitorVm { get; }
         private readonly TcpProxyService _proxyService;
         private readonly DnsProxyService _dnsProxyService;
         private readonly TunService _tunService;
@@ -280,6 +281,11 @@ namespace ProxyControl.ViewModels
 
         public async Task NavigateToViewAsync(string view)
         {
+            if (string.Equals(view, "FirewallMonitor", StringComparison.Ordinal))
+            {
+                _ = RefreshWfpBlockedEventsAsync();
+                _ = FirewallMonitorVm.LoadActiveRulesAsync();
+            }
             if (_currentView == view) return;
 
             if (view == "Logs")
@@ -2269,6 +2275,16 @@ namespace ProxyControl.ViewModels
             SubscriptionsVm = new SubscriptionsViewModel(_networkCoordinator);
             SubscriptionsVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
             RulesNextVm = new RulesNextViewModel(_networkCoordinator);
+            FirewallMonitorVm = new FirewallMonitorViewModel(
+                new CoordinatorFirewallMonitorRuleApplier(_networkCoordinator),
+                EnsureFirewallServiceRunningAsync,
+                RefreshWfpBlockedEventsAsync,
+                evt => OpenRuleModal(new ConnectionLog
+                {
+                    ProcessName = evt.ProcessName,
+                    ProcessPath = evt.ProcessPath,
+                    Host = evt.Destination
+                }));
             _ = LoadSubscriptionsOnStartupAsync();
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
@@ -3716,7 +3732,13 @@ namespace ProxyControl.ViewModels
         public string FirewallServiceStatusText
         {
             get => _firewallServiceStatusText;
-            set { _firewallServiceStatusText = value; OnPropertyChanged(); }
+            set
+            {
+                _firewallServiceStatusText = value;
+                OnPropertyChanged();
+                var isRunning = value?.Contains("Running", StringComparison.OrdinalIgnoreCase) == true;
+                FirewallMonitorVm?.UpdateFirewallServiceStatus(isRunning, value ?? string.Empty);
+            }
         }
 
         private bool _keepWfpOnExit;
@@ -4053,6 +4075,17 @@ namespace ProxyControl.ViewModels
                         });
                     }
 
+                    FirewallMonitorVm.ReplaceWfpEvents(events.Select(evt => new FirewallMonitorEvent
+                    {
+                        TimestampUtc = evt.TimestampUtc,
+                        ProcessName = string.IsNullOrWhiteSpace(evt.AppId) ? "System" : evt.AppId,
+                        Destination = evt.Destination,
+                        Port = evt.Port,
+                        Transport = MonitorTransport.Wfp,
+                        Decision = MonitorDecision.BlockedWfp,
+                        RuleIdOrReason = string.IsNullOrWhiteSpace(evt.Explanation) ? evt.ReasonCode : $"{evt.ReasonCode}: {evt.Explanation}"
+                    }));
+
                     RefreshConnectionLogFilters();
                 });
             }
@@ -4132,10 +4165,53 @@ namespace ProxyControl.ViewModels
             {
                 Interlocked.Decrement(ref _pendingConnectionLogCount);
                 Logs.Insert(0, log);
+                FirewallMonitorVm.IngestEvent(MapConnectionLogToMonitorEvent(log));
                 processed++;
             }
 
             while (Logs.Count > 2500) Logs.RemoveAt(Logs.Count - 1);
+        }
+
+        private static FirewallMonitorEvent MapConnectionLogToMonitorEvent(ConnectionLog log)
+        {
+            var host = log.Host ?? string.Empty;
+            var port = 0;
+            var lastColon = host.LastIndexOf(':');
+            if (lastColon > 0 && int.TryParse(host[(lastColon + 1)..], out var parsedPort))
+            {
+                port = parsedPort;
+                host = host[..lastColon];
+            }
+
+            var result = log.Result ?? string.Empty;
+            var transport = log.IsWfpBlocked
+                ? MonitorTransport.Wfp
+                : result.Contains("TUN", StringComparison.OrdinalIgnoreCase)
+                    ? MonitorTransport.Tun
+                    : MonitorTransport.Proxy;
+
+            var decision = log.IsWfpBlocked
+                ? MonitorDecision.BlockedWfp
+                : result.Contains("DefaultDeny", StringComparison.OrdinalIgnoreCase)
+                    ? MonitorDecision.BlockedDefaultDeny
+                    : result.Contains("Block", StringComparison.OrdinalIgnoreCase)
+                        ? MonitorDecision.BlockedRule
+                        : result.Contains("Direct", StringComparison.OrdinalIgnoreCase)
+                            ? MonitorDecision.AllowedDirect
+                            : MonitorDecision.AllowedProxy;
+
+            return new FirewallMonitorEvent
+            {
+                TimestampUtc = DateTimeOffset.Now,
+                ProcessName = string.IsNullOrWhiteSpace(log.ProcessName) ? "System" : log.ProcessName,
+                ProcessPath = log.ProcessPath ?? string.Empty,
+                AppIcon = log.AppIcon,
+                Destination = host,
+                Port = port,
+                Transport = transport,
+                Decision = decision,
+                RuleIdOrReason = !string.IsNullOrWhiteSpace(log.BlockReason) ? log.BlockReason : result
+            };
         }
 
         private void OnMonitorConnectionCreated(ConnectionHistoryItem connection) =>
@@ -6151,10 +6227,14 @@ namespace ProxyControl.ViewModels
 
             return baseDoc with
             {
-                // Until T07 adds the Firewall Mode UI (Normal/AllowOutgoing/BlockAll/Disabled) and Allowed Apps list,
-                // keep v3.5.0 UI-generated policies in AllowOutgoing when no explicit Firewall apps are configured yet
-                // so changing port or adding proxy rules doesn't lock out the browser without a Firewall UI toggle.
-                ProtectionMode = baseDoc.Apps.Count > 0 ? baseDoc.ProtectionMode : FirewallProtectionMode.AllowOutgoing,
+                ProtectionMode = SelectedFirewallMode switch
+                {
+                    FirewallMode.Normal => FirewallProtectionMode.Normal,
+                    FirewallMode.BlockAll => FirewallProtectionMode.BlockAll,
+                    FirewallMode.AllowOutgoing => FirewallProtectionMode.AllowOutgoing,
+                    FirewallMode.Disabled => FirewallProtectionMode.Disabled,
+                    _ => FirewallProtectionMode.Normal
+                },
                 GlobalTransportMode = RoutingMode switch
                 {
                     ProxyRoutingMode.Tun => TransportMode.TunOnly,

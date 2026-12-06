@@ -2209,6 +2209,11 @@
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Logs', Mode=OneWay}" />
                         <RadioButton
                             Command="{Binding NavigateCommand}"
+                            CommandParameter="FirewallMonitor"
+                            Content="🛡️ Firewall"
+                            IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='FirewallMonitor', Mode=OneWay}" />
+                        <RadioButton
+                            Command="{Binding NavigateCommand}"
                             CommandParameter="Settings"
                             Content="⚙️ Settings"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Settings', Mode=OneWay}" />
@@ -5879,6 +5884,10 @@
                                 </Grid>
                             </Border>
                         </Grid>
+                    </TabItem>
+
+                    <TabItem Header="FIREWALL MONITOR" Tag="FirewallMonitor">
+                        <views:FirewallMonitorView DataContext="{Binding FirewallMonitorVm}" />
                     </TabItem>
 
                     <!--  App Logs Tab - Shows application events, WebRTC blocks, errors  -->
