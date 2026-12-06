@@ -2333,7 +2333,8 @@ namespace ProxyControl.ViewModels
                         await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
                         await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
                     }
-                });
+                },
+                AllowFirewallEssentialsAsync);
 
             var fwTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             fwTimer.Tick += (_, _) =>
@@ -4038,6 +4039,12 @@ namespace ProxyControl.ViewModels
 
         private async Task ManageFirewallServiceAsync(bool register)
         {
+            if (register)
+            {
+                await EnsureFirewallServiceRunningAsync().ConfigureAwait(false);
+                return;
+            }
+
             try
             {
                 if (!register)
@@ -4078,62 +4085,82 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private async Task AllowFirewallEssentialsAsync()
+        {
+            string baseDir = AppContext.BaseDirectory;
+            string proxyControlExe = !string.IsNullOrWhiteSpace(Environment.ProcessPath)
+                ? Environment.ProcessPath!
+                : Path.Combine(baseDir, "ProxyControl.exe");
+
+            string? ResolveCoreExe(string fileName)
+            {
+                string inCores = Path.Combine(baseDir, "cores", fileName);
+                if (File.Exists(inCores)) return inCores;
+                string inBase = Path.Combine(baseDir, fileName);
+                return File.Exists(inBase) ? inBase : null;
+            }
+
+            var essentialApps = new List<(string RuleId, string AppPath)>();
+            if (File.Exists(proxyControlExe))
+            {
+                essentialApps.Add(("essential-proxycontrol", proxyControlExe));
+            }
+            if (ResolveCoreExe("sing-box.exe") is string singBoxExe)
+            {
+                essentialApps.Add(("essential-sing-box", singBoxExe));
+            }
+            if (ResolveCoreExe("xray.exe") is string xrayExe)
+            {
+                essentialApps.Add(("essential-xray", xrayExe));
+            }
+
+            PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync();
+            PolicyDocument baseDoc = !string.IsNullOrWhiteSpace(currentState.DraftPolicyJson)
+                ? JsonSerializer.Deserialize<PolicyDocument>(currentState.DraftPolicyJson, CoordinatorJsonOptions) ?? PolicyDocument.CreateEmpty()
+                : PolicyDocument.CreateEmpty();
+
+            var rules = baseDoc.Rules.ToList();
+            foreach (var (ruleId, appPath) in essentialApps)
+            {
+                rules.RemoveAll(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase));
+                rules.Add(new PolicyRule(
+                    ruleId,
+                    RuleScopeKind.App,
+                    appPath,
+                    DestinationMatchKind.Any,
+                    "*",
+                    new RouteDecision(RouteAction.Direct, null, false)));
+            }
+
+            var exceptions = new HashSet<FirewallSystemException>(
+                baseDoc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>())
+            {
+                FirewallSystemException.Dns,
+                FirewallSystemException.Dhcp
+            };
+            PolicyDocument updated = baseDoc with
+            {
+                Rules = rules,
+                EnabledSystemExceptions = exceptions.ToList()
+            };
+            await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+            {
+                PolicyJson = JsonSerializer.Serialize(updated, CoordinatorJsonOptions)
+            });
+            await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
+        }
+
         private async Task EnsureFirewallServiceRunningAsync()
         {
             try
             {
-                var psi = new ProcessStartInfo("sc.exe", "query ProxyControl.Firewall.Service")
-                {
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    CreateNoWindow = true
-                };
-                using var proc = Process.Start(psi);
-                if (proc == null) return;
-                var output = await proc.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
-                await proc.WaitForExitAsync().ConfigureAwait(false);
-
-                if (proc.ExitCode != 0)
-                {
-                    var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
-                    if (!File.Exists(serviceExe))
-                    {
-                        FirewallServiceStatusText = "Service EXE not found";
-                        return;
-                    }
-
-                    var createCode = await RunScAsync($"create ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand").ConfigureAwait(false);
-                    if (createCode == 1073)
-                    {
-                        await RunScAsync($"config ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand").ConfigureAwait(false);
-                        var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
-                        FirewallServiceStatusText = startCode == 0 || startCode == 1056
-                            ? "Running"
-                            : $"Registered (start code {startCode})";
-                    }
-                    else if (createCode == 0)
-                    {
-                        var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
-                        FirewallServiceStatusText = startCode == 0 || startCode == 1056
-                            ? "Registered & Running"
-                            : $"Registered (start code {startCode})";
-                    }
-                    else
-                    {
-                        FirewallServiceStatusText = $"Auto-register failed (code {createCode})";
-                    }
-                }
-                else if (output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
-                {
-                    var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
-                    FirewallServiceStatusText = startCode == 0 || startCode == 1056
-                        ? "Running"
-                        : $"Stopped (start code {startCode})";
-                }
-                else if (output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
-                {
-                    FirewallServiceStatusText = "Running";
-                }
+                var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
+                var isAdmin = SystemProxyHelper.IsAdministrator();
+                var status = await FirewallServiceInstaller.EnsureRunningAsync(
+                    new ProcessScRunner(),
+                    serviceExe,
+                    isAdmin).ConfigureAwait(false);
+                FirewallServiceStatusText = status;
             }
             catch (Exception ex)
             {

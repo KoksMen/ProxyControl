@@ -118,6 +118,8 @@ public static class FirewallServiceInstaller
         fileExists ??= File.Exists;
         var query = await sc.RunAsync($"query {ServiceName}").ConfigureAwait(false);
 
+        var binPath = BuildBinPath(serviceExePath);
+
         if (query.ExitCode != 0)
         {
             if (!fileExists(serviceExePath))
@@ -125,7 +127,6 @@ public static class FirewallServiceInstaller
                 return "Service EXE not found";
             }
 
-            var binPath = $"\\\"{serviceExePath}\\\" --enable-wfp";
             var create = await sc.RunAsync($"create {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
             if (create.ExitCode == 1073)
             {
@@ -145,7 +146,7 @@ public static class FirewallServiceInstaller
         var qc = await sc.RunAsync($"qc {ServiceName}").ConfigureAwait(false);
         var registeredPath = ParseBinaryPathName(qc.Output);
         var hasEnableWfp = qc.Output.Contains("--enable-wfp", StringComparison.OrdinalIgnoreCase);
-        if ((registeredPath != null && !PathsEqual(registeredPath, serviceExePath)) || !hasEnableWfp)
+        if (registeredPath == null || !PathsEqual(registeredPath, serviceExePath) || !hasEnableWfp)
         {
             if (!fileExists(serviceExePath))
             {
@@ -166,7 +167,6 @@ public static class FirewallServiceInstaller
                 }
             }
 
-            var binPath = $"\\\"{serviceExePath}\\\" --enable-wfp";
             await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
             var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
             return start.ExitCode == 0 || start.ExitCode == 1056
@@ -189,4 +189,6 @@ public static class FirewallServiceInstaller
 
         return "Unknown";
     }
+
+    private static string BuildBinPath(string serviceExePath) => $"\\\"{serviceExePath}\\\" --enable-wfp";
 }

@@ -275,6 +275,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     private readonly Action<FirewallMonitorEvent>? _openRuleModalCallback;
     private readonly Action<ActiveRuleItem>? _editRuleModalCallback;
     private readonly Func<string, Task>? _setProtectionModeCallback;
+    private readonly Func<Task>? _allowEssentialsCallback;
 
     public FirewallMonitorViewModel(
         IFirewallMonitorRuleApplier ruleApplier,
@@ -282,7 +283,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         Func<Task>? refreshCallback = null,
         Action<FirewallMonitorEvent>? openRuleModalCallback = null,
         Action<ActiveRuleItem>? editRuleModalCallback = null,
-        Func<string, Task>? setProtectionModeCallback = null)
+        Func<string, Task>? setProtectionModeCallback = null,
+        Func<Task>? allowEssentialsCallback = null)
     {
         _ruleApplier = ruleApplier ?? throw new ArgumentNullException(nameof(ruleApplier));
         _enableFirewallServiceCallback = enableFirewallServiceCallback;
@@ -290,6 +292,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         _openRuleModalCallback = openRuleModalCallback;
         _editRuleModalCallback = editRuleModalCallback;
         _setProtectionModeCallback = setProtectionModeCallback;
+        _allowEssentialsCallback = allowEssentialsCallback;
 
         ConfigureRuleCommand = new RulesRelayCommand(p =>
         {
@@ -322,6 +325,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         AllowAppProxyCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowAppProxy));
         AllowAppDirectCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowAppDirect));
         AllowLanOnlyCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowLanOnly));
+        AllowEssentialsCommand = new RulesRelayCommand(_ => _ = ExecuteAllowEssentialsSafeAsync());
         BlockForeverCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.BlockForeverOverlay));
         ClearCommand = new RulesRelayCommand(_ => ClearEvents());
         DeleteRuleCommand = new RulesRelayCommand(p => ExecuteDeleteRule(p));
@@ -439,6 +443,24 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     public ICommand AllowAppProxyCommand { get; }
     public ICommand AllowAppDirectCommand { get; }
     public ICommand AllowLanOnlyCommand { get; }
+    public ICommand AllowEssentialsCommand { get; }
+
+    private async Task ExecuteAllowEssentialsSafeAsync()
+    {
+        try
+        {
+            if (_allowEssentialsCallback != null)
+            {
+                await _allowEssentialsCallback();
+                await LoadActiveRulesAsync();
+                LastActionStatus = "Allowed essentials: DNS, DHCP, ProxyControl.exe, sing-box.exe, xray.exe";
+            }
+        }
+        catch (Exception ex)
+        {
+            LastActionStatus = $"Failed to allow essentials: {ex.Message}";
+        }
+    }
     public ICommand BlockForeverCommand { get; }
     public ICommand ClearCommand { get; }
     public ICommand RefreshCommand { get; }
