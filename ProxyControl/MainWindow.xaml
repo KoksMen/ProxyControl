@@ -6308,7 +6308,8 @@
 
 
 
-                        <!--  Schedule  -->
+                        <!--  Schedule (Proxy mode only)  -->
+                        <StackPanel Visibility="{Binding IsModalProxyMode, Converter={StaticResource BoolToVis}}">
                         <StackPanel Margin="0,0,0,16" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
                             <CheckBox
                                 Margin="0,0,0,8"
@@ -6353,6 +6354,7 @@
                             IsChecked="{Binding ModalIsTemporary}"
                             ToolTip="Temporary rules are kept only in memory and are never written to the configuration file"
                             Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}" />
+                        </StackPanel>
 
                         <!--  Proxy Selection  -->
                         <StackPanel Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">

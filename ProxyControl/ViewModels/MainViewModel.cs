@@ -1289,6 +1289,7 @@ namespace ProxyControl.ViewModels
                 _modalSaveAsFirewallOnly = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsModalProxyMode));
+                OnPropertyChanged(nameof(IsModalProxyRequired));
             }
         }
         public bool IsModalProxyMode
@@ -1376,7 +1377,7 @@ namespace ProxyControl.ViewModels
             get => _modalAction;
             set { _modalAction = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsModalProxyRequired)); }
         }
-        public bool IsModalProxyRequired => ModalAction == RuleAction.Proxy;
+        public bool IsModalProxyRequired => IsModalProxyMode && ModalAction == RuleAction.Proxy;
 
         private BlockDirection _modalBlockDirection = BlockDirection.Both;
         public BlockDirection ModalBlockDirection
