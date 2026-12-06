@@ -81,8 +81,22 @@ namespace ProxyControl.Models
 
         public List<TrafficRule> BlackListRules { get; set; } = new List<TrafficRule>();
         public List<TrafficRule> WhiteListRules { get; set; } = new List<TrafficRule>();
+        public List<SavedFirewallRule> FirewallRules { get; set; } = new List<SavedFirewallRule>();
 
         public List<RulePreset> Presets { get; set; } = new List<RulePreset>();
+    }
+
+    public class SavedFirewallRule
+    {
+        public string RuleId { get; set; } = string.Empty;
+        public string ScopeKind { get; set; } = "App";
+        public string? ScopeId { get; set; }
+        public string MatchKind { get; set; } = "ExactDomain";
+        public string DestinationPattern { get; set; } = "*";
+        public string Action { get; set; } = "Direct";
+        public string? ProxyId { get; set; }
+        public bool IsEnabled { get; set; } = true;
+        public string? Notes { get; set; }
     }
 
     public class RulePreset

@@ -2308,7 +2308,7 @@ namespace ProxyControl.ViewModels
             SubscriptionsVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
             RulesNextVm = new RulesNextViewModel(_networkCoordinator);
             FirewallMonitorVm = new FirewallMonitorViewModel(
-                new CoordinatorFirewallMonitorRuleApplier(_networkCoordinator),
+                new CoordinatorFirewallMonitorRuleApplier(_networkCoordinator, doc => SyncFirewallRulesToConfig(doc)),
                 EnsureFirewallServiceRunningAsync,
                 RefreshWfpBlockedEventsAsync,
                 evt => OpenFirewallRuleModal(
@@ -2316,7 +2316,7 @@ namespace ProxyControl.ViewModels
                     processName: evt.ProcessName,
                     host: evt.Destination,
                     action: evt.Transport == MonitorTransport.Wfp ? RuleAction.Direct : RuleAction.Proxy,
-                    firewallOnly: evt.Transport == MonitorTransport.Wfp,
+                    firewallOnly: evt.Transport != MonitorTransport.Proxy || evt.IsBlocked,
                     firewallAction: evt.IsBlocked ? "Allow" : "Block"),
                 rule => OpenFirewallRuleModal(
                     ruleId: rule.RuleId,
@@ -3432,6 +3432,28 @@ namespace ProxyControl.ViewModels
             IsModalVisible = false;
         }
 
+        private void SyncFirewallRulesToConfig(PolicyDocument doc)
+        {
+            if (doc?.Rules == null) return;
+            _config.FirewallRules = doc.Rules
+                .Where(r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
+                    || r.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase))
+                .Select(r => new SavedFirewallRule
+                {
+                    RuleId = r.RuleId,
+                    ScopeKind = r.ScopeKind.ToString(),
+                    ScopeId = r.ScopeId,
+                    MatchKind = r.MatchKind.ToString(),
+                    DestinationPattern = r.DestinationPattern,
+                    Action = r.Decision.Action.ToString(),
+                    ProxyId = r.Decision.ProfileId,
+                    IsEnabled = r.IsEnabled,
+                    Notes = r.Notes
+                })
+                .ToList();
+            RequestSaveSettings();
+        }
+
         private async Task SaveFirewallOnlyRuleFromModalAsync(
             string? editingRuleId,
             string processName,
@@ -3491,6 +3513,7 @@ namespace ProxyControl.ViewModels
                 updatedRules.Add(newRule);
 
                 var updatedDoc = doc with { Rules = updatedRules };
+                SyncFirewallRulesToConfig(updatedDoc);
                 var json = JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOptions);
                 var saveState = await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = json }).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(saveState.LastError))
@@ -6466,12 +6489,39 @@ namespace ProxyControl.ViewModels
                         : new RouteDecision(RouteAction.Block))
                     : new RouteDecision(RouteAction.Direct));
 
+            var seenFwIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (PolicyRule existingFwRule in baseDoc.Rules)
             {
                 if (existingFwRule.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
                     || existingFwRule.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase))
                 {
-                    mappedRules.Add(existingFwRule);
+                    if (seenFwIds.Add(existingFwRule.RuleId))
+                    {
+                        mappedRules.Add(existingFwRule);
+                    }
+                }
+            }
+
+            if (config.FirewallRules != null)
+            {
+                foreach (SavedFirewallRule saved in config.FirewallRules)
+                {
+                    if (string.IsNullOrWhiteSpace(saved.RuleId) || !seenFwIds.Add(saved.RuleId))
+                        continue;
+
+                    var scopeKind = Enum.TryParse<RuleScopeKind>(saved.ScopeKind, true, out var sk) ? sk : RuleScopeKind.App;
+                    var matchKind = Enum.TryParse<DestinationMatchKind>(saved.MatchKind, true, out var mk) ? mk : DestinationMatchKind.ExactDomain;
+                    var routeAction = Enum.TryParse<RouteAction>(saved.Action, true, out var ra) ? ra : RouteAction.Direct;
+
+                    mappedRules.Add(new PolicyRule(
+                        RuleId: saved.RuleId,
+                        ScopeKind: scopeKind,
+                        ScopeId: saved.ScopeId,
+                        MatchKind: matchKind,
+                        DestinationPattern: saved.DestinationPattern,
+                        Decision: new RouteDecision(routeAction, saved.ProxyId),
+                        IsEnabled: saved.IsEnabled,
+                        Notes: saved.Notes));
                 }
             }
 

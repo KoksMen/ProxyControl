@@ -111,10 +111,14 @@ public interface IFirewallMonitorRuleApplier
 public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRuleApplier
 {
     private readonly ProxyControl.Contracts.INetworkCoordinator _coordinator;
+    private readonly Action<ProxyControl.Domain.PolicyDocument>? _onPolicySaved;
 
-    public CoordinatorFirewallMonitorRuleApplier(ProxyControl.Contracts.INetworkCoordinator coordinator)
+    public CoordinatorFirewallMonitorRuleApplier(
+        ProxyControl.Contracts.INetworkCoordinator coordinator,
+        Action<ProxyControl.Domain.PolicyDocument>? onPolicySaved = null)
     {
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
+        _onPolicySaved = onPolicySaved;
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions CoordinatorJsonOpts = CreateJsonOpts();
@@ -195,6 +199,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
         updatedRules.Add(newRule);
 
         var updatedDoc = doc with { Rules = updatedRules };
+        _onPolicySaved?.Invoke(updatedDoc);
         var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
 
         await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -223,6 +228,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
 
         var updatedRules = doc.Rules.Where(r => !string.Equals(r.RuleId, ruleId, StringComparison.Ordinal)).ToList();
         var updatedDoc = doc with { Rules = updatedRules };
+        _onPolicySaved?.Invoke(updatedDoc);
         var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
 
         await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -235,6 +241,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
 
         var updatedRules = doc.Rules.Where(r => r.RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase)).ToList();
         var updatedDoc = doc with { Rules = updatedRules };
+        _onPolicySaved?.Invoke(updatedDoc);
         var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
 
         await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
