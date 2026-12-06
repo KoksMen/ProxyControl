@@ -526,7 +526,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
 
     public void ReplaceWfpEvents(IEnumerable<FirewallMonitorEvent> wfpEvents)
     {
-        _allEvents.RemoveAll(e => e.Transport == MonitorTransport.Wfp);
+        _allEvents.RemoveAll(e => e.Transport == MonitorTransport.Wfp && !e.IsActiveConnection);
         if (wfpEvents != null)
         {
             _allEvents.AddRange(wfpEvents);

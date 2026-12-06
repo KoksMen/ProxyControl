@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using ProxyControl.Contracts;
 using ProxyControl.Models;
 using ProxyControl.ViewModels;
 
@@ -431,6 +432,49 @@ namespace ProxyControl.Services
             }
         }
 
+        private static List<object> BuildFirewallRouteRules(IEnumerable<SavedFirewallRule>? fwRules)
+        {
+            var list = new List<object>();
+            if (fwRules == null) return list;
+
+            foreach (var r in fwRules.Where(x => x.IsEnabled))
+            {
+                var outbound = r.Action switch
+                {
+                    "Block" => "block",
+                    "Proxy" => "proxy-out",
+                    _ => "direct"
+                };
+
+                var ruleObj = new Dictionary<string, object> { ["outbound"] = outbound };
+                if (string.Equals(r.ScopeKind, "App", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(r.ScopeId))
+                {
+                    var exeName = Path.GetFileName(r.ScopeId.Trim());
+                    if (!string.IsNullOrWhiteSpace(exeName) && exeName != "*")
+                    {
+                        ruleObj["process_name"] = new[] { exeName };
+                    }
+                }
+
+                var pattern = (r.DestinationPattern ?? "*").Trim();
+                if (!string.IsNullOrEmpty(pattern) && pattern != "*")
+                {
+                    if (pattern.Contains('/'))
+                        ruleObj["ip_cidr"] = new[] { pattern };
+                    else if (System.Net.IPAddress.TryParse(pattern, out _))
+                        ruleObj["ip_cidr"] = new[] { pattern.Contains(':') ? $"{pattern}/128" : $"{pattern}/32" };
+                    else if (pattern.StartsWith("*.", StringComparison.Ordinal))
+                        ruleObj["domain_suffix"] = new[] { pattern.TrimStart('*', '.') };
+                    else
+                        ruleObj["domain"] = new[] { pattern };
+                }
+
+                list.Add(ruleObj);
+            }
+
+            return list;
+        }
+
         private List<object> GenerateRouteRules(TunRulesConfig rulesConfig)
         {
             var singboxRules = new List<object>();
@@ -517,6 +561,8 @@ namespace ProxyControl.Services
             public RuleMode Mode { get; set; }
             public List<TrafficRule> Rules { get; set; } = new();
             public ProxyType ProxyType { get; set; }
+            public FirewallMode ProtectionMode { get; set; } = FirewallMode.Normal;
+            public List<SavedFirewallRule> FirewallRules { get; set; } = new();
         }
 
         private string GenerateConfigJson(TunRulesConfig? rulesConfig = null)
@@ -539,7 +585,25 @@ namespace ProxyControl.Services
             };
             List<object> routes;
 
-            if (useSingBoxRouting)
+            bool isStrictDefaultDeny = rulesConfig.ProtectionMode == FirewallMode.Normal
+                || rulesConfig.ProtectionMode == FirewallMode.BlockAll;
+
+            if (isStrictDefaultDeny)
+            {
+                finalOutbound = "block";
+                routes = new List<object>();
+                routes.AddRange(dnsRoutes);
+                routes.Add(new { ip_cidr = new[] { "127.0.0.1/32", "0.0.0.0/32", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16" }, outbound = "direct" });
+                routes.Add(new { port = new[] { 8000, 8080 }, outbound = "direct" });
+                routes.Add(new { process_name = new[] { Process.GetCurrentProcess().ProcessName + ".exe", "ProxyControl.exe", "sing-box.exe" }, outbound = "direct" });
+
+                if (rulesConfig.ProtectionMode == FirewallMode.Normal)
+                {
+                    routes.AddRange(BuildFirewallRouteRules(rulesConfig.FirewallRules));
+                    routes.AddRange(GenerateRouteRules(rulesConfig));
+                }
+            }
+            else if (useSingBoxRouting)
             {
                 // Scenario A: sing-box Routing
                 // Whitelist: Final = Direct, Rules -> Proxy

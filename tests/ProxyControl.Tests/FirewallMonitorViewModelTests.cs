@@ -329,4 +329,41 @@ public sealed class FirewallMonitorViewModelTests
         Assert.Single(vm.FilteredEvents);
         Assert.Equal("a1", vm.FilteredEvents[0].Id);
     }
+
+    [Fact]
+    public void ReplaceWfpEvents_PreservesActiveOsConnections()
+    {
+        var vm = new FirewallMonitorViewModel(new FakeRuleApplier());
+        vm.IngestNewOsConnections(new[]
+        {
+            new FirewallMonitorEvent
+            {
+                Id = "os-tg",
+                ProcessName = "Telegram.exe",
+                Destination = "149.154.167.41",
+                Port = 443,
+                Transport = MonitorTransport.Wfp,
+                Decision = MonitorDecision.BlockedDefaultDeny,
+                IsActiveConnection = true
+            }
+        });
+
+        vm.ReplaceWfpEvents(new[]
+        {
+            new FirewallMonitorEvent
+            {
+                Id = "wfp-block-1",
+                ProcessName = "svchost.exe",
+                Destination = "8.8.8.8",
+                Port = 53,
+                Transport = MonitorTransport.Wfp,
+                Decision = MonitorDecision.BlockedWfp,
+                IsActiveConnection = false
+            }
+        });
+
+        Assert.Equal(2, vm.FilteredEvents.Count);
+        Assert.Contains(vm.FilteredEvents, e => e.ProcessName == "Telegram.exe" && e.IsActiveConnection);
+        Assert.Contains(vm.FilteredEvents, e => e.Id == "wfp-block-1");
+    }
 }

@@ -4902,6 +4902,8 @@ namespace ProxyControl.ViewModels
             {
                 Mode = _config.CurrentMode,
                 Rules = GetRulesForMode(_config.CurrentMode),
+                ProtectionMode = SelectedFirewallMode,
+                FirewallRules = _config.FirewallRules?.ToList() ?? new List<SavedFirewallRule>(),
                 ProxyType = (_config.CurrentMode == RuleMode.BlackList)
                     ? (SelectedBlackListMainProxy?.Type ?? ProxyType.Http)
                     : ProxyType.Http
