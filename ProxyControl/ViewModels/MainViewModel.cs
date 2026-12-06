@@ -2631,6 +2631,7 @@ namespace ProxyControl.ViewModels
             try
             {
                 LoadSettings();
+                _ = SyncStartupFirewallAndRulesAsync();
 
                 if (_config.IsTunMode)
                 {
@@ -3432,10 +3433,33 @@ namespace ProxyControl.ViewModels
             IsModalVisible = false;
         }
 
+        private async Task SyncStartupFirewallAndRulesAsync()
+        {
+            try
+            {
+                await EnsureFirewallServiceRunningAsync();
+                await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
+                var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+                await Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    if (applyResp.State != null)
+                    {
+                        HasPendingRestart = applyResp.State.HasPendingRestart;
+                        SyncUiIndicatorsFromEnvelope(applyResp.State);
+                    }
+                });
+                await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Firewall", SecretSanitizer.Sanitize($"Startup firewall sync warning: {ex.Message}"));
+            }
+        }
+
         private void SyncFirewallRulesToConfig(PolicyDocument doc)
         {
             if (doc?.Rules == null) return;
-            _config.FirewallRules = doc.Rules
+            var savedList = doc.Rules
                 .Where(r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
                     || r.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase))
                 .Select(r => new SavedFirewallRule
@@ -3451,7 +3475,21 @@ namespace ProxyControl.ViewModels
                     Notes = r.Notes
                 })
                 .ToList();
-            RequestSaveSettings();
+
+            var app = Application.Current;
+            if (app?.Dispatcher != null && !app.Dispatcher.CheckAccess())
+            {
+                app.Dispatcher.Invoke(() =>
+                {
+                    _config.FirewallRules = savedList;
+                    RequestSaveSettings();
+                });
+            }
+            else
+            {
+                _config.FirewallRules = savedList;
+                RequestSaveSettings();
+            }
         }
 
         private async Task SaveFirewallOnlyRuleFromModalAsync(
