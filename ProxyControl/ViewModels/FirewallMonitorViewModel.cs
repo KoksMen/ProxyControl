@@ -303,7 +303,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             _openRuleModalCallback?.Invoke(new FirewallMonitorEvent
             {
                 ProcessName = string.Empty,
-                Destination = string.Empty
+                Destination = string.Empty,
+                Transport = MonitorTransport.Wfp,
+                Decision = MonitorDecision.BlockedWfp
             });
         });
         AllowDomainProxyCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowDomainProxy));

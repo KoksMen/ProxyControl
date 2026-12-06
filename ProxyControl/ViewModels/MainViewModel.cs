@@ -3501,6 +3501,14 @@ namespace ProxyControl.ViewModels
 
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
                 var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+                if (applyResp.State != null)
+                {
+                    await Application.Current.Dispatcher.InvokeAsync(() =>
+                    {
+                        HasPendingRestart = applyResp.State.HasPendingRestart;
+                        SyncUiIndicatorsFromEnvelope(applyResp.State);
+                    });
+                }
                 if (!applyResp.Success)
                 {
                     RequestShowNotification?.Invoke("Firewall Apply Warning", applyResp.State?.LastError ?? "Policy apply returned unsuccessful status.", 4000);
