@@ -376,6 +376,11 @@ public sealed class PolicyEvaluator
             pendingReasons.Add($"LocalProxyPort changed: {active.LocalProxyPort} -> {proposed.LocalProxyPort}");
         }
 
+        if (active.ActiveCore != proposed.ActiveCore)
+        {
+            pendingReasons.Add($"ActiveCore changed: {active.ActiveCore} -> {proposed.ActiveCore}");
+        }
+
         var activeRulesById = active.Rules
             .GroupBy(r => r.RuleId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);

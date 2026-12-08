@@ -270,4 +270,24 @@ public sealed class PolicyEvaluator10aTests
         Assert.Equal(PriorityLevel.AppDefault, res.WinningLevel);
         Assert.Equal("server-a", res.ProfileId);
     }
+
+    [Fact]
+    public void P02_ClassifyChanges_DetectsActiveCoreChange_AsPendingRestart()
+    {
+        var active = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ActiveCore = CoreEngineKind.SingBox
+        };
+        var proposed = active with
+        {
+            ActiveCore = CoreEngineKind.Xray
+        };
+
+        PolicyChangeClassification diff = PolicyEvaluator.ClassifyChanges(active, proposed);
+
+        Assert.True(diff.RequiresTunnelRestart);
+        Assert.Contains(diff.PendingRestartReasons, r => r.Contains("ActiveCore", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(diff.ImmediateBlockChanges);
+    }
 }
