@@ -3,7 +3,7 @@
 .SYNOPSIS
 Performs a full rollback of ProxyControl NEXT (2-process architecture, ADR 0003 / ADR 0005):
   1. Removes all ProxyControl NEXT WFP filters, sublayers, and provider (--cleanup-wfp).
-  2. Stops and deletes ProxyControlNextFirewallService (and legacy ProxyControlNextNetworkService if present).
+  2. Stops and deletes ProxyControl.Firewall.Service (and legacy ProxyControlNextFirewallService / ProxyControlNextNetworkService if present).
   3. Stops running ProxyControl, Firewall.Service, sing-box, and xray processes.
   4. Disables/removes ProxyControl TUN adapters (Wintun / sing-tun / ProxyControl TUN).
   5. Restores adapter DNS settings if pointed to 127.0.0.1 / ::1 and flushes DNS cache.
@@ -23,14 +23,16 @@ $root = if (Test-Path (Join-Path $scriptDir 'firewall-service')) { $scriptDir } 
 function Resolve-FirewallServiceExe {
     $candidates = @()
 
-    $svcReg = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\ProxyControlNextFirewallService' -Name 'ImagePath' -ErrorAction SilentlyContinue
-    if ($svcReg -and -not [string]::IsNullOrWhiteSpace($svcReg.ImagePath)) {
-        $raw = $svcReg.ImagePath.Trim()
-        if ($raw.StartsWith('"')) {
-            $endQuote = $raw.IndexOf('"', 1)
-            if ($endQuote -gt 1) { $candidates += $raw.Substring(1, $endQuote - 1) }
-        } else {
-            $candidates += ($raw -split '\s+')[0]
+    foreach ($svcKey in @('ProxyControl.Firewall.Service', 'ProxyControlNextFirewallService')) {
+        $svcReg = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$svcKey" -Name 'ImagePath' -ErrorAction SilentlyContinue
+        if ($svcReg -and -not [string]::IsNullOrWhiteSpace($svcReg.ImagePath)) {
+            $raw = $svcReg.ImagePath.Trim()
+            if ($raw.StartsWith('"')) {
+                $endQuote = $raw.IndexOf('"', 1)
+                if ($endQuote -gt 1) { $candidates += $raw.Substring(1, $endQuote - 1) }
+            } else {
+                $candidates += ($raw -split '\s+')[0]
+            }
         }
     }
 
@@ -49,7 +51,7 @@ foreach ($procName in @('ProxyControl', 'sing-box', 'xray', 'ProxyControl.App', 
 }
 
 # 2. Stop registered Windows Service(s) BEFORE WFP cleanup so the service cannot re-apply filters
-foreach ($svc in @('ProxyControlNextFirewallService', 'ProxyControlNextNetworkService')) {
+foreach ($svc in @('ProxyControl.Firewall.Service', 'ProxyControlNextFirewallService', 'ProxyControlNextNetworkService')) {
     if (Get-Service -Name $svc -ErrorAction SilentlyContinue) {
         Stop-Service -Name $svc -Force -ErrorAction SilentlyContinue
     }
@@ -67,8 +69,8 @@ if ($fwExe) {
     Write-Warning "ProxyControl.Firewall.Service.exe not found; skipped direct --cleanup-wfp call."
 }
 
-# 4. Delete registered Windows Service(s) (2-process primary + legacy 3-process cleanup)
-foreach ($svc in @('ProxyControlNextFirewallService', 'ProxyControlNextNetworkService')) {
+# 4. Delete registered Windows Service(s) (canonical + legacy names)
+foreach ($svc in @('ProxyControl.Firewall.Service', 'ProxyControlNextFirewallService', 'ProxyControlNextNetworkService')) {
     if (Get-Service -Name $svc -ErrorAction SilentlyContinue) {
         & sc.exe delete $svc | Out-Host
         if ($LASTEXITCODE -eq 0) {

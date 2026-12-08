@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 using ProxyControl.Contracts;
 using pylorak.Windows.WFP;
 using WfpInterop = pylorak.Windows.WFP.Interop;
@@ -33,7 +35,14 @@ public sealed class RealWfpEnforcer : IDisposable
         (LayerKeys.FWPM_LAYER_ALE_AUTH_CONNECT_V6, WfpNextIds.SublayerBlockOverlayV6, "BLOCK_OVERLAY_V6")
     };
 
+    // Idempotent WFP error codes (fwpstypes.h / winerror.h)
+    private const uint FWP_E_FILTER_NOT_FOUND = 0x80320003;
+    private const uint FWP_E_PROVIDER_NOT_FOUND = 0x80320005;
+    private const uint FWP_E_SUBLAYER_NOT_FOUND = 0x80320007;
+    private const uint FWP_E_ALREADY_EXISTS = 0x80320009;
+
     private readonly Action<BlockedConnectionEventDto> _onBlockedEvent;
+    private readonly Action<string>? _onDiagnosticLog;
     private readonly ConcurrentDictionary<ulong, string> _filterIdToReason = new ConcurrentDictionary<ulong, string>();
     private readonly List<Guid> _overlayFilterKeys = new List<Guid>();
     private readonly object _sync = new object();
@@ -41,9 +50,33 @@ public sealed class RealWfpEnforcer : IDisposable
     private NetEventSubscription? _netEventSub;
     private bool _disposed;
 
-    public RealWfpEnforcer(Action<BlockedConnectionEventDto> onBlockedEvent)
+    public RealWfpEnforcer(Action<BlockedConnectionEventDto> onBlockedEvent, Action<string>? onDiagnosticLog = null)
     {
         _onBlockedEvent = onBlockedEvent ?? throw new ArgumentNullException(nameof(onBlockedEvent));
+        _onDiagnosticLog = onDiagnosticLog;
+    }
+
+    private void LogWarning(string context, Exception ex)
+    {
+        string msg = $"[RealWfpEnforcer] {context}: {ex.GetType().Name}: {ex.Message}";
+        Trace.TraceWarning(msg);
+        _onDiagnosticLog?.Invoke(msg);
+    }
+
+    private void IgnoreIdempotentOrLog(Action action, uint idempotentWfpCode, string context)
+    {
+        try
+        {
+            action();
+        }
+        catch (WfpException ex) when (ex.ErrorCode == idempotentWfpCode)
+        {
+            // Expected idempotent WFP state (e.g. ALREADY_EXISTS or NOT_FOUND)
+        }
+        catch (Exception ex)
+        {
+            LogWarning(context, ex);
+        }
     }
 
     public void EnsureInitialized()
@@ -65,9 +98,10 @@ public sealed class RealWfpEnforcer : IDisposable
                 _engine.CollectNetEvents = true;
                 _netEventSub = _engine.SubscribeNetEvent(OnWfpNetEvent);
             }
-            catch
+            catch (Exception ex)
             {
                 // NetEvent subscription requires elevation; filter enforcement still proceeds
+                LogWarning("SubscribeNetEvent", ex);
             }
         }
     }
@@ -127,25 +161,7 @@ public sealed class RealWfpEnforcer : IDisposable
                 DeleteOverlayFiltersOnlyLocked();
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
-                    try
-                    {
-                        RegisterFilterSpecLocked(spec);
-                    }
-                    catch (Exception ex) when (spec.AppPath != null && !string.IsNullOrWhiteSpace(spec.AppPath) && !spec.IsOverlay)
-                    {
-                        string appPath = spec.AppPath!;
-                        _onBlockedEvent(new BlockedConnectionEventDto
-                        {
-                            TimestampUtc = DateTimeOffset.UtcNow,
-                            AppId = System.IO.Path.GetFileName(appPath),
-                            Destination = spec.RemoteAddress ?? "*",
-                            Port = spec.RemotePort ?? 0,
-                            Protocol = spec.Protocol?.ToString() ?? "IP",
-                            Transport = "WFP",
-                            ReasonCode = "WfpFilterRegistrationFailed",
-                            Explanation = $"Skipped invalid app filter '{spec.Name}': {ex.Message}"
-                        });
-                    }
+                    RegisterFilterSpecLocked(spec);
                 }
                 tx.Commit();
             }
@@ -167,13 +183,15 @@ public sealed class RealWfpEnforcer : IDisposable
                 _overlayFilterKeys.Clear();
                 foreach (var layer in OverlayLayers)
                 {
-                    try { _engine.UnregisterSublayer(layer.SublayerKey); } catch { }
+                    Guid sublayerKey = layer.SublayerKey;
+                    IgnoreIdempotentOrLog(() => _engine.UnregisterSublayer(sublayerKey), FWP_E_SUBLAYER_NOT_FOUND, $"UnregisterSublayer({layer.Name})");
                 }
                 foreach (var layer in CoreLayers)
                 {
-                    try { _engine.UnregisterSublayer(layer.SublayerKey); } catch { }
+                    Guid sublayerKey = layer.SublayerKey;
+                    IgnoreIdempotentOrLog(() => _engine.UnregisterSublayer(sublayerKey), FWP_E_SUBLAYER_NOT_FOUND, $"UnregisterSublayer({layer.Name})");
                 }
-                try { _engine.UnregisterProvider(WfpNextIds.ProviderKey); } catch { }
+                IgnoreIdempotentOrLog(() => _engine.UnregisterProvider(WfpNextIds.ProviderKey), FWP_E_PROVIDER_NOT_FOUND, "UnregisterProvider");
                 tx.Commit();
             }
 
@@ -201,7 +219,7 @@ public sealed class RealWfpEnforcer : IDisposable
                 serviceName = WfpNextIds.ServiceName,
                 flags = WfpInterop.FWPM_PROVIDER_FLAGS.FWPM_PROVIDER_FLAG_PERSISTENT
             };
-            try { _engine.RegisterProvider(ref provider); } catch { }
+            IgnoreIdempotentOrLog(() => _engine.RegisterProvider(ref provider), FWP_E_ALREADY_EXISTS, "RegisterProvider");
 
             RegisterSublayersLocked(CoreLayers, (ushort)(ushort.MaxValue >> 3));
             RegisterSublayersLocked(OverlayLayers, (ushort)(ushort.MaxValue >> 2));
@@ -224,7 +242,7 @@ public sealed class RealWfpEnforcer : IDisposable
                 Flags = WfpInterop.FWPM_SUBLAYER_FLAGS.FWPM_SUBLAYER_FLAG_PERSISTENT
             })
             {
-                try { _engine.RegisterSublayer(sublayer); } catch { }
+                IgnoreIdempotentOrLog(() => _engine.RegisterSublayer(sublayer), FWP_E_ALREADY_EXISTS, $"RegisterSublayer({layer.Name})");
             }
         }
     }
@@ -234,7 +252,8 @@ public sealed class RealWfpEnforcer : IDisposable
         if (_engine == null) return;
         foreach (Guid k in _overlayFilterKeys)
         {
-            try { _engine.UnregisterFilter(k); } catch { }
+            Guid key = k;
+            IgnoreIdempotentOrLog(() => _engine.UnregisterFilter(key), FWP_E_FILTER_NOT_FOUND, $"UnregisterOverlayFilter({key})");
         }
         _overlayFilterKeys.Clear();
 
@@ -243,8 +262,9 @@ public sealed class RealWfpEnforcer : IDisposable
             var keys = new List<Guid>();
             using (FilterEnumerator en = _engine.EnumerateFilters(false, WfpNextIds.ProviderKey, layer.LayerKey))
             {
-                foreach (Filter f in en)
+                foreach (Filter? f in en)
                 {
+                    if (f == null) continue;
                     try
                     {
                         if (f.SublayerKey == layer.SublayerKey && f.FilterKey != Guid.Empty)
@@ -260,7 +280,8 @@ public sealed class RealWfpEnforcer : IDisposable
             }
             foreach (Guid k in keys)
             {
-                try { _engine.UnregisterFilter(k); } catch { }
+                Guid key = k;
+                IgnoreIdempotentOrLog(() => _engine.UnregisterFilter(key), FWP_E_FILTER_NOT_FOUND, $"UnregisterEnumeratedOverlayFilter({key})");
             }
         }
     }
@@ -277,7 +298,8 @@ public sealed class RealWfpEnforcer : IDisposable
             }
             foreach (Guid k in keys)
             {
-                try { _engine.UnregisterFilter(k); } catch { }
+                Guid key = k;
+                IgnoreIdempotentOrLog(() => _engine.UnregisterFilter(key), FWP_E_FILTER_NOT_FOUND, $"UnregisterFilter({layer.Name}, {key})");
             }
         }
     }
@@ -408,8 +430,74 @@ public sealed class RealWfpEnforcer : IDisposable
         });
     }
 
+    private const uint FILE_SHARE_READ = 0x00000001;
+    private const uint FILE_SHARE_WRITE = 0x00000002;
+    private const uint FILE_SHARE_DELETE = 0x00000004;
+    private const uint OPEN_EXISTING = 3;
+    private const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
+    private const uint VOLUME_NAME_NT = 0x2;
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint QueryDosDevice(string lpDeviceName, StringBuilder lpTargetPath, int ucchMax);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandle(
+        SafeFileHandle hFile,
+        StringBuilder lpszFilePath,
+        uint cchFilePath,
+        uint dwFlags);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetLongPathName(
+        string lpszShortPath,
+        StringBuilder lpszLongPath,
+        uint cchBuffer);
+
+    private static bool TryGetFinalNtPath(string fullDosPath, out string ntPath)
+    {
+        ntPath = string.Empty;
+        using (SafeFileHandle handle = CreateFile(
+            fullDosPath,
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            IntPtr.Zero,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            IntPtr.Zero))
+        {
+            if (handle.IsInvalid) return false;
+
+            var sb = new StringBuilder(512);
+            uint len = GetFinalPathNameByHandle(handle, sb, (uint)sb.Capacity, VOLUME_NAME_NT);
+            if (len == 0) return false;
+
+            if (len >= sb.Capacity)
+            {
+                sb = new StringBuilder((int)len + 1);
+                len = GetFinalPathNameByHandle(handle, sb, (uint)sb.Capacity, VOLUME_NAME_NT);
+                if (len == 0 || len >= sb.Capacity) return false;
+            }
+
+            string candidate = sb.ToString();
+            if (!candidate.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            ntPath = candidate.ToLowerInvariant();
+            return true;
+        }
+    }
 
     internal static bool TryConvertToKernelDevicePath(string dosPath, out string kernelPath)
     {
@@ -426,6 +514,23 @@ public sealed class RealWfpEnforcer : IDisposable
         try
         {
             string full = System.IO.Path.GetFullPath(trimmed);
+
+            // Prefer GetFinalPathNameByHandle(VOLUME_NAME_NT) for existing files:
+            // canonicalizes 8.3 short paths, symlinks, junctions, and subst drives directly into NT kernel device paths.
+            if (TryGetFinalNtPath(full, out string finalNtPath))
+            {
+                kernelPath = finalNtPath;
+                return true;
+            }
+
+            // Fallback for non-existent/unopenable paths: expand 8.3 if possible and translate drive via QueryDosDevice.
+            var longSb = new StringBuilder(512);
+            uint longLen = GetLongPathName(full, longSb, (uint)longSb.Capacity);
+            if (longLen > 0 && longLen < longSb.Capacity)
+            {
+                full = longSb.ToString();
+            }
+
             if (full.Length < 2 || full[1] != ':') return false;
 
             string drive = full.Substring(0, 2);
@@ -451,8 +556,9 @@ public sealed class RealWfpEnforcer : IDisposable
             kernelPath = (devicePrefix.TrimEnd('\\') + full.Substring(2)).ToLowerInvariant();
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            Trace.TraceWarning($"[RealWfpEnforcer] TryConvertToKernelDevicePath failed for '{dosPath}': {ex.Message}");
             return false;
         }
     }

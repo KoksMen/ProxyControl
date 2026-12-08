@@ -33,6 +33,7 @@ public sealed class SubscriptionsViewModelTests
         public Contracts.RuleApplicationMode RuleApplicationMode { get; set; }
         public bool HasActivePolicy => true;
         public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
+        public string? GetActiveCoreAuthPassword() => null;
         public event Action? PolicyChanged;
 
         public PolicyStateEnvelopeDto BuildEnvelope()

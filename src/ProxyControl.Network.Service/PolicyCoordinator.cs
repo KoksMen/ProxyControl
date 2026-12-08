@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using ProxyControl.Contracts;
 using ProxyControl.Cores;
@@ -24,6 +25,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     private readonly InMemoryDiagnosticSink _diagnostics;
     private readonly CoreProcessManager _coreManager;
     private readonly int _coreInternalMixedPort;
+    private readonly string _coreInternalAuthPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private PolicyDocument _activePolicy;
@@ -106,7 +108,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
                 try
                 {
-                    FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false);
+                    FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false, coreInternalMixedPort: _coreInternalMixedPort);
                     IpcResponse fwResp = await _firewallClient.SendAsync(
                         IpcCommands.FirewallApplyPlan,
                         fwPlan,
@@ -136,7 +138,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 {
                     try
                     {
-                        string generatedJson = GenerateCoreConfig(_activePolicy, enabledProfiles, _coreInternalMixedPort);
+                        string generatedJson = GenerateCoreConfig(_activePolicy, enabledProfiles, _coreInternalMixedPort, _coreInternalAuthPassword);
                         string genDir = Path.Combine(_store.DataDirectory, "generated");
                         Directory.CreateDirectory(genDir);
                         string activeConfigName = activeCore == CoreEngineKind.Xray ? "xray.active.json" : "sing-box.active.json";
@@ -178,6 +180,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     }
 
     public int? GetActiveCoreSocksPort() => _coreManager.IsRunning ? _coreInternalMixedPort : null;
+    public string? GetActiveCoreAuthPassword() => _coreManager.IsRunning ? _coreInternalAuthPassword : null;
 
     public ProxyProfile? FindProfile(string profileId)
     {
@@ -337,7 +340,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     {
                         try
                         {
-                            string generatedJson = GenerateCoreConfig(promoted, enabledProfiles, _coreInternalMixedPort);
+                            string generatedJson = GenerateCoreConfig(promoted, enabledProfiles, _coreInternalMixedPort, _coreInternalAuthPassword);
                             string genDir = Path.Combine(_store.DataDirectory, "generated");
                             Directory.CreateDirectory(genDir);
                             string activeConfigName = activeCore == CoreEngineKind.Xray ? "xray.active.json" : "sing-box.active.json";
@@ -375,7 +378,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
                 try
                 {
-                    FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false);
+                    FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false, coreInternalMixedPort: _coreInternalMixedPort);
                     IpcResponse fwResp = await _firewallClient.SendAsync(
                         IpcCommands.FirewallApplyPlan,
                         fwPlan,
@@ -468,7 +471,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             {
                 try
                 {
-                    string generatedJson = GenerateCoreConfig(candidate, enabledProfiles, _coreInternalMixedPort);
+                    string generatedJson = GenerateCoreConfig(candidate, enabledProfiles, _coreInternalMixedPort, _coreInternalAuthPassword);
                     string genDir = Path.Combine(_store.DataDirectory, "generated");
                     Directory.CreateDirectory(genDir);
                     string stagingConfigName = activeCore == CoreEngineKind.Xray ? "xray.staging.json" : "sing-box.staging.json";
@@ -843,17 +846,21 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         Func<string, System.Net.IPAddress[]>? hostResolver = null)
     {
         var rules = new List<FirewallRuleEntryDto>();
+        string activeCoreExeName = policy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
         string coreAppPath = !string.IsNullOrWhiteSpace(activeCoreExePath)
             ? activeCoreExePath!
-            : (FindCoreExecutable("sing-box.exe") ?? Path.Combine(AppContext.BaseDirectory, "cores", "sing-box.exe"));
+            : (FindCoreExecutable(activeCoreExeName) ?? Path.Combine(AppContext.BaseDirectory, "cores", activeCoreExeName));
 
-        // Explicit narrow rules for own cores to enabled proxy upstream endpoints ONLY (Section 10.6 — no hidden allow-all!)
+        // Explicit narrow rules for the ACTIVE core to enabled proxy upstream endpoints ONLY (Section 10.6 — no hidden allow-all!)
+        bool hasDomainUpstream = false;
         foreach (ProxyProfile profile in policy.Profiles.Where(p => p.IsEnabled && !string.IsNullOrWhiteSpace(p.Host)))
         {
             string host = profile.Host.Trim();
-            if (System.Net.IPAddress.TryParse(host, out _))
+            if (WfpFilterPlanCompiler.TryParseEndpointOrCidr(host, out _, out byte? parsedPrefix, out ushort? parsedPort))
             {
-                string destination = FormatCoreUpstreamDestination(host, profile.Port);
+                string destination = parsedPort.HasValue
+                    ? host
+                    : (parsedPrefix.HasValue ? $"{host}:{profile.Port}" : FormatCoreUpstreamDestination(host, profile.Port));
                 rules.Add(new FirewallRuleEntryDto
                 {
                     RuleId = $"core-upstream-{profile.ProfileId}",
@@ -868,6 +875,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
             else
             {
+                hasDomainUpstream = true;
                 System.Net.IPAddress[] resolvedIps = ResolveHostAddressesSafe(host, hostResolver);
                 if (resolvedIps.Length > 0)
                 {
@@ -886,21 +894,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                             Reason = $"Resolved upstream IP allow for profile '{profile.Name}' ({host})"
                         });
                     }
-                }
-                else
-                {
-                    string destination = FormatCoreUpstreamDestination(host, profile.Port);
-                    rules.Add(new FirewallRuleEntryDto
-                    {
-                        RuleId = $"core-upstream-{profile.ProfileId}",
-                        Action = FirewallRuleAction.Allow,
-                        ScopeKind = FirewallRuleScopeKind.App,
-                        AppPathOrId = coreAppPath,
-                        DestinationPattern = destination,
-                        NetworkZone = FirewallNetworkZone.Internet,
-                        IsCoreBootstrapRule = true,
-                        Reason = $"Explicit narrow upstream allow for profile '{profile.Name}'"
-                    });
                 }
             }
         }
@@ -935,62 +928,98 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             : Environment.ProcessPath;
         if (policy.ProtectionMode == FirewallProtectionMode.Normal)
         {
-            var essentialAppPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            void TryAddEssentialApp(string? candidatePath)
-            {
-                if (!string.IsNullOrWhiteSpace(candidatePath) && Path.IsPathRooted(candidatePath))
-                {
-                    essentialAppPaths.Add(candidatePath!);
-                }
-            }
-
-            TryAddEssentialApp(resolvedProxyControlExe);
-            TryAddEssentialApp(coreAppPath);
-            TryAddEssentialApp(FindCoreExecutable("sing-box.exe"));
-            TryAddEssentialApp(FindCoreExecutable("xray.exe"));
-
-            string? coreDir = !string.IsNullOrWhiteSpace(activeCoreExePath) && Path.IsPathRooted(activeCoreExePath)
-                ? Path.GetDirectoryName(activeCoreExePath)
-                : null;
-            if (!string.IsNullOrWhiteSpace(coreDir))
-            {
-                string siblingSingBox = Path.Combine(coreDir!, "sing-box.exe");
-                if (File.Exists(siblingSingBox)) TryAddEssentialApp(siblingSingBox);
-                string siblingXray = Path.Combine(coreDir!, "xray.exe");
-                if (File.Exists(siblingXray)) TryAddEssentialApp(siblingXray);
-            }
-
-            int essentialIdx = 0;
-            foreach (string appPath in essentialAppPaths)
+            if (!string.IsNullOrWhiteSpace(resolvedProxyControlExe) && Path.IsPathRooted(resolvedProxyControlExe))
             {
                 rules.Add(new FirewallRuleEntryDto
                 {
-                    RuleId = $"auto-essential-app-{essentialIdx++}",
+                    RuleId = "auto-essential-proxycontrol",
                     Action = FirewallRuleAction.Allow,
                     ScopeKind = FirewallRuleScopeKind.App,
-                    AppPathOrId = appPath,
+                    AppPathOrId = resolvedProxyControlExe,
                     DestinationPattern = "*",
                     NetworkZone = FirewallNetworkZone.Any,
-                    Reason = "Auto-essential in Default Deny mode"
+                    Reason = "Auto-essential ProxyControl in Default Deny mode"
+                });
+            }
+
+            // Only the ACTIVE core gets auto-essential outbound when an enabled upstream is configured by domain;
+            // IP/CIDR upstreams use narrow core-upstream-* rules above. The inactive core is NEVER auto-allowed.
+            if (hasDomainUpstream && !string.IsNullOrWhiteSpace(coreAppPath) && Path.IsPathRooted(coreAppPath))
+            {
+                rules.Add(new FirewallRuleEntryDto
+                {
+                    RuleId = "auto-essential-active-core",
+                    Action = FirewallRuleAction.Allow,
+                    ScopeKind = FirewallRuleScopeKind.App,
+                    AppPathOrId = coreAppPath,
+                    DestinationPattern = "*",
+                    NetworkZone = FirewallNetworkZone.Any,
+                    Reason = "Auto-essential active core outbound for domain upstream in Default Deny mode"
                 });
             }
         }
 
-        if (coreInternalMixedPort is >= 1 and <= 65535
-            && !string.IsNullOrWhiteSpace(resolvedProxyControlExe)
-            && Path.IsPathRooted(resolvedProxyControlExe))
+        if (coreInternalMixedPort is >= 1 and <= 65535)
         {
-            rules.Add(new FirewallRuleEntryDto
+            var protectedCorePorts = new List<int> { coreInternalMixedPort.Value };
+            if (policy.ActiveCore == CoreEngineKind.Xray && coreInternalMixedPort.Value + 1 <= 65535)
             {
-                RuleId = "loopback-core-mixed",
-                Action = FirewallRuleAction.Allow,
-                ScopeKind = FirewallRuleScopeKind.App,
-                AppPathOrId = resolvedProxyControlExe,
-                DestinationPattern = $"127.0.0.1:{coreInternalMixedPort.Value}",
-                NetworkZone = FirewallNetworkZone.Loopback,
-                IsLoopbackProxyRule = true,
-                Reason = "ProxyControl local forwarding to managed core mixed port"
-            });
+                protectedCorePorts.Add(coreInternalMixedPort.Value + 1);
+            }
+
+            foreach (int corePort in protectedCorePorts)
+            {
+                string portSuffix = corePort == coreInternalMixedPort.Value ? string.Empty : $"-{corePort}";
+
+                // Block all processes from directly reaching the core's internal loopback port (WeightBlockRule > WeightSystemException)
+                rules.Add(new FirewallRuleEntryDto
+                {
+                    RuleId = $"loopback-core-block-v4{portSuffix}",
+                    Action = FirewallRuleAction.Block,
+                    ScopeKind = FirewallRuleScopeKind.Global,
+                    DestinationPattern = $"127.0.0.1:{corePort}",
+                    NetworkZone = FirewallNetworkZone.Loopback,
+                    IsLoopbackProxyRule = true,
+                    Reason = "Block third-party access to internal core loopback port (IPv4)"
+                });
+                rules.Add(new FirewallRuleEntryDto
+                {
+                    RuleId = $"loopback-core-block-v6{portSuffix}",
+                    Action = FirewallRuleAction.Block,
+                    ScopeKind = FirewallRuleScopeKind.Global,
+                    DestinationPattern = $"[::1]:{corePort}",
+                    NetworkZone = FirewallNetworkZone.Loopback,
+                    IsLoopbackProxyRule = true,
+                    Reason = "Block third-party access to internal core loopback port (IPv6)"
+                });
+
+                // Allow ONLY ProxyControl.exe to connect to the core's internal loopback port (WeightCoreLoopbackAllow > WeightBlockRule)
+                if (!string.IsNullOrWhiteSpace(resolvedProxyControlExe) && Path.IsPathRooted(resolvedProxyControlExe))
+                {
+                    rules.Add(new FirewallRuleEntryDto
+                    {
+                        RuleId = $"loopback-core-mixed{portSuffix}",
+                        Action = FirewallRuleAction.Allow,
+                        ScopeKind = FirewallRuleScopeKind.App,
+                        AppPathOrId = resolvedProxyControlExe,
+                        DestinationPattern = $"127.0.0.1:{corePort}",
+                        NetworkZone = FirewallNetworkZone.Loopback,
+                        IsLoopbackProxyRule = true,
+                        Reason = "ProxyControl local forwarding to managed core port (IPv4)"
+                    });
+                    rules.Add(new FirewallRuleEntryDto
+                    {
+                        RuleId = $"loopback-core-mixed-v6{portSuffix}",
+                        Action = FirewallRuleAction.Allow,
+                        ScopeKind = FirewallRuleScopeKind.App,
+                        AppPathOrId = resolvedProxyControlExe,
+                        DestinationPattern = $"[::1]:{corePort}",
+                        NetworkZone = FirewallNetworkZone.Loopback,
+                        IsLoopbackProxyRule = true,
+                        Reason = "ProxyControl local forwarding to managed core port (IPv6)"
+                    });
+                }
+            }
         }
 
         // User policy rules
@@ -1180,7 +1209,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             Reason = o.Reason
         }).ToList();
 
-    private static string GenerateCoreConfig(PolicyDocument doc, IReadOnlyList<ProxyProfile> enabledProfiles, int coreInternalMixedPort = CoreInternalMixedPort)
+    private static string GenerateCoreConfig(
+        PolicyDocument doc,
+        IReadOnlyList<ProxyProfile> enabledProfiles,
+        int coreInternalMixedPort = CoreInternalMixedPort,
+        string? coreInternalAuthPassword = null)
     {
         string? defaultProfileId = doc.DefaultProxyProfileId ?? doc.GlobalDefaultRoute?.ProfileId;
         if (doc.ActiveCore == CoreEngineKind.Xray)
@@ -1188,7 +1221,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             var xrayOptions = new XrayRuntimeOptions(
                 TransportMode: doc.GlobalTransportMode,
                 LocalSocksPort: coreInternalMixedPort,
-                LocalHttpPort: coreInternalMixedPort + 1);
+                LocalHttpPort: coreInternalMixedPort + 1,
+                InternalAuthPassword: coreInternalAuthPassword);
             return XrayConfigGenerator.GenerateMultiProfileTransportConfig(
                 enabledProfiles,
                 xrayOptions,
@@ -1198,7 +1232,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         var sbOptions = new SingBoxRuntimeOptions(
             TransportMode: doc.GlobalTransportMode,
-            LocalMixedPort: coreInternalMixedPort);
+            LocalMixedPort: coreInternalMixedPort,
+            InternalAuthPassword: coreInternalAuthPassword);
         return SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
             enabledProfiles,
             sbOptions,

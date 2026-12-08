@@ -144,6 +144,7 @@ public sealed class RulesNextViewModelTests
         public RuleApplicationMode RuleApplicationMode { get; set; } = RuleApplicationMode.PendingRestart;
         public bool HasActivePolicy => true;
         public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
+        public string? GetActiveCoreAuthPassword() => null;
 
         private PolicyStateEnvelopeDto BuildState() => new()
         {

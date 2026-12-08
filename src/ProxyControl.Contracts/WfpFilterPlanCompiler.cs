@@ -63,6 +63,7 @@ public static class WfpFilterPlanCompiler
     public const ulong WeightSystemException = 4500000;
     public const ulong WeightAllowRule = 5000000;
     public const ulong WeightBlockRule = 6000000;
+    public const ulong WeightCoreLoopbackAllow = 7000000;
     public const ulong WeightBlockOverlay = 9000000;
 
     private static readonly WfpLayerKind[] CoreLayers =
@@ -334,7 +335,11 @@ public static class WfpFilterPlanCompiler
             : FirewallRuleAction.Block;
         ulong weight = isOverlay
             ? WeightBlockOverlay
-            : (action == FirewallRuleAction.Block ? WeightBlockRule : WeightAllowRule);
+            : (action == FirewallRuleAction.Block
+                ? WeightBlockRule
+                : (rule.IsLoopbackProxyRule && rule.ScopeKind == FirewallRuleScopeKind.App
+                    ? WeightCoreLoopbackAllow
+                    : WeightAllowRule));
 
         if (rule.ScopeKind == FirewallRuleScopeKind.Group)
         {

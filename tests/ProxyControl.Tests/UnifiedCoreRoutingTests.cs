@@ -139,6 +139,60 @@ public sealed class UnifiedCoreRoutingTests
     }
 
     [Fact]
+    public async Task SingleProfile_NormalDefaultDeny_And_LanOnlyIpv4Ipv6_PassRealCoreCliChecks()
+    {
+        var singleProfile = new ProxyProfile(
+            "p-single",
+            "SingleVLESS",
+            ProfileProtocol.VLess,
+            "203.0.113.10",
+            443,
+            Password: "00000000-0000-0000-0000-000000000002",
+            Security: new StreamSecuritySettings(StreamSecurityKind.Tls, ServerName: "vless.example.invalid"));
+
+        var policy = new PolicyDocument(
+            SchemaVersion: 1,
+            Generation: 1,
+            PolicyId: "pol-single-normal",
+            ProtectionMode: FirewallProtectionMode.Normal,
+            GlobalTransportMode: TransportMode.Mixed,
+            GlobalDefaultRoute: new RouteDecision(RouteAction.Proxy, "p-single"),
+            Profiles: new[] { singleProfile },
+            Groups: Array.Empty<PolicyGroup>(),
+            Apps: Array.Empty<AppPolicyEntry>(),
+            Rules: new[]
+            {
+                new PolicyRule("r-lan-any", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), IsEnabled: true),
+                new PolicyRule("r-lan-domain", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "nas.local", new RouteDecision(RouteAction.Direct, LanOnly: true), IsEnabled: true)
+            },
+            BlockOverlays: Array.Empty<BlockOverlayEntry>(),
+            DefaultProxyProfileId: "p-single",
+            ActiveCore: CoreEngineKind.SingBox);
+
+        string sbJson = SingBoxConfigGenerator.GenerateTransportConfig(
+            singleProfile,
+            new SingBoxRuntimeOptions(TransportMode: TransportMode.Mixed, LocalMixedPort: 10809, InternalAuthPassword: "test-session-secret"),
+            policy);
+
+        string xrayJson = XrayConfigGenerator.GenerateTransportConfig(
+            singleProfile,
+            new XrayRuntimeOptions(TransportMode: TransportMode.Mixed, LocalSocksPort: 10809, LocalHttpPort: 10810, InternalAuthPassword: "test-session-secret"),
+            policy with { ActiveCore = CoreEngineKind.Xray });
+
+        string? sbExe = FindCoreExe("sing-box.exe");
+        string? xrayExe = FindCoreExe("xray.exe");
+        Assert.NotNull(sbExe);
+        Assert.NotNull(xrayExe);
+
+        var mgr = new CoreProcessManager(new InMemoryDiagnosticSink());
+        CliConfigValidationResult sbRes = await mgr.ValidateConfigViaCliAsync(CoreEngineKind.SingBox, sbExe!, sbJson, "test-sb-single");
+        Assert.True(sbRes.IsValid, sbRes.SanitizedOutput);
+
+        CliConfigValidationResult xrayRes = await mgr.ValidateConfigViaCliAsync(CoreEngineKind.Xray, xrayExe!, xrayJson, "test-xray-single");
+        Assert.True(xrayRes.IsValid, xrayRes.SanitizedOutput);
+    }
+
+    [Fact]
     public async Task CoreProcessManager_StartAsync_Throws_WhenCoreExitsImmediately()
     {
         string? sbExe = FindCoreExe("sing-box.exe");

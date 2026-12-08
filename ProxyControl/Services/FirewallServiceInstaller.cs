@@ -130,7 +130,11 @@ public static class FirewallServiceInstaller
             var create = await sc.RunAsync($"create {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
             if (create.ExitCode == 1073)
             {
-                await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+                var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+                if (config.ExitCode != 0)
+                {
+                    return $"Config update failed (code {config.ExitCode})";
+                }
             }
             else if (create.ExitCode != 0)
             {
@@ -167,7 +171,11 @@ public static class FirewallServiceInstaller
                 }
             }
 
-            await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+            var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+            if (config.ExitCode != 0)
+            {
+                return $"Config update failed (code {config.ExitCode})";
+            }
             var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
             return start.ExitCode == 0 || start.ExitCode == 1056
                 ? "Running"

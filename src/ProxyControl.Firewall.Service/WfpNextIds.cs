@@ -10,7 +10,7 @@ public static class WfpNextIds
 {
     public const string ProviderDisplayName = "ProxyControl NEXT";
     public const string ProviderDescription = "ProxyControl NEXT WFP Firewall Provider";
-    public const string ServiceName = "ProxyControlNextFirewallService";
+    public const string ServiceName = "ProxyControl.Firewall.Service";
 
     public static readonly Guid ProviderKey = new Guid("9E4B2F18-6C3A-4D7E-8A12-5F0C7B9D3E41");
     public static readonly Guid SublayerAleAuthConnectV4 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E01");

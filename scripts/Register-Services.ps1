@@ -4,7 +4,7 @@
 Registers the ProxyControl NEXT Firewall Windows Service (2-process v1 architecture, ADR 0005)
 after explicit Administrator consent.
 Process 1 (ProxyControl.exe) runs in the user session (UI + internal Network Coordinator + cores).
-Process 2 (ProxyControlNextFirewallService) runs elevated to enforce WFP Default Deny and hosts protection.
+Process 2 (ProxyControl.Firewall.Service) runs elevated to enforce WFP Default Deny and hosts protection.
 #>
 param(
     [switch]$ConfirmConsent
@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 
 if (-not $ConfirmConsent) {
     Write-Host "ProxyControl NEXT (2-process architecture) will register the elevated Firewall Windows Service:"
-    Write-Host "  - ProxyControlNextFirewallService (firewall-service\ProxyControl.Firewall.Service.exe --enable-wfp)"
+    Write-Host "  - ProxyControl.Firewall.Service (firewall-service\ProxyControl.Firewall.Service.exe --enable-wfp)"
     Write-Host "ProxyControl.exe runs directly in your user session and does not require a second Windows Service."
     Write-Host "Re-run with -ConfirmConsent from an elevated PowerShell prompt to proceed."
     exit 1
@@ -32,10 +32,12 @@ if (-not $fwExe) {
     throw "Missing ProxyControl.Firewall.Service.exe. Checked: $($fwCandidates -join ', ')"
 }
 
-# Remove legacy 3-process Network Service if present from older alpha builds
-if (Get-Service -Name 'ProxyControlNextNetworkService' -ErrorAction SilentlyContinue) {
-    Stop-Service -Name 'ProxyControlNextNetworkService' -Force -ErrorAction SilentlyContinue
-    & sc.exe delete 'ProxyControlNextNetworkService' | Out-Host
+# Remove legacy services if present from older alpha builds
+foreach ($legacySvc in @('ProxyControlNextNetworkService', 'ProxyControlNextFirewallService')) {
+    if (Get-Service -Name $legacySvc -ErrorAction SilentlyContinue) {
+        Stop-Service -Name $legacySvc -Force -ErrorAction SilentlyContinue
+        & sc.exe delete $legacySvc | Out-Host
+    }
 }
 
 function Register-OrUpdateService([string]$Name, [string]$DisplayName, [string]$BinPath) {
@@ -53,10 +55,10 @@ function Register-OrUpdateService([string]$Name, [string]$DisplayName, [string]$
 }
 
 Register-OrUpdateService `
-    -Name 'ProxyControlNextFirewallService' `
+    -Name 'ProxyControl.Firewall.Service' `
     -DisplayName 'ProxyControl NEXT Firewall Service' `
     -BinPath "`"$fwExe`" --enable-wfp"
 
-Start-Service -Name 'ProxyControlNextFirewallService'
+Start-Service -Name 'ProxyControl.Firewall.Service'
 
-Write-Host "ProxyControlNextFirewallService registered and started."
+Write-Host "ProxyControl.Firewall.Service registered and started."

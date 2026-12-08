@@ -390,13 +390,19 @@ public sealed class FirewallServiceRegressionTests
     {
         DirectoryInfo dir = LocateSolutionRoot();
 
+        string wfpIds = File.ReadAllText(Path.Combine(dir.FullName, "src", "ProxyControl.Firewall.Service", "WfpNextIds.cs"));
+        Assert.Contains("ServiceName = \"ProxyControl.Firewall.Service\"", wfpIds);
+
         string registerScript = File.ReadAllText(Path.Combine(dir.FullName, "scripts", "Register-Services.ps1"));
-        Assert.Contains("ProxyControlNextFirewallService", registerScript);
+        Assert.Contains("-Name 'ProxyControl.Firewall.Service'", registerScript);
+        Assert.Contains("Start-Service -Name 'ProxyControl.Firewall.Service'", registerScript);
         Assert.Contains("--enable-wfp", registerScript);
         Assert.DoesNotContain("Start-Service ProxyControlNextNetworkService", registerScript);
+        Assert.DoesNotContain("Start-Service -Name 'ProxyControlNextFirewallService'", registerScript);
 
         string cleanupScript = File.ReadAllText(Path.Combine(dir.FullName, "scripts", "Cleanup-All.ps1"));
         Assert.Contains("--cleanup-wfp", cleanupScript);
+        Assert.Contains("ProxyControl.Firewall.Service", cleanupScript);
         Assert.Contains("ProxyControlNextFirewallService", cleanupScript);
         Assert.Contains("Get-NetAdapter", cleanupScript);
         Assert.Contains("Set-DnsClientServerAddress", cleanupScript);

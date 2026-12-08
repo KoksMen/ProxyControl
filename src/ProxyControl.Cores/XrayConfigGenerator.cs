@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ProxyControl.Domain;
@@ -17,7 +20,8 @@ public sealed record XrayRuntimeOptions(
     int LocalHttpPort = 10809,
     bool EnableUdp = true,
     string TunInterfaceName = "ProxyControlNextTUN",
-    int TunMtu = 1400);
+    int TunMtu = 1400,
+    string? InternalAuthPassword = null);
 
 /// <summary>
 /// Generates Xray-core JSON configs for ProxyOnly, TunOnly, and Mixed modes.
@@ -116,35 +120,38 @@ public static class XrayConfigGenerator
         outbounds.Add(new JsonObject { ["tag"] = "block", ["protocol"] = "blackhole" });
 
         var inbounds = new JsonArray();
+        string internalAuthPassword = !string.IsNullOrWhiteSpace(options.InternalAuthPassword)
+            ? options.InternalAuthPassword!
+            : Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+
         if (options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
+            var socksAccounts = new JsonArray();
+            var httpAccounts = new JsonArray();
+            foreach (ProxyProfile p in validProfiles)
+            {
+                socksAccounts.Add(new JsonObject
+                {
+                    ["user"] = p.ProfileId,
+                    ["pass"] = internalAuthPassword
+                });
+                httpAccounts.Add(new JsonObject
+                {
+                    ["user"] = p.ProfileId,
+                    ["pass"] = internalAuthPassword
+                });
+            }
+
             var socksSettings = new JsonObject
             {
-                ["auth"] = validProfiles.Count > 1 ? "password" : "noauth",
-                ["udp"] = options.EnableUdp
+                ["auth"] = "password",
+                ["udp"] = options.EnableUdp,
+                ["accounts"] = socksAccounts
             };
-            var httpSettings = new JsonObject();
-
-            if (validProfiles.Count > 1)
+            var httpSettings = new JsonObject
             {
-                var socksAccounts = new JsonArray();
-                var httpAccounts = new JsonArray();
-                foreach (ProxyProfile p in validProfiles)
-                {
-                    socksAccounts.Add(new JsonObject
-                    {
-                        ["user"] = p.ProfileId,
-                        ["pass"] = "pcn"
-                    });
-                    httpAccounts.Add(new JsonObject
-                    {
-                        ["user"] = p.ProfileId,
-                        ["pass"] = "pcn"
-                    });
-                }
-                socksSettings["accounts"] = socksAccounts;
-                httpSettings["accounts"] = httpAccounts;
-            }
+                ["accounts"] = httpAccounts
+            };
 
             inbounds.Add(new JsonObject
             {
@@ -181,6 +188,7 @@ public static class XrayConfigGenerator
         }
 
         var routingRules = new JsonArray();
+        bool isBlockAll = policy?.ProtectionMode == FirewallProtectionMode.BlockAll;
 
         if (policy != null)
         {
@@ -191,7 +199,7 @@ public static class XrayConfigGenerator
             }
         }
 
-        if (validProfiles.Count > 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
+        if (!isBlockAll && validProfiles.Count >= 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
             foreach (KeyValuePair<string, string> kv in profileTagMap)
             {
@@ -209,6 +217,11 @@ public static class XrayConfigGenerator
         {
             foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
             {
+                if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
+                {
+                    continue;
+                }
+
                 string outboundTag = ResolveOutboundTag(pRule.Decision, profileTagMap, "block");
                 JsonObject? rule = BuildXrayRouteRule(pRule.ScopeKind, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly);
                 if (rule != null) routingRules.Add(rule);
@@ -396,9 +409,17 @@ public static class XrayConfigGenerator
                 rule["domain"] = new JsonArray { $"domain:{suffix}" };
                 break;
             case DestinationMatchKind.ExactIp:
+                if (lanOnly && !string.Equals(outboundTag, "block", StringComparison.Ordinal) && !IsLanOrLoopbackPattern(pattern))
+                {
+                    return null;
+                }
                 rule["ip"] = new JsonArray { pattern.Contains(':') ? pattern.Trim() + "/128" : pattern.Trim() + "/32" };
                 break;
             case DestinationMatchKind.Cidr:
+                if (lanOnly && !string.Equals(outboundTag, "block", StringComparison.Ordinal) && !IsLanOrLoopbackPattern(pattern))
+                {
+                    return null;
+                }
                 rule["ip"] = new JsonArray { pattern.Trim() };
                 break;
             case DestinationMatchKind.Any:
@@ -406,19 +427,63 @@ public static class XrayConfigGenerator
                 break;
         }
 
-        if (lanOnly && matchKind == DestinationMatchKind.Any)
+        if (lanOnly && matchKind is DestinationMatchKind.Any or DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain)
         {
-            rule["ip"] = new JsonArray
-            {
-                "10.0.0.0/8",
-                "172.16.0.0/12",
-                "192.168.0.0/16",
-                "127.0.0.0/8",
-                "169.254.0.0/16"
-            };
+            rule["ip"] = CreateLanIpArray();
         }
 
         return rule;
+    }
+
+    private static JsonArray CreateLanIpArray() => new()
+    {
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10"
+    };
+
+    private static bool IsLanOrLoopbackPattern(string pattern)
+    {
+        string trimmed = pattern.Trim();
+        int slash = trimmed.IndexOf('/');
+        string ipPart = slash > 0 ? trimmed.Substring(0, slash) : trimmed;
+        if (!IPAddress.TryParse(ipPart, out IPAddress? ip))
+        {
+            return false;
+        }
+
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(ip))
+        {
+            return true;
+        }
+
+        byte[] bytes = ip.GetAddressBytes();
+        if (ip.AddressFamily == AddressFamily.InterNetwork && bytes.Length == 4)
+        {
+            return bytes[0] == 10
+                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                || (bytes[0] == 192 && bytes[1] == 168)
+                || (bytes[0] == 169 && bytes[1] == 254);
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6 && bytes.Length == 16)
+        {
+            bool isLinkLocal = bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80;
+            bool isUla = (bytes[0] & 0xFE) == 0xFC;
+            return isLinkLocal || isUla;
+        }
+
+        return false;
     }
 
     private static int GetRulePriorityRank(PolicyRule rule)

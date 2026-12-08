@@ -25,6 +25,7 @@ public sealed class RulePipelineBugDiagnosisTests
         public bool HasActivePolicy => true;
         public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
         public int? GetActiveCoreSocksPort() => 18080;
+        public string? GetActiveCoreAuthPassword() => "test-auth";
 
         public Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(BuildEnvelope());

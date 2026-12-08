@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ProxyControl.Domain;
@@ -14,7 +15,8 @@ public sealed record SingBoxRuntimeOptions(
     bool StrictRoute = true,
     bool Ipv4OnlyDns = true,
     string BootstrapDnsServer = "1.1.1.1",
-    IReadOnlyList<string>? CoreBypassProcessNames = null);
+    IReadOnlyList<string>? CoreBypassProcessNames = null,
+    string? InternalAuthPassword = null);
 
 /// <summary>
 /// Generates sing-box JSON configs for ProxyOnly, TunOnly, and Mixed modes (PCN-030 / PCN-050).
@@ -120,29 +122,30 @@ public static class SingBoxConfigGenerator
         outbounds.Add(new JsonObject { ["type"] = "block", ["tag"] = "block" });
 
         var inbounds = new JsonArray();
+        string internalAuthPassword = !string.IsNullOrWhiteSpace(options.InternalAuthPassword)
+            ? options.InternalAuthPassword!
+            : Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+
         if (options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
+            var users = new JsonArray();
+            foreach (ProxyProfile p in validProfiles)
+            {
+                users.Add(new JsonObject
+                {
+                    ["username"] = p.ProfileId,
+                    ["password"] = internalAuthPassword
+                });
+            }
+
             var mixedInbound = new JsonObject
             {
                 ["type"] = "mixed",
                 ["tag"] = "mixed-in",
                 ["listen"] = options.ListenAddress,
-                ["listen_port"] = options.LocalMixedPort
+                ["listen_port"] = options.LocalMixedPort,
+                ["users"] = users
             };
-
-            if (validProfiles.Count > 1)
-            {
-                var users = new JsonArray();
-                foreach (ProxyProfile p in validProfiles)
-                {
-                    users.Add(new JsonObject
-                    {
-                        ["username"] = p.ProfileId,
-                        ["password"] = "pcn"
-                    });
-                }
-                mixedInbound["users"] = users;
-            }
 
             inbounds.Add(mixedInbound);
         }
@@ -185,18 +188,23 @@ public static class SingBoxConfigGenerator
             });
         }
 
+        bool isBlockAll = policy?.ProtectionMode == FirewallProtectionMode.BlockAll;
+
         // Compile explicit policy BlockOverlay & Rules if PolicyDocument is provided
         if (policy != null)
         {
             foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
             {
-                JsonObject? rule = BuildRouteRule(overlay.ScopeKind, overlay.ScopeId, overlay.MatchKind, overlay.DestinationPattern, "block", lanOnly: false, policy);
-                if (rule != null) rules.Add(rule);
+                foreach (JsonObject rule in BuildRouteRules(overlay.ScopeKind, overlay.ScopeId, overlay.MatchKind, overlay.DestinationPattern, "block", lanOnly: false, policy))
+                {
+                    rules.Add(rule);
+                }
             }
         }
 
-        // Per-profile auth_user routing for multi-profile LocalPolicyProxyServer -> sing-box forwarding (after BlockOverlays!)
-        if (validProfiles.Count > 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
+        // Per-profile auth_user routing for LocalPolicyProxyServer / TcpProxyService -> sing-box forwarding (after BlockOverlays!)
+        // Always emitted for >= 1 profile (unless BlockAll) so Normal (Default Deny) per-app Proxy traffic doesn't fall into final="block".
+        if (!isBlockAll && validProfiles.Count >= 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
             foreach (KeyValuePair<string, string> kv in profileTagMap)
             {
@@ -213,6 +221,11 @@ public static class SingBoxConfigGenerator
         {
             foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
             {
+                if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
+                {
+                    continue;
+                }
+
                 string outboundTag = pRule.Decision.Action switch
                 {
                     RouteAction.Direct => "direct",
@@ -222,8 +235,10 @@ public static class SingBoxConfigGenerator
                             : "proxy",
                     _ => "block"
                 };
-                JsonObject? rule = BuildRouteRule(pRule.ScopeKind, pRule.ScopeId, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly, policy);
-                if (rule != null) rules.Add(rule);
+                foreach (JsonObject rule in BuildRouteRules(pRule.ScopeKind, pRule.ScopeId, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly, policy))
+                {
+                    rules.Add(rule);
+                }
             }
         }
 
@@ -271,7 +286,7 @@ public static class SingBoxConfigGenerator
         return root.ToJsonString(PrettyOptions);
     }
 
-    private static JsonObject? BuildRouteRule(
+    private static IEnumerable<JsonObject> BuildRouteRules(
         RuleScopeKind scopeKind,
         string? scopeId,
         DestinationMatchKind matchKind,
@@ -283,14 +298,14 @@ public static class SingBoxConfigGenerator
         var rule = new JsonObject();
         if (scopeKind == RuleScopeKind.App)
         {
-            if (string.IsNullOrWhiteSpace(scopeId)) return null;
+            if (string.IsNullOrWhiteSpace(scopeId)) yield break;
             string exe = Path.GetFileName(scopeId!);
             if (!exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe += ".exe";
             rule["process_name"] = new JsonArray { exe };
         }
         else if (scopeKind == RuleScopeKind.Group)
         {
-            if (policy == null || string.IsNullOrWhiteSpace(scopeId)) return null;
+            if (policy == null || string.IsNullOrWhiteSpace(scopeId)) yield break;
             List<string> groupApps = policy.Apps
                 .Where(a => a.PoliticalParentGroupIds.Any(gid => string.Equals(gid, scopeId, StringComparison.OrdinalIgnoreCase)))
                 .Select(a =>
@@ -300,7 +315,7 @@ public static class SingBoxConfigGenerator
                 })
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (groupApps.Count == 0) return null; // Never widen an empty Group rule into a Global rule!
+            if (groupApps.Count == 0) yield break; // Never widen an empty Group rule into a Global rule!
             var arr = new JsonArray();
             foreach (string exe in groupApps) arr.Add(exe);
             rule["process_name"] = arr;
@@ -322,17 +337,28 @@ public static class SingBoxConfigGenerator
                 rule["ip_cidr"] = new JsonArray { pattern.Trim() };
                 break;
             case DestinationMatchKind.Any:
-                if (scopeKind == RuleScopeKind.Global && !lanOnly) return null;
+                if (scopeKind == RuleScopeKind.Global && !lanOnly) yield break;
                 break;
         }
 
         if (lanOnly)
         {
+            JsonObject nonPrivateBlock = rule.DeepClone().AsObject();
             rule["ip_is_private"] = true;
+            rule["outbound"] = outboundTag;
+            yield return rule;
+
+            if (!string.Equals(outboundTag, "block", StringComparison.Ordinal))
+            {
+                nonPrivateBlock["ip_is_private"] = false;
+                nonPrivateBlock["outbound"] = "block";
+                yield return nonPrivateBlock;
+            }
+            yield break;
         }
 
         rule["outbound"] = outboundTag;
-        return rule;
+        yield return rule;
     }
 
     private static int GetRulePriorityRank(PolicyRule rule)

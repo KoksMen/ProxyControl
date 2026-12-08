@@ -56,6 +56,7 @@ public interface INetworkCoordinator : IDisposable
     bool HasActivePolicy { get; }
     FirewallMode ActiveProtectionMode { get; }
     int? GetActiveCoreSocksPort();
+    string? GetActiveCoreAuthPassword();
 
     Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default);
     Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default);

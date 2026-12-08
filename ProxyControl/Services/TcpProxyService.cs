@@ -1210,6 +1210,7 @@ namespace ProxyControl.Services
                     ProxyItem? targetProxy = null;
                     if (coreSocksPort is >= 1 and <= 65535)
                     {
+                        string? corePassword = _coordinator.GetActiveCoreAuthPassword();
                         targetProxy = new ProxyItem
                         {
                             Id = sim.ProfileId ?? "active-core",
@@ -1218,7 +1219,7 @@ namespace ProxyControl.Services
                             Port = coreSocksPort.Value,
                             Type = ProxyType.Socks5,
                             Username = !string.IsNullOrWhiteSpace(sim.ProfileId) ? sim.ProfileId : null,
-                            Password = !string.IsNullOrWhiteSpace(sim.ProfileId) ? "pcn" : null,
+                            Password = !string.IsNullOrWhiteSpace(sim.ProfileId) ? (corePassword ?? "pcn") : null,
                             IsEnabled = true
                         };
                     }
@@ -1306,23 +1307,16 @@ namespace ProxyControl.Services
             return false;
         }
 
-        private static string ClassifyNetworkZone(string host)
+        public static string ClassifyNetworkZone(string host)
         {
             if (string.IsNullOrWhiteSpace(host)) return "Internet";
             if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)) return "Loopback";
 
             if (IPAddress.TryParse(host, out IPAddress? ip))
             {
-                if (IPAddress.IsLoopback(ip)) return "Loopback";
-                if (ip.AddressFamily == AddressFamily.InterNetwork)
-                {
-                    byte[] b = ip.GetAddressBytes();
-                    if (b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254))
-                    {
-                        return "Lan";
-                    }
-                }
-                else if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal)
+                IPAddress normalized = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+                if (IPAddress.IsLoopback(normalized)) return "Loopback";
+                if (WfpFilterPlanCompiler.IsLanAddress(ip))
                 {
                     return "Lan";
                 }

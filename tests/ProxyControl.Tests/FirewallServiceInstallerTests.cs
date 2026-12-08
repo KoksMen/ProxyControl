@@ -113,6 +113,38 @@ public class FirewallServiceInstallerTests
         Assert.Equal(2, sc.Commands.Count);
     }
 
+    [Fact]
+    public async Task EnsureRunningAsync_WhenCreateReturns1073AndConfigFails_ReturnsErrorWithoutStarting()
+    {
+        var sc = new FakeScRunner();
+        sc.Enqueue(1060, ""); // query
+        sc.Enqueue(1073, ""); // create -> already exists
+        sc.Enqueue(5, "Access is denied"); // config -> failed
+
+        var exe = @"D:\App\Release\ProxyControl.Firewall.Service.exe";
+        var status = await FirewallServiceInstaller.EnsureRunningAsync(sc, exe, isAdmin: true, _ => true);
+
+        Assert.Contains("5", status);
+        Assert.NotEqual("Running", status);
+        Assert.DoesNotContain(sc.Commands, c => c.StartsWith("start ", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task EnsureRunningAsync_WhenUpdatingBinPathAndConfigFails_ReturnsErrorWithoutStarting()
+    {
+        var sc = new FakeScRunner();
+        sc.Enqueue(0, "STATE              : 1  STOPPED"); // query
+        sc.Enqueue(0, "BINARY_PATH_NAME   : \"D:\\App\\Old\\ProxyControl.Firewall.Service.exe\""); // qc (stale path, missing --enable-wfp)
+        sc.Enqueue(1072, "Marked for deletion"); // config -> failed
+
+        var exe = @"D:\App\Release\ProxyControl.Firewall.Service.exe";
+        var status = await FirewallServiceInstaller.EnsureRunningAsync(sc, exe, isAdmin: true, _ => true);
+
+        Assert.Contains("1072", status);
+        Assert.NotEqual("Running", status);
+        Assert.DoesNotContain(sc.Commands, c => c.StartsWith("start ", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Theory]
     [InlineData("        BINARY_PATH_NAME   : \"D:\\App\\Release\\ProxyControl.Firewall.Service.exe\"", @"D:\App\Release\ProxyControl.Firewall.Service.exe")]
     [InlineData("        BINARY_PATH_NAME   : \"D:\\App\\Release\\ProxyControl.Firewall.Service.exe\" --enable-wfp", @"D:\App\Release\ProxyControl.Firewall.Service.exe")]
