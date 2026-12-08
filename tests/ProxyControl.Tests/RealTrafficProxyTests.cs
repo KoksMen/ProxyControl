@@ -80,6 +80,8 @@ public sealed class RealTrafficProxyTests
             EnableSystemProxyManagement = false,
             AllowHeaderAppOverride = true
         };
+        var logs = new List<ConnectionLog>();
+        proxy.OnConnectionLog += log => { lock (logs) logs.Add(log); };
         proxy.AttachCoordinator(coordinator);
         proxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new List<ProxyItem>
         {
@@ -133,6 +135,81 @@ public sealed class RealTrafficProxyTests
             backendCts.Cancel();
             backend.Stop();
             try { await backendTask; } catch { }
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task TcpProxyService_DefaultDeny_FailClosed_When_Pid_Is_Unknown()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-tcp-pid-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        using var backend = new TcpListener(IPAddress.Loopback, 0);
+        backend.Start();
+        int backendPort = ((IPEndPoint)backend.LocalEndpoint).Port;
+
+        // Policy in Default Deny (Normal) mode, with a Global Direct rule for 127.0.0.1
+        // so that only fail-closed unknown-PID enforcement can block it.
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            Rules = new[]
+            {
+                new PolicyRule("r-global-direct", RuleScopeKind.Global, "*", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
+            }
+        };
+
+        var store = new PolicyStore(tempDir);
+        store.SaveEffective(policy);
+
+        using INetworkCoordinator coordinator = new PolicyCoordinator(
+            store,
+            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
+            new InMemoryDiagnosticSink());
+        await coordinator.InitializeAsync();
+
+        int proxyPort;
+        using (var probe = new TcpListener(IPAddress.Loopback, 0))
+        {
+            probe.Start();
+            proxyPort = ((IPEndPoint)probe.LocalEndpoint).Port;
+        }
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = proxyPort,
+            EnableSystemProxyManagement = false,
+            PidLookupOverride = _ => Task.FromResult(0)
+        };
+        var logs = new List<ConnectionLog>();
+        proxy.OnConnectionLog += log => { lock (logs) logs.Add(log); };
+        proxy.AttachCoordinator(coordinator);
+        proxy.UpdateConfig(new AppConfig { LocalProxyPort = proxyPort, IsSystemProxyEnabled = false }, new List<ProxyItem>());
+        proxy.Start();
+
+        try
+        {
+            string resp = await SendRawHttpAsync(
+                proxy.LocalPort,
+                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\n\r\n");
+
+            Assert.Contains("403", resp);
+            Assert.Contains("Unknown", resp, StringComparison.OrdinalIgnoreCase);
+
+            lock (logs)
+            {
+                Assert.NotEmpty(logs);
+                Assert.Contains(logs, l => l.Result != null && l.Result.Contains("UnknownPidFailClosed", StringComparison.Ordinal));
+            }
+        }
+        finally
+        {
+            proxy.Stop();
+            backend.Stop();
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }

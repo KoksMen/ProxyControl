@@ -62,6 +62,7 @@ namespace ProxyControl.Services
         public int ListeningPort => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? _localPort;
         public IPAddress BindAddress { get; set; } = IPAddress.Any;
         public bool AllowHeaderAppOverride { get; set; } = false;
+        public Func<int, Task<int>>? PidLookupOverride { get; set; }
         public bool EnableSystemProxyManagement { get; set; } = true;
         public bool UseImmediateRuleReapplyV350 { get; set; } = false;
 
@@ -741,6 +742,7 @@ namespace ProxyControl.Services
                 int bytesRead = headerData.Length;
                 string headerStr = headerData.HeaderStr;
                 var identity = await identityTask;
+                int pid = identity.Pid;
                 string processName = identity.Name;
                 ImageSource? icon = identity.Icon;
 
@@ -763,7 +765,7 @@ namespace ProxyControl.Services
                     processName = headerApp;
                 }
 
-                var decision = ResolveActionWithReason(processName, targetHost, targetPort, isConnectMethod ? "HTTPS" : "HTTP");
+                var decision = ResolveActionWithReason(processName, targetHost, targetPort, isConnectMethod ? "HTTPS" : "HTTP", pid);
                 ctx.AppName = processName;
                 ctx.Host = targetHost;
                 ctx.InitialAction = decision.Action;
@@ -975,10 +977,12 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task<(string Name, string Path, ImageSource? Icon)> GetProcessIdentityAsync(int clientPort)
+        private async Task<(int Pid, string Name, string Path, ImageSource? Icon)> GetProcessIdentityAsync(int clientPort)
         {
-            int pid = await SystemProxyHelper.GetPidByPortAsync(clientPort).ConfigureAwait(false);
-            string processName = _processMonitor.GetProcessName(pid);
+            int pid = PidLookupOverride != null
+                ? await PidLookupOverride(clientPort).ConfigureAwait(false)
+                : await SystemProxyHelper.GetPidByPortAsync(clientPort).ConfigureAwait(false);
+            string processName = pid <= 0 ? "Unknown" : _processMonitor.GetProcessName(pid);
             string processPath = string.Empty;
             try
             {
@@ -994,7 +998,7 @@ namespace ProxyControl.Services
                     : IconHelper.GetIconByProcessName(processName);
             }
             catch { }
-            return (processName, processPath, icon);
+            return (pid, processName, processPath, icon);
         }
 
         private async Task BridgeStreams(NetworkStream clientStream, Stream remoteStream, string processName, ConnectionHistoryItem? historyItem, BlockDirection blockDir, CancellationToken token)
@@ -1136,7 +1140,8 @@ namespace ProxyControl.Services
             string app,
             string host,
             int port,
-            string protocol)
+            string protocol,
+            int pid = 1)
         {
             // WebRTC Protection: Spoof/Block STUN/TURN servers to prevent IP leaks
             if (_isWebRtcBlockingEnabled && IsStunServer(host))
@@ -1155,6 +1160,25 @@ namespace ProxyControl.Services
             // Coordinator-driven policy evaluation (ADR 0002 / 0005 / 0007: Default Deny + BlackList/WhiteList + BlockOverlay + LAN-only + fail-closed)
             if (_coordinator != null && _coordinator.HasActivePolicy)
             {
+                if (_coordinator.ActiveProtectionMode is FirewallMode.Normal or FirewallMode.BlockAll
+                    && (pid <= 0 || string.IsNullOrWhiteSpace(app) || string.Equals(app, "Unknown", StringComparison.OrdinalIgnoreCase)))
+                {
+                    const string reasonCode = "UnknownPidFailClosed";
+                    const string explanation = "Connection blocked in Default Deny mode because process PID or name could not be determined (fail-closed).";
+                    _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
+                    {
+                        TimestampUtc = DateTimeOffset.UtcNow,
+                        AppId = string.IsNullOrWhiteSpace(app) ? "Unknown" : app,
+                        Destination = host,
+                        Port = port,
+                        Protocol = protocol,
+                        Transport = "Proxy",
+                        ReasonCode = reasonCode,
+                        Explanation = explanation
+                    });
+                    return (RuleAction.Block, null, BlockDirection.Both, reasonCode, explanation);
+                }
+
                 string zone = ClassifyNetworkZone(host);
                 CoordinatorSimulationResultDto sim = _coordinator.EvaluateConnection(new PolicySimulateRequestDto
                 {

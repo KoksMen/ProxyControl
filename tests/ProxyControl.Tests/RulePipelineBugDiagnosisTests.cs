@@ -23,6 +23,7 @@ public sealed class RulePipelineBugDiagnosisTests
         public int LocalDnsPort => 5353;
         public RuleApplicationMode RuleApplicationMode { get; set; } = RuleApplicationMode.ImmediateV350;
         public bool HasActivePolicy => true;
+        public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
         public int? GetActiveCoreSocksPort() => 18080;
 
         public Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default) =>
@@ -45,6 +46,9 @@ public sealed class RulePipelineBugDiagnosisTests
             ApplyAndRestartCount++;
             return Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildEnvelope() });
         }
+
+        public Task<PolicyApplyResponseDto> ApplyFirewallOnlyAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildEnvelope() });
 
         public CoordinatorSimulationResultDto EvaluateConnection(PolicySimulateRequestDto request) => new();
         public string EvaluateDomainAction(string domain) => "Block";

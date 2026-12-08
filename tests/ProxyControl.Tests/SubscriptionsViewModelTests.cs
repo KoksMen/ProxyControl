@@ -26,6 +26,7 @@ public sealed class SubscriptionsViewModelTests
         public int LocalDnsPort => 53;
         public Contracts.RuleApplicationMode RuleApplicationMode { get; set; }
         public bool HasActivePolicy => true;
+        public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
         public event Action? PolicyChanged;
 
         public PolicyStateEnvelopeDto BuildEnvelope()
@@ -96,6 +97,9 @@ public sealed class SubscriptionsViewModelTests
         }
 
         public Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildEnvelope() });
+
+        public Task<PolicyApplyResponseDto> ApplyFirewallOnlyAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildEnvelope() });
 
         public CoordinatorSimulationResultDto EvaluateConnection(PolicySimulateRequestDto request)

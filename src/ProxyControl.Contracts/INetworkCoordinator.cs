@@ -54,12 +54,14 @@ public interface INetworkCoordinator : IDisposable
     int LocalDnsPort { get; }
     RuleApplicationMode RuleApplicationMode { get; set; }
     bool HasActivePolicy { get; }
+    FirewallMode ActiveProtectionMode { get; }
     int? GetActiveCoreSocksPort();
 
     Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default);
     Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default);
     Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default);
     Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default);
+    Task<PolicyApplyResponseDto> ApplyFirewallOnlyAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default);
 
     CoordinatorSimulationResultDto EvaluateConnection(PolicySimulateRequestDto request);
     string EvaluateDomainAction(string domain);

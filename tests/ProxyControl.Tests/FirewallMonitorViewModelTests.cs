@@ -366,4 +366,44 @@ public sealed class FirewallMonitorViewModelTests
         Assert.Contains(vm.FilteredEvents, e => e.ProcessName == "Telegram.exe" && e.IsActiveConnection);
         Assert.Contains(vm.FilteredEvents, e => e.Id == "wfp-block-1");
     }
+
+    [Fact]
+    public void BackgroundEventCollection_Accumulates_Proxy_Dns_And_Wfp_Events_With_MaxEvents_Limit()
+    {
+        var vm = new FirewallMonitorViewModel(new FakeRuleApplier());
+
+        // Simulate background ingestion from TcpProxyService, DnsProxyService, and WFP
+        // while no FirewallMonitor UI tab is attached/active.
+        for (int i = 0; i < 1005; i++)
+        {
+            vm.IngestEvent(new FirewallMonitorEvent
+            {
+                Id = $"proxy-{i}",
+                ProcessName = i % 2 == 0 ? "chrome.exe" : "DNS",
+                Destination = $"example{i}.com",
+                Port = i % 2 == 0 ? 443 : 53,
+                Transport = MonitorTransport.Proxy,
+                Decision = MonitorDecision.AllowedProxy
+            });
+        }
+
+        vm.ReplaceWfpEvents(new[]
+        {
+            new FirewallMonitorEvent
+            {
+                Id = "wfp-bg-1",
+                ProcessName = "curl.exe",
+                Destination = "1.1.1.1",
+                Port = 443,
+                Transport = MonitorTransport.Wfp,
+                Decision = MonitorDecision.BlockedWfp,
+                IsActiveConnection = false
+            }
+        });
+
+        Assert.Equal(1001, vm.FilteredEvents.Count);
+        Assert.DoesNotContain(vm.FilteredEvents, e => e.Id == "proxy-0");
+        Assert.Contains(vm.FilteredEvents, e => e.Id == "proxy-1004");
+        Assert.Contains(vm.FilteredEvents, e => e.Id == "wfp-bg-1");
+    }
 }

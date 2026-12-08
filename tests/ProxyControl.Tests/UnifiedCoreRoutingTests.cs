@@ -1,7 +1,9 @@
 using System.Text.Json;
+using ProxyControl.Contracts;
 using ProxyControl.Cores;
 using ProxyControl.Diagnostics;
 using ProxyControl.Domain;
+using ProxyControl.Network.Service;
 using Xunit;
 
 namespace ProxyControl.Tests;
@@ -305,6 +307,69 @@ public sealed class UnifiedCoreRoutingTests
         Assert.True(reimport.ResultingPolicy.Profiles[0].IsPinned);
         Assert.Equal(p2.ProfileId, reimport.ResultingPolicy.Profiles[1].ProfileId);
         Assert.True(reimport.ResultingPolicy.Profiles[1].IsPinned);
+    }
+
+    [Fact]
+    public async Task PolicyCoordinator_ApplyFirewallOnlyAsync_AppliesPlanWithoutRestartingCore()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-fwonly-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var store = new PolicyStore(tempDir);
+            var diagnostics = new InMemoryDiagnosticSink();
+            var fwClient = new NamedPipeIpcClient("nonexistent-fw-pipe-" + Guid.NewGuid().ToString("N"), "test", "1.0");
+            using var coordinator = new PolicyCoordinator(store, fwClient, diagnostics, coreInternalMixedPort: 19809);
+
+            var profiles = new[]
+            {
+                new ProxyProfile("sub-vless-2", "SubVLESS-2", ProfileProtocol.VLess, "vless.example.invalid", 443,
+                    Password: "00000000-0000-0000-0000-000000000002",
+                    Security: new StreamSecuritySettings(StreamSecurityKind.Tls, ServerName: "vless.example.invalid"))
+            };
+
+            var draft = new PolicyDocument(
+                SchemaVersion: 1,
+                Generation: 0,
+                PolicyId: "pol-fwonly-test",
+                ProtectionMode: FirewallProtectionMode.AllowOutgoing,
+                GlobalTransportMode: TransportMode.ProxyOnly,
+                GlobalDefaultRoute: new RouteDecision(RouteAction.Proxy, "sub-vless-2"),
+                Profiles: profiles,
+                Groups: Array.Empty<PolicyGroup>(),
+                Apps: Array.Empty<AppPolicyEntry>(),
+                Rules: Array.Empty<PolicyRule>(),
+                BlockOverlays: Array.Empty<BlockOverlayEntry>(),
+                DefaultProxyProfileId: "sub-vless-2",
+                ActiveCore: CoreEngineKind.Xray);
+
+            await coordinator.SaveDraftAsync(draft, "test-save-1", CancellationToken.None);
+            var (initOk, _, initErr, _) = await coordinator.ApplyAndRestartAsync("test-init", simulateFirewallFailure: false, CancellationToken.None);
+            Assert.True(initOk, initErr);
+
+            // Add a firewall rule and apply via ApplyFirewallOnlyAsync
+            var updatedDraft = draft with
+            {
+                Rules = new[]
+                {
+                    new PolicyRule("fw-oneclick-1", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct))
+                }
+            };
+            await coordinator.SaveDraftAsync(updatedDraft, "test-save-2", CancellationToken.None);
+
+            var (fwOk, _, fwErr, fwState) = await coordinator.ApplyFirewallOnlyAsync("test-fwonly", simulateFirewallFailure: false, CancellationToken.None);
+            Assert.True(fwOk, fwErr);
+            Assert.Equal(2, fwState.ActiveGeneration);
+            Assert.False(fwState.HasPendingRestart);
+
+            var recent = diagnostics.Snapshot();
+            Assert.Contains(recent, e => e.CorrelationId == "test-fwonly" && e.Message.Contains("firewall-only", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(recent, e => e.CorrelationId == "test-fwonly" && e.Message.Contains("core started", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
     }
 
     private static string? FindCoreExe(string name)

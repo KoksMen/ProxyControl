@@ -143,6 +143,7 @@ public sealed class RulesNextViewModelTests
         public int LocalDnsPort => 5353;
         public RuleApplicationMode RuleApplicationMode { get; set; } = RuleApplicationMode.PendingRestart;
         public bool HasActivePolicy => true;
+        public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
 
         private PolicyStateEnvelopeDto BuildState() => new()
         {
@@ -169,6 +170,13 @@ public sealed class RulesNextViewModelTests
         }
 
         public Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
+        {
+            HasPendingRestart = false;
+            PendingRestartReasons.Clear();
+            return Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildState() });
+        }
+
+        public Task<PolicyApplyResponseDto> ApplyFirewallOnlyAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
         {
             HasPendingRestart = false;
             PendingRestartReasons.Clear();

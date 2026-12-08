@@ -45,7 +45,9 @@ public sealed class FirewallServiceRegressionTests
         WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, fileExists: _ => true);
 
         List<WfpFilterSpec> v6Allows = compiled.Filters
-            .Where(f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Action == FirewallRuleAction.Allow)
+            .Where(f => f.Layer == WfpLayerKind.AleAuthConnectV6
+                && f.Action == FirewallRuleAction.Allow
+                && !f.Reason.StartsWith("SystemException", StringComparison.Ordinal))
             .ToList();
 
         Assert.Equal(2, v6Allows.Count);
@@ -54,7 +56,9 @@ public sealed class FirewallServiceRegressionTests
         Assert.Contains(v6Allows, f => f.RemoteAddress == "fc00::" && f.RemotePrefixLength == 7 && f.AppPath == @"C:\Apps\lanapp.exe");
 
         List<WfpFilterSpec> v4Allows = compiled.Filters
-            .Where(f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Action == FirewallRuleAction.Allow)
+            .Where(f => f.Layer == WfpLayerKind.AleAuthConnectV4
+                && f.Action == FirewallRuleAction.Allow
+                && !f.Reason.StartsWith("SystemException", StringComparison.Ordinal))
             .ToList();
 
         Assert.Equal(4, v4Allows.Count);
@@ -127,7 +131,9 @@ public sealed class FirewallServiceRegressionTests
         WfpCompiledPlan validCompiled = WfpFilterPlanCompiler.Compile(validPlan, fileExists: p => p == coreExe);
         Assert.Equal(0, validCompiled.RejectedCoreRuleCount);
 
-        List<WfpFilterSpec> allows = validCompiled.Filters.Where(f => f.Action == FirewallRuleAction.Allow).ToList();
+        List<WfpFilterSpec> allows = validCompiled.Filters
+            .Where(f => f.Action == FirewallRuleAction.Allow && !f.Reason.StartsWith("SystemException", StringComparison.Ordinal))
+            .ToList();
         Assert.Equal(4, allows.Count);
         Assert.All(allows, f =>
         {
@@ -177,30 +183,20 @@ public sealed class FirewallServiceRegressionTests
     }
 
     [Fact]
-    public void NormalMode_HasNoHiddenDhcpAllow_AndHonorsExplicitSystemException()
+    public void NormalMode_AutoIncludesEssentials_AndBlockAllRemainsStrict()
     {
-        var normalNoExceptions = new FirewallPlanDto
+        var normalNoExplicit = new FirewallPlanDto
         {
             Generation = 1,
-            PolicyId = "pol-normal-strict",
+            PolicyId = "pol-normal-auto-essentials",
             ProtectionMode = FirewallMode.Normal
         };
 
-        WfpCompiledPlan strictCompiled = WfpFilterPlanCompiler.Compile(normalNoExceptions);
-        Assert.DoesNotContain(strictCompiled.Filters, f => f.Action == FirewallRuleAction.Allow);
-        Assert.DoesNotContain(strictCompiled.Filters, f => f.RemotePort is 67 or 68 || f.LocalPort is 67 or 68);
-        Assert.Equal(4, strictCompiled.Filters.Count(f => f.Action == FirewallRuleAction.Block && f.Reason == "DefaultDeny"));
+        WfpCompiledPlan normalCompiled = WfpFilterPlanCompiler.Compile(normalNoExplicit);
+        Assert.Equal(4, normalCompiled.Filters.Count(f => f.Action == FirewallRuleAction.Block && f.Reason == "DefaultDeny"));
 
-        var normalWithDhcp = new FirewallPlanDto
-        {
-            Generation = 2,
-            PolicyId = "pol-normal-dhcp",
-            ProtectionMode = FirewallMode.Normal,
-            EnabledSystemExceptions = new List<SystemExceptionKind> { SystemExceptionKind.Dhcp }
-        };
-
-        WfpCompiledPlan dhcpCompiled = WfpFilterPlanCompiler.Compile(normalWithDhcp);
-        List<WfpFilterSpec> dhcpAllows = dhcpCompiled.Filters
+        // Auto-included DHCP (UDP 67/68)
+        List<WfpFilterSpec> dhcpAllows = normalCompiled.Filters
             .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionDhcp")
             .ToList();
         Assert.Equal(4, dhcpAllows.Count);
@@ -208,6 +204,34 @@ public sealed class FirewallServiceRegressionTests
         Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 68);
         Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == 67);
         Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == 68);
+
+        // Auto-included DNS (UDP/TCP 53)
+        List<WfpFilterSpec> dnsAllows = normalCompiled.Filters
+            .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionDns")
+            .ToList();
+        Assert.Equal(4, dnsAllows.Count);
+        Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 53);
+        Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Tcp && f.RemotePort == 53);
+        Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 53);
+        Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Tcp && f.RemotePort == 53);
+
+        // Auto-included Loopback (127.0.0.0/8 and ::1/128)
+        List<WfpFilterSpec> loopbackAllows = normalCompiled.Filters
+            .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionLoopback")
+            .ToList();
+        Assert.Equal(4, loopbackAllows.Count);
+        Assert.Contains(loopbackAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.RemoteAddress == "127.0.0.0" && f.RemotePrefixLength == 8);
+        Assert.Contains(loopbackAllows, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4 && f.RemoteAddress == "127.0.0.0" && f.RemotePrefixLength == 8);
+        Assert.Contains(loopbackAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.RemoteAddress == "::1" && f.RemotePrefixLength == 128);
+        Assert.Contains(loopbackAllows, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV6 && f.RemoteAddress == "::1" && f.RemotePrefixLength == 128);
+
+        // Third-party apps without explicit rules remain blocked (no global allow)
+        Assert.DoesNotContain(normalCompiled.Filters, f =>
+            f.Action == FirewallRuleAction.Allow
+            && f.AppPath == null
+            && f.RemoteAddress == null
+            && f.RemotePort == null
+            && f.LocalPort == null);
 
         var blockAllWithDhcp = new FirewallPlanDto
         {
@@ -238,14 +262,16 @@ public sealed class FirewallServiceRegressionTests
 
         FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(policy, simulateFailure: false, activeCoreExePath: coreExe);
         Assert.Equal(FirewallMode.Normal, plan.ProtectionMode);
-        Assert.Empty(plan.EnabledSystemExceptions);
+        Assert.Contains(SystemExceptionKind.Dns, plan.EnabledSystemExceptions);
+        Assert.Contains(SystemExceptionKind.Dhcp, plan.EnabledSystemExceptions);
 
         PolicyDocument policyWithDhcp = policy with
         {
             EnabledSystemExceptions = new[] { FirewallSystemException.Dhcp }
         };
         FirewallPlanDto planWithDhcp = PolicyCoordinator.CompileFirewallPlan(policyWithDhcp, simulateFailure: false, activeCoreExePath: coreExe);
-        Assert.Equal(new[] { SystemExceptionKind.Dhcp }, planWithDhcp.EnabledSystemExceptions);
+        Assert.Contains(SystemExceptionKind.Dhcp, planWithDhcp.EnabledSystemExceptions);
+        Assert.Contains(SystemExceptionKind.Dns, planWithDhcp.EnabledSystemExceptions);
 
         FirewallRuleEntryDto coreRule = Assert.Single(plan.Rules, r => r.IsCoreBootstrapRule);
         Assert.Equal(coreExe, coreRule.AppPathOrId);
