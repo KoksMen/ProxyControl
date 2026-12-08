@@ -47,12 +47,14 @@ public sealed class RealProductionFeaturesTests
         upstreamStore.SaveEffective(PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
+            ProtectionMode = FirewallProtectionMode.AllowOutgoing,
             GlobalDefaultRoute = new RouteDecision(RouteAction.Direct)
         });
         using INetworkCoordinator upstreamCoord = new PolicyCoordinator(
             upstreamStore,
             new NamedPipeIpcClient($"unused-up-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink());
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         await upstreamCoord.InitializeAsync();
 
         var upMonitor = new TrafficMonitorService(Path.Combine(upDir, "traffic"));
@@ -78,7 +80,8 @@ public sealed class RealProductionFeaturesTests
         using INetworkCoordinator frontCoord = new PolicyCoordinator(
             frontStore,
             new NamedPipeIpcClient($"unused-front-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink());
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         await frontCoord.InitializeAsync();
 
         var frontMonitor = new TrafficMonitorService(Path.Combine(frontDir, "traffic"));
@@ -172,7 +175,8 @@ public sealed class RealProductionFeaturesTests
         using INetworkCoordinator coord = new PolicyCoordinator(
             store,
             new NamedPipeIpcClient($"unused-dns-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink());
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         await coord.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));

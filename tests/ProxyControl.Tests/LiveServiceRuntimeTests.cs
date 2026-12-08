@@ -73,7 +73,8 @@ public sealed class LiveServiceRuntimeTests
             fwPipe,
             dataDir,
             localProxyPort: 8000,
-            localDnsPort: 53);
+            localDnsPort: 53,
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         netHost.Start();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempRoot, "traffic"));
@@ -298,7 +299,14 @@ public sealed class LiveServiceRuntimeTests
         liveServer.Start();
         int livePort = ((IPEndPoint)liveServer.LocalEndpoint).Port;
 
-        using var netHost = new NetworkServiceHost(netPipe, fwPipe, tempRoot, localProxyPort: 0, localDnsPort: 0, enableLocalListeners: false);
+        using var netHost = new NetworkServiceHost(
+            netPipe,
+            fwPipe,
+            tempRoot,
+            localProxyPort: 0,
+            localDnsPort: 0,
+            enableLocalListeners: false,
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         netHost.Start();
 
         try

@@ -39,7 +39,8 @@ public sealed class NetworkServiceHost : IDisposable
         int localProxyPort = PolicyCoordinator.DefaultLocalProxyPort,
         int localDnsPort = PolicyCoordinator.DefaultLocalDnsPort,
         bool enableLocalListeners = false,
-        bool allowHeaderAppOverride = false)
+        bool allowHeaderAppOverride = false,
+        int coreInternalMixedPort = PolicyCoordinator.CoreInternalMixedPort)
     {
         _ = localDnsPort;
         _ = enableLocalListeners;
@@ -62,7 +63,7 @@ public sealed class NetworkServiceHost : IDisposable
         _policyStore = new PolicyStore(dataDirectory);
         _trafficStore = new TrafficHistoryStore(_policyStore.DataDirectory);
         _trafficStore.PruneOlderThanDays(30);
-        _coordinator = new PolicyCoordinator(_policyStore, _firewallClient, _diagnostics)
+        _coordinator = new PolicyCoordinator(_policyStore, _firewallClient, _diagnostics, coreInternalMixedPort)
         {
             LocalProxyPort = localProxyPort
         };

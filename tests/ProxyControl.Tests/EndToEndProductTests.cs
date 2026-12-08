@@ -36,7 +36,11 @@ public sealed class EndToEndProductTests
         });
         Assert.NotNull(fwProcess);
 
-        using var netHost = new NetworkServiceHost(netPipe, fwPipe, dataDir);
+        using var netHost = new NetworkServiceHost(
+            netPipe,
+            fwPipe,
+            dataDir,
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         netHost.Start();
 
         try

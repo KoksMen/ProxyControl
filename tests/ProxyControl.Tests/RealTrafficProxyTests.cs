@@ -24,6 +24,7 @@ public sealed class RealTrafficProxyTests
         using var backend = new TcpListener(IPAddress.Loopback, 0);
         backend.Start();
         int backendPort = ((IPEndPoint)backend.LocalEndpoint).Port;
+        int backendHits = 0;
         using var backendCts = new CancellationTokenSource();
         Task backendTask = Task.Run(async () =>
         {
@@ -32,6 +33,7 @@ public sealed class RealTrafficProxyTests
                 try
                 {
                     using TcpClient c = await backend.AcceptTcpClientAsync(backendCts.Token);
+                    Interlocked.Increment(ref backendHits);
                     using NetworkStream s = c.GetStream();
                     byte[] reqBuf = new byte[1024];
                     _ = await s.ReadAsync(reqBuf, backendCts.Token);
@@ -69,7 +71,8 @@ public sealed class RealTrafficProxyTests
         using INetworkCoordinator coordinator = new PolicyCoordinator(
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink());
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         await coordinator.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
@@ -108,11 +111,50 @@ public sealed class RealTrafficProxyTests
             Assert.Contains("403 Forbidden", lanResp);
             Assert.Contains("LanOnlyInternetBlocked", lanResp);
 
-            // 4. Proxy-only app with unavailable upstream -> 502 Bad Gateway, ZERO Direct fallback!
-            string proxyDownResp = await SendRawHttpAsync(proxy.ListeningPort,
-                $"CONNECT 127.0.0.1:{backendPort} HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: proxy-only.exe\r\n\r\n");
-            Assert.Contains("502 Bad Gateway", proxyDownResp);
-            Assert.DoesNotContain("HELLO_FROM_DIRECT_BACKEND", proxyDownResp);
+            // 4. Proxy-only app with unavailable upstream -> fail-closed (502 directly or tunnel closed by core), ZERO Direct fallback!
+            if (coordinator.GetActiveCoreSocksPort() is >= 1 and <= 65535)
+            {
+                using var proxyDownClient = new TcpClient();
+                await proxyDownClient.ConnectAsync(IPAddress.Loopback, proxy.ListeningPort);
+                using NetworkStream pds = proxyDownClient.GetStream();
+                byte[] proxyConnectReq = Encoding.ASCII.GetBytes(
+                    $"CONNECT 127.0.0.1:{backendPort} HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: proxy-only.exe\r\n\r\n");
+                await pds.WriteAsync(proxyConnectReq);
+
+                byte[] hdrBuf = new byte[1024];
+                int hdrRead = await pds.ReadAsync(hdrBuf).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                string hdrText = Encoding.ASCII.GetString(hdrBuf, 0, hdrRead);
+                Assert.Contains("200 Connection Established", hdrText);
+
+                try
+                {
+                    await pds.WriteAsync(Encoding.ASCII.GetBytes($"GET / HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n"));
+                }
+                catch { }
+
+                using var tunnelMs = new MemoryStream();
+                byte[] tbuf = new byte[4096];
+                using var tCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try
+                {
+                    int tn;
+                    while ((tn = await pds.ReadAsync(tbuf, tCts.Token)) > 0) tunnelMs.Write(tbuf, 0, tn);
+                }
+                catch { }
+
+                string tunnelBody = Encoding.UTF8.GetString(tunnelMs.ToArray());
+                Assert.DoesNotContain("HELLO_FROM_DIRECT_BACKEND", tunnelBody);
+                Assert.DoesNotContain("200 OK", tunnelBody);
+            }
+            else
+            {
+                string proxyDownResp = await SendRawHttpAsync(proxy.ListeningPort,
+                    $"CONNECT 127.0.0.1:{backendPort} HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: proxy-only.exe\r\n\r\n");
+                Assert.Contains("502 Bad Gateway", proxyDownResp);
+                Assert.DoesNotContain("HELLO_FROM_DIRECT_BACKEND", proxyDownResp);
+            }
+
+            Assert.Equal(1, Volatile.Read(ref backendHits));
 
             // 5. Unknown app (Default Deny) via SOCKS5 -> rejected with 0x02 (not allowed by ruleset)
             using var socksClient = new TcpClient();
@@ -167,7 +209,8 @@ public sealed class RealTrafficProxyTests
         using INetworkCoordinator coordinator = new PolicyCoordinator(
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink());
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         await coordinator.InitializeAsync();
 
         int proxyPort;
@@ -241,7 +284,8 @@ public sealed class RealTrafficProxyTests
         using INetworkCoordinator coordinator = new PolicyCoordinator(
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink());
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         await coordinator.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
@@ -310,7 +354,8 @@ public sealed class RealTrafficProxyTests
         using INetworkCoordinator coordinator = new PolicyCoordinator(
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink());
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         await coordinator.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
@@ -373,7 +418,8 @@ public sealed class RealTrafficProxyTests
         using INetworkCoordinator coordinator = new PolicyCoordinator(
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink());
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
         await coordinator.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));

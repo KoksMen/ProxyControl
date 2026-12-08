@@ -166,7 +166,8 @@ public sealed class CoordinatorAndListModeTests
             using INetworkCoordinator coord = new PolicyCoordinator(
                 new PolicyStore(tempDir),
                 new NamedPipeIpcClient(unusedFwPipe, "Test", "4.0.0"),
-                new InMemoryDiagnosticSink());
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
 
             Assert.Equal(RuleApplicationMode.PendingRestart, coord.RuleApplicationMode);
             Assert.Equal(8000, coord.LocalProxyPort);
@@ -187,7 +188,8 @@ public sealed class CoordinatorAndListModeTests
             using INetworkCoordinator coordPending = new PolicyCoordinator(
                 new PolicyStore(tempDir),
                 new NamedPipeIpcClient(unusedFwPipe, "Test", "4.0.0"),
-                new InMemoryDiagnosticSink());
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
             PolicyStateEnvelopeDto initState = await coordPending.InitializeAsync();
             Assert.True(initState.AutoRestoredOnStartup);
             Assert.Equal(1, initState.ActiveGeneration);
@@ -280,7 +282,8 @@ public sealed class CoordinatorAndListModeTests
             using INetworkCoordinator restarted = new PolicyCoordinator(
                 new PolicyStore(tempDir),
                 new NamedPipeIpcClient(unusedFwPipe, "Test", "4.0.0"),
-                new InMemoryDiagnosticSink());
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
 
             int policyChangedCount = 0;
             restarted.PolicyChanged += () => policyChangedCount++;
