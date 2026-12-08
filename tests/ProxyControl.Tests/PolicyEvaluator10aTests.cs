@@ -290,4 +290,66 @@ public sealed class PolicyEvaluator10aTests
         Assert.Contains(diff.PendingRestartReasons, r => r.Contains("ActiveCore", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(diff.ImmediateBlockChanges);
     }
+
+    [Fact]
+    public void S01_UnpinnedSubscriptionProfile_IsConflictBlock_WhilePinnedAndManualProfilesWork()
+    {
+        var unpinnedSub = ServerA("sub-unpinned", isEnabled: true, subscriptionId: "sub-1", isPinned: false);
+        var pinnedSub = ServerA("sub-pinned", isEnabled: true, subscriptionId: "sub-1", isPinned: true);
+        var manual = ServerA("manual-1", isEnabled: true, subscriptionId: null, isPinned: false);
+
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Profiles = new[] { unpinnedSub, pinnedSub, manual },
+            Groups = new[]
+            {
+                new PolicyGroup("grp-unpinned", "UnpinnedGroup", DefaultRoute: new RouteDecision(RouteAction.Proxy, "sub-unpinned"))
+            },
+            Apps = new[]
+            {
+                new AppPolicyEntry("app-unpinned.exe", "UnpinnedApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "sub-unpinned")),
+                new AppPolicyEntry("app-pinned.exe", "PinnedApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "sub-pinned")),
+                new AppPolicyEntry("app-manual.exe", "ManualApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "manual-1"))
+            },
+            Rules = new[]
+            {
+                new PolicyRule("r-unpinned", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactDomain, "site.test", new RouteDecision(RouteAction.Proxy, "sub-unpinned")),
+                new PolicyRule("r-pinned", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactDomain, "ok.test", new RouteDecision(RouteAction.Proxy, "sub-pinned"))
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+        PolicyValidationResult validation = eval.Validate();
+
+        Assert.True(validation.HasConflicts);
+        Assert.Contains(validation.Conflicts, c => c.Code == "UnpinnedSubscriptionProfile" && c.ConflictingRuleIds.Contains("r-unpinned"));
+        Assert.Contains(validation.Conflicts, c => c.Code == "UnpinnedSubscriptionProfile" && c.ScopeKind == RuleScopeKind.App && c.ScopeId == "app-unpinned.exe");
+        Assert.Contains(validation.Conflicts, c => c.Code == "UnpinnedSubscriptionProfile" && c.ScopeKind == RuleScopeKind.Group && c.ScopeId == "grp-unpinned");
+
+        // Unpinned subscription profile in rule -> Conflict (Block)
+        PolicyEvaluationResult ruleBlocked = eval.Evaluate(new ConnectionQuery("browser.exe", "site.test"));
+        Assert.Equal(RouteAction.Block, ruleBlocked.Action);
+        Assert.Equal(PriorityLevel.ConflictBlock, ruleBlocked.WinningLevel);
+        Assert.Equal("UnpinnedSubscriptionProfile", ruleBlocked.ReasonCode);
+
+        // Unpinned subscription profile in App.DefaultRoute -> Conflict (Block)
+        PolicyEvaluationResult appBlocked = eval.Evaluate(new ConnectionQuery("app-unpinned.exe", "example.com"));
+        Assert.Equal(RouteAction.Block, appBlocked.Action);
+        Assert.Equal(PriorityLevel.ConflictBlock, appBlocked.WinningLevel);
+        Assert.Equal("UnpinnedSubscriptionProfile", appBlocked.ReasonCode);
+
+        // Pinned subscription profile and manual profile still work normally
+        PolicyEvaluationResult pinnedRule = eval.Evaluate(new ConnectionQuery("browser.exe", "ok.test"));
+        Assert.Equal(RouteAction.Proxy, pinnedRule.Action);
+        Assert.Equal("sub-pinned", pinnedRule.ProfileId);
+
+        PolicyEvaluationResult pinnedApp = eval.Evaluate(new ConnectionQuery("app-pinned.exe", "example.com"));
+        Assert.Equal(RouteAction.Proxy, pinnedApp.Action);
+        Assert.Equal("sub-pinned", pinnedApp.ProfileId);
+
+        PolicyEvaluationResult manualApp = eval.Evaluate(new ConnectionQuery("app-manual.exe", "example.com"));
+        Assert.Equal(RouteAction.Proxy, manualApp.Action);
+        Assert.Equal("manual-1", manualApp.ProfileId);
+    }
 }

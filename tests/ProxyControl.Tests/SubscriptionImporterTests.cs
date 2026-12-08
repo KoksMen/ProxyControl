@@ -66,6 +66,7 @@ public sealed class SubscriptionImporterTests
 
         var policyWithRules = first.ResultingPolicy with
         {
+            Profiles = first.ResultingPolicy.Profiles.Select(p => p with { IsPinned = true }).ToArray(),
             Rules = new[]
             {
                 new PolicyRule("r-node1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "site1.test", new RouteDecision(RouteAction.Proxy, node1Id)),

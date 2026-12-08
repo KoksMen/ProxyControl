@@ -552,6 +552,22 @@ public sealed class PolicyEvaluator
                     IsLanOnly: decision.LanOnly);
             }
 
+            if (IsUnpinnedSubscriptionProfile(profile))
+            {
+                return new PolicyEvaluationResult(
+                    RouteAction.Block,
+                    null,
+                    transport,
+                    PriorityLevel.ConflictBlock,
+                    ruleId,
+                    "UnpinnedSubscriptionProfile",
+                    $"Referenced subscription proxy profile '{profile.Name}' ('{resolvedProfileId}') is not pinned; route blocked until pinned or reassigned.",
+                    _policy.Generation,
+                    AppliedFromBlockOverlay: false,
+                    HasPendingRestart: hasPendingRestart,
+                    IsLanOnly: decision.LanOnly);
+            }
+
             if (!profile.IsHealthy && profile.HealthPolicy == ProxyHealthPolicy.AutoProtect)
             {
                 return new PolicyEvaluationResult(
@@ -598,8 +614,11 @@ public sealed class PolicyEvaluator
             return policy.GlobalDefaultRoute.ProfileId;
         }
 
-        return policy.Profiles.FirstOrDefault(p => p.IsEnabled)?.ProfileId;
+        return policy.Profiles.FirstOrDefault(p => p.IsEnabled && !IsUnpinnedSubscriptionProfile(p))?.ProfileId;
     }
+
+    private static bool IsUnpinnedSubscriptionProfile(ProxyProfile profile) =>
+        !string.IsNullOrEmpty(profile.SubscriptionId) && !profile.IsPinned;
 
     private (PolicyRule? Rule, PolicyConflict? Conflict) FindWinningRuleBySpecificity(
         RuleScopeKind scopeKind,
@@ -991,6 +1010,19 @@ public sealed class PolicyEvaluator
                 destinationPattern,
                 "DisabledProxyProfile",
                 $"{sourceLabel} references disabled proxy profile '{profile.Name}' ('{effectiveProfileId}').",
+                conflictingRuleIds));
+            return;
+        }
+
+        if (IsUnpinnedSubscriptionProfile(profile))
+        {
+            conflicts.Add(new PolicyConflict(
+                conflictIdPrefix,
+                scopeKind,
+                scopeId,
+                destinationPattern,
+                "UnpinnedSubscriptionProfile",
+                $"{sourceLabel} references unpinned subscription proxy profile '{profile.Name}' ('{effectiveProfileId}').",
                 conflictingRuleIds));
         }
     }
