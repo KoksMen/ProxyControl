@@ -74,7 +74,7 @@ public sealed class LiveServiceRuntimeTests
             dataDir,
             localProxyPort: 8000,
             localDnsPort: 53,
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         netHost.Start();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempRoot, "traffic"));
@@ -306,7 +306,7 @@ public sealed class LiveServiceRuntimeTests
             localProxyPort: 0,
             localDnsPort: 0,
             enableLocalListeners: false,
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         netHost.Start();
 
         try

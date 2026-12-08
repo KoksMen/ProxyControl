@@ -54,7 +54,7 @@ public sealed class RealProductionFeaturesTests
             upstreamStore,
             new NamedPipeIpcClient($"unused-up-{Guid.NewGuid():N}", "Test", "4.0.0"),
             new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         await upstreamCoord.InitializeAsync();
 
         var upMonitor = new TrafficMonitorService(Path.Combine(upDir, "traffic"));
@@ -81,7 +81,7 @@ public sealed class RealProductionFeaturesTests
             frontStore,
             new NamedPipeIpcClient($"unused-front-{Guid.NewGuid():N}", "Test", "4.0.0"),
             new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         await frontCoord.InitializeAsync();
 
         var frontMonitor = new TrafficMonitorService(Path.Combine(frontDir, "traffic"));
@@ -176,7 +176,7 @@ public sealed class RealProductionFeaturesTests
             store,
             new NamedPipeIpcClient($"unused-dns-{Guid.NewGuid():N}", "Test", "4.0.0"),
             new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         await coord.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));

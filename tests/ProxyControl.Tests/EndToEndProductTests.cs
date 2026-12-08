@@ -40,7 +40,7 @@ public sealed class EndToEndProductTests
             netPipe,
             fwPipe,
             dataDir,
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         netHost.Start();
 
         try

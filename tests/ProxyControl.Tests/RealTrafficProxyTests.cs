@@ -72,7 +72,7 @@ public sealed class RealTrafficProxyTests
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
             new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         await coordinator.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
@@ -112,14 +112,13 @@ public sealed class RealTrafficProxyTests
             Assert.Contains("LanOnlyInternetBlocked", lanResp);
 
             // 4. Proxy-only app with unavailable upstream -> fail-closed (502 directly or tunnel closed by core), ZERO Direct fallback!
+            string proxyConnectRaw = $"CONNECT 127.0.0.1:{backendPort} HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: proxy-only.exe\r\n\r\n";
             if (coordinator.GetActiveCoreSocksPort() is >= 1 and <= 65535)
             {
                 using var proxyDownClient = new TcpClient();
                 await proxyDownClient.ConnectAsync(IPAddress.Loopback, proxy.ListeningPort);
                 using NetworkStream pds = proxyDownClient.GetStream();
-                byte[] proxyConnectReq = Encoding.ASCII.GetBytes(
-                    $"CONNECT 127.0.0.1:{backendPort} HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: proxy-only.exe\r\n\r\n");
-                await pds.WriteAsync(proxyConnectReq);
+                await pds.WriteAsync(Encoding.ASCII.GetBytes(proxyConnectRaw));
 
                 byte[] hdrBuf = new byte[1024];
                 int hdrRead = await pds.ReadAsync(hdrBuf).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
@@ -130,26 +129,18 @@ public sealed class RealTrafficProxyTests
                 {
                     await pds.WriteAsync(Encoding.ASCII.GetBytes($"GET / HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n"));
                 }
-                catch { }
-
-                using var tunnelMs = new MemoryStream();
-                byte[] tbuf = new byte[4096];
-                using var tCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                try
+                catch (IOException)
                 {
-                    int tn;
-                    while ((tn = await pds.ReadAsync(tbuf, tCts.Token)) > 0) tunnelMs.Write(tbuf, 0, tn);
+                    // Expected when the core closes the tunnel immediately after failing to dial the dead upstream.
                 }
-                catch { }
 
-                string tunnelBody = Encoding.UTF8.GetString(tunnelMs.ToArray());
+                string tunnelBody = await ReadAvailableUtf8Async(pds);
                 Assert.DoesNotContain("HELLO_FROM_DIRECT_BACKEND", tunnelBody);
                 Assert.DoesNotContain("200 OK", tunnelBody);
             }
             else
             {
-                string proxyDownResp = await SendRawHttpAsync(proxy.ListeningPort,
-                    $"CONNECT 127.0.0.1:{backendPort} HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: proxy-only.exe\r\n\r\n");
+                string proxyDownResp = await SendRawHttpAsync(proxy.ListeningPort, proxyConnectRaw);
                 Assert.Contains("502 Bad Gateway", proxyDownResp);
                 Assert.DoesNotContain("HELLO_FROM_DIRECT_BACKEND", proxyDownResp);
             }
@@ -210,7 +201,7 @@ public sealed class RealTrafficProxyTests
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
             new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         await coordinator.InitializeAsync();
 
         int proxyPort;
@@ -285,7 +276,7 @@ public sealed class RealTrafficProxyTests
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
             new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         await coordinator.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
@@ -355,7 +346,7 @@ public sealed class RealTrafficProxyTests
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
             new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         await coordinator.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
@@ -419,7 +410,7 @@ public sealed class RealTrafficProxyTests
             store,
             new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
             new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateCorePortPair());
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
         await coordinator.InitializeAsync();
 
         var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
@@ -715,19 +706,29 @@ public sealed class RealTrafficProxyTests
         byte[] bytes = Encoding.ASCII.GetBytes(rawRequest);
         await ns.WriteAsync(bytes);
 
+        return await ReadAvailableUtf8Async(ns);
+    }
+
+    private static async Task<string> ReadAvailableUtf8Async(NetworkStream stream)
+    {
         using var ms = new MemoryStream();
         byte[] buf = new byte[4096];
         using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {
             int n;
-            while ((n = await ns.ReadAsync(buf, readCts.Token)) > 0)
+            while ((n = await stream.ReadAsync(buf, readCts.Token)) > 0)
             {
                 ms.Write(buf, 0, n);
             }
         }
-        catch
+        catch (OperationCanceledException)
         {
+            // Stop waiting after the 5-second drain window if the peer keeps the socket open.
+        }
+        catch (IOException)
+        {
+            // Peer closed or reset the connection while draining available bytes.
         }
 
         return Encoding.UTF8.GetString(ms.ToArray());

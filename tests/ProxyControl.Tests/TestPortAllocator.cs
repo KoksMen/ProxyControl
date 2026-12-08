@@ -12,7 +12,7 @@ internal static class TestPortAllocator
     /// Allocates a free loopback TCP port pair (port and port + 1, supporting both sing-box and Xray)
     /// that is not already reserved by another concurrent test in this process.
     /// </summary>
-    public static int AllocateCorePortPair()
+    public static int AllocateConsecutiveCoreBasePort()
     {
         lock (Gate)
         {
