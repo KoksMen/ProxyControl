@@ -238,6 +238,132 @@ public sealed class RealProductionFeaturesTests
         }
     }
 
+    [Fact]
+    public async Task DnsProxyService_ProxyRule_WhenProxyFails_ReturnsServFail_AndDoesNotFallbackToDirectOrDoh()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-dns-fc-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        // Mock direct upstream UDP DNS server that must NEVER be contacted when Proxy rule fails
+        using var mockUpstream = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int upstreamPort = ((IPEndPoint)mockUpstream.Client.LocalEndPoint!).Port;
+        int upstreamQueries = 0;
+        using var cts = new CancellationTokenSource();
+
+        Task upstreamTask = Task.Run(async () =>
+        {
+            while (!cts.Token.IsCancellationRequested)
+            {
+                try
+                {
+                    UdpReceiveResult req = await mockUpstream.ReceiveAsync(cts.Token);
+                    Interlocked.Increment(ref upstreamQueries);
+                    byte[] resp = BuildSimpleAResponse(req.Buffer, new byte[] { 93, 184, 216, 34 }, ttlSeconds: 60);
+                    await mockUpstream.SendAsync(resp, resp.Length, req.RemoteEndPoint);
+                }
+                catch { break; }
+            }
+        });
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var dns = new DnsProxyService(monitor)
+        {
+            LocalDnsPort = 0,
+            UpstreamDnsPort = upstreamPort,
+            EnableSystemDnsConfiguration = false
+        };
+        dns.UpdateConfig(
+            new AppConfig
+            {
+                DnsHost = "127.0.0.1",
+                DnsFallbackHost = "127.0.0.1",
+                EnableDoh = true,
+                AutoDetectDohEndpoint = false,
+                DohEndpoint = "https://127.0.0.1:1/dns-query",
+                EnableDohFallback = false,
+                CurrentMode = RuleMode.WhiteList,
+                WhiteListRules = new List<TrafficRule>
+                {
+                    new TrafficRule
+                    {
+                        IsEnabled = true,
+                        Action = RuleAction.Proxy,
+                        ProxyId = "dead-proxy",
+                        TargetApps = new List<string> { "*" },
+                        TargetHosts = new List<string> { "proxied.test" }
+                    }
+                }
+            },
+            new List<ProxyItem>
+            {
+                new ProxyItem { Id = "dead-proxy", Name = "DeadProxy", IpAddress = "127.0.0.1", Port = 1, IsEnabled = true, Type = ProxyType.Socks5 }
+            });
+        dns.Start();
+
+        try
+        {
+            using var client = new UdpClient();
+            var ep = new IPEndPoint(IPAddress.Loopback, dns.ListeningPort);
+
+            byte[] query = BuildDnsQuery(0x4321, "proxied.test", qtype: 1);
+            await client.SendAsync(query, query.Length, ep);
+
+            byte[] resp = (await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5))).Buffer;
+            Assert.Equal(2, resp[3] & 0x0F); // SERVFAIL (RCODE=2), NOT NOERROR from direct fallback
+            Assert.Equal(0, Volatile.Read(ref upstreamQueries)); // ZERO direct upstream DNS queries
+        }
+        finally
+        {
+            dns.Stop();
+            cts.Cancel();
+            mockUpstream.Close();
+            try { await upstreamTask; } catch { }
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Theory]
+    [InlineData(RuleMode.BlackList)]
+    [InlineData(RuleMode.WhiteList)]
+    public void DnsProxyService_ResolveDnsAction_MissingOrDisabledProxyId_ReturnsBlock(RuleMode mode)
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-dns-pid-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+            var dns = new DnsProxyService(monitor) { EnableSystemDnsConfiguration = false };
+            var rule = new TrafficRule
+            {
+                IsEnabled = true,
+                Action = RuleAction.Proxy,
+                ProxyId = "disabled-proxy",
+                TargetApps = new List<string> { "*" },
+                TargetHosts = new List<string> { "strict.test" }
+            };
+
+            var config = new AppConfig
+            {
+                CurrentMode = mode,
+                BlackListRules = mode == RuleMode.BlackList ? new List<TrafficRule> { rule } : new List<TrafficRule>(),
+                WhiteListRules = mode == RuleMode.WhiteList ? new List<TrafficRule> { rule } : new List<TrafficRule>()
+            };
+
+            dns.UpdateConfig(config, new List<ProxyItem>
+            {
+                new ProxyItem { Id = "disabled-proxy", Name = "Disabled", IpAddress = "127.0.0.1", Port = 1080, IsEnabled = false, Type = ProxyType.Socks5 },
+                new ProxyItem { Id = "other-enabled", Name = "OtherEnabled", IpAddress = "127.0.0.1", Port = 1081, IsEnabled = true, Type = ProxyType.Socks5 }
+            });
+
+            Assert.Equal(RuleAction.Block, dns.ResolveDnsActionForHost("strict.test"));
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
     private static byte[] BuildDnsQuery(ushort txId, string domain, ushort qtype)
     {
         using var ms = new MemoryStream();

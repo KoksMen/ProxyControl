@@ -147,6 +147,7 @@ namespace ProxyControl.Services
             public CancellationTokenSource Cts { get; set; }
             public string AppName { get; set; }
             public string Host { get; set; }
+            public int Pid { get; set; } = 1;
             public RuleAction InitialAction { get; set; }
             public string? InitialProxyId { get; set; }
         }
@@ -243,7 +244,10 @@ namespace ProxyControl.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.Error("Proxy", $"Failed to apply proxy configuration or bind port {_localPort}: {ex.Message}");
+            }
         }
 
         public void SyncProxies(List<ProxyItem> proxies)
@@ -419,7 +423,7 @@ namespace ProxyControl.Services
                 var ctx = kvp.Value;
                 if (string.IsNullOrEmpty(ctx.AppName) || string.IsNullOrEmpty(ctx.Host)) continue;
 
-                var decision = ResolveAction(ctx.AppName, ctx.Host);
+                var decision = ResolveAction(ctx.AppName, ctx.Host, ctx.Pid);
                 if (!ShouldTerminateConnection(ctx, decision)) continue;
 
                 _logger.Debug("Schedule", $"Terminating active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
@@ -436,7 +440,7 @@ namespace ProxyControl.Services
                 var ctx = kvp.Value;
                 if (string.IsNullOrEmpty(ctx.AppName) || string.IsNullOrEmpty(ctx.Host)) continue;
 
-                var decision = ResolveAction(ctx.AppName, ctx.Host);
+                var decision = ResolveAction(ctx.AppName, ctx.Host, ctx.Pid);
                 if (decision.Action != RuleAction.Block) continue;
 
                 _logger.Debug("Schedule", $"Terminating blocked active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
@@ -560,11 +564,14 @@ namespace ProxyControl.Services
         {
             while (_isRunning)
             {
+                bool limiterAcquired = false;
                 try
                 {
                     await _connectionLimiter.WaitAsync();
+                    limiterAcquired = true;
 
                     var client = await _listener.AcceptTcpClientAsync();
+                    limiterAcquired = false; // Ownership transferred to worker task
                     _ = Task.Run(async () =>
                     {
                         try
@@ -577,9 +584,14 @@ namespace ProxyControl.Services
                         }
                     });
                 }
-                catch
+                catch (Exception ex)
                 {
+                    if (limiterAcquired)
+                    {
+                        _connectionLimiter.Release();
+                    }
                     if (!_isRunning) break;
+                    _logger.Warning("Proxy", $"AcceptClientsLoop error: {ex.Message}");
                     await Task.Delay(100);
                 }
             }
@@ -663,8 +675,16 @@ namespace ProxyControl.Services
                 await Task.Delay(250, token);
                 TcpClient retryClient = new TcpClient();
                 ConfigureTcpClient(retryClient);
-                await retryClient.ConnectAsync(host, port, token);
-                return retryClient;
+                try
+                {
+                    await retryClient.ConnectAsync(host, port, token);
+                    return retryClient;
+                }
+                catch
+                {
+                    SafeClose(retryClient);
+                    throw;
+                }
             }
             catch
             {
@@ -690,8 +710,16 @@ namespace ProxyControl.Services
                 await Task.Delay(250, token);
                 TcpClient retryClient = new TcpClient();
                 ConfigureTcpClient(retryClient);
-                await Socks5Client.ConnectAsync(retryClient, proxy, targetHost, targetPort, token);
-                return retryClient;
+                try
+                {
+                    await Socks5Client.ConnectAsync(retryClient, proxy, targetHost, targetPort, token);
+                    return retryClient;
+                }
+                catch
+                {
+                    SafeClose(retryClient);
+                    throw;
+                }
             }
             catch
             {
@@ -750,8 +778,8 @@ namespace ProxyControl.Services
 
                 if (bytesRead > 0 && buffer[0] == 0x05)
                 {
-                    // SOCKS5 detected (from TUN/sing-box)
-                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, processName, ctx, ctx.Cts.Token);
+                    // SOCKS5 detected (from TUN/sing-box or local SOCKS5 client)
+                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, processName, pid, ctx, ctx.Cts.Token);
                     return;
                 }
 
@@ -768,6 +796,7 @@ namespace ProxyControl.Services
                 var decision = ResolveActionWithReason(processName, targetHost, targetPort, isConnectMethod ? "HTTPS" : "HTTP", pid);
                 ctx.AppName = processName;
                 ctx.Host = targetHost;
+                ctx.Pid = pid;
                 ctx.InitialAction = decision.Action;
                 ctx.InitialProxyId = decision.Proxy?.Id;
 
@@ -986,7 +1015,11 @@ namespace ProxyControl.Services
             string processPath = string.Empty;
             try
             {
-                if (pid > 0) processPath = Process.GetProcessById(pid).MainModule?.FileName ?? string.Empty;
+                if (pid > 0)
+                {
+                    using var proc = Process.GetProcessById(pid);
+                    processPath = proc.MainModule?.FileName ?? string.Empty;
+                }
             }
             catch { }
 
@@ -1130,9 +1163,9 @@ namespace ProxyControl.Services
             }
         }
 
-        private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir) ResolveAction(string app, string host)
+        private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir) ResolveAction(string app, string host, int pid = 1)
         {
-            var detailed = ResolveActionWithReason(app, host, 0, "TCP");
+            var detailed = ResolveActionWithReason(app, host, 0, "TCP", pid);
             return (detailed.Action, detailed.Proxy, detailed.BlockDir);
         }
 
@@ -1143,21 +1176,8 @@ namespace ProxyControl.Services
             string protocol,
             int pid = 1)
         {
-            // WebRTC Protection: Spoof/Block STUN/TURN servers to prevent IP leaks
-            if (_isWebRtcBlockingEnabled && IsStunServer(host))
-            {
-                var webRtcProxy = GetMainProxy();
-
-                if (webRtcProxy != null)
-                {
-                    return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both, "WebRtcSpoof", "Routed STUN/TURN via proxy.");
-                }
-
-                _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
-                return (RuleAction.Block, null, BlockDirection.Both, "WebRtcBlocked", "Blocked STUN/TURN server without active proxy.");
-            }
-
-            // Coordinator-driven policy evaluation (ADR 0002 / 0005 / 0007: Default Deny + BlackList/WhiteList + BlockOverlay + LAN-only + fail-closed)
+            // Coordinator-driven policy evaluation MUST run BEFORE WebRTC STUN/TURN handling so that
+            // blocked or unknown-PID apps cannot bypass Default Deny / UnknownPidFailClosed via STUN/TURN.
             if (_coordinator != null && _coordinator.HasActivePolicy)
             {
                 if (_coordinator.ActiveProtectionMode is FirewallMode.Normal or FirewallMode.BlockAll
@@ -1249,7 +1269,34 @@ namespace ProxyControl.Services
                     return (RuleAction.Proxy, targetProxy, BlockDirection.Both, sim.ReasonCode, sim.Explanation);
                 }
 
+                // For allowed Direct connections, still protect against WebRTC STUN/TURN IP leaks.
+                if (_isWebRtcBlockingEnabled && IsStunServer(host))
+                {
+                    var webRtcProxy = GetMainProxy();
+                    if (webRtcProxy != null)
+                    {
+                        return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both, "WebRtcSpoof", "Routed STUN/TURN via proxy.");
+                    }
+
+                    _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
+                    return (RuleAction.Block, null, BlockDirection.Both, "WebRtcBlocked", "Blocked STUN/TURN server without active proxy.");
+                }
+
                 return (RuleAction.Direct, null, BlockDirection.Both, sim.ReasonCode, sim.Explanation);
+            }
+
+            // WebRTC Protection (legacy mode without coordinator): Spoof/Block STUN/TURN servers to prevent IP leaks
+            if (_isWebRtcBlockingEnabled && IsStunServer(host))
+            {
+                var webRtcProxy = GetMainProxy();
+
+                if (webRtcProxy != null)
+                {
+                    return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both, "WebRtcSpoof", "Routed STUN/TURN via proxy.");
+                }
+
+                _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
+                return (RuleAction.Block, null, BlockDirection.Both, "WebRtcBlocked", "Blocked STUN/TURN server without active proxy.");
             }
 
             var mainProxy = GetMainProxy();
@@ -1268,7 +1315,7 @@ namespace ProxyControl.Services
                 }
 
                 if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both, null, null);
-                return (RuleAction.Direct, null, BlockDirection.Both, null, null);
+                return (RuleAction.Block, null, BlockDirection.Both, "MissingOrDisabledProxyProfile", "BlackList mode has no enabled proxy; Direct fallback is forbidden (fail-closed).");
             }
             else
             {
@@ -1346,13 +1393,14 @@ namespace ProxyControl.Services
                 if (p != null && p.IsEnabled)
                     return (RuleAction.Proxy, p, BlockDirection.Both);
 
-                // Fallback if specific proxy is missing or disabled
-                if (_currentMode == RuleMode.WhiteList && mainProxy != null)
-                    return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
-
-                return (RuleAction.Direct, null, BlockDirection.Both);
+                // Fail-closed: specific proxy is missing or disabled (never fall back to Direct or another proxy)
+                return (RuleAction.Block, null, BlockDirection.Both);
             }
-            return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
+
+            if (mainProxy != null)
+                return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
+
+            return (RuleAction.Block, null, BlockDirection.Both);
         }
 
         private bool IsWebRtcServer(string host)
@@ -1816,7 +1864,7 @@ namespace ProxyControl.Services
 
         // --- SOCKS5 Server Logic ---
 
-        private async Task HandleSocks5ServerAsync(NetworkStream stream, byte[] initialBuffer, int initialLength, TcpClient client, string processName, ClientContext ctx, CancellationToken token)
+        private async Task HandleSocks5ServerAsync(NetworkStream stream, byte[] initialBuffer, int initialLength, TcpClient client, string processName, int pid, ClientContext ctx, CancellationToken token)
         {
             if (initialLength <= 0) return;
 
@@ -1946,11 +1994,11 @@ namespace ProxyControl.Services
 
             if (cmd == 0x01) // CONNECT
             {
-                await HandleSocks5Connect(stream, targetHost, targetPort, processName, client, ctx, token);
+                await HandleSocks5Connect(stream, targetHost, targetPort, processName, pid, client, ctx, token);
             }
             else if (cmd == 0x03) // UDP ASSOCIATE
             {
-                await HandleSocks5UdpAssociate(stream, processName, token);
+                await HandleSocks5UdpAssociate(stream, processName, pid, token);
             }
             else
             {
@@ -2011,11 +2059,19 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, string processName, TcpClient client, ClientContext ctx, CancellationToken token)
+        private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, string processName, int pid, TcpClient client, ClientContext ctx, CancellationToken token)
         {
+            bool isStrictDefaultDeny = _coordinator != null
+                && _coordinator.HasActivePolicy
+                && _coordinator.ActiveProtectionMode is FirewallMode.Normal or FirewallMode.BlockAll;
+            bool isUnknownProcess = pid <= 0
+                || string.IsNullOrWhiteSpace(processName)
+                || string.Equals(processName, "Unknown", StringComparison.OrdinalIgnoreCase);
+
             // For active TUN traffic, processName might be "sing-box" or unknown
-            if (string.IsNullOrEmpty(processName) || processName == "Unknown" || processName.Contains("sing-box", StringComparison.OrdinalIgnoreCase))
+            if (isUnknownProcess || processName.Contains("sing-box", StringComparison.OrdinalIgnoreCase))
             {
+                bool resolvedFromTable = false;
                 // Try to resolve the real process by looking at the destination in the TCP table
                 if (!string.IsNullOrEmpty(targetHost) && targetPort > 0)
                 {
@@ -2026,30 +2082,26 @@ namespace ProxyControl.Services
                         int realPid = SystemProxyHelper.GetPidByDestAddress(ip, targetPort);
                         if (realPid > 0)
                         {
+                            pid = realPid;
                             processName = _processMonitor.GetProcessName(realPid);
-                            // Log success debug
+                            resolvedFromTable = true;
                             System.Diagnostics.Debug.WriteLine($"TUN Resolved: {targetHost}:{targetPort} -> PID {realPid} ({processName})");
                         }
-                        else
-                        {
-                            processName = "System/TUN";
-                        }
-                    }
-                    else
-                    {
-                        processName = "System/TUN";
                     }
                 }
-                else
+
+                // Never mask an unknown process as "System/TUN" in Normal/BlockAll modes (must trigger UnknownPidFailClosed).
+                if (!resolvedFromTable && !(isStrictDefaultDeny && isUnknownProcess))
                 {
                     processName = "System/TUN";
                 }
             }
 
-            var decision = ResolveAction(processName, targetHost);
+            var decision = ResolveActionWithReason(processName, targetHost, targetPort, "SOCKS5", pid);
             ConnectionHistoryItem? historyItem = null;
             ctx.AppName = processName;
             ctx.Host = targetHost;
+            ctx.Pid = pid;
             ctx.InitialAction = decision.Action;
             ctx.InitialProxyId = decision.Proxy?.Id;
 
@@ -2058,7 +2110,8 @@ namespace ProxyControl.Services
 
             if (decision.Action == RuleAction.Block)
             {
-                logResult = "BLOCKED"; logColor = "#FF5555";
+                logResult = string.IsNullOrEmpty(decision.ReasonCode) ? "BLOCKED" : $"BLOCKED ({decision.ReasonCode})";
+                logColor = "#FF5555";
             }
             else if (decision.Proxy != null)
             {
@@ -2184,7 +2237,7 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task HandleSocks5UdpAssociate(NetworkStream stream, string processName, CancellationToken token)
+        private async Task HandleSocks5UdpAssociate(NetworkStream stream, string processName, int pid, CancellationToken token)
         {
             TcpClient? proxyControlClient = null;
             UdpClient? proxyUdpClient = null;
@@ -2196,6 +2249,18 @@ namespace ProxyControl.Services
 
             try
             {
+                // Evaluate global UDP rule before opening relay socket or returning 0x00
+                var decision = ResolveActionWithReason(processName, "*", 0, "UDP", pid);
+                if (decision.Action == RuleAction.Block)
+                {
+                    byte[] blockRep = { 0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0 }; // 0x02 = Not allowed by ruleset
+                    await stream.WriteAsync(blockRep, 0, blockRep.Length, token);
+                    return;
+                }
+
+                using var udpSessionCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                CancellationToken sessionToken = udpSessionCts.Token;
+
                 using (var localUdp = new UdpClient(new IPEndPoint(IPAddress.Any, 0)))
                 {
                     int assignedPort = ((IPEndPoint)localUdp.Client.LocalEndPoint!).Port;
@@ -2207,8 +2272,6 @@ namespace ProxyControl.Services
                     byte[] portBytes = BitConverter.GetBytes((ushort)assignedPort);
                     if (BitConverter.IsLittleEndian) Array.Reverse(portBytes);
 
-                    // Determine if we need to use a proxy for UDP
-                    var decision = ResolveAction(processName, "*"); // Check global UDP rule
                     ProxyItem? udpProxy = decision.Proxy;
 
                     // Fix: In BlackList mode, even if default is Direct, we might need Proxy for specific sites.
@@ -2223,7 +2286,7 @@ namespace ProxyControl.Services
                     {
                         try
                         {
-                            var udpAssocResult = await Socks5Client.UdpAssociateAsync(udpProxy, token);
+                            var udpAssocResult = await Socks5Client.UdpAssociateAsync(udpProxy, sessionToken);
                             proxyControlClient = udpAssocResult.ControlClient;
                             proxyUdpEndpoint = udpAssocResult.UdpRelay;
 
@@ -2244,7 +2307,7 @@ namespace ProxyControl.Services
                             _trafficMonitor.CreateConnectionItem(processName, null, "UDP Relay", "Failed",
                                $"Proxy Error: {ex.Message}", null, "#FF5555");
                             byte[] fail = { 0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
-                            await stream.WriteAsync(fail, 0, fail.Length, token);
+                            await stream.WriteAsync(fail, 0, fail.Length, sessionToken);
                             return;
                         }
                     }
@@ -2257,16 +2320,16 @@ namespace ProxyControl.Services
                     rep[3] = 0x01; // ATYP = IPv4
                     Buffer.BlockCopy(ipBytes, 0, rep, 4, 4);
                     Buffer.BlockCopy(portBytes, 0, rep, 8, 2);
-                    await stream.WriteAsync(rep, 0, rep.Length, token);
+                    await stream.WriteAsync(rep, 0, rep.Length, sessionToken);
 
                     // Background Task: Handle UDP Packets from Client
                     var udpLoopTask = Task.Run(async () =>
                     {
                         try
                         {
-                            while (!token.IsCancellationRequested)
+                            while (!sessionToken.IsCancellationRequested)
                             {
-                                var result = await localUdp.ReceiveAsync(token);
+                                var result = await localUdp.ReceiveAsync(sessionToken);
                                 latestClientEndpoint = result.RemoteEndPoint;
 
                                 // Parse SOCKS5 UDP header
@@ -2276,18 +2339,27 @@ namespace ProxyControl.Services
                                 _trafficMonitor.AddLiveTraffic(processName, payload.Length, false);
 
                                 // Check specific rule for this target
-                                var specificDecision = ResolveAction(processName, targetHost);
+                                var specificDecision = ResolveActionWithReason(processName, targetHost, targetPort, "UDP", pid);
                                 if (specificDecision.Action == RuleAction.Block) continue;
 
-                                if (proxyUdpClient != null && proxyUdpEndpoint != null && specificDecision.Proxy != null)
+                                if (specificDecision.Action == RuleAction.Proxy)
                                 {
-                                    // Forward to Proxy (SOCKS5 UDP Encapsulated)
-                                    await proxyUdpClient.SendAsync(result.Buffer, result.Buffer.Length);
-
-                                    // Ensure we start the loop to receive FROM proxy (once)
-                                    if (proxyLoopTask == null)
+                                    if (proxyUdpClient != null && proxyUdpEndpoint != null && specificDecision.Proxy != null)
                                     {
-                                        proxyLoopTask = ReceiveFromProxyLoop(proxyUdpClient, localUdp, () => latestClientEndpoint, processName, token);
+                                        // Forward to Proxy (SOCKS5 UDP Encapsulated)
+                                        await proxyUdpClient.SendAsync(result.Buffer, result.Buffer.Length);
+
+                                        // Ensure we start the loop to receive FROM proxy (once)
+                                        if (proxyLoopTask == null)
+                                        {
+                                            proxyLoopTask = ReceiveFromProxyLoop(proxyUdpClient, localUdp, () => latestClientEndpoint, processName, sessionToken);
+                                        }
+                                    }
+                                    else
+                                    {
+                                        // Fail-closed: drop packet when Proxy is required but SOCKS5 UDP relay is unavailable
+                                        _logger.Warning("Socks5", $"Dropped UDP packet for {targetHost}:{targetPort} ({processName}): Proxy required but SOCKS5 UDP relay is unavailable (fail-closed).");
+                                        continue;
                                     }
                                 }
                                 else
@@ -2302,14 +2374,14 @@ namespace ProxyControl.Services
                                             IPAddress targetIp;
                                             if (!IPAddress.TryParse(targetHost, out targetIp!))
                                             {
-                                                var addresses = await Dns.GetHostAddressesAsync(targetHost, token);
+                                                var addresses = await Dns.GetHostAddressesAsync(targetHost, sessionToken);
                                                 targetIp = addresses.FirstOrDefault() ?? IPAddress.Loopback;
                                             }
                                             directClient.Connect(targetIp, targetPort);
                                             directUdpClients[key] = directClient;
 
                                             // Response Loop for Direct
-                                            _ = ReceiveDirectUdpLoop(directClient, localUdp, () => latestClientEndpoint, targetHost, targetPort, processName, token);
+                                            _ = ReceiveDirectUdpLoop(directClient, localUdp, () => latestClientEndpoint, targetHost, targetPort, processName, sessionToken);
                                         }
                                         catch
                                         {
@@ -2321,18 +2393,38 @@ namespace ProxyControl.Services
                                 }
                             }
                         }
-                        catch { }
-                    }, token);
+                        catch (OperationCanceledException) { }
+                        catch (ObjectDisposedException) { }
+                        catch (Exception ex)
+                        {
+                            _logger.Debug("Socks5", $"UDP relay loop ended: {ex.Message}");
+                        }
+                    }, sessionToken);
 
-                    // TCP Keep-Alive Loop
-                    byte[] buf = new byte[1024];
-                    while (true)
+                    // TCP Keep-Alive Loop: closing the TCP control connection terminates the UDP relay
+                    try
                     {
-                        int read = await stream.ReadAsync(buf, 0, buf.Length, token);
-                        if (read == 0) break;
+                        byte[] buf = new byte[1024];
+                        while (true)
+                        {
+                            int read = await stream.ReadAsync(buf, 0, buf.Length, sessionToken);
+                            if (read == 0) break;
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
+                    {
+                        // Normal TCP control stream closure
+                    }
+                    finally
+                    {
+                        udpSessionCts.Cancel();
                     }
 
                     try { await udpLoopTask; } catch { }
+                    if (proxyLoopTask != null)
+                    {
+                        try { await proxyLoopTask; } catch { }
+                    }
                 }
             }
             catch (Exception ex)
@@ -2341,8 +2433,9 @@ namespace ProxyControl.Services
             }
             finally
             {
-                proxyControlClient?.Close();
-                proxyUdpClient?.Close();
+                SafeClose(proxyControlClient);
+                try { proxyUdpClient?.Close(); } catch { }
+                try { proxyUdpClient?.Dispose(); } catch { }
                 foreach (var c in directUdpClients.Values) try { c.Dispose(); } catch { }
             }
         }

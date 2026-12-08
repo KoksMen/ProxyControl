@@ -95,6 +95,9 @@ namespace ProxyControl.Services
 
         private sealed class Socks5UdpSession : IDisposable
         {
+            private int _disposed;
+            private int _refCount = 1; // 1 for pool ownership
+
             public TcpClient ControlClient { get; }
             public IPEndPoint RelayEp { get; }
             public UdpClient UdpClient { get; }
@@ -109,8 +112,34 @@ namespace ProxyControl.Services
                 LastUsed = DateTime.UtcNow;
             }
 
+            public bool TryAddRef()
+            {
+                while (true)
+                {
+                    int current = Volatile.Read(ref _refCount);
+                    if (current <= 0 || Volatile.Read(ref _disposed) != 0)
+                    {
+                        return false;
+                    }
+
+                    if (Interlocked.CompareExchange(ref _refCount, current + 1, current) == current)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            public void ReleaseRef()
+            {
+                if (Interlocked.Decrement(ref _refCount) == 0)
+                {
+                    DisposeResources();
+                }
+            }
+
             public bool IsAlive()
             {
+                if (Volatile.Read(ref _disposed) != 0) return false;
                 try
                 {
                     return ControlClient.Connected &&
@@ -121,9 +150,19 @@ namespace ProxyControl.Services
 
             public void Dispose()
             {
-                try { UdpClient?.Close(); } catch { }
+                if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                {
+                    // Close underlying sockets immediately to unblock any in-flight I/O,
+                    // while deferring SemaphoreSlim disposal until the last active user releases its ref.
+                    try { UdpClient?.Close(); } catch { }
+                    try { ControlClient?.Close(); } catch { }
+                    ReleaseRef();
+                }
+            }
+
+            private void DisposeResources()
+            {
                 try { UdpClient?.Dispose(); } catch { }
-                try { ControlClient?.Close(); } catch { }
                 try { ControlClient?.Dispose(); } catch { }
                 try { Lock?.Dispose(); } catch { }
             }
@@ -217,11 +256,13 @@ namespace ProxyControl.Services
             }
             _connectionPool.Clear();
 
-            foreach (var session in _socks5UdpPool.Values)
+            foreach (var kvp in _socks5UdpPool)
             {
-                session.Dispose();
+                if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(kvp.Key, kvp.Value)))
+                {
+                    kvp.Value.Dispose();
+                }
             }
-            _socks5UdpPool.Clear();
 
             _dnsCache.Clear();
         }
@@ -237,26 +278,38 @@ namespace ProxyControl.Services
                 _udpListener = new UdpClient(new IPEndPoint(IPAddress.Loopback, _localDnsPort));
                 _isRunning = true;
                 _cts = new CancellationTokenSource();
+                var token = _cts.Token;
 
                 if (EnableSystemDnsConfiguration)
                 {
                     ApplySystemDnsIfNeeded(force: true);
                 }
 
-                Task.Run(ListenLoop, _cts.Token);
+                Task.Run(ListenLoop, token);
 
                 Task.Run(async () =>
                 {
-                    while (_isRunning)
+                    while (_isRunning && !token.IsCancellationRequested)
                     {
-                        await Task.Delay(TimeSpan.FromSeconds(30));
-                        CleanupStaleConnections();
+                        try
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(30), token);
+                            CleanupStaleConnections();
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            break;
+                        }
+                        catch (Exception ex)
+                        {
+                            AppLoggerService.Instance.Warning("DNS", $"Stale DNS connection cleanup error: {ex.Message}");
+                        }
                     }
-                }, _cts.Token);
+                }, token);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"DNS Start Error: {ex.Message}");
+                AppLoggerService.Instance.Error("DNS", $"Failed to bind DNS listener on port {_localDnsPort}: {ex.Message}");
                 Stop();
             }
         }
@@ -264,7 +317,12 @@ namespace ProxyControl.Services
         public void Stop()
         {
             _isRunning = false;
-            _cts?.Cancel();
+            var cts = Interlocked.Exchange(ref _cts, null);
+            if (cts != null)
+            {
+                try { cts.Cancel(); } catch { }
+                try { cts.Dispose(); } catch { }
+            }
             try { _udpListener?.Close(); } catch { }
             _udpListener = null;
 
@@ -301,9 +359,9 @@ namespace ProxyControl.Services
             {
                 if ((DateTime.UtcNow - kvp.Value.LastUsed).TotalSeconds > 60 || !kvp.Value.IsAlive())
                 {
-                    if (_socks5UdpPool.TryRemove(kvp.Key, out var staleSession))
+                    if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(kvp.Key, kvp.Value)))
                     {
-                        staleSession.Dispose();
+                        kvp.Value.Dispose();
                     }
                 }
             }
@@ -424,14 +482,29 @@ namespace ProxyControl.Services
                     logResult = "BLOCKED";
                     logColor = "#FF5555";
                 }
-                else if (decision.Action == RuleAction.Proxy && decision.Proxy != null && decision.Proxy.IsEnabled)
+                else if (decision.Action == RuleAction.Proxy)
                 {
-                    logResult = $"Proxy: {decision.Proxy.Name}";
-                    logColor = "#55FF55";
-                    success = await TunnelDnsOverProxy(dnsQuery, clientEndpoint, decision.Proxy, cacheKey);
+                    if (decision.Proxy != null && decision.Proxy.IsEnabled)
+                    {
+                        logResult = $"Proxy: {decision.Proxy.Name}";
+                        logColor = "#55FF55";
+                        success = await TunnelDnsOverProxy(dnsQuery, clientEndpoint, decision.Proxy, cacheKey);
+                    }
+
+                    if (!success)
+                    {
+                        // Fail-closed: NEVER fall back to direct DoH or ForwardDnsDirectly when Proxy fails.
+                        logResult = "SERVFAIL (Proxy Failed)";
+                        logColor = "#FF5555";
+                        byte[] servfail = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: 2);
+                        if (_udpListener != null)
+                        {
+                            await _udpListener.SendAsync(servfail, servfail.Length, clientEndpoint).ConfigureAwait(false);
+                        }
+                    }
                 }
 
-                if (!success && decision.Action != RuleAction.Block && _config.EnableDoh)
+                if (!success && decision.Action == RuleAction.Direct && _config.EnableDoh)
                 {
                     success = await ForwardDnsOverHttpsAsync(dnsQuery, clientEndpoint, _cts?.Token ?? CancellationToken.None, cacheKey);
                     if (success)
@@ -453,8 +526,8 @@ namespace ProxyControl.Services
                     Type = TrafficType.DNS
                 });
 
-                // Если правило не прокси или туннелирование не удалось -> отправляем напрямую
-                if (!success && decision.Action != RuleAction.Block)
+                // Only Direct decisions may forward directly when DoH was disabled or failed
+                if (!success && decision.Action == RuleAction.Direct)
                 {
                     await ForwardDnsDirectly(dnsQuery, clientEndpoint, cacheKey);
                 }
@@ -622,14 +695,26 @@ namespace ProxyControl.Services
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 Socks5UdpSession? session = null;
-                if (!_socks5UdpPool.TryGetValue(proxy.Id, out session) || !session.IsAlive())
-                {
-                    if (session != null)
-                    {
-                        _socks5UdpPool.TryRemove(proxy.Id, out _);
-                        session.Dispose();
-                    }
+                bool refAcquired = false;
 
+                if (_socks5UdpPool.TryGetValue(proxy.Id, out var existing))
+                {
+                    if (existing.IsAlive() && existing.TryAddRef())
+                    {
+                        session = existing;
+                        refAcquired = true;
+                    }
+                    else
+                    {
+                        if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxy.Id, existing)))
+                        {
+                            existing.Dispose();
+                        }
+                    }
+                }
+
+                if (session == null)
+                {
                     try
                     {
                         using var cts = new CancellationTokenSource(3000);
@@ -637,8 +722,23 @@ namespace ProxyControl.Services
                         var udpClient = new UdpClient();
                         udpClient.Client.ReceiveTimeout = 2000;
                         udpClient.Client.SendTimeout = 2000;
-                        session = new Socks5UdpSession(controlClient, relayEp, udpClient);
-                        _socks5UdpPool[proxy.Id] = session;
+                        var created = new Socks5UdpSession(controlClient, relayEp, udpClient);
+                        if (!created.TryAddRef())
+                        {
+                            created.Dispose();
+                            continue;
+                        }
+
+                        var previous = _socks5UdpPool.AddOrUpdate(
+                            proxy.Id,
+                            created,
+                            (_, old) =>
+                            {
+                                old.Dispose();
+                                return created;
+                            });
+                        session = created;
+                        refAcquired = true;
                     }
                     catch (Exception ex)
                     {
@@ -647,60 +747,67 @@ namespace ProxyControl.Services
                     }
                 }
 
-                if (session != null)
+                bool lockAcquired = false;
+                try
                 {
-                    bool lockAcquired = false;
-                    try
+                    lockAcquired = await session.Lock.WaitAsync(2000);
+                    if (!lockAcquired)
                     {
-                        lockAcquired = await session.Lock.WaitAsync(2000);
-                        if (!lockAcquired)
-                        {
-                            continue;
-                        }
+                        continue;
+                    }
 
-                        if (!session.IsAlive())
+                    if (!session.IsAlive())
+                    {
+                        if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxy.Id, session)))
                         {
-                            _socks5UdpPool.TryRemove(proxy.Id, out _);
                             session.Dispose();
-                            continue;
                         }
+                        continue;
+                    }
 
-                        byte[] packed = Socks5Client.PackUdp(dnsQuery, dnsHost, RemoteDnsPort);
-                        await session.UdpClient.SendAsync(packed, packed.Length, session.RelayEp);
+                    byte[] packed = Socks5Client.PackUdp(dnsQuery, dnsHost, RemoteDnsPort);
+                    await session.UdpClient.SendAsync(packed, packed.Length, session.RelayEp);
 
-                        var recvTask = session.UdpClient.ReceiveAsync();
-                        if (await Task.WhenAny(recvTask, Task.Delay(2000)) == recvTask)
+                    var recvTask = session.UdpClient.ReceiveAsync();
+                    if (await Task.WhenAny(recvTask, Task.Delay(2000)) == recvTask)
+                    {
+                        var result = await recvTask;
+                        byte[] unpacked = Socks5Client.UnpackUdp(result.Buffer);
+
+                        if (unpacked.Length > 0 && _udpListener != null)
                         {
-                            var result = await recvTask;
-                            byte[] unpacked = Socks5Client.UnpackUdp(result.Buffer);
-
-                            if (unpacked.Length > 0 && _udpListener != null)
-                            {
-                                await _udpListener.SendAsync(unpacked, unpacked.Length, clientEndpoint);
-                                CacheDnsResponse(cacheKey, unpacked);
-                                session.LastUsed = DateTime.UtcNow;
-                                return true;
-                            }
+                            await _udpListener.SendAsync(unpacked, unpacked.Length, clientEndpoint);
+                            CacheDnsResponse(cacheKey, unpacked);
+                            session.LastUsed = DateTime.UtcNow;
+                            return true;
                         }
-                        else
+                    }
+                    else
+                    {
+                        // Relay timeout, drop session to recreate on retry
+                        if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxy.Id, session)))
                         {
-                            // Relay timeout, drop session to recreate on retry
-                            _socks5UdpPool.TryRemove(proxy.Id, out _);
                             session.Dispose();
                         }
                     }
-                    catch (Exception ex)
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"SOCKS5 UDP DNS Error: {ex.Message}");
+                    if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxy.Id, session)))
                     {
-                        System.Diagnostics.Debug.WriteLine($"SOCKS5 UDP DNS Error: {ex.Message}");
-                        _socks5UdpPool.TryRemove(proxy.Id, out _);
-                        session?.Dispose();
+                        session.Dispose();
                     }
-                    finally
+                }
+                finally
+                {
+                    if (lockAcquired)
                     {
-                        if (lockAcquired && session != null)
-                        {
-                            try { session.Lock.Release(); } catch { }
-                        }
+                        session.Lock.Release();
+                    }
+                    if (refAcquired)
+                    {
+                        session.ReleaseRef();
                     }
                 }
             }
@@ -906,9 +1013,10 @@ namespace ProxyControl.Services
                     {
                         var p = _localProxies.FirstOrDefault(x => x.Id.Equals(matchedRule.ProxyId, StringComparison.OrdinalIgnoreCase));
                         if (p != null && p.IsEnabled) return (RuleAction.Proxy, p);
-                        return (RuleAction.Direct, null);
+                        return (RuleAction.Block, null);
                     }
                     if (mainProxy != null) return (RuleAction.Proxy, mainProxy);
+                    return (RuleAction.Block, null);
                 }
 
                 // System DNS cannot identify the originating application. Keep the
@@ -925,13 +1033,12 @@ namespace ProxyControl.Services
                     {
                         var p = _localProxies.FirstOrDefault(x => x.Id.Equals(matchedRule.ProxyId, StringComparison.OrdinalIgnoreCase));
                         if (p != null && p.IsEnabled) return (RuleAction.Proxy, p);
-
-                        var mainProxyFallback = GetMainProxy();
-                        if (mainProxyFallback != null) return (RuleAction.Proxy, mainProxyFallback);
+                        return (RuleAction.Block, null);
                     }
 
                     var mainProxy = GetMainProxy();
                     if (mainProxy != null) return (RuleAction.Proxy, mainProxy);
+                    return (RuleAction.Block, null);
                 }
 
                 return (RuleAction.Direct, null);

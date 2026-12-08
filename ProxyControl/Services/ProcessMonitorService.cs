@@ -35,7 +35,7 @@ namespace ProxyControl.Services
             // 2. Fallback to .NET Process API (reliable but heavier)
             try
             {
-                var p = Process.GetProcessById(pid);
+                using var p = Process.GetProcessById(pid);
                 return p.ProcessName + ".exe";
             }
             catch

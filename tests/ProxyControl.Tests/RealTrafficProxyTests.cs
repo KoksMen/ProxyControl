@@ -214,6 +214,452 @@ public sealed class RealTrafficProxyTests
         }
     }
 
+    [Fact]
+    public async Task TcpProxyService_Socks5Connect_UnknownPid_BlocksWithUnknownPidFailClosed_InNormalMode()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-s5-pid-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        using var backend = new TcpListener(IPAddress.Loopback, 0);
+        backend.Start();
+        int backendPort = ((IPEndPoint)backend.LocalEndpoint).Port;
+
+        // Global Direct rule for 127.0.0.1 in Normal mode so ONLY UnknownPidFailClosed can block it.
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            Rules = new[]
+            {
+                new PolicyRule("r-global-direct", RuleScopeKind.Global, "*", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
+            }
+        };
+
+        var store = new PolicyStore(tempDir);
+        store.SaveEffective(policy);
+
+        using INetworkCoordinator coordinator = new PolicyCoordinator(
+            store,
+            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
+            new InMemoryDiagnosticSink());
+        await coordinator.InitializeAsync();
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false,
+            PidLookupOverride = _ => Task.FromResult(0)
+        };
+        var logs = new List<ConnectionLog>();
+        proxy.OnConnectionLog += log => { lock (logs) logs.Add(log); };
+        proxy.AttachCoordinator(coordinator);
+        proxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new List<ProxyItem>());
+        proxy.Start();
+
+        try
+        {
+            using var socksClient = new TcpClient();
+            await socksClient.ConnectAsync(IPAddress.Loopback, proxy.ListeningPort);
+            using NetworkStream ss = socksClient.GetStream();
+
+            await ss.WriteAsync(new byte[] { 0x05, 0x01, 0x00 });
+            byte[] greeting = new byte[2];
+            Assert.Equal(2, await ss.ReadAsync(greeting));
+            Assert.Equal(0x00, greeting[1]);
+
+            byte portHi = (byte)(backendPort >> 8);
+            byte portLo = (byte)(backendPort & 0xFF);
+            byte[] connectReq = { 0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, portHi, portLo };
+            await ss.WriteAsync(connectReq);
+
+            byte[] reply = new byte[10];
+            Assert.Equal(10, await ss.ReadAsync(reply));
+            Assert.Equal(0x02, reply[1]); // Not allowed by ruleset (UnknownPidFailClosed)
+
+            lock (logs)
+            {
+                Assert.Contains(logs, l => l.Result != null && l.Result.Contains("UnknownPidFailClosed", StringComparison.Ordinal));
+            }
+        }
+        finally
+        {
+            proxy.Stop();
+            backend.Stop();
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task TcpProxyService_WebRtcStun_DoesNotBypass_DefaultDeny_Or_UnknownPid()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-webrtc-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        // Normal (Default Deny) mode with NO rule for unlisted.exe, and a live mainProxy configured.
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal
+        };
+
+        var store = new PolicyStore(tempDir);
+        store.SaveEffective(policy);
+
+        using INetworkCoordinator coordinator = new PolicyCoordinator(
+            store,
+            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
+            new InMemoryDiagnosticSink());
+        await coordinator.InitializeAsync();
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false,
+            AllowHeaderAppOverride = true
+        };
+        proxy.AttachCoordinator(coordinator);
+        proxy.UpdateConfig(
+            new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false, IsWebRtcBlockingEnabled = true },
+            new List<ProxyItem>
+            {
+                new ProxyItem { Id = "p1", Name = "MainProxy", IpAddress = "127.0.0.1", Port = 1, IsEnabled = true, Type = ProxyType.Socks5 }
+            });
+        proxy.Start();
+
+        try
+        {
+            // 1. Unlisted app trying STUN/TURN must be blocked with 403 (Default Deny), NOT routed via proxy (which would return 502)
+            string resp = await SendRawHttpAsync(
+                proxy.ListeningPort,
+                "CONNECT stun.l.google.com:19302 HTTP/1.1\r\nHost: stun.l.google.com:19302\r\nX-ProxyControl-App: unlisted.exe\r\n\r\n");
+            Assert.Contains("403 Forbidden", resp);
+
+            // 2. Unknown PID trying STUN/TURN must be blocked with 403 UnknownPidFailClosed
+            proxy.PidLookupOverride = _ => Task.FromResult(0);
+            proxy.AllowHeaderAppOverride = false;
+            string unknownPidResp = await SendRawHttpAsync(
+                proxy.ListeningPort,
+                "CONNECT turn.example.com:3478 HTTP/1.1\r\nHost: turn.example.com:3478\r\n\r\n");
+            Assert.Contains("403 Forbidden", unknownPidResp);
+            Assert.Contains("UnknownPidFailClosed", unknownPidResp);
+        }
+        finally
+        {
+            proxy.Stop();
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task TcpProxyService_Socks5UdpAssociate_BlockedApp_Replies0x02()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-udp-blk-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        // Normal (Default Deny) mode with no rules -> any app requesting UDP ASSOCIATE "*" is blocked.
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal
+        };
+
+        var store = new PolicyStore(tempDir);
+        store.SaveEffective(policy);
+
+        using INetworkCoordinator coordinator = new PolicyCoordinator(
+            store,
+            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
+            new InMemoryDiagnosticSink());
+        await coordinator.InitializeAsync();
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false
+        };
+        proxy.AttachCoordinator(coordinator);
+        proxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new List<ProxyItem>());
+        proxy.Start();
+
+        try
+        {
+            using var socksClient = new TcpClient();
+            await socksClient.ConnectAsync(IPAddress.Loopback, proxy.ListeningPort);
+            using NetworkStream ss = socksClient.GetStream();
+
+            await ss.WriteAsync(new byte[] { 0x05, 0x01, 0x00 });
+            byte[] greeting = new byte[2];
+            Assert.Equal(2, await ss.ReadAsync(greeting));
+            Assert.Equal(0x00, greeting[1]);
+
+            // CMD = 0x03 (UDP ASSOCIATE)
+            byte[] udpAssocReq = { 0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
+            await ss.WriteAsync(udpAssocReq);
+
+            byte[] reply = new byte[10];
+            Assert.Equal(10, await ss.ReadAsync(reply).AsTask().WaitAsync(TimeSpan.FromSeconds(3)));
+            Assert.Equal(0x02, reply[1]); // Not allowed by ruleset (NOT 0x00!)
+        }
+        finally
+        {
+            proxy.Stop();
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task TcpProxyService_Socks5UdpAssociate_ProxyRuleWithoutUdpRelay_DropsPacketFailClosed()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-udp-fc-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        // Local UDP sink to detect any forbidden Direct UDP fallback
+        using var udpSink = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        int sinkPort = ((IPEndPoint)udpSink.Client.LocalEndPoint!).Port;
+        int receivedPackets = 0;
+        using var sinkCts = new CancellationTokenSource();
+        Task sinkTask = Task.Run(async () =>
+        {
+            while (!sinkCts.Token.IsCancellationRequested)
+            {
+                try
+                {
+                    _ = await udpSink.ReceiveAsync(sinkCts.Token);
+                    Interlocked.Increment(ref receivedPackets);
+                }
+                catch { break; }
+            }
+        });
+
+        // Legacy WhiteList mode: "*" is Direct (so UDP Associate succeeds with proxyUdpClient == null),
+        // while 127.0.0.1 has an explicit Proxy rule pointing to an HTTP proxy (no SOCKS5 UDP relay).
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false
+        };
+        proxy.UpdateConfig(
+            new AppConfig
+            {
+                LocalProxyPort = 0,
+                IsSystemProxyEnabled = false,
+                CurrentMode = RuleMode.WhiteList,
+                WhiteListRules = new List<TrafficRule>
+                {
+                    new TrafficRule
+                    {
+                        IsEnabled = true,
+                        Action = RuleAction.Proxy,
+                        ProxyId = "http-only",
+                        TargetApps = new List<string> { "*" },
+                        TargetHosts = new List<string> { "127.0.0.1" }
+                    }
+                }
+            },
+            new List<ProxyItem>
+            {
+                new ProxyItem { Id = "http-only", Name = "HttpOnly", IpAddress = "127.0.0.1", Port = 1, IsEnabled = true, Type = ProxyType.Http }
+            });
+        proxy.Start();
+
+        try
+        {
+            using var socksClient = new TcpClient();
+            await socksClient.ConnectAsync(IPAddress.Loopback, proxy.ListeningPort);
+            using NetworkStream ss = socksClient.GetStream();
+
+            await ss.WriteAsync(new byte[] { 0x05, 0x01, 0x00 });
+            byte[] greeting = new byte[2];
+            Assert.Equal(2, await ss.ReadAsync(greeting));
+
+            await ss.WriteAsync(new byte[] { 0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
+            byte[] reply = new byte[10];
+            Assert.Equal(10, await ss.ReadAsync(reply).AsTask().WaitAsync(TimeSpan.FromSeconds(3)));
+            Assert.Equal(0x00, reply[1]);
+            int relayPort = (reply[8] << 8) | reply[9];
+
+            using var udpClient = new UdpClient();
+            byte[] datagram = Socks5Client.PackUdp(Encoding.UTF8.GetBytes("MUST_NOT_LEAK_DIRECT"), "127.0.0.1", sinkPort);
+            await udpClient.SendAsync(datagram, datagram.Length, new IPEndPoint(IPAddress.Loopback, relayPort));
+
+            await Task.Delay(350);
+            Assert.Equal(0, Volatile.Read(ref receivedPackets));
+        }
+        finally
+        {
+            proxy.Stop();
+            sinkCts.Cancel();
+            udpSink.Close();
+            try { await sinkTask; } catch { }
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task TcpProxyService_Socks5UdpAssociate_ClosingTcpControlStream_ReleasesUdpSocketPromptly()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-udp-close-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false
+        };
+        proxy.UpdateConfig(
+            new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false, CurrentMode = RuleMode.WhiteList },
+            new List<ProxyItem>());
+        proxy.Start();
+
+        try
+        {
+            int relayPort;
+            using (var socksClient = new TcpClient())
+            {
+                await socksClient.ConnectAsync(IPAddress.Loopback, proxy.ListeningPort);
+                using NetworkStream ss = socksClient.GetStream();
+
+                await ss.WriteAsync(new byte[] { 0x05, 0x01, 0x00 });
+                byte[] greeting = new byte[2];
+                Assert.Equal(2, await ss.ReadAsync(greeting));
+
+                await ss.WriteAsync(new byte[] { 0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
+                byte[] reply = new byte[10];
+                Assert.Equal(10, await ss.ReadAsync(reply).AsTask().WaitAsync(TimeSpan.FromSeconds(3)));
+                Assert.Equal(0x00, reply[1]);
+                relayPort = (reply[8] << 8) | reply[9];
+                Assert.True(relayPort > 0);
+                // Exiting 'using' closes the TCP control stream (read == 0 on server)
+            }
+
+            // Once TCP control stream closes, udpLoopTask MUST cancel and dispose localUdp promptly
+            bool rebound = false;
+            var deadline = DateTime.UtcNow.AddSeconds(2);
+            while (DateTime.UtcNow < deadline)
+            {
+                try
+                {
+                    using var probe = new UdpClient(new IPEndPoint(IPAddress.Any, relayPort));
+                    rebound = true;
+                    break;
+                }
+                catch (SocketException)
+                {
+                    await Task.Delay(50);
+                }
+            }
+
+            Assert.True(rebound, $"UDP relay port {relayPort} was not released after TCP control stream closed (udpLoopTask leaked).");
+        }
+        finally
+        {
+            proxy.Stop();
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task TcpProxyService_LegacyMode_MissingOrDisabledProxy_BlocksFailClosed_WithoutDirectFallback()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-legacy-fc-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        using var backend = new TcpListener(IPAddress.Loopback, 0);
+        backend.Start();
+        int backendPort = ((IPEndPoint)backend.LocalEndpoint).Port;
+        int backendHits = 0;
+        using var backendCts = new CancellationTokenSource();
+        Task backendTask = Task.Run(async () =>
+        {
+            while (!backendCts.Token.IsCancellationRequested)
+            {
+                try
+                {
+                    using TcpClient c = await backend.AcceptTcpClientAsync(backendCts.Token);
+                    Interlocked.Increment(ref backendHits);
+                    using NetworkStream s = c.GetStream();
+                    byte[] resp = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
+                    await s.WriteAsync(resp, backendCts.Token);
+                }
+                catch { break; }
+            }
+        });
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false
+        };
+
+        try
+        {
+            // Case A: BlackList mode with NO enabled proxies -> must Block (403), NEVER Direct!
+            proxy.UpdateConfig(
+                new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false, CurrentMode = RuleMode.BlackList },
+                new List<ProxyItem>
+                {
+                    new ProxyItem { Id = "p-disabled", Name = "Disabled", IpAddress = "127.0.0.1", Port = 1, IsEnabled = false, Type = ProxyType.Socks5 }
+                });
+            proxy.Start();
+
+            string blackResp = await SendRawHttpAsync(
+                proxy.ListeningPort,
+                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
+            Assert.Contains("403 Forbidden", blackResp);
+
+            // Case B: WhiteList mode with explicit Proxy rule pointing to disabled/missing ProxyId -> must Block (403), NEVER Direct!
+            proxy.UpdateConfig(
+                new AppConfig
+                {
+                    LocalProxyPort = 0,
+                    IsSystemProxyEnabled = false,
+                    CurrentMode = RuleMode.WhiteList,
+                    WhiteListRules = new List<TrafficRule>
+                    {
+                        new TrafficRule
+                        {
+                            IsEnabled = true,
+                            Action = RuleAction.Proxy,
+                            ProxyId = "p-disabled",
+                            TargetApps = new List<string> { "*" },
+                            TargetHosts = new List<string> { "127.0.0.1" }
+                        }
+                    }
+                },
+                new List<ProxyItem>
+                {
+                    new ProxyItem { Id = "p-disabled", Name = "Disabled", IpAddress = "127.0.0.1", Port = 1, IsEnabled = false, Type = ProxyType.Socks5 },
+                    new ProxyItem { Id = "p-other", Name = "OtherEnabled", IpAddress = "127.0.0.1", Port = 1, IsEnabled = true, Type = ProxyType.Socks5 }
+                });
+
+            string whiteResp = await SendRawHttpAsync(
+                proxy.ListeningPort,
+                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
+            Assert.Contains("403 Forbidden", whiteResp);
+            Assert.Equal(0, Volatile.Read(ref backendHits));
+        }
+        finally
+        {
+            proxy.Stop();
+            backendCts.Cancel();
+            backend.Stop();
+            try { await backendTask; } catch { }
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
     private static async Task<string> SendRawHttpAsync(int port, string rawRequest)
     {
         using var client = new TcpClient();
