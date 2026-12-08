@@ -33,7 +33,10 @@ namespace ProxyControl.ViewModels
         private readonly INetworkCoordinator _networkCoordinator;
         public SubscriptionsViewModel SubscriptionsVm { get; }
         public RulesNextViewModel RulesNextVm { get; }
-        internal TcpProxyService ProxyServiceForTests => _proxyService;
+
+        internal bool TryMatchFastRule(string app, string host, out TrafficRule? rule) =>
+            (IsBlackListMode ? _proxyService.CurrentFastBlackIndex : _proxyService.CurrentFastWhiteIndex)
+                .Match(app, host, DateTime.Now, out rule);
         public FirewallMonitorViewModel FirewallMonitorVm { get; }
         private readonly TcpProxyService _proxyService;
         private readonly DnsProxyService _dnsProxyService;
@@ -3113,15 +3116,14 @@ namespace ProxyControl.ViewModels
             {
                 if (_editingProxyItem == null)
                 {
-                    int beforeCount = SubscriptionsVm.Subscriptions.Count;
                     SubscriptionsVm.SubscriptionUrlInput = ProxyModalSubscriptionUrl;
                     SubscriptionsVm.SubscriptionNameInput = ProxyModalName;
-                    await SubscriptionsVm.AddSubscriptionAsync();
-                    if (SubscriptionsVm.Subscriptions.Count <= beforeCount &&
-                        !string.IsNullOrWhiteSpace(SubscriptionsVm.StatusMessage) &&
-                        !SubscriptionsVm.StatusMessage.EndsWith("updated.", StringComparison.OrdinalIgnoreCase))
+                    bool added = await SubscriptionsVm.AddSubscriptionAsync();
+                    if (!added)
                     {
-                        ShowMessage("Subscription", SubscriptionsVm.StatusMessage);
+                        ShowMessage(
+                            GetLocalizedString("Sub_DialogTitle", "Subscription"),
+                            SubscriptionsVm.StatusMessage ?? GetLocalizedString("Sub_FetchFailed", "Failed to fetch subscription."));
                         return;
                     }
                 }
@@ -3130,7 +3132,9 @@ namespace ProxyControl.ViewModels
                     bool updated = await SubscriptionsVm.UpdateSubscriptionAsync(_editingProxyItem.SubscriptionId, ProxyModalName, ProxyModalSubscriptionUrl);
                     if (!updated)
                     {
-                        ShowMessage("Subscription", SubscriptionsVm.StatusMessage ?? "Subscription URL must be a valid http:// or https:// address.");
+                        ShowMessage(
+                            GetLocalizedString("Sub_DialogTitle", "Subscription"),
+                            SubscriptionsVm.StatusMessage ?? GetLocalizedString("Sub_InvalidUrl", "Subscription URL must be a valid http:// or https:// address."));
                         return;
                     }
                 }
@@ -5452,7 +5456,10 @@ namespace ProxyControl.ViewModels
 
             IsProxyCheckInProgress = true;
             ProxyCheckStatus = "Checking";
-            ProxyCheckSummary = $"Refreshing '{proxy.Name}'...";
+            ProxyCheckSummary = string.Format(
+                System.Globalization.CultureInfo.CurrentCulture,
+                GetLocalizedString("Sub_RefreshingFormat", "Refreshing '{0}'..."),
+                proxy.Name);
             ProxyCheckDetails = group.MaskedUrl;
             try
             {
@@ -5464,14 +5471,24 @@ namespace ProxyControl.ViewModels
                         s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
                     int serverCount = updatedGroup?.Servers.Count ?? group.Servers.Count;
                     ProxyCheckStatus = "Online";
-                    ProxyCheckSummary = $"Subscription '{updatedGroup?.Name ?? proxy.Name}' updated";
-                    ProxyCheckDetails = $"{serverCount} servers";
+                    ProxyCheckSummary = string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        GetLocalizedString("Sub_UpdatedFormat", "Subscription '{0}' updated."),
+                        updatedGroup?.Name ?? proxy.Name);
+                    ProxyCheckDetails = string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        GetLocalizedString("Sub_ServerCountFormat", "{0} servers"),
+                        serverCount);
                 }
                 else
                 {
                     ProxyCheckStatus = "Error";
-                    ProxyCheckSummary = $"Subscription '{proxy.Name}' refresh failed";
-                    ProxyCheckDetails = SubscriptionsVm.StatusMessage ?? "Refresh failed; existing servers preserved.";
+                    ProxyCheckSummary = string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        GetLocalizedString("Sub_RefreshFailedSummaryFormat", "Subscription '{0}' refresh failed"),
+                        proxy.Name);
+                    ProxyCheckDetails = SubscriptionsVm.StatusMessage
+                        ?? GetLocalizedString("Sub_RefreshFailedPreserve", "Refresh failed; existing servers preserved.");
                 }
             }
             finally

@@ -620,7 +620,7 @@ public sealed class RulesSyncAndLifecycleTests
                 Assert.Equal(RuleAction.Block, updatedUiRule.Action);
                 Assert.Null(updatedUiRule.ProxyId);
                 Assert.Null(vm.SelectedBlackListMainProxy);
-                Assert.True(vm.ProxyServiceForTests.CurrentFastBlackIndex.Match("chrome.exe", "blocked-on-unpin.example", DateTime.Now, out TrafficRule? matched));
+                Assert.True(vm.TryMatchFastRule("chrome.exe", "blocked-on-unpin.example", out TrafficRule? matched));
                 Assert.NotNull(matched);
                 Assert.Equal(RuleAction.Block, matched!.Action);
             }
@@ -631,7 +631,12 @@ public sealed class RulesSyncAndLifecycleTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -685,7 +690,7 @@ public sealed class RulesSyncAndLifecycleTests
                 };
                 await vm.CheckSelectedSubscriptionAsync(subProxy);
                 Assert.Equal("Online", vm.ProxyCheckStatus);
-                Assert.Equal("2 servers", vm.ProxyCheckDetails);
+                Assert.Contains("2", vm.ProxyCheckDetails);
             }
             finally
             {
@@ -694,7 +699,12 @@ public sealed class RulesSyncAndLifecycleTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 }

@@ -383,8 +383,8 @@ public sealed class SubscriptionsViewModelTests
         Assert.Null(coord.Draft.Rules.Single(r => r.RuleId == "r-explicit").Decision.ProfileId);
         Assert.Equal(RouteAction.Block, coord.Draft.Rules.Single(r => r.RuleId == "r-default").Decision.Action);
         Assert.Null(coord.Draft.Rules.Single(r => r.RuleId == "r-default").Decision.ProfileId);
-        Assert.Contains(notifications, n => n.Contains("Conflict (Block)", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(notifications, n => n.Contains("removed subscription server", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(2, notifications.Count);
+        Assert.All(notifications, n => Assert.Contains("Conflict (Block)", n, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

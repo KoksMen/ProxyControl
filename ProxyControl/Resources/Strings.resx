@@ -97,4 +97,20 @@ Cancel = Stay running</value></data>
   <data name="RulesNext_ApplyFailed" xml:space="preserve"><value>Failed to apply policy rules.</value></data>
   <data name="RulesNext_PendingDefaultSummary" xml:space="preserve"><value>Pending Direct/Proxy rule changes require restart.</value></data>
   <data name="RulesNext_OperationFailedPrefix" xml:space="preserve"><value>Rules operation failed</value></data>
+  <data name="Sub_DialogTitle" xml:space="preserve"><value>Subscription</value></data>
+  <data name="Sub_HappCryptUnsupported" xml:space="preserve"><value>Encrypted happ://crypt5/ links cannot be decrypted without Happ's proprietary key. Please paste the https:// subscription URL.</value></data>
+  <data name="Sub_InvalidUrl" xml:space="preserve"><value>Subscription URL must be a valid http:// or https:// address.</value></data>
+  <data name="Sub_Fetching" xml:space="preserve"><value>Fetching subscription...</value></data>
+  <data name="Sub_FetchFailed" xml:space="preserve"><value>Failed to fetch subscription.</value></data>
+  <data name="Sub_UpdatedFormat" xml:space="preserve"><value>Subscription '{0}' updated.</value></data>
+  <data name="Sub_ErrorFormat" xml:space="preserve"><value>Subscription error: {0}</value></data>
+  <data name="Sub_RefreshingFormat" xml:space="preserve"><value>Refreshing '{0}'...</value></data>
+  <data name="Sub_RefreshFailedPreserve" xml:space="preserve"><value>Refresh failed; existing servers preserved.</value></data>
+  <data name="Sub_RefreshedFormat" xml:space="preserve"><value>Refreshed '{0}'.</value></data>
+  <data name="Sub_RefreshErrorFormat" xml:space="preserve"><value>Refresh error: {0}</value></data>
+  <data name="Sub_RemovedFormat" xml:space="preserve"><value>Removed subscription '{0}'.</value></data>
+  <data name="Sub_ConflictRemovedFormat" xml:space="preserve"><value>Conflict (Block): {0} rule(s) reference removed subscription server(s). Traffic is blocked until reassigned.</value></data>
+  <data name="Sub_ConflictUnpinnedFormat" xml:space="preserve"><value>Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.</value></data>
+  <data name="Sub_RefreshFailedSummaryFormat" xml:space="preserve"><value>Subscription '{0}' refresh failed</value></data>
+  <data name="Sub_ServerCountFormat" xml:space="preserve"><value>{0} servers</value></data>
 </root>

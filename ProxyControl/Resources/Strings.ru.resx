@@ -97,4 +97,20 @@
   <data name="RulesNext_ApplyFailed" xml:space="preserve"><value>Ошибка применения правил.</value></data>
   <data name="RulesNext_PendingDefaultSummary" xml:space="preserve"><value>Есть отложенные изменения правил Direct/Proxy.</value></data>
   <data name="RulesNext_OperationFailedPrefix" xml:space="preserve"><value>Ошибка операции с правилами</value></data>
+  <data name="Sub_DialogTitle" xml:space="preserve"><value>Подписка</value></data>
+  <data name="Sub_HappCryptUnsupported" xml:space="preserve"><value>Зашифрованные ссылки happ://crypt5/ невозможно расшифровать без проприетарного ключа Happ. Укажите исходный https:// URL подписки.</value></data>
+  <data name="Sub_InvalidUrl" xml:space="preserve"><value>URL подписки должен быть корректным адресом http:// или https://.</value></data>
+  <data name="Sub_Fetching" xml:space="preserve"><value>Загрузка подписки...</value></data>
+  <data name="Sub_FetchFailed" xml:space="preserve"><value>Не удалось загрузить подписку.</value></data>
+  <data name="Sub_UpdatedFormat" xml:space="preserve"><value>Подписка '{0}' обновлена.</value></data>
+  <data name="Sub_ErrorFormat" xml:space="preserve"><value>Ошибка подписки: {0}</value></data>
+  <data name="Sub_RefreshingFormat" xml:space="preserve"><value>Обновление '{0}'...</value></data>
+  <data name="Sub_RefreshFailedPreserve" xml:space="preserve"><value>Ошибка обновления; прежние серверы сохранены.</value></data>
+  <data name="Sub_RefreshedFormat" xml:space="preserve"><value>Подписка '{0}' обновлена.</value></data>
+  <data name="Sub_RefreshErrorFormat" xml:space="preserve"><value>Ошибка обновления: {0}</value></data>
+  <data name="Sub_RemovedFormat" xml:space="preserve"><value>Подписка '{0}' удалена.</value></data>
+  <data name="Sub_ConflictRemovedFormat" xml:space="preserve"><value>Conflict (Block): {0} правил(а) ссылаются на удалённый сервер подписки. Трафик заблокирован до переназначения.</value></data>
+  <data name="Sub_ConflictUnpinnedFormat" xml:space="preserve"><value>Правила переведены в Conflict (Block): {0} правил(а) ссылались на откреплённый или удалённый сервер подписки.</value></data>
+  <data name="Sub_RefreshFailedSummaryFormat" xml:space="preserve"><value>Ошибка обновления подписки '{0}'</value></data>
+  <data name="Sub_ServerCountFormat" xml:space="preserve"><value>Серверов: {0}</value></data>
 </root>
