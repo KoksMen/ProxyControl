@@ -487,4 +487,123 @@ public sealed class PolicyEvaluator10aTests
         Assert.False(diff.RequiresTunnelRestart);
         Assert.Empty(diff.PendingRestartReasons);
     }
+
+    [Fact]
+    public void CodeReview_GlobalAnyConflict_DoesNotBlockMoreSpecificGlobalExactRule()
+    {
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Profiles = new[] { ServerA() },
+            Rules = new[]
+            {
+                new PolicyRule("r-g-exact", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "vpn.corp.test", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-g-any1", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-g-any2", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"))
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+
+        // Exact Global rule beats conflicting Global Any ("*") rules
+        PolicyEvaluationResult exactRes = eval.Evaluate(new ConnectionQuery("other.exe", "vpn.corp.test"));
+        Assert.Equal(RouteAction.Direct, exactRes.Action);
+        Assert.Equal("r-g-exact", exactRes.WinningRuleId);
+
+        // Unmatched destination hits the Global Any conflict -> ConflictBlock
+        PolicyEvaluationResult anyRes = eval.Evaluate(new ConnectionQuery("other.exe", "example.com"));
+        Assert.Equal(RouteAction.Block, anyRes.Action);
+        Assert.Equal(PriorityLevel.ConflictBlock, anyRes.WinningLevel);
+    }
+
+    [Fact]
+    public void CodeReview_GlobalBlockVsDirectConflict_ReturnsConflictBlock_AndRespectsManualWinner()
+    {
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Rules = new[]
+            {
+                new PolicyRule("r-g-block", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Block)),
+                new PolicyRule("r-g-direct", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Direct))
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+        PolicyEvaluationResult conflictRes = eval.Evaluate(new ConnectionQuery("other.exe", "ads.test"));
+        Assert.Equal(RouteAction.Block, conflictRes.Action);
+        Assert.Equal(PriorityLevel.ConflictBlock, conflictRes.WinningLevel);
+        Assert.Equal("DuplicateRuleDifferentDecision", conflictRes.ReasonCode);
+
+        // Manual winner selects Direct -> Level 4 skips r-g-block and Level 8 returns Direct
+        string key = PolicyEvaluator.BuildConflictKey(RuleScopeKind.Global, null, new[] { "r-g-block", "r-g-direct" });
+        var resolved = policy with { ManualConflictWinners = new Dictionary<string, string> { [key] = "r-g-direct" } };
+        PolicyEvaluationResult directRes = new PolicyEvaluator(resolved).Evaluate(new ConnectionQuery("other.exe", "ads.test"));
+        Assert.Equal(RouteAction.Direct, directRes.Action);
+        Assert.Equal("r-g-direct", directRes.WinningRuleId);
+    }
+
+    [Fact]
+    public void CodeReview_OvernightScheduleWithScheduleDays_ChecksPreviousDayAfterMidnight()
+    {
+        // 2026-12-08 is Tuesday; overnight window 22:00-06:00 on Tuesday should be active Tue 23:00 and Wed 02:00, NOT Tue 02:00!
+        var tuesdayEarlyMorning = new DateTimeOffset(2026, 12, 8, 2, 0, 0, TimeSpan.Zero);
+        var tuesdayLateNight = new DateTimeOffset(2026, 12, 8, 23, 0, 0, TimeSpan.Zero);
+        var wednesdayEarlyMorning = new DateTimeOffset(2026, 12, 9, 2, 0, 0, TimeSpan.Zero);
+
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Rules = new[]
+            {
+                new PolicyRule(
+                    "r-tue-night",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "night.test",
+                    new RouteDecision(RouteAction.Direct),
+                    IsScheduleEnabled: true,
+                    ScheduleStart: new TimeSpan(22, 0, 0),
+                    ScheduleEnd: new TimeSpan(6, 0, 0),
+                    ScheduleDays: new[] { DayOfWeek.Tuesday })
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+        Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery("chrome.exe", "night.test"), now: tuesdayEarlyMorning).Action);
+        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery("chrome.exe", "night.test"), now: tuesdayLateNight).Action);
+        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery("chrome.exe", "night.test"), now: wednesdayEarlyMorning).Action);
+    }
+
+    [Fact]
+    public void CodeReview_GroupBlockOverlay_RespectsNearestToFarthestGroupChain()
+    {
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Groups = new[]
+            {
+                new PolicyGroup("grp-parent", "Parent"),
+                new PolicyGroup("grp-child", "Child", ParentGroupId: "grp-parent")
+            },
+            Apps = new[]
+            {
+                new AppPolicyEntry("childapp.exe", "ChildApp", new[] { "grp-child" })
+            },
+            Rules = new[]
+            {
+                new PolicyRule("r-child-allow", RuleScopeKind.Group, "grp-child", DestinationMatchKind.ExactDomain, "allowed.test", new RouteDecision(RouteAction.Direct))
+            },
+            BlockOverlays = new[]
+            {
+                new BlockOverlayEntry("ov-parent-block", RuleScopeKind.Group, "grp-parent", DestinationMatchKind.ExactDomain, "allowed.test", DateTimeOffset.UtcNow)
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+        PolicyEvaluationResult res = eval.Evaluate(new ConnectionQuery("childapp.exe", "allowed.test"), hasPendingRestart: true);
+        Assert.Equal(RouteAction.Direct, res.Action);
+        Assert.Equal("r-child-allow", res.WinningRuleId);
+    }
 }

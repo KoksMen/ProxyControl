@@ -29,23 +29,15 @@ public sealed class PolicyEvaluator
     {
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _profilesById = policy.Profiles
-            .GroupBy(p => p.ProfileId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        _groupsById = policy.Groups
-            .GroupBy(g => g.GroupId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        _appsById = policy.Apps
-            .GroupBy(a => a.AppId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        _profilesById = ToFirstWinsDictionary(policy.Profiles, p => p.ProfileId);
+        _groupsById = ToFirstWinsDictionary(policy.Groups, g => g.GroupId);
+        _appsById = ToFirstWinsDictionary(policy.Apps, a => a.AppId);
         _appsByNormalizedName = policy.Apps
             .Select(a => (Key: NormalizeAppName(a.AppId), Entry: a))
             .Where(x => !string.IsNullOrWhiteSpace(x.Key))
             .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
-        _rulesById = policy.Rules
-            .GroupBy(r => r.RuleId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        _rulesById = ToFirstWinsDictionary(policy.Rules, r => r.RuleId);
         _conflicts = DetectConflicts(policy);
     }
 
@@ -174,7 +166,15 @@ public sealed class PolicyEvaluator
         }
         if (globalBlock.Rule != null)
         {
-            return FinalizeDecision(globalBlock.Rule.Decision, transport, PriorityLevel.GlobalBlockDestination, globalBlock.Rule.RuleId, "GlobalBlockOverridesAppDefault", query, app, hasPendingRestart);
+            CheckCrossActionGlobalConflict(globalBlock.Rule, effectiveNow, out PolicyConflict? crossConflict, out bool lostToManualWinner);
+            if (crossConflict != null)
+            {
+                return BlockConflict(transport, crossConflict.Code, crossConflict.Description, hasPendingRestart, crossConflict.ConflictId);
+            }
+            if (!lostToManualWinner)
+            {
+                return FinalizeDecision(globalBlock.Rule.Decision, transport, PriorityLevel.GlobalBlockDestination, globalBlock.Rule.RuleId, "GlobalBlockOverridesAppDefault", query, app, hasPendingRestart);
+            }
         }
 
         // Level 5: App-wide rule (DestinationMatchKind.Any) or App default route
@@ -199,20 +199,18 @@ public sealed class PolicyEvaluator
         }
 
         // Level 6: Group destination rules (nearest -> farthest)
-        PolicyEvaluationResult? groupOverlay = TryMatchBlockOverlay(
-            RuleScopeKind.Group,
-            query,
-            groupChain,
-            transport,
-            PriorityLevel.GroupDestination,
-            hasPendingRestart);
-        if (groupOverlay != null)
-        {
-            return groupOverlay;
-        }
-
         foreach (PolicyGroup group in groupChain)
         {
+            PolicyEvaluationResult? groupOverlay = TryMatchGroupBlockOverlay(
+                group.GroupId,
+                query,
+                transport,
+                hasPendingRestart);
+            if (groupOverlay != null)
+            {
+                return groupOverlay;
+            }
+
             var groupDest = FindWinningRuleBySpecificity(
                 RuleScopeKind.Group,
                 group.GroupId,
@@ -255,17 +253,6 @@ public sealed class PolicyEvaluator
         }
 
         // Level 8: Global Direct / Proxy destination (weaker than App default and Group rules)
-        PolicyConflict? globalConflict = FindMatchingGlobalConflict(query, effectiveNow);
-        if (globalConflict != null)
-        {
-            return BlockConflict(
-                transport,
-                globalConflict.Code,
-                globalConflict.Description,
-                hasPendingRestart,
-                globalConflict.ConflictId);
-        }
-
         var globalAllow = FindWinningRuleBySpecificity(
             RuleScopeKind.Global,
             null,
@@ -817,9 +804,7 @@ public sealed class PolicyEvaluator
     {
         if (string.IsNullOrWhiteSpace(policyScopeId) || string.IsNullOrWhiteSpace(queryAppId)) return false;
         if (string.Equals(policyScopeId, queryAppId, StringComparison.OrdinalIgnoreCase)) return true;
-        string pFile = StripExeSuffix(Path.GetFileName(policyScopeId));
-        string qFile = StripExeSuffix(Path.GetFileName(queryAppId));
-        return string.Equals(pFile, qFile, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(NormalizeAppName(policyScopeId), NormalizeAppName(queryAppId), StringComparison.OrdinalIgnoreCase);
     }
 
     private static string NormalizeAppName(string? appId)
@@ -830,6 +815,41 @@ public sealed class PolicyEvaluator
 
     private static string StripExeSuffix(string name) =>
         name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+
+    private static Dictionary<string, T> ToFirstWinsDictionary<T>(IEnumerable<T> items, Func<T, string> keySelector) =>
+        items
+            .GroupBy(keySelector, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    private PolicyEvaluationResult? TryMatchGroupBlockOverlay(
+        string groupId,
+        ConnectionQuery query,
+        TransportMode transport,
+        bool hasPendingRestart)
+    {
+        foreach (BlockOverlayEntry overlay in _policy.BlockOverlays)
+        {
+            if (overlay.ScopeKind == RuleScopeKind.Group
+                && string.Equals(overlay.ScopeId, groupId, StringComparison.OrdinalIgnoreCase)
+                && DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, query.Destination))
+            {
+                return new PolicyEvaluationResult(
+                    RouteAction.Block,
+                    null,
+                    transport,
+                    PriorityLevel.GroupDestination,
+                    overlay.OverlayId,
+                    "ImmediateBlockOverlay",
+                    $"Blocked immediately by persistent Block overlay '{overlay.OverlayId}'.",
+                    _policy.Generation,
+                    AppliedFromBlockOverlay: true,
+                    HasPendingRestart: hasPendingRestart,
+                    IsLanOnly: false);
+            }
+        }
+
+        return null;
+    }
 
     private PolicyEvaluationResult? TryMatchBlockOverlay(
         RuleScopeKind scopeKind,
@@ -888,94 +908,98 @@ public sealed class PolicyEvaluator
 
         if (rule.IsScheduleEnabled)
         {
-            if (rule.ScheduleDays is { Count: > 0 } && !rule.ScheduleDays.Contains(now.DayOfWeek))
-            {
-                return false;
-            }
-
             TimeSpan time = now.TimeOfDay;
-            if (rule.ScheduleStart.HasValue && rule.ScheduleEnd.HasValue)
+            bool isOvernight = rule.ScheduleStart.HasValue
+                && rule.ScheduleEnd.HasValue
+                && rule.ScheduleStart.Value > rule.ScheduleEnd.Value;
+
+            if (isOvernight)
             {
-                TimeSpan start = rule.ScheduleStart.Value;
-                TimeSpan end = rule.ScheduleEnd.Value;
-                if (start <= end)
+                TimeSpan start = rule.ScheduleStart!.Value;
+                TimeSpan end = rule.ScheduleEnd!.Value;
+                if (time >= start)
                 {
-                    if (time < start || time > end) return false;
+                    if (rule.ScheduleDays is { Count: > 0 } && !rule.ScheduleDays.Contains(now.DayOfWeek))
+                    {
+                        return false;
+                    }
+                }
+                else if (time <= end)
+                {
+                    if (rule.ScheduleDays is { Count: > 0 } && !rule.ScheduleDays.Contains(now.AddDays(-1).DayOfWeek))
+                    {
+                        return false;
+                    }
                 }
                 else
                 {
-                    if (time < start && time > end) return false;
+                    return false;
                 }
             }
-            else if (rule.ScheduleStart.HasValue)
+            else
             {
-                if (time < rule.ScheduleStart.Value) return false;
-            }
-            else if (rule.ScheduleEnd.HasValue)
-            {
-                if (time > rule.ScheduleEnd.Value) return false;
+                if (rule.ScheduleDays is { Count: > 0 } && !rule.ScheduleDays.Contains(now.DayOfWeek))
+                {
+                    return false;
+                }
+
+                if (rule.ScheduleStart.HasValue && time < rule.ScheduleStart.Value)
+                {
+                    return false;
+                }
+
+                if (rule.ScheduleEnd.HasValue && time > rule.ScheduleEnd.Value)
+                {
+                    return false;
+                }
             }
         }
 
         return true;
     }
 
-    private PolicyConflict? FindMatchingGlobalConflict(ConnectionQuery query, DateTimeOffset now)
+    private void CheckCrossActionGlobalConflict(
+        PolicyRule blockRule,
+        DateTimeOffset now,
+        out PolicyConflict? activeConflict,
+        out bool lostToManualWinner)
     {
+        activeConflict = null;
+        lostToManualWinner = false;
+
         foreach (PolicyConflict conflict in _conflicts)
         {
-            if (conflict.ManualWinnerRuleId != null) continue;
             if (conflict.ScopeKind != RuleScopeKind.Global) continue;
+            if (!string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)) continue;
+            if (!conflict.ConflictingRuleIds.Any(id => string.Equals(id, blockRule.RuleId, StringComparison.OrdinalIgnoreCase))) continue;
 
-            if (conflict.ConflictingRuleIds.Count > 0)
+            var activeRules = conflict.ConflictingRuleIds
+                .Select(id => _rulesById.TryGetValue(id, out PolicyRule? r) ? r : null)
+                .Where(r => r != null && IsRuleActiveAt(r, now))
+                .ToList();
+            if (activeRules.Count < 2 || activeRules.All(r => r!.Decision == activeRules[0]!.Decision))
             {
-                if (string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal))
+                continue;
+            }
+
+            if (conflict.ManualWinnerRuleId != null)
+            {
+                if (!string.Equals(conflict.ManualWinnerRuleId, blockRule.RuleId, StringComparison.OrdinalIgnoreCase))
                 {
-                    var activeRules = conflict.ConflictingRuleIds
-                        .Select(id => _rulesById.TryGetValue(id, out PolicyRule? r) ? r : null)
-                        .Where(r => r != null && IsRuleActiveAt(r, now))
-                        .ToList();
-                    if (activeRules.Count < 2 || activeRules.All(r => r!.Decision == activeRules[0]!.Decision))
-                    {
-                        continue;
-                    }
+                    lostToManualWinner = true;
                 }
-                else if (_rulesById.TryGetValue(conflict.ConflictingRuleIds[0], out PolicyRule? rule)
-                    && !IsRuleActiveAt(rule, now))
-                {
-                    continue;
-                }
+                return;
             }
 
-            string pat = (conflict.DestinationPattern ?? "*").Trim();
-            if (string.IsNullOrWhiteSpace(pat) || pat == "*")
-            {
-                return conflict;
-            }
-
-            DestinationMatchKind inferredKind = pat.Contains('/')
-                ? DestinationMatchKind.Cidr
-                : System.Net.IPAddress.TryParse(pat, out _)
-                    ? DestinationMatchKind.ExactIp
-                    : pat.StartsWith("*.", StringComparison.Ordinal)
-                        ? DestinationMatchKind.WildcardDomain
-                        : DestinationMatchKind.ExactDomain;
-
-            if (DestinationMatcher.Matches(inferredKind, pat, query.Destination))
-            {
-                return conflict;
-            }
+            activeConflict = conflict;
+            return;
         }
-
-        return null;
     }
 
     private static List<PolicyConflict> DetectConflicts(PolicyDocument policy)
     {
         var conflicts = new List<PolicyConflict>();
-        var profiles = policy.Profiles
-            .GroupBy(p => p.ProfileId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var profiles = ToFirstWinsDictionary(policy.Profiles, p => p.ProfileId);
 
         // 1. Multiple political parents on an app
         foreach (AppPolicyEntry app in policy.Apps)
@@ -1030,7 +1054,7 @@ public sealed class PolicyEvaluator
                 profiles,
                 rule.Decision.ProfileId,
                 defaultProfileId,
-                conflictIdPrefix: $"conflict-profile-rule-{rule.RuleId}",
+                conflictId: $"conflict-profile-rule-{rule.RuleId}",
                 scopeKind: rule.ScopeKind,
                 scopeId: rule.ScopeId,
                 destinationPattern: rule.DestinationPattern,
@@ -1045,7 +1069,7 @@ public sealed class PolicyEvaluator
                 profiles,
                 app.DefaultRoute!.ProfileId,
                 defaultProfileId,
-                conflictIdPrefix: $"conflict-profile-app-{app.AppId}",
+                conflictId: $"conflict-profile-app-{app.AppId}",
                 scopeKind: RuleScopeKind.App,
                 scopeId: app.AppId,
                 destinationPattern: "*",
@@ -1060,7 +1084,7 @@ public sealed class PolicyEvaluator
                 profiles,
                 group.DefaultRoute!.ProfileId,
                 defaultProfileId,
-                conflictIdPrefix: $"conflict-profile-group-{group.GroupId}",
+                conflictId: $"conflict-profile-group-{group.GroupId}",
                 scopeKind: RuleScopeKind.Group,
                 scopeId: group.GroupId,
                 destinationPattern: "*",
@@ -1076,7 +1100,7 @@ public sealed class PolicyEvaluator
         Dictionary<string, ProxyProfile> profiles,
         string? requestedProfileId,
         string? defaultProfileId,
-        string conflictIdPrefix,
+        string conflictId,
         RuleScopeKind scopeKind,
         string? scopeId,
         string destinationPattern,
@@ -1091,7 +1115,7 @@ public sealed class PolicyEvaluator
             || !profiles.TryGetValue(effectiveProfileId!, out ProxyProfile? profile))
         {
             conflicts.Add(new PolicyConflict(
-                conflictIdPrefix,
+                conflictId,
                 scopeKind,
                 scopeId,
                 destinationPattern,
@@ -1104,7 +1128,7 @@ public sealed class PolicyEvaluator
         if (!profile.IsEnabled)
         {
             conflicts.Add(new PolicyConflict(
-                conflictIdPrefix,
+                conflictId,
                 scopeKind,
                 scopeId,
                 destinationPattern,
@@ -1117,7 +1141,7 @@ public sealed class PolicyEvaluator
         if (IsUnpinnedSubscriptionProfile(profile))
         {
             conflicts.Add(new PolicyConflict(
-                conflictIdPrefix,
+                conflictId,
                 scopeKind,
                 scopeId,
                 destinationPattern,
