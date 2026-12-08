@@ -154,17 +154,26 @@ namespace ProxyControl.Services
                 {
                     // Close underlying sockets immediately to unblock any in-flight I/O,
                     // while deferring SemaphoreSlim disposal until the last active user releases its ref.
-                    try { UdpClient?.Close(); } catch { }
-                    try { ControlClient?.Close(); } catch { }
+                    try { UdpClient?.Close(); }
+                    catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"Socks5UdpSession UdpClient close: {ex.Message}"); }
+
+                    try { ControlClient?.Close(); }
+                    catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"Socks5UdpSession ControlClient close: {ex.Message}"); }
+
                     ReleaseRef();
                 }
             }
 
             private void DisposeResources()
             {
-                try { UdpClient?.Dispose(); } catch { }
-                try { ControlClient?.Dispose(); } catch { }
-                try { Lock?.Dispose(); } catch { }
+                try { UdpClient?.Dispose(); }
+                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"Socks5UdpSession UdpClient dispose: {ex.Message}"); }
+
+                try { ControlClient?.Dispose(); }
+                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"Socks5UdpSession ControlClient dispose: {ex.Message}"); }
+
+                try { Lock?.Dispose(); }
+                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"Socks5UdpSession Lock dispose: {ex.Message}"); }
             }
         }
 
@@ -245,6 +254,14 @@ namespace ProxyControl.Services
             }
         }
 
+        private void EvictSocks5UdpSession(string proxyId, Socks5UdpSession session)
+        {
+            if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxyId, session)))
+            {
+                session.Dispose();
+            }
+        }
+
         private void ClearConnectionPool()
         {
             foreach (var bag in _connectionPool.Values)
@@ -258,10 +275,7 @@ namespace ProxyControl.Services
 
             foreach (var kvp in _socks5UdpPool)
             {
-                if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(kvp.Key, kvp.Value)))
-                {
-                    kvp.Value.Dispose();
-                }
+                EvictSocks5UdpSession(kvp.Key, kvp.Value);
             }
 
             _dnsCache.Clear();
@@ -320,8 +334,12 @@ namespace ProxyControl.Services
             var cts = Interlocked.Exchange(ref _cts, null);
             if (cts != null)
             {
-                try { cts.Cancel(); } catch { }
-                try { cts.Dispose(); } catch { }
+                try { cts.Cancel(); }
+                catch (ObjectDisposedException) { /* Already disposed */ }
+                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"DNS CTS cancel failed: {ex.Message}"); }
+
+                try { cts.Dispose(); }
+                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"DNS CTS dispose failed: {ex.Message}"); }
             }
             try { _udpListener?.Close(); } catch { }
             _udpListener = null;
@@ -359,10 +377,7 @@ namespace ProxyControl.Services
             {
                 if ((DateTime.UtcNow - kvp.Value.LastUsed).TotalSeconds > 60 || !kvp.Value.IsAlive())
                 {
-                    if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(kvp.Key, kvp.Value)))
-                    {
-                        kvp.Value.Dispose();
-                    }
+                    EvictSocks5UdpSession(kvp.Key, kvp.Value);
                 }
             }
 
@@ -706,10 +721,7 @@ namespace ProxyControl.Services
                     }
                     else
                     {
-                        if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxy.Id, existing)))
-                        {
-                            existing.Dispose();
-                        }
+                        EvictSocks5UdpSession(proxy.Id, existing);
                     }
                 }
 
@@ -758,10 +770,7 @@ namespace ProxyControl.Services
 
                     if (!session.IsAlive())
                     {
-                        if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxy.Id, session)))
-                        {
-                            session.Dispose();
-                        }
+                        EvictSocks5UdpSession(proxy.Id, session);
                         continue;
                     }
 
@@ -785,19 +794,13 @@ namespace ProxyControl.Services
                     else
                     {
                         // Relay timeout, drop session to recreate on retry
-                        if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxy.Id, session)))
-                        {
-                            session.Dispose();
-                        }
+                        EvictSocks5UdpSession(proxy.Id, session);
                     }
                 }
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine($"SOCKS5 UDP DNS Error: {ex.Message}");
-                    if (_socks5UdpPool.TryRemove(new KeyValuePair<string, Socks5UdpSession>(proxy.Id, session)))
-                    {
-                        session.Dispose();
-                    }
+                    EvictSocks5UdpSession(proxy.Id, session);
                 }
                 finally
                 {

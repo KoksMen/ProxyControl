@@ -52,6 +52,7 @@ namespace ProxyControl.Services
         private int _localPort = 8000;
         private INetworkCoordinator? _coordinator;
         private const int BufferSize = 81920; // 80KB for better throughput
+        private const int AssumedKnownPid = 1;
 
         public int LocalPort
         {
@@ -147,7 +148,7 @@ namespace ProxyControl.Services
             public CancellationTokenSource Cts { get; set; }
             public string AppName { get; set; }
             public string Host { get; set; }
-            public int Pid { get; set; } = 1;
+            public int Pid { get; set; } = AssumedKnownPid;
             public RuleAction InitialAction { get; set; }
             public string? InitialProxyId { get; set; }
         }
@@ -1163,10 +1164,27 @@ namespace ProxyControl.Services
             }
         }
 
-        private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir) ResolveAction(string app, string host, int pid = 1)
+        private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir) ResolveAction(string app, string host, int pid = AssumedKnownPid)
         {
             var detailed = ResolveActionWithReason(app, host, 0, "TCP", pid);
             return (detailed.Action, detailed.Proxy, detailed.BlockDir);
+        }
+
+        private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir, string? ReasonCode, string? Explanation)? TryResolveWebRtcAction(string host)
+        {
+            if (!_isWebRtcBlockingEnabled || !IsStunServer(host))
+            {
+                return null;
+            }
+
+            var webRtcProxy = GetMainProxy();
+            if (webRtcProxy != null)
+            {
+                return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both, "WebRtcSpoof", "Routed STUN/TURN via proxy.");
+            }
+
+            _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
+            return (RuleAction.Block, null, BlockDirection.Both, "WebRtcBlocked", "Blocked STUN/TURN server without active proxy.");
         }
 
         private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir, string? ReasonCode, string? Explanation) ResolveActionWithReason(
@@ -1174,7 +1192,7 @@ namespace ProxyControl.Services
             string host,
             int port,
             string protocol,
-            int pid = 1)
+            int pid = AssumedKnownPid)
         {
             // Coordinator-driven policy evaluation MUST run BEFORE WebRTC STUN/TURN handling so that
             // blocked or unknown-PID apps cannot bypass Default Deny / UnknownPidFailClosed via STUN/TURN.
@@ -1270,33 +1288,18 @@ namespace ProxyControl.Services
                 }
 
                 // For allowed Direct connections, still protect against WebRTC STUN/TURN IP leaks.
-                if (_isWebRtcBlockingEnabled && IsStunServer(host))
+                if (TryResolveWebRtcAction(host) is { } directWebRtcDecision)
                 {
-                    var webRtcProxy = GetMainProxy();
-                    if (webRtcProxy != null)
-                    {
-                        return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both, "WebRtcSpoof", "Routed STUN/TURN via proxy.");
-                    }
-
-                    _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
-                    return (RuleAction.Block, null, BlockDirection.Both, "WebRtcBlocked", "Blocked STUN/TURN server without active proxy.");
+                    return directWebRtcDecision;
                 }
 
                 return (RuleAction.Direct, null, BlockDirection.Both, sim.ReasonCode, sim.Explanation);
             }
 
             // WebRTC Protection (legacy mode without coordinator): Spoof/Block STUN/TURN servers to prevent IP leaks
-            if (_isWebRtcBlockingEnabled && IsStunServer(host))
+            if (TryResolveWebRtcAction(host) is { } legacyWebRtcDecision)
             {
-                var webRtcProxy = GetMainProxy();
-
-                if (webRtcProxy != null)
-                {
-                    return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both, "WebRtcSpoof", "Routed STUN/TURN via proxy.");
-                }
-
-                _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
-                return (RuleAction.Block, null, BlockDirection.Both, "WebRtcBlocked", "Blocked STUN/TURN server without active proxy.");
+                return legacyWebRtcDecision;
             }
 
             var mainProxy = GetMainProxy();
@@ -2420,10 +2423,15 @@ namespace ProxyControl.Services
                         udpSessionCts.Cancel();
                     }
 
-                    try { await udpLoopTask; } catch { }
+                    try { await udpLoopTask; }
+                    catch (OperationCanceledException) { /* Expected on control stream close */ }
+                    catch (Exception ex) { _logger.Debug("Socks5", $"UDP loop teardown: {ex.Message}"); }
+
                     if (proxyLoopTask != null)
                     {
-                        try { await proxyLoopTask; } catch { }
+                        try { await proxyLoopTask; }
+                        catch (OperationCanceledException) { /* Expected on control stream close */ }
+                        catch (Exception ex) { _logger.Debug("Socks5", $"Proxy UDP loop teardown: {ex.Message}"); }
                     }
                 }
             }
@@ -2434,9 +2442,14 @@ namespace ProxyControl.Services
             finally
             {
                 SafeClose(proxyControlClient);
-                try { proxyUdpClient?.Close(); } catch { }
-                try { proxyUdpClient?.Dispose(); } catch { }
-                foreach (var c in directUdpClients.Values) try { c.Dispose(); } catch { }
+                try { proxyUdpClient?.Dispose(); }
+                catch (Exception ex) { _logger.Debug("Socks5", $"Proxy UDP client dispose failed: {ex.Message}"); }
+
+                foreach (var c in directUdpClients.Values)
+                {
+                    try { c.Dispose(); }
+                    catch (Exception ex) { _logger.Debug("Socks5", $"Direct UDP client dispose failed: {ex.Message}"); }
+                }
             }
         }
 
