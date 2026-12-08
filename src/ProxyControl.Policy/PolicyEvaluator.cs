@@ -20,6 +20,7 @@ public sealed class PolicyEvaluator
     private readonly Dictionary<string, ProxyProfile> _profilesById;
     private readonly Dictionary<string, PolicyGroup> _groupsById;
     private readonly Dictionary<string, AppPolicyEntry> _appsById;
+    private readonly Dictionary<string, AppPolicyEntry> _appsByNormalizedName;
     private readonly IReadOnlyList<PolicyConflict> _conflicts;
 
     public PolicyEvaluator(PolicyDocument policy)
@@ -34,6 +35,11 @@ public sealed class PolicyEvaluator
         _appsById = policy.Apps
             .GroupBy(a => a.AppId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        _appsByNormalizedName = policy.Apps
+            .Select(a => (Key: NormalizeAppName(a.AppId), Entry: a))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Key))
+            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
         _conflicts = DetectConflicts(policy);
     }
 
@@ -49,6 +55,15 @@ public sealed class PolicyEvaluator
             if (!string.Equals(fileName, query.AppId, StringComparison.OrdinalIgnoreCase))
             {
                 _appsById.TryGetValue(fileName, out app);
+            }
+
+            if (app == null)
+            {
+                string normalized = NormalizeAppName(query.AppId);
+                if (!string.IsNullOrWhiteSpace(normalized))
+                {
+                    _appsByNormalizedName.TryGetValue(normalized, out app);
+                }
             }
         }
         IReadOnlyList<PolicyGroup> groupChain = ResolveGroupChain(app, out bool multipleParents);
@@ -747,6 +762,12 @@ public sealed class PolicyEvaluator
         string pFile = StripExeSuffix(Path.GetFileName(policyScopeId));
         string qFile = StripExeSuffix(Path.GetFileName(queryAppId));
         return string.Equals(pFile, qFile, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeAppName(string? appId)
+    {
+        if (string.IsNullOrWhiteSpace(appId)) return string.Empty;
+        return StripExeSuffix(Path.GetFileName(appId.Trim()));
     }
 
     private static string StripExeSuffix(string name) =>
