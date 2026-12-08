@@ -284,6 +284,77 @@ public sealed class FirewallServiceRegressionTests
     }
 
     [Fact]
+    public void PolicyCoordinator_CompileFirewallPlan_ExpandsNestedGroups_AppGroupDefaults_AndBlockOverlays()
+    {
+        const string childAppPath = @"C:\Apps\childapp.exe";
+        const string overrideAppPath = @"C:\Apps\overrideapp.exe";
+
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            Groups = new[]
+            {
+                new PolicyGroup("grp-parent", "ParentGroup", ParentGroupId: null, DefaultRoute: new RouteDecision(RouteAction.Direct, LanOnly: true)),
+                new PolicyGroup("grp-child", "ChildGroup", ParentGroupId: "grp-parent", DefaultRoute: null)
+            },
+            Apps = new[]
+            {
+                new AppPolicyEntry(childAppPath, "ChildApp", new[] { "grp-child" }, DefaultRoute: null),
+                new AppPolicyEntry(overrideAppPath, "OverrideApp", new[] { "grp-child" }, DefaultRoute: new RouteDecision(RouteAction.Direct, LanOnly: false))
+            },
+            Rules = new[]
+            {
+                new PolicyRule("r-grp-dest", RuleScopeKind.Group, "grp-parent", DestinationMatchKind.ExactIp, "198.51.100.10", new RouteDecision(RouteAction.Direct))
+            },
+            BlockOverlays = new[]
+            {
+                new BlockOverlayEntry("ov-app", RuleScopeKind.App, "childapp.exe", DestinationMatchKind.ExactIp, "203.0.113.5", DateTimeOffset.UtcNow),
+                new BlockOverlayEntry("ov-grp", RuleScopeKind.Group, "grp-parent", DestinationMatchKind.ExactIp, "203.0.113.6", DateTimeOffset.UtcNow)
+            }
+        };
+
+        FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(policy, simulateFailure: false);
+
+        // AppPolicyEntry.DefaultRoute & recursive PolicyGroup.DefaultRoute
+        FirewallRuleEntryDto childDefault = Assert.Single(plan.Rules, r =>
+            string.Equals(r.AppPathOrId, childAppPath, StringComparison.OrdinalIgnoreCase) && r.DestinationPattern == "*");
+        Assert.Equal(FirewallNetworkZone.Lan, childDefault.NetworkZone);
+        Assert.Equal(FirewallRuleAction.Allow, childDefault.Action);
+
+        FirewallRuleEntryDto overrideDefault = Assert.Single(plan.Rules, r =>
+            string.Equals(r.AppPathOrId, overrideAppPath, StringComparison.OrdinalIgnoreCase) && r.DestinationPattern == "*");
+        Assert.Equal(FirewallNetworkZone.Any, overrideDefault.NetworkZone);
+
+        // Recursive Group rule expansion
+        Assert.Contains(plan.Rules, r =>
+            string.Equals(r.AppPathOrId, childAppPath, StringComparison.OrdinalIgnoreCase)
+            && r.DestinationPattern == "198.51.100.10"
+            && r.Action == FirewallRuleAction.Allow);
+        Assert.Contains(plan.Rules, r =>
+            string.Equals(r.AppPathOrId, overrideAppPath, StringComparison.OrdinalIgnoreCase)
+            && r.DestinationPattern == "198.51.100.10"
+            && r.Action == FirewallRuleAction.Allow);
+
+        // CompileBlockOverlays resolves unrooted app path and expands Group overlays recursively
+        Assert.Contains(plan.BlockOverlayRules, o =>
+            o.IsBlockOverlay
+            && o.ScopeKind == FirewallRuleScopeKind.App
+            && string.Equals(o.AppPathOrId, childAppPath, StringComparison.OrdinalIgnoreCase)
+            && o.DestinationPattern == "203.0.113.5");
+        Assert.Contains(plan.BlockOverlayRules, o =>
+            o.IsBlockOverlay
+            && o.ScopeKind == FirewallRuleScopeKind.App
+            && string.Equals(o.AppPathOrId, childAppPath, StringComparison.OrdinalIgnoreCase)
+            && o.DestinationPattern == "203.0.113.6");
+        Assert.Contains(plan.BlockOverlayRules, o =>
+            o.IsBlockOverlay
+            && o.ScopeKind == FirewallRuleScopeKind.App
+            && string.Equals(o.AppPathOrId, overrideAppPath, StringComparison.OrdinalIgnoreCase)
+            && o.DestinationPattern == "203.0.113.6");
+    }
+
+    [Fact]
     public async Task LiveFirewallServiceIpc_RoundTripsTypedEnums_AndCompilesPlanWithoutHostMutation()
     {
         string fwExe = LocateFirewallServiceExe();
@@ -381,6 +452,90 @@ public sealed class FirewallServiceRegressionTests
         finally
         {
             try { if (!proc!.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task HostsProtectionEngine_PersistsPolicyAcrossRestarts_AndEnforcesOnStartup()
+    {
+        string fwExe = LocateFirewallServiceExe();
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-persist-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string fakeHosts = Path.Combine(tempDir, "hosts");
+        string stateDir = Path.Combine(tempDir, "state");
+        const string baselineContent = "127.0.0.1 localhost\r\n";
+        File.WriteAllText(fakeHosts, baselineContent);
+
+        static async Task<Process> StartServiceAsync(string exe, string pipe, string hostsPath, string statePath)
+        {
+            var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = $"--console --pipe {pipe} --hosts-path \"{hostsPath}\" --state-dir \"{statePath}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            Assert.NotNull(process);
+
+            var probe = new NamedPipeIpcClient(pipe, "HostsPersistTest", "4.0.0");
+            for (int i = 0; i < 25; i++)
+            {
+                try
+                {
+                    IpcResponse h = await probe.SendAsync(IpcCommands.GetHealth);
+                    if (h.Success) return process!;
+                }
+                catch
+                {
+                    await Task.Delay(120);
+                }
+            }
+            throw new TimeoutException("Firewall.Service did not become healthy in time.");
+        }
+
+        Process? firstProc = null;
+        Process? secondProc = null;
+        try
+        {
+            string pipe1 = $"ProxyControlNext.Test.F04.1.{Guid.NewGuid():N}";
+            firstProc = await StartServiceAsync(fwExe, pipe1, fakeHosts, stateDir);
+            var client1 = new NamedPipeIpcClient(pipe1, "HostsPersistTest", "4.0.0");
+
+            IpcResponse approveResp = await client1.SendAsync(IpcCommands.HostsApproveBaseline);
+            Assert.True(approveResp.Success);
+            IpcResponse setResp = await client1.SendAsync(IpcCommands.HostsSetPolicy, new SetHostsPolicyRequestDto
+            {
+                Policy = HostsProtectionPolicy.RestoreBaseline
+            });
+            Assert.True(setResp.Success);
+
+            try { if (!firstProc.HasExited) firstProc.Kill(entireProcessTree: true); } catch { }
+            firstProc.Dispose();
+            firstProc = null;
+
+            // Tamper with hosts while service is stopped
+            File.WriteAllText(fakeHosts, "127.0.0.1 tampered.example\r\n");
+
+            // Restart service with same stateDir and hostsPath
+            string pipe2 = $"ProxyControlNext.Test.F04.2.{Guid.NewGuid():N}";
+            secondProc = await StartServiceAsync(fwExe, pipe2, fakeHosts, stateDir);
+            var client2 = new NamedPipeIpcClient(pipe2, "HostsPersistTest", "4.0.0");
+
+            IpcResponse statusResp = await client2.SendAsync(IpcCommands.HostsGetStatus);
+            Assert.True(statusResp.Success, statusResp.ErrorMessage);
+            var status = JsonSerializer.Deserialize<HostsStatusDto>(statusResp.PayloadJson!, IpcFraming.JsonOptions)!;
+
+            Assert.Equal(HostsProtectionPolicy.RestoreBaseline, status.Policy);
+            Assert.True(status.MatchesBaseline);
+            Assert.Equal(baselineContent, File.ReadAllText(fakeHosts));
+        }
+        finally
+        {
+            try { if (firstProc != null && !firstProc.HasExited) firstProc.Kill(entireProcessTree: true); } catch { }
+            try { if (secondProc != null && !secondProc.HasExited) secondProc.Kill(entireProcessTree: true); } catch { }
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }

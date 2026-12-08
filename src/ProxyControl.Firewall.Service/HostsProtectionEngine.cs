@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading;
 using ProxyControl.Contracts;
 
@@ -10,14 +11,18 @@ namespace ProxyControl.Firewall.Service;
 /// <summary>
 /// PCN-090 Hosts protection engine:
 /// - Explicit user-approved baseline with SHA-256 hash and immutable backup.
-/// - Real FileSystemWatcher monitoring while the service runs.
-/// - Selectable policy: NotifyOnly or RestoreBaseline (atomic temp + File.Replace).
-/// - Tracks modification history and rapid external writer conflicts.
+/// - Real FileSystemWatcher monitoring while the service runs (with Error recovery).
+/// - Selectable policy: NotifyOnly or RestoreBaseline (persisted in stateDirectory, atomic temp + File.Replace with retry).
+/// - Tracks modification history, reparse-point safety, and rapid external writer conflicts.
 /// </summary>
 public sealed class HostsProtectionEngine : IDisposable
 {
+    private const int ReplaceMaxAttempts = 5;
+    private const int ReplaceRetryDelayMs = 50;
+
     private readonly string _hostsFilePath;
     private readonly string _baselineBackupPath;
+    private readonly string _policyFilePath;
     private readonly object _sync = new object();
     private readonly List<HostsChangeRecordDto> _history = new List<HostsChangeRecordDto>();
     private FileSystemWatcher? _watcher;
@@ -29,6 +34,11 @@ public sealed class HostsProtectionEngine : IDisposable
     private DateTimeOffset _suppressSelfWriteUntilUtc = DateTimeOffset.MinValue;
     private string _lastObservedSha256 = string.Empty;
     private bool _disposed;
+
+    private sealed class PersistedHostsPolicy
+    {
+        public HostsProtectionPolicy Policy { get; set; } = HostsProtectionPolicy.NotifyOnly;
+    }
 
     public HostsProtectionEngine(string? hostsFilePath = null, string? stateDirectory = null)
     {
@@ -42,33 +52,52 @@ public sealed class HostsProtectionEngine : IDisposable
 
         Directory.CreateDirectory(stateDir);
         _baselineBackupPath = Path.Combine(stateDir, "hosts.baseline.bak");
+        _policyFilePath = Path.Combine(stateDir, "hosts.policy.json");
 
-        if (File.Exists(_baselineBackupPath))
+        if (File.Exists(_baselineBackupPath) && !IsReparsePoint(_baselineBackupPath))
         {
             _baselineSha256 = ComputeSha256Safe(_baselineBackupPath);
         }
+
+        _policy = LoadPersistedPolicy(_policyFilePath);
     }
 
     public void StartMonitoring()
     {
+        bool created = false;
         lock (_sync)
         {
-            if (_disposed || _watcher != null) return;
-
-            string? dir = Path.GetDirectoryName(_hostsFilePath);
-            string fileName = Path.GetFileName(_hostsFilePath);
-            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return;
-
-            _watcher = new FileSystemWatcher(dir!, fileName)
+            if (_disposed) return;
+            if (_watcher == null)
             {
-                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
-                EnableRaisingEvents = true
-            };
-            _watcher.Changed += OnHostsChanged;
-            _watcher.Created += OnHostsChanged;
-            _watcher.Renamed += OnHostsChanged;
-            _watcher.Deleted += OnHostsChanged;
+                CreateWatcherLocked();
+                created = _watcher != null;
+            }
         }
+
+        if (created)
+        {
+            CheckAndEnforce();
+        }
+    }
+
+    private void CreateWatcherLocked()
+    {
+        string? dir = Path.GetDirectoryName(_hostsFilePath);
+        string fileName = Path.GetFileName(_hostsFilePath);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return;
+
+        var watcher = new FileSystemWatcher(dir!, fileName)
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
+            EnableRaisingEvents = true
+        };
+        watcher.Changed += OnHostsChanged;
+        watcher.Created += OnHostsChanged;
+        watcher.Renamed += OnHostsChanged;
+        watcher.Deleted += OnHostsChanged;
+        watcher.Error += OnWatcherError;
+        _watcher = watcher;
     }
 
     public HostsStatusDto GetStatus()
@@ -103,11 +132,21 @@ public sealed class HostsProtectionEngine : IDisposable
                 throw new FileNotFoundException("Hosts file not found.", _hostsFilePath);
             }
 
+            if (IsReparsePoint(_hostsFilePath))
+            {
+                throw new InvalidOperationException("Hosts file is a reparse point / symbolic link; refusing baseline approval.");
+            }
+
+            if (IsReparsePoint(_baselineBackupPath))
+            {
+                throw new InvalidOperationException("Hosts baseline backup is a reparse point / symbolic link; refusing overwrite.");
+            }
+
             string tmp = _baselineBackupPath + ".tmp";
             File.Copy(_hostsFilePath, tmp, overwrite: true);
             if (File.Exists(_baselineBackupPath))
             {
-                File.Replace(tmp, _baselineBackupPath, null);
+                ReplaceWithRetry(tmp, _baselineBackupPath, null, ignoreMetadataErrors: true);
             }
             else
             {
@@ -130,6 +169,7 @@ public sealed class HostsProtectionEngine : IDisposable
         lock (_sync)
         {
             _policy = policy;
+            SavePersistedPolicy(_policyFilePath, policy);
             RecordHistory("PolicyChanged", $"Hosts protection policy set to '{_policy}'.");
         }
 
@@ -159,6 +199,13 @@ public sealed class HostsProtectionEngine : IDisposable
                 || string.IsNullOrEmpty(_baselineSha256)
                 || !File.Exists(_baselineBackupPath))
             {
+                return;
+            }
+
+            if (IsReparsePoint(_hostsFilePath) || IsReparsePoint(_baselineBackupPath))
+            {
+                _externalConflictDetected = true;
+                RecordHistory("SecurityBlocked", "Detected reparse point / symbolic link on hosts or baseline; refusing automated file replacement.");
                 return;
             }
 
@@ -221,11 +268,47 @@ public sealed class HostsProtectionEngine : IDisposable
         }
     }
 
+    private void OnWatcherError(object sender, ErrorEventArgs e)
+    {
+        lock (_sync)
+        {
+            if (_disposed) return;
+
+            string msg = e.GetException()?.Message ?? "Unknown FileSystemWatcher error";
+            RecordHistory("WatcherError", $"Hosts watcher error ({msg}); recreating watcher.");
+
+            if (_watcher != null)
+            {
+                try { _watcher.EnableRaisingEvents = false; } catch { }
+                try { _watcher.Dispose(); } catch { }
+                _watcher = null;
+            }
+
+            try
+            {
+                CreateWatcherLocked();
+            }
+            catch (Exception ex)
+            {
+                RecordHistory("Error", $"Failed to recreate hosts watcher: {ex.Message}");
+            }
+        }
+
+        CheckAndEnforce();
+    }
+
     private void RestoreBaselineLocked(string trigger)
     {
         if (!File.Exists(_baselineBackupPath))
         {
             throw new InvalidOperationException("No approved hosts baseline exists to restore.");
+        }
+
+        if (IsReparsePoint(_baselineBackupPath) || IsReparsePoint(_hostsFilePath))
+        {
+            _externalConflictDetected = true;
+            RecordHistory("SecurityBlocked", "Refused hosts restore because hosts file or baseline is a reparse point / symbolic link.");
+            throw new InvalidOperationException("Refusing hosts restore because target or baseline is a reparse point / symbolic link.");
         }
 
         _suppressSelfWriteUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(400);
@@ -241,7 +324,7 @@ public sealed class HostsProtectionEngine : IDisposable
                 File.Copy(_baselineBackupPath, tmp, overwrite: true);
                 if (File.Exists(_hostsFilePath))
                 {
-                    File.Replace(tmp, _hostsFilePath, backupTmp, ignoreMetadataErrors: true);
+                    ReplaceWithRetry(tmp, _hostsFilePath, backupTmp, ignoreMetadataErrors: true);
                     if (File.Exists(backupTmp)) File.Delete(backupTmp);
                 }
                 else
@@ -261,6 +344,88 @@ public sealed class HostsProtectionEngine : IDisposable
         finally
         {
             _suppressSelfWriteUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(250);
+        }
+    }
+
+    private static bool IsReparsePoint(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            FileAttributes attrs = File.GetAttributes(path);
+            return (attrs & FileAttributes.ReparsePoint) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void ReplaceWithRetry(
+        string sourceFileName,
+        string destinationFileName,
+        string? destinationBackupFileName,
+        bool ignoreMetadataErrors)
+    {
+        for (int attempt = 0; attempt < ReplaceMaxAttempts; attempt++)
+        {
+            try
+            {
+                File.Replace(sourceFileName, destinationFileName, destinationBackupFileName, ignoreMetadataErrors);
+                return;
+            }
+            catch (IOException) when (attempt < ReplaceMaxAttempts - 1)
+            {
+                Thread.Sleep(ReplaceRetryDelayMs);
+            }
+        }
+    }
+
+    private static HostsProtectionPolicy LoadPersistedPolicy(string policyFilePath)
+    {
+        if (!File.Exists(policyFilePath) || IsReparsePoint(policyFilePath))
+        {
+            return HostsProtectionPolicy.NotifyOnly;
+        }
+
+        try
+        {
+            string json = File.ReadAllText(policyFilePath);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return HostsProtectionPolicy.NotifyOnly;
+            }
+
+            PersistedHostsPolicy? dto = JsonSerializer.Deserialize<PersistedHostsPolicy>(json, IpcFraming.JsonOptions);
+            if (dto != null && Enum.IsDefined(typeof(HostsProtectionPolicy), dto.Policy))
+            {
+                return dto.Policy;
+            }
+        }
+        catch
+        {
+            // Fall back to NotifyOnly if policy file is corrupted
+        }
+
+        return HostsProtectionPolicy.NotifyOnly;
+    }
+
+    private static void SavePersistedPolicy(string policyFilePath, HostsProtectionPolicy policy)
+    {
+        string tmp = policyFilePath + ".tmp";
+        string json = JsonSerializer.Serialize(new PersistedHostsPolicy { Policy = policy }, IpcFraming.JsonOptions);
+        File.WriteAllText(tmp, json);
+        if (File.Exists(policyFilePath))
+        {
+            ReplaceWithRetry(tmp, policyFilePath, null, ignoreMetadataErrors: true);
+        }
+        else
+        {
+            File.Move(tmp, policyFilePath);
         }
     }
 

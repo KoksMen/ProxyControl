@@ -52,6 +52,7 @@ namespace ProxyControl.Models
 
     public class TrafficRule : INotifyPropertyChanged
     {
+        private string _id = Guid.NewGuid().ToString("N");
         private bool _isEnabled;
         private string _groupName = "General";
         private RuleAction _action;
@@ -66,6 +67,19 @@ namespace ProxyControl.Models
         // Backing fields for lists
         private List<string> _targetApps = new List<string>();
         private List<string> _targetHosts = new List<string>();
+
+        public string Id
+        {
+            get => _id;
+            set
+            {
+                if (!string.IsNullOrWhiteSpace(value) && !string.Equals(_id, value, StringComparison.Ordinal))
+                {
+                    _id = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
 
         public bool IsEnabled
         {
@@ -223,6 +237,13 @@ namespace ProxyControl.Models
         {
             get => _timeEnd;
             set { _timeEnd = value; OnPropertyChanged(); }
+        }
+
+        private DateTimeOffset? _expiresAt;
+        public DateTimeOffset? ExpiresAt
+        {
+            get => _expiresAt;
+            set { _expiresAt = value; OnPropertyChanged(); }
         }
 
         [System.Text.Json.Serialization.JsonIgnore]

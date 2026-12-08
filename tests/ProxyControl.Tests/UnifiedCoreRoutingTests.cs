@@ -426,6 +426,84 @@ public sealed class UnifiedCoreRoutingTests
         }
     }
 
+    [Fact]
+    public async Task PolicyCoordinator_ApplyFirewallOnlyAsync_PreservesPendingCoreAndTransportDraft_AndPendingRestart()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-fwonly-preserve-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var store = new PolicyStore(tempDir);
+            var diagnostics = new InMemoryDiagnosticSink();
+            var fwClient = new NamedPipeIpcClient("nonexistent-fw-pipe-" + Guid.NewGuid().ToString("N"), "test", "1.0");
+            using var coordinator = new PolicyCoordinator(store, fwClient, diagnostics, coreInternalMixedPort: 19819);
+
+            var profiles = new[]
+            {
+                new ProxyProfile("sub-vless-2", "SubVLESS-2", ProfileProtocol.VLess, "vless.example.invalid", 443,
+                    Password: "00000000-0000-0000-0000-000000000002",
+                    Security: new StreamSecuritySettings(StreamSecurityKind.Tls, ServerName: "vless.example.invalid"))
+            };
+
+            var initial = new PolicyDocument(
+                SchemaVersion: 1,
+                Generation: 0,
+                PolicyId: "pol-fwonly-preserve",
+                ProtectionMode: FirewallProtectionMode.AllowOutgoing,
+                GlobalTransportMode: TransportMode.ProxyOnly,
+                GlobalDefaultRoute: new RouteDecision(RouteAction.Proxy, "sub-vless-2"),
+                Profiles: profiles,
+                Groups: Array.Empty<PolicyGroup>(),
+                Apps: Array.Empty<AppPolicyEntry>(),
+                Rules: Array.Empty<PolicyRule>(),
+                BlockOverlays: Array.Empty<BlockOverlayEntry>(),
+                DefaultProxyProfileId: "sub-vless-2",
+                ActiveCore: CoreEngineKind.Xray);
+
+            await coordinator.SaveDraftAsync(initial, "init-save", CancellationToken.None);
+            var (initOk, _, initErr, _) = await coordinator.ApplyAndRestartAsync("init-apply", simulateFirewallFailure: false, CancellationToken.None);
+            Assert.True(initOk, initErr);
+
+            // Stage BOTH a core/transport change AND a firewall-only rule
+            var updatedDraft = initial with
+            {
+                ActiveCore = CoreEngineKind.SingBox,
+                GlobalTransportMode = TransportMode.TunOnly,
+                ProtectionMode = FirewallProtectionMode.Normal,
+                Rules = new[]
+                {
+                    new PolicyRule("fw-oneclick-2", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct))
+                }
+            };
+            PolicyStateEnvelopeDto draftState = await coordinator.SaveDraftAsync(updatedDraft, "draft-save", CancellationToken.None);
+            Assert.True(draftState.HasPendingRestart);
+
+            var (fwOk, _, fwErr, fwState) = await coordinator.ApplyFirewallOnlyAsync("fw-only-delta", simulateFirewallFailure: false, CancellationToken.None);
+            Assert.True(fwOk, fwErr);
+            Assert.Equal(2, fwState.ActiveGeneration);
+            Assert.True(fwState.HasPendingRestart);
+            Assert.Contains(fwState.PendingRestartReasons, r => r.Contains("ActiveCore", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(fwState.PendingRestartReasons, r => r.Contains("GlobalTransportMode", StringComparison.OrdinalIgnoreCase));
+
+            PolicyDocument activeDoc = JsonSerializer.Deserialize<PolicyDocument>(fwState.ActivePolicyJson!, PolicyStore.JsonOptions)!;
+            PolicyDocument draftDoc = JsonSerializer.Deserialize<PolicyDocument>(fwState.DraftPolicyJson!, PolicyStore.JsonOptions)!;
+
+            Assert.Equal(CoreEngineKind.Xray, activeDoc.ActiveCore);
+            Assert.Equal(TransportMode.ProxyOnly, activeDoc.GlobalTransportMode);
+            Assert.Equal(FirewallProtectionMode.Normal, activeDoc.ProtectionMode);
+            Assert.Contains(activeDoc.Rules, r => r.RuleId == "fw-oneclick-2");
+
+            Assert.Equal(CoreEngineKind.SingBox, draftDoc.ActiveCore);
+            Assert.Equal(TransportMode.TunOnly, draftDoc.GlobalTransportMode);
+            Assert.Equal(FirewallProtectionMode.Normal, draftDoc.ProtectionMode);
+            Assert.Contains(draftDoc.Rules, r => r.RuleId == "fw-oneclick-2");
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
     private static string? FindCoreExe(string name)
     {
         string? dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);

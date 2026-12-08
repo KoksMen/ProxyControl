@@ -1,0 +1,518 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using ProxyControl.Contracts;
+using ProxyControl.Domain;
+using ProxyControl.Models;
+using ProxyControl.Network.Service;
+using ProxyControl.Services;
+using ProxyControl.ViewModels;
+using Xunit;
+
+namespace ProxyControl.Tests;
+
+public sealed class RulesSyncAndLifecycleTests
+{
+    [Fact]
+    public void BuildPolicyDocumentFromUi_MapsExactVsWildcard_UsesStableRuleId_PreservesGroupAndMigratedRules_AndExportsSchedule()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-sync-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+
+            try
+            {
+                var expiry = new DateTimeOffset(2027, 1, 15, 12, 0, 0, TimeSpan.Zero);
+                var baseDoc = PolicyDocument.CreateEmpty() with
+                {
+                    Generation = 1,
+                    Profiles = new[] { new ProxyProfile("p1", "Main", ProfileProtocol.Socks5, "127.0.0.1", 1080) },
+                    Rules = new[]
+                    {
+                        new PolicyRule("grp-rule-1", RuleScopeKind.Group, "grp-browsers", DestinationMatchKind.ExactDomain, "corp.internal", new RouteDecision(RouteAction.Direct)),
+                        new PolicyRule("legacy-rule-1", RuleScopeKind.App, "legacy.exe", DestinationMatchKind.ExactDomain, "legacy.example", new RouteDecision(RouteAction.Proxy, "p1")),
+                        new PolicyRule("fw-rule-1", RuleScopeKind.App, @"C:\Apps\tool.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
+                        new PolicyRule("ui-BlackList-1-stale", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "stale.example", new RouteDecision(RouteAction.Block))
+                    }
+                };
+
+                var ruleA = new TrafficRule
+                {
+                    Id = "rule-stable-a",
+                    IsEnabled = true,
+                    Action = RuleAction.Direct,
+                    TargetApps = new List<string> { "chrome.exe" },
+                    TargetHosts = new List<string> { "api.example.com", "*.cdn.example.com" },
+                    IsScheduleEnabled = true,
+                    ScheduleStart = TimeSpan.FromHours(9),
+                    ScheduleEnd = TimeSpan.FromHours(18),
+                    ScheduleDays = new[] { DayOfWeek.Monday, DayOfWeek.Friday },
+                    ExpiresAt = expiry
+                };
+                var ruleB = new TrafficRule
+                {
+                    Id = "rule-stable-b",
+                    IsEnabled = true,
+                    Action = RuleAction.Block,
+                    TargetApps = new List<string> { "*" },
+                    TargetHosts = new List<string> { "direct.org" }
+                };
+
+                var config1 = new AppConfig
+                {
+                    CurrentMode = RuleMode.BlackList,
+                    BlackListRules = new List<TrafficRule> { ruleA, ruleB }
+                };
+                var config2 = new AppConfig
+                {
+                    CurrentMode = RuleMode.BlackList,
+                    BlackListRules = new List<TrafficRule> { ruleB, ruleA }
+                };
+
+                PolicyDocument doc1 = vm.BuildPolicyDocumentFromUi(baseDoc, config1, new List<ProxyItem>());
+                PolicyDocument doc2 = vm.BuildPolicyDocumentFromUi(baseDoc, config2, new List<ProxyItem>());
+
+                PolicyRule apiRule1 = Assert.Single(doc1.Rules, r => r.DestinationPattern == "api.example.com");
+                PolicyRule wildcardRule1 = Assert.Single(doc1.Rules, r => r.DestinationPattern == "*.cdn.example.com");
+                PolicyRule directOrgRule1 = Assert.Single(doc1.Rules, r => r.DestinationPattern == "direct.org");
+                PolicyRule directOrgRule2 = Assert.Single(doc2.Rules, r => r.DestinationPattern == "direct.org");
+
+                // ExactDomain vs WildcardDomain
+                Assert.Equal(DestinationMatchKind.ExactDomain, apiRule1.MatchKind);
+                Assert.Equal(DestinationMatchKind.WildcardDomain, wildcardRule1.MatchKind);
+                Assert.Equal(DestinationMatchKind.ExactDomain, directOrgRule1.MatchKind);
+
+                // Stable RuleId independent of list position
+                Assert.Contains("rule-stable-b", directOrgRule1.RuleId, StringComparison.OrdinalIgnoreCase);
+                Assert.Equal(directOrgRule1.RuleId, directOrgRule2.RuleId);
+                Assert.Contains("rule-stable-a", apiRule1.RuleId, StringComparison.OrdinalIgnoreCase);
+
+                // Schedule fields exported to PolicyRule
+                Assert.True(apiRule1.IsScheduleEnabled);
+                Assert.Equal(TimeSpan.FromHours(9), apiRule1.ScheduleStart);
+                Assert.Equal(TimeSpan.FromHours(18), apiRule1.ScheduleEnd);
+                Assert.Equal(new[] { DayOfWeek.Monday, DayOfWeek.Friday }, apiRule1.ScheduleDays);
+                Assert.Equal(expiry, apiRule1.ExpiresAtUtc);
+
+                // Group, migrated, and firewall rules preserved; stale ui-* replaced
+                Assert.Contains(doc1.Rules, r => r.RuleId == "grp-rule-1");
+                Assert.Contains(doc1.Rules, r => r.RuleId == "legacy-rule-1");
+                Assert.Contains(doc1.Rules, r => r.RuleId == "fw-rule-1");
+                Assert.DoesNotContain(doc1.Rules, r => r.RuleId == "ui-BlackList-1-stale");
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void LoadPreset_CopiesIdAndScheduleAndExpiresAt_WarnsAndSwitchesModeOnMismatch()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-preset-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+
+            try
+            {
+                Assert.True(vm.IsBlackListMode);
+                var expiry = new DateTimeOffset(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
+                var presetRule = new TrafficRule
+                {
+                    Id = "preset-rule-42",
+                    IsEnabled = true,
+                    Action = RuleAction.Proxy,
+                    GroupName = "Work",
+                    TargetApps = new List<string> { "code.exe" },
+                    TargetHosts = new List<string> { "github.com" },
+                    IsScheduleEnabled = true,
+                    ScheduleStart = TimeSpan.FromHours(8),
+                    ScheduleEnd = TimeSpan.FromHours(20),
+                    ScheduleDays = new[] { DayOfWeek.Tuesday },
+                    ExpiresAt = expiry
+                };
+
+                var preset = new RulePreset
+                {
+                    Name = "Work Whitelist",
+                    Mode = RuleMode.WhiteList,
+                    Rules = new List<TrafficRule> { presetRule }
+                };
+                vm.Presets.Add(preset);
+                vm.SelectedPreset = preset;
+
+                vm.LoadPresetCommand.Execute(null);
+
+                Assert.True(vm.IsConfirmModalVisible);
+                Assert.Contains("Whitelist", vm.ConfirmMessage, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("Blacklist", vm.ConfirmMessage, StringComparison.OrdinalIgnoreCase);
+
+                vm.ConfirmActionCommand.Execute(null);
+
+                Assert.False(vm.IsBlackListMode);
+                TrafficRule loaded = Assert.Single(vm.RulesList);
+                Assert.Equal("preset-rule-42", loaded.Id);
+                Assert.True(loaded.IsScheduleEnabled);
+                Assert.Equal(expiry, loaded.ExpiresAt);
+                Assert.Equal(TimeSpan.FromHours(8), loaded.ScheduleStart);
+                Assert.Equal(TimeSpan.FromHours(20), loaded.ScheduleEnd);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ExitApplicationAsync_WithRemoveWfpChoice_PassesFullCleanupFalse_AndPreservesPolicyStoreOnDisk()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-exit-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var store = new PolicyStore(tempDir);
+            var fwClient = new NamedPipeIpcClient("unused-exit-" + Guid.NewGuid().ToString("N"), "Test", "4.0.0");
+            using var coordinator = new PolicyCoordinator(store, fwClient, new ProxyControl.Diagnostics.InMemoryDiagnosticSink(), coreInternalMixedPort: 19829);
+
+            var seeded = PolicyDocument.CreateEmpty() with
+            {
+                ProtectionMode = FirewallProtectionMode.AllowOutgoing,
+                Profiles = new[] { new ProxyProfile("p1", "MainHttp", ProfileProtocol.Http, "127.0.0.1", 8888) },
+                Groups = new[] { new PolicyGroup("g1", "Browsers") },
+                Rules = new[] { new PolicyRule("r1", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct)) }
+            };
+            await coordinator.SaveDraftAsync(seeded, "seed-save", CancellationToken.None);
+            var (ok, _, err, _) = await coordinator.ApplyAndRestartAsync("seed-apply", simulateFirewallFailure: false, CancellationToken.None);
+            Assert.True(ok, err);
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var lifecycleOps = new FakeLifecycleSystemOperations
+            {
+                ExitPromptResult = MessageBoxResult.No // "No = Remove WFP rules"
+            };
+            var vm = new MainViewModel(coordinator, settingsSvc, lifecycleOps, skipStartupSideEffects: true);
+            vm.AskWfpOnExit = true;
+
+            try
+            {
+                await vm.ExitApplicationAsync();
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+
+            // Profiles, groups, and rules MUST remain intact on disk
+            var reloaded = store.LoadEffective();
+            Assert.False(reloaded.IsFirstRun);
+            Assert.Single(reloaded.Policy.Profiles);
+            Assert.Single(reloaded.Policy.Groups);
+            Assert.Single(reloaded.Policy.Rules);
+            Assert.Equal(1, lifecycleOps.RestoreProxyCalls);
+            Assert.Equal(1, lifecycleOps.ShutdownCalls);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void KeepWfpOnExit_And_AskWfpOnExit_PersistAcrossSettingsReload()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-exit-settings-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string settingsPath = Path.Combine(tempDir, "settings.json");
+        try
+        {
+            var coord1 = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var vm1 = new MainViewModel(coord1, new SettingsService(settingsPath), new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+            try
+            {
+                vm1.KeepWfpOnExit = true;
+                vm1.AskWfpOnExit = false;
+                Assert.True(vm1.SaveSettingsCore());
+            }
+            finally
+            {
+                vm1.Cleanup();
+            }
+
+            var coord2 = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var vm2 = new MainViewModel(coord2, new SettingsService(settingsPath), new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+            try
+            {
+                Assert.True(vm2.KeepWfpOnExit);
+                Assert.False(vm2.AskWfpOnExit);
+            }
+            finally
+            {
+                vm2.Cleanup();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task FullFirewallCleanupAsync_RequiresConfirmation_AndPerformsFullRollback()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-fullcleanup-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var lifecycleOps = new FakeLifecycleSystemOperations { IsAdministrator = true };
+            var vm = new MainViewModel(coord, settingsSvc, lifecycleOps, skipStartupSideEffects: true);
+
+            try
+            {
+                await vm.FullFirewallCleanupAsync();
+
+                // Must ask confirmation first before stopping anything
+                Assert.True(vm.IsConfirmModalVisible);
+                Assert.Empty(coord.StopCalls);
+
+                vm.ConfirmActionCommand.Execute(null);
+                await Task.Delay(100);
+
+                ProtectionStopRequestDto stopCall = Assert.Single(coord.StopCalls);
+                Assert.False(stopCall.KeepWfpPolicy);
+                Assert.True(stopCall.FullCleanup);
+                Assert.Equal(1, coord.RestoreHostsCalls);
+                Assert.True(lifecycleOps.RestoreProxyCalls >= 1);
+                Assert.True(lifecycleOps.RestoreDnsCalls >= 1);
+                Assert.True(lifecycleOps.DisableSafetyNetCalls >= 1);
+                Assert.True(lifecycleOps.StopOrphanedCalls >= 1);
+                Assert.Contains(lifecycleOps.ScCommands, c => c.Contains("stop ProxyControl.Firewall.Service", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(lifecycleOps.ScCommands, c => c.Contains("delete ProxyControl.Firewall.Service", StringComparison.OrdinalIgnoreCase));
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ApplyFirewallSettingsAsync_WritesEnabledSystemExceptionsKey()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-sysexc-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var vm = new MainViewModel(coord, new SettingsService(Path.Combine(tempDir, "settings.json")), new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+
+            try
+            {
+                vm.AllowSystemDhcp = true;
+                vm.AllowSystemDns = false;
+                await vm.ApplyFirewallSettingsAsync();
+
+                Assert.NotNull(coord.CurrentDoc.EnabledSystemExceptions);
+                Assert.Contains(FirewallSystemException.Dhcp, coord.CurrentDoc.EnabledSystemExceptions!);
+                Assert.DoesNotContain(FirewallSystemException.Dns, coord.CurrentDoc.EnabledSystemExceptions!);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task SaveFirewallOnlyRuleFromModalAsync_UsesApplyFirewallOnly_ForNonProxyRules()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-modal-fwonly-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var vm = new MainViewModel(coord, new SettingsService(Path.Combine(tempDir, "settings.json")), new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+
+            try
+            {
+                await vm.SaveFirewallOnlyRuleFromModalAsync(null, "notepad.exe", "1.1.1.1", RuleAction.Direct, null);
+                await vm.SaveFirewallOnlyRuleFromModalAsync(null, "notepad.exe", "evil.example", RuleAction.Block, null);
+
+                Assert.Equal(2, coord.ApplyFirewallOnlyCalls);
+                Assert.Equal(0, coord.ApplyAndRestartCalls);
+
+                await vm.SaveFirewallOnlyRuleFromModalAsync(null, "notepad.exe", "proxy.example", RuleAction.Proxy, "p1");
+                Assert.Equal(1, coord.ApplyAndRestartCalls);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void App_HandleDispatcherUnhandledException_ReturnsHandled_AndSanitizesMessage()
+    {
+        string? shown = null;
+        var ex = new InvalidOperationException("Error connecting to https://user:secretpass@example.com/sub/secret-token");
+        bool handled = App.HandleDispatcherUnhandledException(ex, msg => shown = msg);
+
+        Assert.True(handled);
+        Assert.NotNull(shown);
+        Assert.DoesNotContain("secretpass", shown!, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-token", shown!, StringComparison.Ordinal);
+    }
+
+    private sealed class FakeLifecycleSystemOperations : ILifecycleSystemOperations
+    {
+        public bool IsAdministrator { get; set; } = true;
+        public List<string> ScCommands { get; } = new();
+        public List<string> CleanupExes { get; } = new();
+        public int RestoreProxyCalls { get; private set; }
+        public int RestoreDnsCalls { get; private set; }
+        public int FlushDnsCalls { get; private set; }
+        public int DisableSafetyNetCalls { get; private set; }
+        public int StopOrphanedCalls { get; private set; }
+        public int ShutdownCalls { get; private set; }
+        public MessageBoxResult ExitPromptResult { get; set; } = MessageBoxResult.No;
+
+        public void DisableSafetyNet() => DisableSafetyNetCalls++;
+        public void RestoreSystemProxy() => RestoreProxyCalls++;
+        public void RestoreSystemDnsIfManagedByProxyControl() => RestoreDnsCalls++;
+        public void FlushSystemDnsCache() => FlushDnsCalls++;
+        public void StopOrphanedManagedProcesses() => StopOrphanedCalls++;
+
+        public Task<int> RunScAsync(string args)
+        {
+            ScCommands.Add(args);
+            return Task.FromResult(0);
+        }
+
+        public Task<int> RunFirewallCleanupExeAsync(string exePath)
+        {
+            CleanupExes.Add(exePath);
+            return Task.FromResult(0);
+        }
+
+        public MessageBoxResult ShowExitPrompt(string message, string title) => ExitPromptResult;
+        public void ShutdownApplication() => ShutdownCalls++;
+    }
+
+    private sealed class StubNetworkCoordinator : INetworkCoordinator
+    {
+        public PolicyDocument CurrentDoc { get; private set; }
+        public List<ProtectionStopRequestDto> StopCalls { get; } = new();
+        public int ApplyAndRestartCalls { get; private set; }
+        public int ApplyFirewallOnlyCalls { get; private set; }
+        public int RestoreHostsCalls { get; private set; }
+
+        public StubNetworkCoordinator(PolicyDocument initial) => CurrentDoc = initial;
+
+        public event Action? PolicyChanged { add { } remove { } }
+        public int LocalProxyPort { get; set; } = 8000;
+        public int LocalDnsPort => 53;
+        public RuleApplicationMode RuleApplicationMode { get; set; } = RuleApplicationMode.PendingRestart;
+        public bool HasActivePolicy => true;
+        public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
+        public string? GetActiveCoreAuthPassword() => null;
+
+        private PolicyStateEnvelopeDto BuildEnvelope() => new()
+        {
+            ActivePolicyJson = JsonSerializer.Serialize(CurrentDoc, PolicyStore.JsonOptions),
+            DraftPolicyJson = JsonSerializer.Serialize(CurrentDoc, PolicyStore.JsonOptions),
+            ActiveGeneration = CurrentDoc.Generation,
+            RuleApplicationMode = RuleApplicationMode,
+            LocalProxyPort = LocalProxyPort
+        };
+
+        public Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(BuildEnvelope());
+
+        public Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(BuildEnvelope());
+
+        public Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
+        {
+            CurrentDoc = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, PolicyStore.JsonOptions)!;
+            return Task.FromResult(BuildEnvelope());
+        }
+
+        public Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
+        {
+            ApplyAndRestartCalls++;
+            return Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildEnvelope() });
+        }
+
+        public Task<PolicyApplyResponseDto> ApplyFirewallOnlyAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
+        {
+            ApplyFirewallOnlyCalls++;
+            return Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildEnvelope() });
+        }
+
+        public CoordinatorSimulationResultDto EvaluateConnection(PolicySimulateRequestDto request) => new() { Action = "Block" };
+        public string EvaluateDomainAction(string domain) => "Direct";
+        public Task<CoordinatorActionResultDto> ImportShareUriAsync(ImportUriRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<CoordinatorActionResultDto> ImportSubscriptionAsync(ImportSubscriptionRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<CoordinatorActionResultDto> AddAndFetchSubscriptionUrlAsync(AddSubscriptionUrlRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<CoordinatorActionResultDto> RefreshAllSubscriptionsAsync(string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+
+        public Task<PolicyStateEnvelopeDto> StopProtectionAsync(ProtectionStopRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
+        {
+            StopCalls.Add(request);
+            return Task.FromResult(BuildEnvelope());
+        }
+
+        public Task<NetworkServiceStatusDto> GetStatusAsync(string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<BlockedConnectionEventDto>> GetBlockedEventsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<BlockedConnectionEventDto>>(Array.Empty<BlockedConnectionEventDto>());
+        public Task RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public int? GetActiveCoreSocksPort() => null;
+        public Task<HostsStatusDto?> GetHostsStatusAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> ApproveHostsBaselineAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+
+        public Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default)
+        {
+            RestoreHostsCalls++;
+            return Task.FromResult<HostsStatusDto?>(new HostsStatusDto());
+        }
+
+        public void Dispose() { }
+    }
+}

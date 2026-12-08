@@ -63,17 +63,13 @@ namespace ProxyControl
 
             this.DispatcherUnhandledException += (s, args) =>
             {
-                SystemProxyHelper.RestoreSystemProxy();
-                if (SystemProxyHelper.IsAdministrator()) SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
-
-                var sanitized = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(args.Exception.ToString());
-                ProxyControl.Services.AppLoggerService.Instance.Error("UI", $"Unhandled UI exception: {sanitized}");
-                MessageBox.Show(
-                    $"An unexpected error occurred:\n\n{ProxyControl.Diagnostics.SecretSanitizer.Sanitize(args.Exception.Message)}",
-                    "ProxyControl Error",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
-                args.Handled = true;
+                args.Handled = HandleDispatcherUnhandledException(
+                    args.Exception,
+                    message => MessageBox.Show(
+                        $"An unexpected error occurred:\n\n{message}",
+                        "ProxyControl Error",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error));
             };
 
             System.AppDomain.CurrentDomain.UnhandledException += (s, args) =>
@@ -97,6 +93,17 @@ namespace ProxyControl
             {
                 mainWindow.Show();
             }
+        }
+
+        internal static bool HandleDispatcherUnhandledException(Exception exception, Action<string>? showError = null)
+        {
+            // Application continues running (Handled = true), so WinINet and DNS must NOT be reset here.
+            // Fatal AppDomain crashes and explicit OnExit handle WinINet/DNS restoration.
+            var sanitizedFull = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(exception.ToString());
+            ProxyControl.Services.AppLoggerService.Instance.Error("UI", $"Unhandled UI exception: {sanitizedFull}");
+            var sanitizedMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(exception.Message);
+            showError?.Invoke(sanitizedMessage);
+            return true;
         }
 
         public static void LoadLocalizationResources()

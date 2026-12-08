@@ -280,7 +280,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     _store.SaveEffective(_activePolicy);
                 }
 
-                List<FirewallRuleEntryDto> overlayDtos = CompileBlockOverlays(reconciledOverlays);
+                List<FirewallRuleEntryDto> overlayDtos = CompileBlockOverlays(_activePolicy);
                 try
                 {
                     IpcResponse fwResp = await _firewallClient.SendAsync(
@@ -616,10 +616,32 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         {
             long prevGen = _activePolicy.Generation;
             long targetGen = prevGen + 1;
-            PolicyDocument candidate = _draftPolicy with
+
+            List<PolicyRule> draftFirewallRules = _draftPolicy.Rules
+                .Where(r => IsFirewallScopedRuleId(r.RuleId))
+                .ToList();
+            var promotedOverlayIds = new HashSet<string>(
+                draftFirewallRules
+                    .Where(r => r.IsEnabled && r.Decision.Action == RouteAction.Block)
+                    .Select(r => $"overlay-{r.RuleId}"),
+                StringComparer.OrdinalIgnoreCase);
+
+            List<PolicyRule> mergedRules = _activePolicy.Rules
+                .Where(r => !IsFirewallScopedRuleId(r.RuleId))
+                .Concat(draftFirewallRules)
+                .ToList();
+
+            List<BlockOverlayEntry> remainingOverlays = _activePolicy.BlockOverlays
+                .Where(o => !promotedOverlayIds.Contains(o.OverlayId))
+                .ToList();
+
+            PolicyDocument candidate = _activePolicy with
             {
                 Generation = targetGen,
-                BlockOverlays = Array.Empty<BlockOverlayEntry>()
+                ProtectionMode = _draftPolicy.ProtectionMode,
+                EnabledSystemExceptions = _draftPolicy.EnabledSystemExceptions,
+                Rules = mergedRules,
+                BlockOverlays = remainingOverlays
             };
 
             _store.WriteJournal(new RecoveryJournalEntry(
@@ -684,12 +706,23 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
 
             _activePolicy = candidate;
-            _draftPolicy = candidate;
+            PolicyChangeClassification remainingDiff = PolicyEvaluator.ClassifyChanges(candidate, _draftPolicy);
             _isInitialSetupRequired = false;
-            _hasPendingRestart = false;
-            _pendingRestartReasons.Clear();
-            _status = PolicyGenerationStatus.Active;
             _lastError = null;
+
+            if (remainingDiff.RequiresTunnelRestart)
+            {
+                _hasPendingRestart = true;
+                _pendingRestartReasons = remainingDiff.PendingRestartReasons.ToList();
+                _status = PolicyGenerationStatus.PendingRestart;
+            }
+            else
+            {
+                _draftPolicy = candidate;
+                _hasPendingRestart = false;
+                _pendingRestartReasons.Clear();
+                _status = PolicyGenerationStatus.Active;
+            }
 
             _store.SaveEffective(_activePolicy);
             _store.SaveDraft(_draftPolicy);
@@ -705,6 +738,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             _gate.Release();
         }
     }
+
+    private static bool IsFirewallScopedRuleId(string? ruleId) =>
+        !string.IsNullOrWhiteSpace(ruleId)
+        && (ruleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
+            || ruleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
+            || ruleId.StartsWith("essential-", StringComparison.OrdinalIgnoreCase));
 
     public async Task<(bool Success, string? Error, PolicyStateEnvelopeDto State)> ImportShareUriAsync(
         string uri,
@@ -1028,8 +1067,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             if (r.ScopeKind == RuleScopeKind.Group)
             {
                 if (string.IsNullOrWhiteSpace(r.ScopeId)) continue;
-                foreach (AppPolicyEntry app in policy.Apps.Where(a =>
-                    a.PoliticalParentGroupIds.Any(gid => string.Equals(gid, r.ScopeId, StringComparison.OrdinalIgnoreCase))))
+                bool includeMultiParent = r.Decision.Action == RouteAction.Block;
+                foreach (AppPolicyEntry app in ExpandGroupApps(r.ScopeId!, policy, includeMultiParent))
                 {
                     string appTarget = ResolveRuleAppPath(app.AppId, policy) ?? app.AppId;
                     rules.Add(new FirewallRuleEntryDto
@@ -1063,6 +1102,30 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             });
         }
 
+        // AppPolicyEntry.DefaultRoute & recursive PolicyGroup.DefaultRoute (Level 5 > Level 7)
+        Dictionary<string, PolicyGroup> groupsById = policy.Groups
+            .GroupBy(g => g.GroupId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (AppPolicyEntry app in policy.Apps)
+        {
+            var resolvedDefault = FindEffectiveDefaultRoute(app, policy, groupsById);
+            if (resolvedDefault == null) continue;
+
+            var (defaultRoute, reason, ruleId) = resolvedDefault.Value;
+            string appTarget = ResolveRuleAppPath(app.AppId, policy) ?? app.AppId;
+            rules.Add(new FirewallRuleEntryDto
+            {
+                RuleId = ruleId,
+                Action = defaultRoute.Action == RouteAction.Block ? FirewallRuleAction.Block : FirewallRuleAction.Allow,
+                ScopeKind = FirewallRuleScopeKind.App,
+                AppPathOrId = appTarget,
+                DestinationPattern = "*",
+                NetworkZone = defaultRoute.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
+                Reason = reason
+            });
+        }
+
         List<SystemExceptionKind> resolvedExceptions = enabledSystemExceptions != null
             ? new List<SystemExceptionKind>(enabledSystemExceptions)
             : (policy.EnabledSystemExceptions?.Select(MapSystemException).ToList() ?? new List<SystemExceptionKind>());
@@ -1087,8 +1150,90 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             SimulateFailureForTest = simulateFailure,
             EnabledSystemExceptions = resolvedExceptions,
             Rules = rules,
-            BlockOverlayRules = CompileBlockOverlays(policy.BlockOverlays)
+            BlockOverlayRules = CompileBlockOverlays(policy)
         };
+    }
+
+    private static IEnumerable<AppPolicyEntry> ExpandGroupApps(
+        string groupId,
+        PolicyDocument policy,
+        bool includeMultiParentApps)
+    {
+        if (string.IsNullOrWhiteSpace(groupId)) yield break;
+
+        var descendantIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { groupId.Trim() };
+        var queue = new Queue<string>();
+        queue.Enqueue(groupId.Trim());
+
+        while (queue.Count > 0)
+        {
+            string current = queue.Dequeue();
+            foreach (PolicyGroup g in policy.Groups)
+            {
+                if (!string.IsNullOrWhiteSpace(g.ParentGroupId)
+                    && string.Equals(g.ParentGroupId.Trim(), current, StringComparison.OrdinalIgnoreCase)
+                    && descendantIds.Add(g.GroupId))
+                {
+                    queue.Enqueue(g.GroupId);
+                }
+            }
+        }
+
+        foreach (AppPolicyEntry app in policy.Apps)
+        {
+            if (includeMultiParentApps)
+            {
+                if (app.PoliticalParentGroupIds.Any(descendantIds.Contains))
+                {
+                    yield return app;
+                }
+            }
+            else if (app.PoliticalParentGroupIds.Count == 1 && descendantIds.Contains(app.PoliticalParentGroupIds[0]))
+            {
+                yield return app;
+            }
+        }
+    }
+
+    private static (RouteDecision Decision, string Reason, string RuleId)? FindEffectiveDefaultRoute(
+        AppPolicyEntry app,
+        PolicyDocument policy,
+        IReadOnlyDictionary<string, PolicyGroup> groupsById)
+    {
+        if (app.PoliticalParentGroupIds.Count > 1)
+        {
+            return null;
+        }
+
+        if (app.DefaultRoute != null)
+        {
+            return (
+                app.DefaultRoute,
+                $"App default route {app.AppId} ({app.DefaultRoute.Action})",
+                $"app-default-{app.AppId}");
+        }
+
+        string? currentGroupId = app.PoliticalParentGroupIds.FirstOrDefault();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (!string.IsNullOrWhiteSpace(currentGroupId) && visited.Add(currentGroupId!))
+        {
+            if (!groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
+            {
+                break;
+            }
+
+            if (group.DefaultRoute != null)
+            {
+                return (
+                    group.DefaultRoute,
+                    $"Group default route {group.GroupId} ({group.DefaultRoute.Action}) for {app.AppId}",
+                    $"group-default-{group.GroupId}@{app.AppId}");
+            }
+
+            currentGroupId = group.ParentGroupId;
+        }
+
+        return null;
     }
 
     private static System.Net.IPAddress[] ResolveHostAddressesSafe(string host, Func<string, System.Net.IPAddress[]>? resolver)
@@ -1196,18 +1341,50 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         _ => FirewallRuleScopeKind.Global
     };
 
-    private static List<FirewallRuleEntryDto> CompileBlockOverlays(IReadOnlyList<BlockOverlayEntry> overlays) =>
-        overlays.Select(o => new FirewallRuleEntryDto
+    private static List<FirewallRuleEntryDto> CompileBlockOverlays(PolicyDocument policy)
+    {
+        var compiled = new List<FirewallRuleEntryDto>();
+        foreach (BlockOverlayEntry o in policy.BlockOverlays)
         {
-            RuleId = o.OverlayId,
-            Action = FirewallRuleAction.Block,
-            ScopeKind = MapScopeKind(o.ScopeKind),
-            AppPathOrId = o.ScopeId,
-            DestinationPattern = o.DestinationPattern,
-            NetworkZone = FirewallNetworkZone.Any,
-            IsBlockOverlay = true,
-            Reason = o.Reason
-        }).ToList();
+            if (o.ScopeKind == RuleScopeKind.Group)
+            {
+                if (string.IsNullOrWhiteSpace(o.ScopeId)) continue;
+                foreach (AppPolicyEntry app in ExpandGroupApps(o.ScopeId!, policy, includeMultiParentApps: true))
+                {
+                    string appTarget = ResolveRuleAppPath(app.AppId, policy) ?? app.AppId;
+                    compiled.Add(new FirewallRuleEntryDto
+                    {
+                        RuleId = $"{o.OverlayId}@{app.AppId}",
+                        Action = FirewallRuleAction.Block,
+                        ScopeKind = FirewallRuleScopeKind.App,
+                        AppPathOrId = appTarget,
+                        DestinationPattern = o.DestinationPattern,
+                        NetworkZone = FirewallNetworkZone.Any,
+                        IsBlockOverlay = true,
+                        Reason = o.Reason
+                    });
+                }
+                continue;
+            }
+
+            string? resolvedApp = o.ScopeKind == RuleScopeKind.App
+                ? (ResolveRuleAppPath(o.ScopeId, policy) ?? o.ScopeId)
+                : o.ScopeId;
+
+            compiled.Add(new FirewallRuleEntryDto
+            {
+                RuleId = o.OverlayId,
+                Action = FirewallRuleAction.Block,
+                ScopeKind = MapScopeKind(o.ScopeKind),
+                AppPathOrId = resolvedApp,
+                DestinationPattern = o.DestinationPattern,
+                NetworkZone = FirewallNetworkZone.Any,
+                IsBlockOverlay = true,
+                Reason = o.Reason
+            });
+        }
+        return compiled;
+    }
 
     private static string GenerateCoreConfig(
         PolicyDocument doc,

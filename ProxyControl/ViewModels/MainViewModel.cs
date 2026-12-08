@@ -38,6 +38,7 @@ namespace ProxyControl.ViewModels
         private readonly DnsProxyService _dnsProxyService;
         private readonly TunService _tunService;
         private readonly SettingsService _settingsService;
+        private readonly ILifecycleSystemOperations _lifecycleOps;
         private readonly GithubUpdateService _updateService;
         private readonly TrafficMonitorService _trafficMonitorService;
         private readonly SiteIconCacheService _siteIconCacheService;
@@ -2302,11 +2303,21 @@ namespace ProxyControl.ViewModels
         }
 
         public MainViewModel(INetworkCoordinator? coordinator)
+            : this(coordinator, null, null, skipStartupSideEffects: false)
+        {
+        }
+
+        internal MainViewModel(
+            INetworkCoordinator? coordinator,
+            SettingsService? settingsService,
+            ILifecycleSystemOperations? lifecycleOps,
+            bool skipStartupSideEffects)
         {
             _networkCoordinator = coordinator ?? NetworkCoordinatorFactory.CreateInProcess();
+            _lifecycleOps = lifecycleOps ?? new DefaultLifecycleSystemOperations();
             SubscriptionsVm = new SubscriptionsViewModel(_networkCoordinator);
             SubscriptionsVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
-            RulesNextVm = new RulesNextViewModel(_networkCoordinator);
+            RulesNextVm = new RulesNextViewModel(_networkCoordinator, RefreshProxyAndDnsFastRuleIndexes);
             FirewallMonitorVm = new FirewallMonitorViewModel(
                 new CoordinatorFirewallMonitorRuleApplier(_networkCoordinator, doc => SyncFirewallRulesToConfig(doc)),
                 EnsureFirewallServiceRunningAsync,
@@ -2336,19 +2347,10 @@ namespace ProxyControl.ViewModels
                 },
                 AllowFirewallEssentialsAsync);
 
-            var fwTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-            fwTimer.Tick += (_, _) =>
-            {
-                _ = RefreshWfpBlockedEventsAsync();
-                _ = PollLiveOsConnectionsAsync();
-            };
-            fwTimer.Start();
-            _ = LoadSubscriptionsOnStartupAsync();
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
             _trafficMonitorService.OverallStatsUpdated += OnOverallStatsUpdated;
             _siteIconCacheService = new SiteIconCacheService();
-            _ = Task.Run(() => ProcessConnectionIconQueueAsync(_connectionIconCts.Token));
             _proxyService = new TcpProxyService(_trafficMonitorService);
             _dnsProxyService = new DnsProxyService(_trafficMonitorService);
             _proxyService.AttachCoordinator(_networkCoordinator);
@@ -2357,19 +2359,32 @@ namespace ProxyControl.ViewModels
             _tunService = new TunService();
             _tunService.TrafficObserved += OnTunTrafficObserved;
 
-            _settingsService = new SettingsService();
+            _settingsService = settingsService ?? new SettingsService();
             _updateService = new GithubUpdateService();
             _config = new AppConfig();
             ApplyPendingRestartCommand = new RelayCommand(_ => _ = ApplyPendingRestartAsync());
-            _ = InitializeCoordinatorAsync();
-            _ = EnsureFirewallServiceRunningAsync();
 
             _connectionLogTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
                 Interval = TimeSpan.FromMilliseconds(100)
             };
             _connectionLogTimer.Tick += FlushPendingConnectionLogs;
-            _connectionLogTimer.Start();
+
+            if (!skipStartupSideEffects)
+            {
+                var fwTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                fwTimer.Tick += (_, _) =>
+                {
+                    _ = RefreshWfpBlockedEventsAsync();
+                    _ = PollLiveOsConnectionsAsync();
+                };
+                fwTimer.Start();
+                _ = LoadSubscriptionsOnStartupAsync();
+                _ = Task.Run(() => ProcessConnectionIconQueueAsync(_connectionIconCts.Token));
+                _ = InitializeCoordinatorAsync();
+                _ = EnsureFirewallServiceRunningAsync();
+                _connectionLogTimer.Start();
+            }
 
             // Initialize version
             var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
@@ -2628,8 +2643,11 @@ namespace ProxyControl.ViewModels
             // --- SAFELY INITIALIZE ---
             try
             {
-                LoadSettings();
-                _ = SyncStartupFirewallAndRulesAsync();
+                LoadSettings(skipFirstRunPopup: skipStartupSideEffects);
+                if (!skipStartupSideEffects)
+                {
+                    _ = SyncStartupFirewallAndRulesAsync();
+                }
 
                 if (_config.IsTunMode)
                 {
@@ -2647,6 +2665,11 @@ namespace ProxyControl.ViewModels
             catch
             {
                 _config = new AppConfig();
+            }
+
+            if (skipStartupSideEffects)
+            {
+                return;
             }
 
             if (IsProxyRunning)
@@ -3492,7 +3515,7 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private async Task SaveFirewallOnlyRuleFromModalAsync(
+        internal async Task SaveFirewallOnlyRuleFromModalAsync(
             string? editingRuleId,
             string processName,
             string hostPattern,
@@ -3561,14 +3584,16 @@ namespace ProxyControl.ViewModels
                 }
 
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
-                var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+                var applyResp = routeAction != RouteAction.Proxy
+                    ? await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false)
+                    : await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
                 if (applyResp.State != null)
                 {
-                    await Application.Current.Dispatcher.InvokeAsync(() =>
+                    await RunOnUiThreadAsync(() =>
                     {
                         HasPendingRestart = applyResp.State.HasPendingRestart;
                         SyncUiIndicatorsFromEnvelope(applyResp.State);
-                    });
+                    }).ConfigureAwait(false);
                 }
                 if (!applyResp.Success)
                 {
@@ -3984,21 +4009,31 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private bool _keepWfpOnExit;
         public bool KeepWfpOnExit
         {
-            get => _keepWfpOnExit;
-            set { if (_keepWfpOnExit != value) { _keepWfpOnExit = value; OnPropertyChanged(); } }
+            get => _config.KeepWfpOnExit;
+            set
+            {
+                if (_config.KeepWfpOnExit == value) return;
+                _config.KeepWfpOnExit = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
         }
 
-        private bool _askWfpOnExit = true;
         public bool AskWfpOnExit
         {
-            get => _askWfpOnExit;
-            set { if (_askWfpOnExit != value) { _askWfpOnExit = value; OnPropertyChanged(); } }
+            get => _config.AskWfpOnExit;
+            set
+            {
+                if (_config.AskWfpOnExit == value) return;
+                _config.AskWfpOnExit = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
         }
 
-        private async Task ApplyFirewallSettingsAsync()
+        internal async Task ApplyFirewallSettingsAsync()
         {
             try
             {
@@ -4011,7 +4046,7 @@ namespace ProxyControl.ViewModels
                 var exceptionsArray = new System.Text.Json.Nodes.JsonArray();
                 if (AllowSystemDhcp) exceptionsArray.Add(SystemExceptionKind.Dhcp.ToString());
                 if (AllowSystemDns) exceptionsArray.Add(SystemExceptionKind.Dns.ToString());
-                policyNode["SystemExceptions"] = exceptionsArray;
+                policyNode["EnabledSystemExceptions"] = exceptionsArray;
 
                 await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
                 {
@@ -4019,20 +4054,20 @@ namespace ProxyControl.ViewModels
                 }).ConfigureAwait(false);
 
                 var applyResult = await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                await RunOnUiThreadAsync(() =>
                 {
                     if (applyResult.Success)
                         RequestShowNotification?.Invoke("Firewall", $"Mode applied: {SelectedFirewallMode}", 0);
                     else
                         RequestShowNotification?.Invoke("Firewall Error", SecretSanitizer.Sanitize(applyResult.ErrorMessage ?? "Apply failed"), 0);
-                });
+                }).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Firewall", $"Failed to apply firewall settings: {sanitized}");
-                await Application.Current.Dispatcher.InvokeAsync(() =>
-                    RequestShowNotification?.Invoke("Firewall Error", sanitized, 0));
+                await RunOnUiThreadAsync(() =>
+                    RequestShowNotification?.Invoke("Firewall Error", sanitized, 0)).ConfigureAwait(false);
             }
         }
 
@@ -4266,37 +4301,113 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private async Task FullFirewallCleanupAsync()
+        private async Task RunOnUiThreadAsync(Action action)
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                await dispatcher.InvokeAsync(action);
+                return;
+            }
+            action();
+        }
+
+        internal Task FullFirewallCleanupAsync()
+        {
+            ShowConfirmation(
+                "Full Cleanup",
+                "Stop proxy/DNS/TUN, remove all WFP firewall rules, restore WinINet, DNS, and hosts baseline, and remove ProxyControl.Firewall.Service?",
+                () => _ = ExecuteFullFirewallCleanupAsync());
+            return Task.CompletedTask;
+        }
+
+        internal async Task ExecuteFullFirewallCleanupAsync()
         {
             try
             {
+                _proxyService.Stop();
+                _dnsProxyService.Stop();
+                if (_tunService.IsRunning || IsTunMode)
+                {
+                    try { await _tunService.StopAsync().ConfigureAwait(false); } catch { }
+                }
+                _lifecycleOps.StopOrphanedManagedProcesses();
+
+                _lifecycleOps.DisableSafetyNet();
+                _lifecycleOps.RestoreSystemProxy();
+                if (_lifecycleOps.IsAdministrator)
+                {
+                    _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl();
+                    _lifecycleOps.FlushSystemDnsCache();
+                }
+
+                try
+                {
+                    await _networkCoordinator.RestoreHostsBaselineAsync().ConfigureAwait(false);
+                }
+                catch (Exception hostsEx)
+                {
+                    AppLoggerService.Instance.Warning("Hosts", SecretSanitizer.Sanitize($"Hosts restore during full cleanup skipped: {hostsEx.Message}"));
+                }
+
                 await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                 {
                     KeepWfpPolicy = false,
                     FullCleanup = true
                 }).ConfigureAwait(false);
-                await Application.Current.Dispatcher.InvokeAsync(() =>
-                    RequestShowNotification?.Invoke("Firewall", "Full WFP cleanup completed", 0));
+
+                foreach (var svcName in new[] { FirewallServiceInstaller.ServiceName, "ProxyControlNextFirewallService" })
+                {
+                    await _lifecycleOps.RunScAsync($"stop {svcName}").ConfigureAwait(false);
+                    await _lifecycleOps.RunScAsync($"delete {svcName}").ConfigureAwait(false);
+                }
+
+                var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
+                if (File.Exists(serviceExe))
+                {
+                    await _lifecycleOps.RunFirewallCleanupExeAsync(serviceExe).ConfigureAwait(false);
+                }
+
+                _settingsService.SetAutoStart(false);
+
+                await RunOnUiThreadAsync(() =>
+                {
+                    _config.FirewallRules.Clear();
+                    _isProxyRunning = false;
+                    _isTunMode = false;
+                    _config.IsTunMode = false;
+                    _isAutoStart = false;
+                    HasPendingRestart = false;
+                    FirewallServiceStatusText = "Removed";
+                    OnPropertyChanged(nameof(IsProxyRunning));
+                    OnPropertyChanged(nameof(IsProxyRunningToggle));
+                    OnPropertyChanged(nameof(ToggleProxyMenuText));
+                    OnPropertyChanged(nameof(ProxyStatusText));
+                    OnPropertyChanged(nameof(ProxyStatusColor));
+                    OnPropertyChanged(nameof(IsTunMode));
+                    OnPropertyChanged(nameof(TunModeStatus));
+                    OnPropertyChanged(nameof(IsAutoStart));
+                    SaveSettingsCore();
+                    RequestShowNotification?.Invoke("Firewall", "Full WFP cleanup completed", 0);
+                }).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Error("Firewall", $"Full cleanup failed: {sanitized}");
-                await Application.Current.Dispatcher.InvokeAsync(() =>
-                    RequestShowNotification?.Invoke("Cleanup Error", sanitized, 0));
+                await RunOnUiThreadAsync(() =>
+                    RequestShowNotification?.Invoke("Cleanup Error", sanitized, 0)).ConfigureAwait(false);
             }
         }
 
-        private async Task ExitApplicationAsync()
+        internal async Task ExitApplicationAsync()
         {
             bool keepWfp = KeepWfpOnExit;
             if (AskWfpOnExit)
             {
-                var result = MessageBox.Show(
-                    "Keep WFP firewall rules active after exiting ProxyControl?\n\nYes = Keep WFP rules\nNo = Remove WFP rules (Cleanup)\nCancel = Stay running",
-                    "ProxyControl Exit",
-                    MessageBoxButton.YesNoCancel,
-                    MessageBoxImage.Question);
+                var result = _lifecycleOps.ShowExitPrompt(
+                    "Keep WFP firewall rules active after exiting ProxyControl?\n\nYes = Keep WFP rules\nNo = Remove WFP rules\nCancel = Stay running",
+                    "ProxyControl Exit");
 
                 if (result == MessageBoxResult.Cancel)
                 {
@@ -4310,17 +4421,17 @@ namespace ProxyControl.ViewModels
                 _proxyService.Stop();
                 _dnsProxyService.Stop();
                 if (IsTunMode) await _tunService.StopAsync().ConfigureAwait(true);
-                SystemProxyHelper.RestoreSystemProxy();
-                if (SystemProxyHelper.IsAdministrator())
+                _lifecycleOps.RestoreSystemProxy();
+                if (_lifecycleOps.IsAdministrator)
                 {
-                    SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+                    _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl();
                 }
 
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                 {
                     KeepWfpPolicy = keepWfp,
-                    FullCleanup = !keepWfp
+                    FullCleanup = false
                 }, cancellationToken: cts.Token).ConfigureAwait(true);
             }
             catch (Exception ex)
@@ -4330,7 +4441,7 @@ namespace ProxyControl.ViewModels
             finally
             {
                 MainWindow.AllowClose = true;
-                Application.Current.Shutdown();
+                _lifecycleOps.ShutdownApplication();
             }
         }
 
@@ -4737,7 +4848,7 @@ namespace ProxyControl.ViewModels
             SaveSettingsCore();
         }
 
-        private bool SaveSettingsCore()
+        internal bool SaveSettingsCore()
         {
             try
             {
@@ -4928,6 +5039,9 @@ namespace ProxyControl.ViewModels
                 DohFallbackEndpoint = _config.DohFallbackEndpoint,
                 BlackListRules = GetRulesForMode(RuleMode.BlackList),
                 WhiteListRules = GetRulesForMode(RuleMode.WhiteList),
+                FirewallRules = _config.FirewallRules?.ToList() ?? new List<SavedFirewallRule>(),
+                KeepWfpOnExit = KeepWfpOnExit,
+                AskWfpOnExit = AskWfpOnExit,
                 Presets = _config.Presets
             };
         }
@@ -5615,7 +5729,7 @@ namespace ProxyControl.ViewModels
 
         private void ExportConfig() { var dlg = new SaveFileDialog { Filter = "JSON|*.json", FileName = "settings.json" }; if (dlg.ShowDialog() == true) { try { _settingsService.Save(CreateSettingsSnapshot(), dlg.FileName); MessageBox.Show("Exported!"); } catch { } } }
 
-        private void LoadSettings()
+        private void LoadSettings(bool skipFirstRunPopup = false)
         {
             _suppressSave = true;
             bool isFirstRunForNewVersion = false;
@@ -5685,6 +5799,8 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(ProxySpeedTestUrl));
                 OnPropertyChanged(nameof(LocalProxyPort));
                 OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
+                OnPropertyChanged(nameof(KeepWfpOnExit));
+                OnPropertyChanged(nameof(AskWfpOnExit));
 
                 var initialRuntimeConfig = CreateRuntimeConfig();
                 var initialProxies = Proxies.ToList();
@@ -5698,7 +5814,7 @@ namespace ProxyControl.ViewModels
                 _suppressSave = false;
             }
 
-            if (isFirstRunForNewVersion)
+            if (isFirstRunForNewVersion && !skipFirstRunPopup)
             {
                 _lastSeenVersion = CurrentVersion;
                 try { _settingsService.Save(CreateSettingsSnapshot()); } catch { }
@@ -6106,30 +6222,37 @@ namespace ProxyControl.ViewModels
 
 
 
+        private static TrafficRule CloneTrafficRule(TrafficRule r) => new()
+        {
+            Id = r.Id,
+            Action = r.Action,
+            BlockDirection = r.BlockDirection,
+            GroupName = r.GroupName,
+            IsEnabled = r.IsEnabled,
+            ProxyId = r.ProxyId,
+            TrafficType = r.TrafficType,
+            IconBase64 = r.IconBase64,
+            TargetApps = new List<string>(r.TargetApps ?? new List<string>()),
+            TargetHosts = new List<string>(r.TargetHosts ?? new List<string>()),
+            IsScheduleEnabled = r.IsScheduleEnabled,
+            ScheduleStart = r.ScheduleStart,
+            ScheduleEnd = r.ScheduleEnd,
+            ScheduleDays = r.ScheduleDays != null ? r.ScheduleDays.ToArray() : Array.Empty<DayOfWeek>(),
+            TimeStart = r.TimeStart,
+            TimeEnd = r.TimeEnd,
+            ExpiresAt = r.ExpiresAt
+        };
+
         private void SavePreset()
         {
             if (string.IsNullOrWhiteSpace(PresetName)) return;
 
+            var sourceRules = _config.CurrentMode == RuleMode.BlackList ? _config.BlackListRules : _config.WhiteListRules;
             var preset = new RulePreset
             {
                 Name = PresetName,
                 Mode = _config.CurrentMode,
-                Rules = new List<TrafficRule>(_config.CurrentMode == RuleMode.BlackList ? _config.BlackListRules : _config.WhiteListRules)
-                    .Select(r => new TrafficRule
-                    {
-                        // Deep copy key properties
-                        Action = r.Action,
-                        BlockDirection = r.BlockDirection,
-                        GroupName = r.GroupName,
-                        IsEnabled = r.IsEnabled,
-                        ProxyId = r.ProxyId,
-                        TargetApps = new List<string>(r.TargetApps ?? new List<string>()),
-                        TargetHosts = new List<string>(r.TargetHosts ?? new List<string>()),
-
-                        ScheduleStart = r.ScheduleStart,
-                        ScheduleEnd = r.ScheduleEnd,
-                        ScheduleDays = r.ScheduleDays
-                    }).ToList()
+                Rules = sourceRules.Select(CloneTrafficRule).ToList()
             };
 
             // Check if name exists, update if so
@@ -6155,32 +6278,26 @@ namespace ProxyControl.ViewModels
         {
             if (SelectedPreset == null) return;
 
-            ShowConfirmation("Load Preset", $"Load preset '{SelectedPreset.Name}'? This will replace current {(_config.CurrentMode == RuleMode.BlackList ? "Blacklist" : "Whitelist")} rules.", () =>
+            bool modeMismatch = SelectedPreset.Mode != _config.CurrentMode;
+            string currentModeLabel = _config.CurrentMode == RuleMode.BlackList ? "Blacklist" : "Whitelist";
+            string presetModeLabel = SelectedPreset.Mode == RuleMode.BlackList ? "Blacklist" : "Whitelist";
+            string message = modeMismatch
+                ? $"Preset '{SelectedPreset.Name}' is for {presetModeLabel} mode (currently {currentModeLabel}). Loading it will switch mode to {presetModeLabel} and replace current {presetModeLabel} rules. Continue?"
+                : $"Load preset '{SelectedPreset.Name}'? This will replace current {currentModeLabel} rules.";
+
+            ShowConfirmation("Load Preset", message, () =>
             {
-                // Optionally switch mode to match preset
-                if (SelectedPreset.Mode != _config.CurrentMode)
+                bool modeChanged = SelectedPreset.Mode != _config.CurrentMode;
+                if (modeChanged)
                 {
-                    // If you want to force switch mode:
-                    // IsBlackListMode = SelectedPreset.Mode == RuleMode.BlackList;
-                    // For now, let's just load rules into CURRENT mode, or maybe respect preset mode?
-                    // Let's safe load into current mode context for now, or warn user.
-                    // Actually, let's just REPLACE current rules.
+                    _config.CurrentMode = SelectedPreset.Mode;
+                    OnPropertyChanged(nameof(IsBlackListMode));
+                    OnPropertyChanged(nameof(CanEnableTunMode));
                 }
 
-                var newRules = SelectedPreset.Rules.Select(r => new TrafficRule
-                {
-                    Action = r.Action,
-                    BlockDirection = r.BlockDirection,
-                    GroupName = r.GroupName,
-                    IsEnabled = r.IsEnabled,
-                    ProxyId = r.ProxyId,
-                    TargetApps = new List<string>(r.TargetApps ?? new List<string>()),
-                    TargetHosts = new List<string>(r.TargetHosts ?? new List<string>()),
-
-                    ScheduleStart = r.ScheduleStart,
-                    ScheduleEnd = r.ScheduleEnd,
-                    ScheduleDays = r.ScheduleDays
-                }).ToList();
+                var newRules = (SelectedPreset.Rules ?? new List<TrafficRule>())
+                    .Select(CloneTrafficRule)
+                    .ToList();
 
                 // Update Config
                 if (_config.CurrentMode == RuleMode.BlackList)
@@ -6192,6 +6309,10 @@ namespace ProxyControl.ViewModels
                 ApplyConfig();
                 RequestSaveSettings();
                 RefreshRuleGroups();
+                if (modeChanged)
+                {
+                    RefreshTunIfRunning();
+                }
             });
         }
 
@@ -6208,7 +6329,7 @@ namespace ProxyControl.ViewModels
 
 
 
-        private TimeSpan? ParseTime(string t)
+        private static TimeSpan? ParseTime(string? t)
         {
             if (string.IsNullOrWhiteSpace(t)) return null;
             if (TimeSpan.TryParse(t.Trim(), out var ts)) return ts;
@@ -6475,7 +6596,24 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private PolicyDocument BuildPolicyDocumentFromUi(PolicyDocument baseDoc, AppConfig config, List<ProxyItem> proxies)
+        private void RefreshProxyAndDnsFastRuleIndexes()
+        {
+            void Refresh()
+            {
+                var runtimeConfig = CreateRuntimeConfig();
+                var proxies = Proxies.ToList();
+                _proxyService.UpdateConfig(runtimeConfig, proxies);
+                _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+                dispatcher.Invoke(Refresh);
+            else
+                Refresh();
+        }
+
+        internal PolicyDocument BuildPolicyDocumentFromUi(PolicyDocument baseDoc, AppConfig config, List<ProxyItem> proxies)
         {
             var baseProfileMap = baseDoc.Profiles.ToDictionary(p => p.ProfileId, StringComparer.OrdinalIgnoreCase);
             var mappedProfiles = proxies.Where(p => !p.IsSubscription).Select(p =>
@@ -6526,7 +6664,7 @@ namespace ProxyControl.ViewModels
                 : config.WhiteListRules;
 
             var mappedRules = new List<PolicyRule>();
-            int idx = 0;
+            var seenRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (TrafficRule r in activeUiRules.Where(r => r.IsEnabled))
             {
                 RouteDecision decision = r.Action switch
@@ -6543,31 +6681,52 @@ namespace ProxyControl.ViewModels
                     ? r.TargetHosts.Where(h => !string.IsNullOrWhiteSpace(h)).ToList()
                     : new List<string> { "*" };
 
+                TimeSpan? scheduleStart = r.ScheduleStart ?? ParseTime(r.TimeStart);
+                TimeSpan? scheduleEnd = r.ScheduleEnd ?? ParseTime(r.TimeEnd);
+                IReadOnlyList<DayOfWeek>? scheduleDays = r.ScheduleDays is { Length: > 0 }
+                    ? r.ScheduleDays.ToArray()
+                    : null;
+
                 foreach (string app in apps)
                 {
                     bool isGlobal = string.IsNullOrWhiteSpace(app) || app.Trim() == "*";
                     foreach (string host in hosts)
                     {
-                        idx++;
                         string pattern = NormalizeUiHostPattern(host);
                         DestinationMatchKind matchKind = pattern == "*"
                             ? DestinationMatchKind.Any
                             : ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(pattern, out _, out var cidrPrefix, out _)
                                 ? (cidrPrefix.HasValue ? DestinationMatchKind.Cidr : DestinationMatchKind.ExactIp)
-                                : DestinationMatchKind.WildcardDomain;
+                                : (pattern.StartsWith("*.", StringComparison.Ordinal)
+                                    ? DestinationMatchKind.WildcardDomain
+                                    : DestinationMatchKind.ExactDomain);
 
                         string? scopeTarget = isGlobal
                             ? null
                             : (FirewallMonitorViewModel.ResolveProcessPath(app.Trim(), null) ?? app.Trim());
 
+                        string stableRuleId = apps.Count == 1 && hosts.Count == 1
+                            ? $"ui-{config.CurrentMode}-{r.Id}"
+                            : $"ui-{config.CurrentMode}-{r.Id}-{app.Trim().ToLowerInvariant()}-{pattern.ToLowerInvariant()}";
+
+                        if (!seenRuleIds.Add(stableRuleId))
+                        {
+                            continue;
+                        }
+
                         mappedRules.Add(new PolicyRule(
-                            RuleId: $"ui-{config.CurrentMode}-{idx}-{app}-{pattern}",
+                            RuleId: stableRuleId,
                             ScopeKind: isGlobal ? RuleScopeKind.Global : RuleScopeKind.App,
                             ScopeId: scopeTarget,
                             MatchKind: matchKind,
                             DestinationPattern: pattern,
                             Decision: decision,
-                            IsEnabled: true));
+                            IsEnabled: true,
+                            IsScheduleEnabled: r.IsScheduleEnabled,
+                            ScheduleStart: scheduleStart,
+                            ScheduleEnd: scheduleEnd,
+                            ScheduleDays: scheduleDays,
+                            ExpiresAtUtc: r.ExpiresAt));
                     }
                 }
             }
@@ -6580,17 +6739,13 @@ namespace ProxyControl.ViewModels
                         : new RouteDecision(RouteAction.Block))
                     : new RouteDecision(RouteAction.Direct));
 
-            var seenFwIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (PolicyRule existingFwRule in baseDoc.Rules)
+            foreach (PolicyRule existingRule in baseDoc.Rules)
             {
-                if (existingFwRule.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
-                    || existingFwRule.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
-                    || existingFwRule.RuleId.StartsWith("essential-", StringComparison.OrdinalIgnoreCase))
+                bool preserve = existingRule.ScopeKind == RuleScopeKind.Group
+                    || !existingRule.RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase);
+                if (preserve && seenRuleIds.Add(existingRule.RuleId))
                 {
-                    if (seenFwIds.Add(existingFwRule.RuleId))
-                    {
-                        mappedRules.Add(existingFwRule);
-                    }
+                    mappedRules.Add(existingRule);
                 }
             }
 
@@ -6598,7 +6753,7 @@ namespace ProxyControl.ViewModels
             {
                 foreach (SavedFirewallRule saved in config.FirewallRules)
                 {
-                    if (string.IsNullOrWhiteSpace(saved.RuleId) || !seenFwIds.Add(saved.RuleId))
+                    if (string.IsNullOrWhiteSpace(saved.RuleId) || !seenRuleIds.Add(saved.RuleId))
                         continue;
 
                     var scopeKind = Enum.TryParse<RuleScopeKind>(saved.ScopeKind, true, out var sk) ? sk : RuleScopeKind.App;

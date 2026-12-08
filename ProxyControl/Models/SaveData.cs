@@ -55,6 +55,8 @@ namespace ProxyControl.Models
         public bool IsSystemProxyEnabled { get; set; } = true;
         public int LocalProxyPort { get; set; } = 8000;
         public bool UseImmediateRuleReapplyV350 { get; set; } = false;
+        public bool KeepWfpOnExit { get; set; } = false;
+        public bool AskWfpOnExit { get; set; } = true;
         // Null indicates a settings file created before explicit routing modes.
         public ProxyRoutingMode? RoutingMode { get; set; }
         public bool UseAdvancedLogFilters { get; set; } = false;

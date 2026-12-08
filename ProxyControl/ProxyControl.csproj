@@ -20,6 +20,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ProxyControl.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Remove="PublishForGitHub\**" />
     <EmbeddedResource Remove="PublishForGitHub\**" />
     <None Remove="PublishForGitHub\**" />

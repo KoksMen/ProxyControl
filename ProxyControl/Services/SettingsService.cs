@@ -23,11 +23,23 @@ namespace ProxyControl.Services
         private const string ScheduledTaskName = "ProxyControl Autostart";
         private readonly SemaphoreSlim _saveLock = new(1, 1);
 
-        public SettingsService()
+        public SettingsService(string? filePath = null)
         {
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyManagerApp");
-            if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
-            _filePath = Path.Combine(folder, "settings.json");
+            if (!string.IsNullOrWhiteSpace(filePath))
+            {
+                string? dir = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                _filePath = filePath;
+            }
+            else
+            {
+                string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyManagerApp");
+                if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
+                _filePath = Path.Combine(folder, "settings.json");
+            }
         }
 
         public void Save(AppSettings settings, string? path = null)

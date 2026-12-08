@@ -130,11 +130,78 @@ public sealed class RulesNextViewModelTests
         Assert.True(vm.SimulationResult.IsLanOnly);
     }
 
+    [Fact]
+    public async Task LoadAsync_DeserializesStringEnumJsonFromPolicyStore()
+    {
+        var doc = CreateSampleDocument();
+        var coordinator = new FakeNetworkCoordinator(doc)
+        {
+            UsePolicyStoreJsonOptions = true,
+            HasPendingRestart = true,
+            PendingRestartReasons = new List<string> { "Pending" }
+        };
+
+        var vm = new RulesNextViewModel(coordinator);
+        await vm.LoadAsync();
+
+        Assert.Single(vm.RootGroups);
+        Assert.Single(vm.Conflicts);
+        Assert.True(string.IsNullOrEmpty(vm.StatusMessage));
+    }
+
+    [Fact]
+    public async Task LoadAsync_AndAsyncCommands_CatchExceptions_AndPopulateStatusMessage()
+    {
+        var doc = CreateSampleDocument();
+        var coordinator = new FakeNetworkCoordinator(doc)
+        {
+            UsePolicyStoreJsonOptions = true,
+            ThrowOnGetPolicyState = true
+        };
+
+        var vm = new RulesNextViewModel(coordinator);
+        await vm.LoadAsync();
+
+        Assert.Contains("Simulated state error", vm.StatusMessage);
+
+        coordinator.ThrowOnGetPolicyState = false;
+        await vm.LoadAsync();
+        coordinator.ThrowOnApplyAndRestart = true;
+        await vm.ApplyPendingChangesAsync();
+
+        Assert.Contains("Simulated apply error", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task IsImmediateMode_PersistsRuleApplicationModeInDocument_AndApplyPendingInvokesRefreshCallback()
+    {
+        var doc = CreateSampleDocument();
+        var coordinator = new FakeNetworkCoordinator(doc)
+        {
+            UsePolicyStoreJsonOptions = true,
+            HasPendingRestart = true
+        };
+        int refreshCount = 0;
+        var vm = new RulesNextViewModel(coordinator, () => refreshCount++);
+        await vm.LoadAsync();
+
+        vm.IsImmediateMode = true;
+        await Task.Delay(50);
+
+        Assert.Equal(RuleApplicationMode.ImmediateV350, coordinator.CurrentDocument.RuleApplicationMode);
+
+        await vm.ApplyPendingChangesAsync();
+        Assert.Equal(1, refreshCount);
+    }
+
     private sealed class FakeNetworkCoordinator : INetworkCoordinator
     {
         public PolicyDocument CurrentDocument { get; private set; }
         public bool HasPendingRestart { get; set; }
         public List<string> PendingRestartReasons { get; set; } = new();
+        public bool UsePolicyStoreJsonOptions { get; set; }
+        public bool ThrowOnGetPolicyState { get; set; }
+        public bool ThrowOnApplyAndRestart { get; set; }
 
         public FakeNetworkCoordinator(PolicyDocument doc) => CurrentDocument = doc;
 
@@ -146,10 +213,18 @@ public sealed class RulesNextViewModelTests
         public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
         public string? GetActiveCoreAuthPassword() => null;
 
+        private JsonSerializerOptions SerializerOptions => UsePolicyStoreJsonOptions
+            ? ProxyControl.Network.Service.PolicyStore.JsonOptions
+            : new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+            };
+
         private PolicyStateEnvelopeDto BuildState() => new()
         {
-            ActivePolicyJson = JsonSerializer.Serialize(CurrentDocument),
-            DraftPolicyJson = JsonSerializer.Serialize(CurrentDocument),
+            ActivePolicyJson = JsonSerializer.Serialize(CurrentDocument, SerializerOptions),
+            DraftPolicyJson = JsonSerializer.Serialize(CurrentDocument, SerializerOptions),
             HasPendingRestart = HasPendingRestart,
             PendingRestartReasons = new List<string>(PendingRestartReasons),
             ConflictCount = new ProxyControl.Policy.PolicyEvaluator(CurrentDocument).Validate().Conflicts.Count,
@@ -160,11 +235,14 @@ public sealed class RulesNextViewModelTests
             => Task.FromResult(BuildState());
 
         public Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(BuildState());
+        {
+            if (ThrowOnGetPolicyState) throw new InvalidOperationException("Simulated state error");
+            return Task.FromResult(BuildState());
+        }
 
         public Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
         {
-            CurrentDocument = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson)!;
+            CurrentDocument = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, SerializerOptions)!;
             HasPendingRestart = true;
             PendingRestartReasons = new List<string> { "Draft updated" };
             return Task.FromResult(BuildState());
@@ -172,6 +250,7 @@ public sealed class RulesNextViewModelTests
 
         public Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
         {
+            if (ThrowOnApplyAndRestart) throw new InvalidOperationException("Simulated apply error");
             HasPendingRestart = false;
             PendingRestartReasons.Clear();
             return Task.FromResult(new PolicyApplyResponseDto { Success = true, State = BuildState() });
