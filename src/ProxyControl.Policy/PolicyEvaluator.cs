@@ -54,26 +54,6 @@ public sealed class PolicyEvaluator
         IReadOnlyList<PolicyGroup> groupChain = ResolveGroupChain(app, out bool multipleParents);
         TransportMode transport = ResolveTransport(app, groupChain);
 
-        // 0. Immediate Block Overlay (applies immediately without waiting for tunnel restart)
-        foreach (BlockOverlayEntry overlay in _policy.BlockOverlays)
-        {
-            if (OverlayMatches(overlay, query, groupChain))
-            {
-                return new PolicyEvaluationResult(
-                    RouteAction.Block,
-                    null,
-                    transport,
-                    PriorityLevel.ConflictBlock,
-                    overlay.OverlayId,
-                    "ImmediateBlockOverlay",
-                    $"Blocked immediately by persistent Block overlay '{overlay.OverlayId}'.",
-                    _policy.Generation,
-                    AppliedFromBlockOverlay: true,
-                    HasPendingRestart: hasPendingRestart,
-                    IsLanOnly: false);
-            }
-        }
-
         // Global BlockAll mode
         if (_policy.ProtectionMode == FirewallProtectionMode.BlockAll)
         {
@@ -112,6 +92,19 @@ public sealed class PolicyEvaluator
                 matchingConflict.ConflictId);
         }
 
+        // App-scoped Immediate Block Overlay (applies at App level before Levels 2/3/5)
+        PolicyEvaluationResult? appOverlay = TryMatchBlockOverlay(
+            RuleScopeKind.App,
+            query,
+            groupChain,
+            transport,
+            PriorityLevel.ConflictBlock,
+            hasPendingRestart);
+        if (appOverlay != null)
+        {
+            return appOverlay;
+        }
+
         // Level 2: App + Exact destination
         var appExact = FindWinningRule(
             RuleScopeKind.App,
@@ -142,7 +135,19 @@ public sealed class PolicyEvaluator
             return FinalizeDecision(appWildcard.Rule.Decision, transport, PriorityLevel.AppWildcardOrCidr, appWildcard.Rule.RuleId, "AppWildcardOrCidr", query, app, hasPendingRestart);
         }
 
-        // Level 4: Global Block destination (intentionally stronger than App default!)
+        // Level 4: Global Block destination (intentionally stronger than App default, weaker than Levels 2-3!)
+        PolicyEvaluationResult? globalOverlay = TryMatchBlockOverlay(
+            RuleScopeKind.Global,
+            query,
+            groupChain,
+            transport,
+            PriorityLevel.GlobalBlockDestination,
+            hasPendingRestart);
+        if (globalOverlay != null)
+        {
+            return globalOverlay;
+        }
+
         var globalBlock = FindWinningRule(
             RuleScopeKind.Global,
             null,
@@ -179,6 +184,18 @@ public sealed class PolicyEvaluator
         }
 
         // Level 6: Group destination rules (nearest -> farthest)
+        PolicyEvaluationResult? groupOverlay = TryMatchBlockOverlay(
+            RuleScopeKind.Group,
+            query,
+            groupChain,
+            transport,
+            PriorityLevel.GroupDestination,
+            hasPendingRestart);
+        if (groupOverlay != null)
+        {
+            return groupOverlay;
+        }
+
         foreach (PolicyGroup group in groupChain)
         {
             var groupDest = FindWinningRule(
@@ -694,6 +711,36 @@ public sealed class PolicyEvaluator
 
     private static string StripExeSuffix(string name) =>
         name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+
+    private PolicyEvaluationResult? TryMatchBlockOverlay(
+        RuleScopeKind scopeKind,
+        ConnectionQuery query,
+        IReadOnlyList<PolicyGroup> groupChain,
+        TransportMode transport,
+        PriorityLevel winningLevel,
+        bool hasPendingRestart)
+    {
+        foreach (BlockOverlayEntry overlay in _policy.BlockOverlays)
+        {
+            if (overlay.ScopeKind == scopeKind && OverlayMatches(overlay, query, groupChain))
+            {
+                return new PolicyEvaluationResult(
+                    RouteAction.Block,
+                    null,
+                    transport,
+                    winningLevel,
+                    overlay.OverlayId,
+                    "ImmediateBlockOverlay",
+                    $"Blocked immediately by persistent Block overlay '{overlay.OverlayId}'.",
+                    _policy.Generation,
+                    AppliedFromBlockOverlay: true,
+                    HasPendingRestart: hasPendingRestart,
+                    IsLanOnly: false);
+            }
+        }
+
+        return null;
+    }
 
     private static bool OverlayMatches(BlockOverlayEntry overlay, ConnectionQuery query, IReadOnlyList<PolicyGroup> groupChain)
     {
