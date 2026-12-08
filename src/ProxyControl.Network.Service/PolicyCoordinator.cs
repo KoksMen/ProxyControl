@@ -797,7 +797,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             return (false, fetched.SanitizedError ?? "Subscription fetch failed.", GetStateEnvelope());
         }
 
-        string subName = string.IsNullOrWhiteSpace(name) ? "Subscription" : name.Trim();
+        string subName = !string.IsNullOrWhiteSpace(name)
+            ? name.Trim()
+            : (!string.IsNullOrWhiteSpace(fetched.ProfileTitle)
+                ? fetched.ProfileTitle!
+                : (Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? parsedUri) && !string.IsNullOrWhiteSpace(parsedUri.Host)
+                    ? parsedUri.Host
+                    : "Subscription"));
         List<SubscriptionSource> subs = (_draftPolicy.Subscriptions ?? Array.Empty<SubscriptionSource>()).ToList();
         SubscriptionSource? existing = subs.FirstOrDefault(s => string.Equals(s.Url, url.Trim(), StringComparison.OrdinalIgnoreCase));
         string subId = existing?.SubscriptionId ?? $"sub-{Guid.NewGuid().ToString("N")[..8]}";

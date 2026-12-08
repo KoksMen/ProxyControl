@@ -27,7 +27,7 @@ public static class SecretSanitizer
         RegexOptions.Compiled);
 
     private static readonly Regex SensitiveJsonFieldRegex = new Regex(
-        @"(?i)(""(?:password|pwd|pass|token|secret|uuid|publicKey|public_key|privateKey|private_key|shortId|short_id|subscriptionUrl|subscription_url|apiKey|api_key)""\s*:\s*"")([^""]*)("")",
+        @"(?i)(""(?:password|pwd|pass|token|secret|uuid|id|publicKey|public_key|privateKey|private_key|shortId|short_id|subscriptionUrl|subscription_url|url|apiKey|api_key|pbk|sid|spx|spiderX|spider_x)""\s*:\s*"")([^""]*)("")",
         RegexOptions.Compiled);
 
     private static readonly Regex AuthHeaderRegex = new Regex(
@@ -35,7 +35,11 @@ public static class SecretSanitizer
         RegexOptions.Compiled);
 
     private static readonly Regex KeyValueSecretRegex = new Regex(
-        @"(?i)\b((?:password|pwd|token|secret|pbk|sid|apikey|api_key)\s*[=:]\s*)([^\s;,&""']+)",
+        @"(?i)\b((?:password|pwd|token|secret|uuid|publicKey|public_key|privateKey|private_key|shortId|short_id|pbk|sid|spx|spiderX|spider_x|apikey|api_key)\s*[=:]\s*)([^\s;,&""']+)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex BareUuidRegex = new Regex(
+        @"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
         RegexOptions.Compiled);
 
     private static readonly Regex HappCryptUriRegex = new Regex(
@@ -45,6 +49,25 @@ public static class SecretSanitizer
     private static readonly Regex SubscriptionPathTokenRegex = new Regex(
         @"(?i)\b(?<prefix>https?://[^/\s]+/(?:sub|subscribe|subscription)/)(?<token>[^\s?#]+)",
         RegexOptions.Compiled);
+
+    public static string MaskSubscriptionUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return string.Empty;
+        }
+
+        string trimmed = url!.Trim();
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri)
+            && (uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                || uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        {
+            string authority = uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}";
+            return $"{uri.Scheme.ToLowerInvariant()}://{authority}/{Redacted}";
+        }
+
+        return Sanitize(trimmed);
+    }
 
     public static string Sanitize(string? input)
     {
@@ -61,6 +84,7 @@ public static class SecretSanitizer
         result = SensitiveQueryParamRegex.Replace(result, "$1" + Redacted);
         result = SensitiveJsonFieldRegex.Replace(result, "$1" + Redacted + "$3");
         result = KeyValueSecretRegex.Replace(result, "$1" + Redacted);
+        result = BareUuidRegex.Replace(result, Redacted);
         result = HappCryptUriRegex.Replace(result, "happ://${ver}/" + Redacted);
         result = SubscriptionPathTokenRegex.Replace(result, "${prefix}" + Redacted);
         return result;

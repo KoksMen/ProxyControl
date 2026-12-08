@@ -51,7 +51,27 @@ public static class ShareLinkParser
             return ParseShadowsocks(trimmed, subscriptionId);
         }
 
-        return new(false, null, "Unsupported URI scheme. Supported: vmess://, vless://, trojan://, ss://.");
+        if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            return ParseHttpOrSocks(trimmed, ProfileProtocol.Http, "http://", subscriptionId);
+        }
+
+        if (trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return ParseHttpOrSocks(trimmed, ProfileProtocol.Https, "https://", subscriptionId);
+        }
+
+        if (trimmed.StartsWith("socks5://", StringComparison.OrdinalIgnoreCase))
+        {
+            return ParseHttpOrSocks(trimmed, ProfileProtocol.Socks5, "socks5://", subscriptionId);
+        }
+
+        if (trimmed.StartsWith("socks://", StringComparison.OrdinalIgnoreCase))
+        {
+            return ParseHttpOrSocks(trimmed, ProfileProtocol.Socks5, "socks://", subscriptionId);
+        }
+
+        return new(false, null, "Unsupported URI scheme. Supported: vmess://, vless://, trojan://, ss://, http://, https://, socks://, socks5://.");
     }
 
     public static IReadOnlyList<ProxyProfile> ParseSip008(string json, string? subscriptionId = null)
@@ -467,6 +487,94 @@ public static class ShareLinkParser
             SpiderX: NullIfEmpty(query["spx"]));
 
         return (transport, security);
+    }
+
+    private static ShareLinkParseResult ParseHttpOrSocks(
+        string uriText,
+        ProfileProtocol protocol,
+        string schemePrefix,
+        string? subscriptionId)
+    {
+        string normalizedUri = uriText;
+        if (protocol == ProfileProtocol.Socks5)
+        {
+            string body = uriText[schemePrefix.Length..];
+            string fragment = string.Empty;
+            int hashIdx = body.IndexOf('#');
+            if (hashIdx >= 0)
+            {
+                fragment = body[hashIdx..];
+                body = body[..hashIdx];
+            }
+
+            if (!body.Contains('@'))
+            {
+                string? decoded = TryBase64Decode(body);
+                if (!string.IsNullOrWhiteSpace(decoded) && (decoded!.Contains('@') || decoded.Contains(':')))
+                {
+                    normalizedUri = $"{schemePrefix}{decoded}{fragment}";
+                }
+            }
+            else
+            {
+                int atIdx = body.LastIndexOf('@');
+                string userInfo = body[..atIdx];
+                if (!userInfo.Contains(':') && !Uri.UnescapeDataString(userInfo).Contains(':'))
+                {
+                    string? decodedUser = TryBase64Decode(userInfo);
+                    if (!string.IsNullOrWhiteSpace(decodedUser) && decodedUser!.Contains(':'))
+                    {
+                        int colon = decodedUser.IndexOf(':');
+                        string u = Uri.EscapeDataString(decodedUser[..colon]);
+                        string p = Uri.EscapeDataString(decodedUser[(colon + 1)..]);
+                        normalizedUri = $"{schemePrefix}{u}:{p}@{body[(atIdx + 1)..]}{fragment}";
+                    }
+                }
+            }
+        }
+
+        if (!Uri.TryCreate(normalizedUri, UriKind.Absolute, out Uri? uri)
+            || string.IsNullOrWhiteSpace(uri.Host)
+            || uri.Port <= 0
+            || uri.Port > 65535)
+        {
+            return new(false, null, $"Invalid {protocol} proxy URI.");
+        }
+
+        string? username = null;
+        string? password = null;
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+        {
+            int colon = uri.UserInfo.IndexOf(':');
+            if (colon >= 0)
+            {
+                username = Uri.UnescapeDataString(uri.UserInfo[..colon]);
+                password = Uri.UnescapeDataString(uri.UserInfo[(colon + 1)..]);
+            }
+            else
+            {
+                username = Uri.UnescapeDataString(uri.UserInfo);
+            }
+        }
+
+        NameValueCollection query = ParseQueryPreservePlus(uri.Query);
+        StreamSecurityKind defaultSec = protocol == ProfileProtocol.Https ? StreamSecurityKind.Tls : StreamSecurityKind.None;
+        (_, StreamSecuritySettings security) = ParseQueryTransportAndSecurity(query, uri.Host, defaultSecurity: defaultSec);
+
+        string name = ExtractRemarks(uri);
+        return new(true, new ProxyProfile(
+            ProfileId: Guid.NewGuid().ToString("N"),
+            Name: name,
+            Protocol: protocol,
+            Host: uri.Host,
+            Port: uri.Port,
+            Username: NullIfEmpty(username),
+            Password: password,
+            UseTls: protocol == ProfileProtocol.Https || security.Kind != StreamSecurityKind.None,
+            SubscriptionId: subscriptionId,
+            Transport: new StreamTransportSettings(StreamTransportKind.Raw),
+            Security: security,
+            StableSourceKey: BuildStableKey(subscriptionId, protocol, uri.Host, uri.Port, name)), null);
     }
 
     private static StreamTransportSettings BuildTransport(

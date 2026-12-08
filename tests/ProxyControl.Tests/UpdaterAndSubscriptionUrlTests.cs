@@ -3,8 +3,12 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Xml.Linq;
+using ProxyControl.Contracts;
 using ProxyControl.Cores;
+using ProxyControl.Diagnostics;
 using ProxyControl.Domain;
+using ProxyControl.Network.Service;
+using ProxyControl.Policy;
 using ProxyControl.Updater;
 using Xunit;
 
@@ -47,6 +51,151 @@ public sealed class UpdaterAndSubscriptionUrlTests
         SubscriptionFetchResult failed = await SubscriptionFetcher.FetchAsync("https://sub.example.invalid/api?token=SUPER_SECRET_TOKEN", errHandler);
         Assert.False(failed.Success);
         Assert.DoesNotContain("SUPER_SECRET_TOKEN", failed.SanitizedError);
+    }
+
+    [Fact]
+    public async Task SubscriptionFetcher_Blocks_HttpsDowngrade_UnsupportedScheme_And_LoopbackLinkLocal_Redirects()
+    {
+        // 1. HTTPS -> HTTP downgrade
+        var downgradeHandler = new StubHttpHandler(_ =>
+        {
+            var resp = new HttpResponseMessage(HttpStatusCode.Found);
+            resp.Headers.Location = new Uri("http://sub.example.invalid/next");
+            return resp;
+        });
+        SubscriptionFetchResult r1 = await SubscriptionFetcher.FetchAsync("https://sub.example.invalid/start", downgradeHandler);
+        Assert.False(r1.Success);
+        Assert.Contains("downgrade", r1.SanitizedError ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        // 2. Non-http(s) redirect (e.g. file://)
+        var fileHandler = new StubHttpHandler(_ =>
+        {
+            var resp = new HttpResponseMessage(HttpStatusCode.MovedPermanently);
+            resp.Headers.Location = new Uri("file:///C:/Windows/win.ini");
+            return resp;
+        });
+        SubscriptionFetchResult r2 = await SubscriptionFetcher.FetchAsync("https://sub.example.invalid/start", fileHandler);
+        Assert.False(r2.Success);
+
+        // 3. Loopback & link-local redirect targets
+        string[] blockedTargets =
+        {
+            "https://127.0.0.1/secret",
+            "https://127.1.2.3/secret",
+            "https://[::1]/secret",
+            "https://169.254.169.254/latest/meta-data",
+            "https://[fe80::1]/secret",
+            "https://localhost/secret"
+        };
+        foreach (string target in blockedTargets)
+        {
+            var ssrfHandler = new StubHttpHandler(_ =>
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.RedirectKeepVerb);
+                resp.Headers.Location = new Uri(target);
+                return resp;
+            });
+            SubscriptionFetchResult res = await SubscriptionFetcher.FetchAsync("https://sub.example.invalid/start", ssrfHandler);
+            Assert.False(res.Success, $"Expected redirect to '{target}' to be blocked.");
+        }
+    }
+
+    [Fact]
+    public async Task SubscriptionFetcher_Follows_SafeCrossOriginRedirect_StripsSensitiveHeaders_And_ReadsProfileTitle()
+    {
+        var seenRequests = new List<(Uri Uri, bool HasHwid, bool HasAuth)>();
+        var handler = new StubHttpHandler(req =>
+        {
+            seenRequests.Add((
+                req.RequestUri!,
+                req.Headers.Contains("X-Hwid"),
+                req.Headers.Authorization != null));
+
+            if (req.RequestUri!.Host == "origin1.example.invalid")
+            {
+                var redir = new HttpResponseMessage(HttpStatusCode.Found);
+                redir.Headers.Location = new Uri("https://cdn.example.invalid/sub/final");
+                return redir;
+            }
+
+            string titleB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("Мой VPN Сервер"));
+            var ok = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("vless://00000000-0000-0000-0000-000000000001@1.2.3.4:443#N1", Encoding.UTF8, "text/plain")
+            };
+            ok.Headers.TryAddWithoutValidation("Profile-Title", $"base64:{titleB64}");
+            return ok;
+        });
+
+        SubscriptionFetchResult fetched = await SubscriptionFetcher.FetchAsync("https://origin1.example.invalid/sub", handler);
+        Assert.True(fetched.Success, fetched.SanitizedError);
+        Assert.Equal("Мой VPN Сервер", fetched.ProfileTitle);
+        Assert.Equal(2, seenRequests.Count);
+        Assert.True(seenRequests[0].HasHwid);
+        Assert.False(seenRequests[1].HasHwid);
+        Assert.False(seenRequests[1].HasAuth);
+
+        // Plain Profile-Title header
+        var plainHandler = new StubHttpHandler(_ =>
+        {
+            var ok = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("vless://00000000-0000-0000-0000-000000000001@1.2.3.4:443#N1", Encoding.UTF8, "text/plain")
+            };
+            ok.Headers.TryAddWithoutValidation("Profile-Title", "Plain Panel Name");
+            return ok;
+        });
+        SubscriptionFetchResult plain = await SubscriptionFetcher.FetchAsync("https://origin1.example.invalid/sub", plainHandler);
+        Assert.True(plain.Success, plain.SanitizedError);
+        Assert.Equal("Plain Panel Name", plain.ProfileTitle);
+
+        // Redirect loop exceeds max redirects
+        var loopHandler = new StubHttpHandler(_ =>
+        {
+            var resp = new HttpResponseMessage(HttpStatusCode.Found);
+            resp.Headers.Location = new Uri("https://origin1.example.invalid/loop");
+            return resp;
+        });
+        SubscriptionFetchResult loopRes = await SubscriptionFetcher.FetchAsync("https://origin1.example.invalid/start", loopHandler);
+        Assert.False(loopRes.Success);
+    }
+
+    [Fact]
+    public async Task PolicyCoordinator_Uses_ProfileTitle_When_User_Did_Not_Specify_Name()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-sub-title-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var store = new PolicyStore(tempDir);
+            var fwClient = new NamedPipeIpcClient("unused-sub-" + Guid.NewGuid().ToString("N"), "Test", "4.0.0");
+            using var coordinator = new PolicyCoordinator(store, fwClient, new InMemoryDiagnosticSink(), coreInternalMixedPort: 19835);
+
+            var handler = new StubHttpHandler(_ =>
+            {
+                var ok = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("vless://00000000-0000-0000-0000-000000000001@1.2.3.4:443#N1", Encoding.UTF8, "text/plain")
+                };
+                ok.Headers.TryAddWithoutValidation("Profile-Title", "base64:" + Convert.ToBase64String(Encoding.UTF8.GetBytes("3x-ui Europe")));
+                return ok;
+            });
+
+            var (ok1, err1, state1) = await coordinator.AddAndFetchSubscriptionUrlAsync("", "https://panel.example.invalid/sub/a", "c1", handler);
+            Assert.True(ok1, err1);
+            var doc1 = System.Text.Json.JsonSerializer.Deserialize<PolicyDocument>(state1.DraftPolicyJson!, PolicyStore.JsonOptions)!;
+            Assert.Equal("3x-ui Europe", doc1.Subscriptions![0].Name);
+
+            // Manual name overrides Profile-Title
+            var (ok2, err2, state2) = await coordinator.AddAndFetchSubscriptionUrlAsync("Custom Label", "https://panel.example.invalid/sub/b", "c2", handler);
+            Assert.True(ok2, err2);
+            var doc2 = System.Text.Json.JsonSerializer.Deserialize<PolicyDocument>(state2.DraftPolicyJson!, PolicyStore.JsonOptions)!;
+            Assert.Equal("Custom Label", doc2.Subscriptions!.Single(s => s.Url.EndsWith("/sub/b")).Name);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
     }
 
     [Fact]

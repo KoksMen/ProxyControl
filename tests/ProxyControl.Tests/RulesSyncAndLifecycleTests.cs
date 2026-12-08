@@ -487,6 +487,7 @@ public sealed class RulesSyncAndLifecycleTests
         public int ApplyFirewallOnlyCalls { get; private set; }
         public int RestoreHostsCalls { get; private set; }
         public bool ReturnNullOnRestoreHosts { get; set; }
+        public Func<AddSubscriptionUrlRequestDto, CoordinatorActionResultDto>? OnAddAndFetch { get; set; }
 
         public StubNetworkCoordinator(PolicyDocument initial) => CurrentDoc = initial;
 
@@ -535,7 +536,10 @@ public sealed class RulesSyncAndLifecycleTests
         public string EvaluateDomainAction(string domain) => "Direct";
         public Task<CoordinatorActionResultDto> ImportShareUriAsync(ImportUriRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<CoordinatorActionResultDto> ImportSubscriptionAsync(ImportSubscriptionRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
-        public Task<CoordinatorActionResultDto> AddAndFetchSubscriptionUrlAsync(AddSubscriptionUrlRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<CoordinatorActionResultDto> AddAndFetchSubscriptionUrlAsync(AddSubscriptionUrlRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(OnAddAndFetch != null
+                ? OnAddAndFetch(request)
+                : new CoordinatorActionResultDto { Success = true, State = BuildEnvelope() });
         public Task<CoordinatorActionResultDto> RefreshAllSubscriptionsAsync(string? correlationId = null, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 
         public Task<PolicyStateEnvelopeDto> StopProtectionAsync(ProtectionStopRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
@@ -559,5 +563,138 @@ public sealed class RulesSyncAndLifecycleTests
         }
 
         public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task MainViewModel_TogglePinServerAsync_Unpinning_SyncsUiRules_ClearsDefaultProxy_And_UpdatesFastRuleIndex()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-unpin-ui-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var sub = new SubscriptionSource("sub-1", "Provider", "https://a.example.com/sub/tok1", LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow);
+            var pinnedProfile = new ProxyProfile("p1", "Server-1", ProfileProtocol.VLess, "1.1.1.1", 443, true, SubscriptionId: "sub-1", IsPinned: true);
+            var policyRule = new PolicyRule("ui-BlackList-r1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "blocked-on-unpin.example", new RouteDecision(RouteAction.Proxy, "p1"));
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty() with
+            {
+                Profiles = new[] { pinnedProfile },
+                Subscriptions = new[] { sub },
+                Rules = new[] { policyRule },
+                DefaultProxyProfileId = "p1"
+            });
+
+            var uiRule = new TrafficRule
+            {
+                Id = "r1",
+                IsEnabled = true,
+                Action = RuleAction.Proxy,
+                ProxyId = "p1",
+                TargetApps = new List<string> { "chrome.exe" },
+                TargetHosts = new List<string> { "blocked-on-unpin.example" }
+            };
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            settingsSvc.Save(new AppSettings
+            {
+                Config = new AppConfig
+                {
+                    CurrentMode = RuleMode.BlackList,
+                    DefaultProxyProfileId = "p1",
+                    BlackListRules = new List<TrafficRule> { uiRule }
+                }
+            });
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+            try
+            {
+                await vm.SubscriptionsVm.ReloadAsync();
+                vm.SyncSubscriptionsToProxies();
+
+                ProxyItem subGroup = Assert.Single(vm.Proxies, p => p.IsSubscription);
+                ProxyItem serverItem = Assert.Single(subGroup.SubscriptionServers);
+                Assert.True(serverItem.IsPinned);
+                vm.SelectedBlackListMainProxy = serverItem;
+
+                await vm.TogglePinServerAsync(serverItem);
+
+                Assert.False(serverItem.IsPinned);
+                TrafficRule updatedUiRule = Assert.Single(vm.RulesList, r => r.Id == "r1");
+                Assert.Equal(RuleAction.Block, updatedUiRule.Action);
+                Assert.Null(updatedUiRule.ProxyId);
+                Assert.Null(vm.SelectedBlackListMainProxy);
+                Assert.True(vm.ProxyServiceForTests.CurrentFastBlackIndex.Match("chrome.exe", "blocked-on-unpin.example", DateTime.Now, out TrafficRule? matched));
+                Assert.NotNull(matched);
+                Assert.Equal(RuleAction.Block, matched!.Action);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_CheckSelectedSubscriptionAsync_ShowsErrorOnFailure_And_UsesUpdatedServerCountOnSuccess()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-sub-check-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var sub = new SubscriptionSource("sub-1", "Provider", "https://a.example.com/sub/tok1", LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow);
+            var p1 = new ProxyProfile("p1", "S1", ProfileProtocol.VLess, "1.1.1.1", 443, true, SubscriptionId: "sub-1");
+            var p2 = new ProxyProfile("p2", "S2", ProfileProtocol.VLess, "2.2.2.2", 443, true, SubscriptionId: "sub-1");
+
+            var docInitial = PolicyDocument.CreateEmpty() with
+            {
+                Profiles = new[] { p1 },
+                Subscriptions = new[] { sub }
+            };
+            var docUpdated = PolicyDocument.CreateEmpty() with
+            {
+                Profiles = new[] { p1, p2 },
+                Subscriptions = new[] { sub }
+            };
+
+            var coord = new StubNetworkCoordinator(docInitial);
+            coord.OnAddAndFetch = _ => new CoordinatorActionResultDto { Success = false, ErrorMessage = "HTTP 502" };
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+            try
+            {
+                await vm.SubscriptionsVm.ReloadAsync();
+                vm.SyncSubscriptionsToProxies();
+                ProxyItem subProxy = Assert.Single(vm.Proxies, p => p.IsSubscription);
+
+                // Failure must set Error status
+                await vm.CheckSelectedSubscriptionAsync(subProxy);
+                Assert.Equal("Error", vm.ProxyCheckStatus);
+
+                // Success must read Servers.Count from updated group (2, not stale 1)
+                string updatedJson = JsonSerializer.Serialize(docUpdated, PolicyStore.JsonOptions);
+                coord.OnAddAndFetch = _ => new CoordinatorActionResultDto
+                {
+                    Success = true,
+                    State = new PolicyStateEnvelopeDto
+                    {
+                        DraftPolicyJson = updatedJson,
+                        ActivePolicyJson = updatedJson
+                    }
+                };
+                await vm.CheckSelectedSubscriptionAsync(subProxy);
+                Assert.Equal("Online", vm.ProxyCheckStatus);
+                Assert.Equal("2 servers", vm.ProxyCheckDetails);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
     }
 }

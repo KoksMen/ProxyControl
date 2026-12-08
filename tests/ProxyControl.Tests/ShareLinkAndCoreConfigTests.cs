@@ -131,4 +131,52 @@ public sealed class ShareLinkAndCoreConfigTests
 
         Assert.False(ProfileCoreValidator.Validate(badReality, CoreEngineKind.Xray).IsValid);
     }
+
+    [Fact]
+    public void ShareLinkParser_Parses_Http_Https_Socks_And_Socks5_Links()
+    {
+        ShareLinkParseResult httpRes = ShareLinkParser.Parse("http://user:p%40ss@proxy.example.invalid:8080#HttpProxy", "sub-1");
+        Assert.True(httpRes.Success, httpRes.Error);
+        Assert.Equal(ProfileProtocol.Http, httpRes.Profile!.Protocol);
+        Assert.Equal("proxy.example.invalid", httpRes.Profile.Host);
+        Assert.Equal(8080, httpRes.Profile.Port);
+        Assert.Equal("user", httpRes.Profile.Username);
+        Assert.Equal("p@ss", httpRes.Profile.Password);
+        Assert.False(httpRes.Profile.UseTls);
+        Assert.Equal("HttpProxy", httpRes.Profile.Name);
+
+        ShareLinkParseResult httpsRes = ShareLinkParser.Parse("https://secure.example.invalid:8443?sni=cdn.example.invalid&allowInsecure=1#HttpsProxy", "sub-1");
+        Assert.True(httpsRes.Success, httpsRes.Error);
+        Assert.Equal(ProfileProtocol.Https, httpsRes.Profile!.Protocol);
+        Assert.True(httpsRes.Profile.UseTls);
+        Assert.Null(httpsRes.Profile.Username);
+        Assert.Equal(StreamSecurityKind.Tls, httpsRes.Profile.Security!.Kind);
+        Assert.Equal("cdn.example.invalid", httpsRes.Profile.Security.ServerName);
+        Assert.True(httpsRes.Profile.Security.AllowInsecure);
+
+        ShareLinkParseResult socks5Res = ShareLinkParser.Parse("socks5://alice:bob@socks.example.invalid:1080#Socks5Node", "sub-1");
+        Assert.True(socks5Res.Success, socks5Res.Error);
+        Assert.Equal(ProfileProtocol.Socks5, socks5Res.Profile!.Protocol);
+        Assert.Equal("alice", socks5Res.Profile.Username);
+        Assert.Equal("bob", socks5Res.Profile.Password);
+
+        ShareLinkParseResult openSocks = ShareLinkParser.Parse("socks://1.2.3.4:1080#OpenSocks", "sub-1");
+        Assert.True(openSocks.Success, openSocks.Error);
+        Assert.Equal(ProfileProtocol.Socks5, openSocks.Profile!.Protocol);
+        Assert.Null(openSocks.Profile.Username);
+
+        string b64UserInfo = Convert.ToBase64String(Encoding.UTF8.GetBytes("alice:s3cr3t"));
+        ShareLinkParseResult b64Socks = ShareLinkParser.Parse($"socks://{b64UserInfo}@1.2.3.4:1080#B64Socks", "sub-1");
+        Assert.True(b64Socks.Success, b64Socks.Error);
+        Assert.Equal("alice", b64Socks.Profile!.Username);
+        Assert.Equal("s3cr3t", b64Socks.Profile.Password);
+
+        string b64Full = Convert.ToBase64String(Encoding.UTF8.GetBytes("u2:p2@5.6.7.8:1081"));
+        ShareLinkParseResult legacySocks = ShareLinkParser.Parse($"socks://{b64Full}#LegacySocks", "sub-1");
+        Assert.True(legacySocks.Success, legacySocks.Error);
+        Assert.Equal("5.6.7.8", legacySocks.Profile!.Host);
+        Assert.Equal(1081, legacySocks.Profile.Port);
+        Assert.Equal("u2", legacySocks.Profile.Username);
+        Assert.Equal("p2", legacySocks.Profile.Password);
+    }
 }

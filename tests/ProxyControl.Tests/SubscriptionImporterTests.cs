@@ -93,4 +93,133 @@ public sealed class SubscriptionImporterTests
         Assert.Equal(RouteAction.Proxy, unaffected.Action);
         Assert.Equal(node2Id, unaffected.ProfileId);
     }
+
+    [Fact]
+    public void SubscriptionImporter_Parses_SingleXrayObject_And_NestedVnextAndServers_IncludingHttpAndSocks()
+    {
+        string singleObjectXray = """
+            {
+              "remarks": "Xray-Single-VLESS",
+              "outbounds": [
+                {
+                  "tag": "proxy",
+                  "protocol": "vless",
+                  "settings": {
+                    "vnext": [
+                      {
+                        "address": "vless.example.invalid",
+                        "port": 443,
+                        "users": [
+                          {
+                            "id": "11111111-1111-4111-8111-111111111111",
+                            "encryption": "none",
+                            "flow": "xtls-rprx-vision"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "streamSettings": {
+                    "network": "xhttp",
+                    "security": "reality",
+                    "xhttpSettings": { "path": "/xh", "host": "cdn.example.invalid", "mode": "auto" },
+                    "realitySettings": {
+                      "serverNames": ["sni.example.invalid"],
+                      "fingerprint": "chrome",
+                      "publicKey": "PBK_TEST",
+                      "shortIds": ["0102"],
+                      "spiderX": "/spx"
+                    }
+                  }
+                },
+                { "tag": "direct", "protocol": "freedom" }
+              ]
+            }
+            """;
+
+        SubscriptionImportResult singleRes = SubscriptionImporter.ApplySubscriptionPayload(PolicyDocument.CreateEmpty(), "sub-obj", singleObjectXray);
+        Assert.True(singleRes.Success, singleRes.Error);
+        ProxyProfile vless = Assert.Single(singleRes.ResultingPolicy.Profiles);
+        Assert.Equal("Xray-Single-VLESS", vless.Name);
+        Assert.Equal(ProfileProtocol.VLess, vless.Protocol);
+        Assert.Equal("vless.example.invalid", vless.Host);
+        Assert.Equal(443, vless.Port);
+        Assert.Equal("11111111-1111-4111-8111-111111111111", vless.Password);
+        Assert.Equal("xtls-rprx-vision", vless.Flow);
+        Assert.Equal(StreamTransportKind.XHttp, vless.Transport!.Kind);
+        Assert.Equal("/xh", vless.Transport.Path);
+        Assert.Equal(StreamSecurityKind.Reality, vless.Security!.Kind);
+        Assert.Equal("sni.example.invalid", vless.Security.ServerName);
+        Assert.Equal("0102", vless.Security.ShortId);
+
+        string arrayXray = """
+            [
+              {
+                "remarks": "VMess-Vnext",
+                "outbounds": [{
+                  "protocol": "vmess",
+                  "settings": { "vnext": [{ "address": "vm.example.invalid", "port": 8443, "users": [{ "id": "22222222-2222-4222-8222-222222222222", "alterId": 0, "security": "aes-128-gcm" }] }] },
+                  "streamSettings": { "network": "ws", "security": "tls", "wsSettings": { "path": "/ws" }, "tlsSettings": { "serverName": "vm.example.invalid" } }
+                }]
+              },
+              {
+                "remarks": "Trojan-Servers",
+                "outbounds": [{
+                  "protocol": "trojan",
+                  "settings": { "servers": [{ "address": "tr.example.invalid", "port": 443, "password": "tr-pw" }] },
+                  "streamSettings": { "network": "raw", "security": "tls" }
+                }]
+              },
+              {
+                "remarks": "SS-Servers",
+                "outbounds": [{
+                  "protocol": "shadowsocks",
+                  "settings": { "servers": [{ "address": "ss.example.invalid", "port": 8388, "password": "ss-pw", "method": "aes-256-gcm" }] }
+                }]
+              },
+              {
+                "remarks": "HTTP-TLS",
+                "outbounds": [{
+                  "protocol": "http",
+                  "settings": { "servers": [{ "address": "hp.example.invalid", "port": 8443, "users": [{ "user": "hu", "pass": "hp" }] }] },
+                  "streamSettings": { "security": "tls" }
+                }]
+              },
+              {
+                "remarks": "SOCKS-Servers",
+                "outbounds": [{
+                  "protocol": "socks",
+                  "settings": { "servers": [{ "address": "sk.example.invalid", "port": 1080, "users": [{ "user": "su", "pass": "sp" }] }] }
+                }]
+              }
+            ]
+            """;
+
+        SubscriptionImportResult arrRes = SubscriptionImporter.ApplySubscriptionPayload(PolicyDocument.CreateEmpty(), "sub-arr", arrayXray);
+        Assert.True(arrRes.Success, arrRes.Error);
+        Assert.Equal(5, arrRes.ImportedCount);
+        Assert.Contains(arrRes.ResultingPolicy.Profiles, p => p.Name == "VMess-Vnext" && p.Protocol == ProfileProtocol.VMess && p.Encryption == "aes-128-gcm");
+        Assert.Contains(arrRes.ResultingPolicy.Profiles, p => p.Name == "Trojan-Servers" && p.Protocol == ProfileProtocol.Trojan && p.Password == "tr-pw");
+        Assert.Contains(arrRes.ResultingPolicy.Profiles, p => p.Name == "SS-Servers" && p.Protocol == ProfileProtocol.Shadowsocks && p.Encryption == "aes-256-gcm");
+        Assert.Contains(arrRes.ResultingPolicy.Profiles, p => p.Name == "HTTP-TLS" && p.Protocol == ProfileProtocol.Https && p.Username == "hu" && p.Password == "hp" && p.UseTls);
+        Assert.Contains(arrRes.ResultingPolicy.Profiles, p => p.Name == "SOCKS-Servers" && p.Protocol == ProfileProtocol.Socks5 && p.Username == "su" && p.Password == "sp");
+    }
+
+    [Fact]
+    public void SubscriptionImporter_Parses_Http_Https_And_Socks_ShareLinks()
+    {
+        string payload = """
+            http://u1:p1@h1.example.invalid:8080#H1
+            https://h2.example.invalid:8443#H2
+            socks5://u3:p3@s1.example.invalid:1080#S1
+            socks://s2.example.invalid:1081#S2
+            """;
+
+        SubscriptionImportResult res = SubscriptionImporter.ApplySubscriptionPayload(PolicyDocument.CreateEmpty(), "sub-links", payload);
+        Assert.True(res.Success, res.Error);
+        Assert.Equal(4, res.ImportedCount);
+        Assert.Contains(res.ResultingPolicy.Profiles, p => p.Protocol == ProfileProtocol.Http && p.Host == "h1.example.invalid");
+        Assert.Contains(res.ResultingPolicy.Profiles, p => p.Protocol == ProfileProtocol.Https && p.Host == "h2.example.invalid" && p.UseTls);
+        Assert.Equal(2, res.ResultingPolicy.Profiles.Count(p => p.Protocol == ProfileProtocol.Socks5));
+    }
 }

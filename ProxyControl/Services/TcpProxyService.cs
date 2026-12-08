@@ -42,6 +42,9 @@ namespace ProxyControl.Services
         private FastRuleIndex _fastBlackIndex = FastRuleIndex.Empty;
         private FastRuleIndex _fastWhiteIndex = FastRuleIndex.Empty;
 
+        internal FastRuleIndex CurrentFastBlackIndex => _fastBlackIndex;
+        internal FastRuleIndex CurrentFastWhiteIndex => _fastWhiteIndex;
+
         private string? _blackListProxyId;
         private RuleMode _currentMode;
         private bool _isWebRtcBlockingEnabled = true;

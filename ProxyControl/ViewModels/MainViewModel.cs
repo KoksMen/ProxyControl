@@ -33,6 +33,7 @@ namespace ProxyControl.ViewModels
         private readonly INetworkCoordinator _networkCoordinator;
         public SubscriptionsViewModel SubscriptionsVm { get; }
         public RulesNextViewModel RulesNextVm { get; }
+        internal TcpProxyService ProxyServiceForTests => _proxyService;
         public FirewallMonitorViewModel FirewallMonitorVm { get; }
         private readonly TcpProxyService _proxyService;
         private readonly DnsProxyService _dnsProxyService;
@@ -2969,9 +2970,10 @@ namespace ProxyControl.ViewModels
             }
         });
 
-        private async Task TogglePinServerAsync(ProxyItem server)
+        internal async Task TogglePinServerAsync(ProxyItem server)
         {
             if (string.IsNullOrEmpty(server.Id)) return;
+            bool isUnpinning = server.IsPinned;
             server.IsPinned = !server.IsPinned;
             var parentSub = Proxies.FirstOrDefault(p => p.IsSubscription && string.Equals(p.SubscriptionId, server.SubscriptionId, StringComparison.OrdinalIgnoreCase));
             parentSub?.RefreshVisibleSubscriptionServers();
@@ -2980,6 +2982,49 @@ namespace ProxyControl.ViewModels
             if (SubscriptionsVm != null)
             {
                 await SubscriptionsVm.TogglePinServerAsync(server.Id);
+            }
+
+            if (isUnpinning)
+            {
+                bool wasDefaultProxy = string.Equals(GetEffectiveDefaultProxyId(), server.Id, StringComparison.OrdinalIgnoreCase);
+                if (wasDefaultProxy)
+                {
+                    _selectedBlackListProfileId = null;
+                    _config.DefaultProxyProfileId = null;
+                    _config.BlackListSelectedProxyId = null;
+                    OnPropertyChanged(nameof(SelectedBlackListMainProxy));
+                    OnPropertyChanged(nameof(AvailableRuleProxies));
+                    OnPropertyChanged(nameof(CanEnableTunMode));
+                }
+
+                TransitionUiRulesToBlockOnUnpin(server.Id, wasDefaultProxy);
+                RefreshProxyAndDnsFastRuleIndexes();
+                RequestSaveSettings();
+                if (RulesNextVm != null)
+                {
+                    await RulesNextVm.LoadAsync();
+                }
+            }
+        }
+
+        private void TransitionUiRulesToBlockOnUnpin(string profileId, bool wasDefaultProxy)
+        {
+            IEnumerable<TrafficRule> allRuleCollections = (_config.BlackListRules ?? Enumerable.Empty<TrafficRule>())
+                .Concat(_config.WhiteListRules ?? Enumerable.Empty<TrafficRule>())
+                .Concat(_temporaryBlackListRules)
+                .Concat(_temporaryWhiteListRules)
+                .Concat(RulesList);
+
+            foreach (TrafficRule rule in allRuleCollections.Distinct())
+            {
+                if (rule.Action != RuleAction.Proxy) continue;
+                bool matchesExplicit = !string.IsNullOrWhiteSpace(rule.ProxyId)
+                    && string.Equals(rule.ProxyId, profileId, StringComparison.OrdinalIgnoreCase);
+                bool matchesImplicitDefault = wasDefaultProxy && string.IsNullOrWhiteSpace(rule.ProxyId);
+                if (!matchesExplicit && !matchesImplicitDefault) continue;
+
+                rule.Action = RuleAction.Block;
+                rule.ProxyId = null;
             }
         }
 
@@ -3082,7 +3127,12 @@ namespace ProxyControl.ViewModels
                 }
                 else if (_editingProxyItem.IsSubscription && !string.IsNullOrEmpty(_editingProxyItem.SubscriptionId))
                 {
-                    await SubscriptionsVm.UpdateSubscriptionAsync(_editingProxyItem.SubscriptionId, ProxyModalName, ProxyModalSubscriptionUrl);
+                    bool updated = await SubscriptionsVm.UpdateSubscriptionAsync(_editingProxyItem.SubscriptionId, ProxyModalName, ProxyModalSubscriptionUrl);
+                    if (!updated)
+                    {
+                        ShowMessage("Subscription", SubscriptionsVm.StatusMessage ?? "Subscription URL must be a valid http:// or https:// address.");
+                        return;
+                    }
                 }
                 SyncSubscriptionsToProxies();
                 IsProxyModalVisible = false;
@@ -5393,35 +5443,50 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        internal async Task CheckSelectedSubscriptionAsync(ProxyItem proxy)
+        {
+            if (SubscriptionsVm == null || string.IsNullOrEmpty(proxy.SubscriptionId) || IsProxyCheckInProgress) return;
+            var group = SubscriptionsVm.Subscriptions.FirstOrDefault(
+                s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
+            if (group == null) return;
+
+            IsProxyCheckInProgress = true;
+            ProxyCheckStatus = "Checking";
+            ProxyCheckSummary = $"Refreshing '{proxy.Name}'...";
+            ProxyCheckDetails = group.MaskedUrl;
+            try
+            {
+                bool refreshed = await SubscriptionsVm.RefreshSubscriptionAsync(group);
+                SyncSubscriptionsToProxies();
+                if (refreshed)
+                {
+                    var updatedGroup = SubscriptionsVm.Subscriptions.FirstOrDefault(
+                        s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
+                    int serverCount = updatedGroup?.Servers.Count ?? group.Servers.Count;
+                    ProxyCheckStatus = "Online";
+                    ProxyCheckSummary = $"Subscription '{updatedGroup?.Name ?? proxy.Name}' updated";
+                    ProxyCheckDetails = $"{serverCount} servers";
+                }
+                else
+                {
+                    ProxyCheckStatus = "Error";
+                    ProxyCheckSummary = $"Subscription '{proxy.Name}' refresh failed";
+                    ProxyCheckDetails = SubscriptionsVm.StatusMessage ?? "Refresh failed; existing servers preserved.";
+                }
+            }
+            finally
+            {
+                IsProxyCheckInProgress = false;
+            }
+        }
+
         private async void CheckSelectedProxy()
         {
             var proxy = SelectedProxy;
             if (proxy == null || IsProxyCheckInProgress) return;
             if (proxy.IsSubscription || proxy.Id.StartsWith("sub:", StringComparison.OrdinalIgnoreCase))
             {
-                if (SubscriptionsVm != null && !string.IsNullOrEmpty(proxy.SubscriptionId))
-                {
-                    var group = SubscriptionsVm.Subscriptions.FirstOrDefault(s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
-                    if (group != null)
-                    {
-                        IsProxyCheckInProgress = true;
-                        ProxyCheckStatus = "Checking";
-                        ProxyCheckSummary = $"Refreshing '{proxy.Name}'...";
-                        ProxyCheckDetails = group.MaskedUrl;
-                        try
-                        {
-                            await SubscriptionsVm.RefreshSubscriptionAsync(group);
-                            SyncSubscriptionsToProxies();
-                            ProxyCheckStatus = "Online";
-                            ProxyCheckSummary = $"Subscription '{proxy.Name}' updated";
-                            ProxyCheckDetails = $"{group.Servers.Count} servers";
-                        }
-                        finally
-                        {
-                            IsProxyCheckInProgress = false;
-                        }
-                    }
-                }
+                await CheckSelectedSubscriptionAsync(proxy);
                 return;
             }
             if (!string.IsNullOrEmpty(proxy.SubscriptionId))
@@ -6663,7 +6728,7 @@ namespace ProxyControl.ViewModels
 
             string? defaultProxyId = uiSelectedValid
                 ? uiSelectedId
-                : (baseDefaultValid ? baseDoc.DefaultProxyProfileId : mergedProfiles.FirstOrDefault(p => p.IsEnabled)?.ProfileId);
+                : (baseDefaultValid ? baseDoc.DefaultProxyProfileId : mergedProfiles.FirstOrDefault(p => p.IsEnabled && (string.IsNullOrEmpty(p.SubscriptionId) || p.IsPinned))?.ProfileId);
             _preferBlackListSelectedProxy = false;
 
             var activeUiRules = config.CurrentMode == RuleMode.BlackList

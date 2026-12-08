@@ -179,7 +179,7 @@ public sealed class SubscriptionsViewModelTests
         };
 
         var vm = new SubscriptionsViewModel(coord);
-        vm.SubscriptionUrlInput = "https://panel.example.com/sub/secret-token-123";
+        vm.SubscriptionUrlInput = "https://panel.example.com/custom3xui/secret-token-123";
         vm.SubscriptionNameInput = "My 3x-ui";
 
         await vm.AddSubscriptionAsync();
@@ -187,6 +187,8 @@ public sealed class SubscriptionsViewModelTests
         Assert.Single(vm.Subscriptions);
         Assert.Equal("My 3x-ui", vm.Subscriptions[0].Name);
         Assert.Equal(2, vm.Subscriptions[0].Servers.Count);
+        Assert.Equal("https://panel.example.com/***REDACTED***", vm.Subscriptions[0].MaskedUrl);
+        Assert.DoesNotContain("custom3xui", vm.Subscriptions[0].MaskedUrl);
         Assert.DoesNotContain("secret-token-123", vm.Subscriptions[0].MaskedUrl);
         Assert.Equal(string.Empty, vm.SubscriptionUrlInput);
     }
@@ -314,5 +316,119 @@ public sealed class SubscriptionsViewModelTests
 
         Assert.Equal("NewName", vm.Subscriptions[0].Name);
         Assert.Equal("https://new.example.com/sub", vm.Subscriptions[0].Url);
+    }
+
+    [Fact]
+    public async Task AddSubscriptionAsync_EmptyName_PassesEmptyNameToCoordinator_ForProfileTitleFallback()
+    {
+        var coord = new FakeCoordinator();
+        string? capturedName = null;
+        coord.OnAddUrl = req =>
+        {
+            capturedName = req.Name;
+            string effectiveName = string.IsNullOrWhiteSpace(req.Name) ? "Server Profile-Title" : req.Name;
+            var sub = new SubscriptionSource("sub-1", effectiveName, req.Url, false, DateTimeOffset.UtcNow, null);
+            var nextDraft = coord.Draft with { Subscriptions = new[] { sub } };
+            string json = JsonSerializer.Serialize(nextDraft);
+            return new CoordinatorActionResultDto
+            {
+                Success = true,
+                State = new PolicyStateEnvelopeDto { DraftPolicyJson = json, ActivePolicyJson = json }
+            };
+        };
+
+        var vm = new SubscriptionsViewModel(coord);
+        vm.SubscriptionUrlInput = "https://panel.example.com/sub/tok";
+        vm.SubscriptionNameInput = "";
+
+        await vm.AddSubscriptionAsync();
+
+        Assert.Equal(string.Empty, capturedName);
+        Assert.Equal("Server Profile-Title", vm.Subscriptions[0].Name);
+        Assert.Contains("Server Profile-Title", vm.StatusMessage ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task TogglePinServerAsync_Unpinning_TransitionsDraftRules_ClearsDefaultProxy_And_AppliesReturnedEnvelope()
+    {
+        var sub = new SubscriptionSource("sub-1", "Provider", "https://a.example.com/sub/tok1", LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow);
+        var profile = new ProxyProfile("p1", "Server-1", ProfileProtocol.VLess, "1.1.1.1", 443, true, SubscriptionId: "sub-1", IsPinned: true);
+        var explicitRule = new PolicyRule("r-explicit", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "a.example", new RouteDecision(RouteAction.Proxy, "p1"));
+        var defaultRefRule = new PolicyRule("r-default", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "b.example", new RouteDecision(RouteAction.Proxy, null));
+        var coord = new FakeCoordinator
+        {
+            Draft = PolicyDocument.CreateEmpty() with
+            {
+                Profiles = new[] { profile },
+                Subscriptions = new[] { sub },
+                Rules = new[] { explicitRule, defaultRefRule },
+                DefaultProxyProfileId = "p1"
+            },
+            Conflicts = new List<PolicyConflict>
+            {
+                new("c-env", RuleScopeKind.Global, null, "c.example", "UnpinnedSubscriptionProfile", "Conflict from coordinator", new[] { "r-other" })
+            }
+        };
+
+        var notifications = new List<string>();
+        var vm = new SubscriptionsViewModel(coord);
+        vm.NotificationRequested += msg => notifications.Add(msg);
+        await vm.ReloadAsync();
+
+        await vm.TogglePinServerAsync("p1");
+
+        Assert.False(vm.Subscriptions[0].Servers[0].IsPinned);
+        Assert.Null(coord.Draft.DefaultProxyProfileId);
+        Assert.Equal(RouteAction.Block, coord.Draft.Rules.Single(r => r.RuleId == "r-explicit").Decision.Action);
+        Assert.Null(coord.Draft.Rules.Single(r => r.RuleId == "r-explicit").Decision.ProfileId);
+        Assert.Equal(RouteAction.Block, coord.Draft.Rules.Single(r => r.RuleId == "r-default").Decision.Action);
+        Assert.Null(coord.Draft.Rules.Single(r => r.RuleId == "r-default").Decision.ProfileId);
+        Assert.Contains(notifications, n => n.Contains("Conflict (Block)", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(notifications, n => n.Contains("removed subscription server", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task UpdateSubscriptionAsync_InvalidUrl_RejectsAndPreservesExistingUrl()
+    {
+        var sub = new SubscriptionSource("sub-1", "OldName", "https://old.example.com/sub", LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow);
+        var coord = new FakeCoordinator
+        {
+            Draft = PolicyDocument.CreateEmpty() with { Subscriptions = new[] { sub } }
+        };
+
+        var vm = new SubscriptionsViewModel(coord);
+        await vm.ReloadAsync();
+
+        bool badScheme = await vm.UpdateSubscriptionAsync("sub-1", "NewName", "ftp://invalid.example.com/sub");
+        Assert.False(badScheme);
+        Assert.Equal(0, coord.SaveDraftCalls);
+        Assert.Equal("https://old.example.com/sub", vm.Subscriptions[0].Url);
+        Assert.Contains("http://", vm.StatusMessage ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        bool happUrl = await vm.UpdateSubscriptionAsync("sub-1", "NewName", "happ://crypt5/abcdef");
+        Assert.False(happUrl);
+        Assert.Equal(0, coord.SaveDraftCalls);
+        Assert.Contains("happ://crypt5", vm.StatusMessage ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RefreshSubscriptionAsync_ReturnsBoolReflectingOutcome()
+    {
+        var sub = new SubscriptionSource("sub-1", "Provider", "https://a.example.com/sub/tok1", LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow);
+        var coord = new FakeCoordinator
+        {
+            Draft = PolicyDocument.CreateEmpty() with { Subscriptions = new[] { sub } }
+        };
+
+        var vm = new SubscriptionsViewModel(coord);
+        await vm.ReloadAsync();
+
+        coord.OnAddUrl = _ => new CoordinatorActionResultDto { Success = false, ErrorMessage = "Network down" };
+        bool failed = await vm.RefreshSubscriptionAsync(vm.Subscriptions[0]);
+        Assert.False(failed);
+
+        coord.OnAddUrl = _ => new CoordinatorActionResultDto { Success = true, State = coord.BuildEnvelope() };
+        bool succeeded = await vm.RefreshSubscriptionAsync(vm.Subscriptions[0]);
+        Assert.True(succeeded);
     }
 }

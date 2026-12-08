@@ -44,7 +44,7 @@ public static class SubscriptionImporter
         List<ProxyProfile> staged = ParseStaging(trimmed, subscriptionId);
         if (staged.Count == 0)
         {
-            return new(false, "No valid supported profiles (VMess/VLESS/Trojan/Shadowsocks) found; existing profiles preserved.", currentPolicy, 0, 0, 0, Array.Empty<PolicyConflict>());
+            return new(false, "No valid supported profiles (VMess/VLESS/Trojan/Shadowsocks/HTTP/SOCKS) found; existing profiles preserved.", currentPolicy, 0, 0, 0, Array.Empty<PolicyConflict>());
         }
 
         // 2. Preserve stable ProfileIds from existing subscription profiles
@@ -103,7 +103,7 @@ public static class SubscriptionImporter
     {
         var list = new List<ProxyProfile>();
 
-        // Try SIP008 JSON first, then Xray JSON array (3x-ui / Happ format)
+        // Try SIP008 JSON first, then Xray JSON object/array (3x-ui / Happ / standard Xray format)
         if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
         {
             try
@@ -115,24 +115,23 @@ public static class SubscriptionImporter
                     return list;
                 }
             }
-            catch
+            catch (JsonException)
             {
+                // Fall through to Xray JSON or share-link parsing.
             }
 
-            if (trimmed.StartsWith('['))
+            try
             {
-                try
+                IReadOnlyList<ProxyProfile> xrayProfiles = ParseXrayJson(trimmed, subscriptionId);
+                if (xrayProfiles.Count > 0)
                 {
-                    IReadOnlyList<ProxyProfile> xrayProfiles = ParseXrayJsonArray(trimmed, subscriptionId);
-                    if (xrayProfiles.Count > 0)
-                    {
-                        list.AddRange(xrayProfiles);
-                        return list;
-                    }
+                    list.AddRange(xrayProfiles);
+                    return list;
                 }
-                catch
-                {
-                }
+            }
+            catch (JsonException)
+            {
+                // Fall through to line-based share-link parsing.
             }
         }
 
@@ -189,94 +188,215 @@ public static class SubscriptionImporter
             && e.Port == candidate.Port);
     }
 
-    private static IReadOnlyList<ProxyProfile> ParseXrayJsonArray(string json, string subscriptionId)
+    private static IReadOnlyList<ProxyProfile> ParseXrayJson(string json, string subscriptionId)
     {
         var result = new List<ProxyProfile>();
         using JsonDocument doc = JsonDocument.Parse(json);
-        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+
+        if (doc.RootElement.ValueKind == JsonValueKind.Array)
         {
-            return result;
+            foreach (JsonElement item in doc.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object)
+                {
+                    ParseXrayConfigObject(item, subscriptionId, result);
+                }
+            }
+        }
+        else if (doc.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            ParseXrayConfigObject(doc.RootElement, subscriptionId, result);
         }
 
-        foreach (JsonElement item in doc.RootElement.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object) continue;
-            string? remarks = item.TryGetProperty("remarks", out JsonElement remEl) && remEl.ValueKind == JsonValueKind.String
-                ? remEl.GetString()
-                : null;
+        return result;
+    }
 
-            if (!item.TryGetProperty("outbounds", out JsonElement outboundsEl) || outboundsEl.ValueKind != JsonValueKind.Array)
+    private static void ParseXrayConfigObject(JsonElement item, string subscriptionId, List<ProxyProfile> result)
+    {
+        string? rootRemarks = GetJsonString(item, "remarks");
+
+        if (!item.TryGetProperty("outbounds", out JsonElement outboundsEl) || outboundsEl.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (JsonElement ob in outboundsEl.EnumerateArray())
+        {
+            if (ob.ValueKind != JsonValueKind.Object) continue;
+
+            string? protoStr = GetJsonString(ob, "protocol");
+            ProfileProtocol? protocol = protoStr?.Trim().ToLowerInvariant() switch
+            {
+                "vless" => ProfileProtocol.VLess,
+                "vmess" => ProfileProtocol.VMess,
+                "trojan" => ProfileProtocol.Trojan,
+                "shadowsocks" => ProfileProtocol.Shadowsocks,
+                "http" => ProfileProtocol.Http,
+                "https" => ProfileProtocol.Https,
+                "socks" or "socks5" => ProfileProtocol.Socks5,
+                _ => null
+            };
+            if (protocol == null) continue;
+
+            if (!ob.TryGetProperty("settings", out JsonElement settingsEl) || settingsEl.ValueKind != JsonValueKind.Object)
             {
                 continue;
             }
 
-            foreach (JsonElement ob in outboundsEl.EnumerateArray())
+            string? obRemarks = GetJsonString(ob, "remarks");
+            string? obTag = GetJsonString(ob, "tag");
+            string? baseName = !string.IsNullOrWhiteSpace(obRemarks)
+                ? obRemarks!.Trim()
+                : (!string.IsNullOrWhiteSpace(rootRemarks)
+                    ? rootRemarks!.Trim()
+                    : (!string.IsNullOrWhiteSpace(obTag) && !obTag!.Equals("proxy", StringComparison.OrdinalIgnoreCase)
+                        ? obTag.Trim()
+                        : null));
+
+            StreamTransportSettings? transport = null;
+            JsonElement? streamElement = ob.TryGetProperty("streamSettings", out JsonElement streamEl) && streamEl.ValueKind == JsonValueKind.Object
+                ? streamEl
+                : null;
+            if (streamElement.HasValue)
             {
-                if (ob.ValueKind != JsonValueKind.Object) continue;
-                string? protoStr = ob.TryGetProperty("protocol", out JsonElement pEl) && pEl.ValueKind == JsonValueKind.String
-                    ? pEl.GetString()
+                transport = ParseXrayStreamTransport(streamElement.Value);
+            }
+
+            var endpoints = ExtractXrayEndpoints(protocol.Value, settingsEl);
+            foreach (XrayOutboundEndpoint ep in endpoints)
+            {
+                if (string.IsNullOrWhiteSpace(ep.Host) || ep.Port <= 0 || ep.Port > 65535) continue;
+
+                StreamSecuritySettings? security = streamElement.HasValue
+                    ? ParseXrayStreamSecurity(streamElement.Value, ep.Host)
                     : null;
 
-                ProfileProtocol? protocol = protoStr?.ToLowerInvariant() switch
-                {
-                    "vless" => ProfileProtocol.VLess,
-                    "vmess" => ProfileProtocol.VMess,
-                    "trojan" => ProfileProtocol.Trojan,
-                    "shadowsocks" => ProfileProtocol.Shadowsocks,
-                    _ => null
-                };
-                if (protocol == null) continue;
+                ProfileProtocol effectiveProtocol = protocol.Value == ProfileProtocol.Http
+                    && security?.Kind is StreamSecurityKind.Tls
+                    ? ProfileProtocol.Https
+                    : protocol.Value;
 
-                if (!ob.TryGetProperty("settings", out JsonElement settingsEl) || settingsEl.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                string? host = settingsEl.TryGetProperty("address", out JsonElement addrEl) && addrEl.ValueKind == JsonValueKind.String
-                    ? addrEl.GetString()
-                    : null;
-                int port = settingsEl.TryGetProperty("port", out JsonElement portEl) && portEl.ValueKind == JsonValueKind.Number
-                    ? portEl.GetInt32()
-                    : 0;
-
-                if (string.IsNullOrWhiteSpace(host) || port <= 0 || port > 65535) continue;
-
-                string? password = GetJsonString(settingsEl, "id") ?? GetJsonString(settingsEl, "password");
-                string? encryption = GetJsonString(settingsEl, "encryption") ?? GetJsonString(settingsEl, "method");
-                string? flow = GetJsonString(settingsEl, "flow");
-
-                StreamTransportSettings? transport = null;
-                StreamSecuritySettings? security = null;
-                if (ob.TryGetProperty("streamSettings", out JsonElement streamEl) && streamEl.ValueKind == JsonValueKind.Object)
-                {
-                    transport = ParseXrayStreamTransport(streamEl);
-                    security = ParseXrayStreamSecurity(streamEl, host!);
-                }
-
-                string name = !string.IsNullOrWhiteSpace(remarks) ? remarks!.Trim() : $"{host}:{port}";
-                string stableKey = $"{subscriptionId}:{protocol}:{host}:{port}:{name}";
-                string profileId = $"sub-{Guid.NewGuid().ToString("N")[..8]}";
+                string name = baseName ?? $"{ep.Host}:{ep.Port}";
+                string stableKey = ShareLinkParser.BuildStableKey(subscriptionId, effectiveProtocol, ep.Host, ep.Port, name);
 
                 result.Add(new ProxyProfile(
-                    ProfileId: profileId,
+                    ProfileId: $"sub-{Guid.NewGuid().ToString("N")[..8]}",
                     Name: name,
-                    Protocol: protocol.Value,
-                    Host: host!.Trim(),
-                    Port: port,
+                    Protocol: effectiveProtocol,
+                    Host: ep.Host,
+                    Port: ep.Port,
                     IsEnabled: true,
-                    Password: password,
-                    Encryption: encryption,
-                    Flow: flow,
-                    UseTls: security?.Kind is StreamSecurityKind.Tls or StreamSecurityKind.Reality,
+                    Username: ep.Username,
+                    Password: ep.Password,
+                    Encryption: ep.Encryption,
+                    Flow: ep.Flow,
+                    AlterId: ep.AlterId,
+                    UdpOverTcp: ep.UdpOverTcp,
+                    UseTls: effectiveProtocol == ProfileProtocol.Https || security?.Kind is StreamSecurityKind.Tls or StreamSecurityKind.Reality,
                     Transport: transport,
                     Security: security,
                     SubscriptionId: subscriptionId,
                     StableSourceKey: stableKey));
-                break; // One primary profile per Xray config entry
             }
         }
+    }
 
-        return result;
+    private sealed record XrayOutboundEndpoint(
+        string Host,
+        int Port,
+        string? Username,
+        string? Password,
+        string? Encryption,
+        string? Flow,
+        int AlterId,
+        bool UdpOverTcp);
+
+    private static List<XrayOutboundEndpoint> ExtractXrayEndpoints(ProfileProtocol protocol, JsonElement settingsEl)
+    {
+        var endpoints = new List<XrayOutboundEndpoint>();
+
+        if (settingsEl.TryGetProperty("vnext", out JsonElement vnextEl) && vnextEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement node in vnextEl.EnumerateArray())
+            {
+                if (node.ValueKind != JsonValueKind.Object) continue;
+                string host = (GetJsonString(node, "address") ?? string.Empty).Trim();
+                int port = GetJsonInt(node, "port");
+
+                JsonElement? userEl = null;
+                if (node.TryGetProperty("users", out JsonElement usersEl) && usersEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement u in usersEl.EnumerateArray())
+                    {
+                        if (u.ValueKind == JsonValueKind.Object)
+                        {
+                            userEl = u;
+                            break;
+                        }
+                    }
+                }
+
+                string? password = userEl.HasValue
+                    ? (GetJsonString(userEl.Value, "id") ?? GetJsonString(userEl.Value, "password"))
+                    : (GetJsonString(node, "id") ?? GetJsonString(node, "password"));
+                string? encryption = userEl.HasValue
+                    ? (GetJsonString(userEl.Value, "encryption") ?? GetJsonString(userEl.Value, "security"))
+                    : GetJsonString(node, "encryption");
+                string? flow = userEl.HasValue ? GetJsonString(userEl.Value, "flow") : GetJsonString(node, "flow");
+                int alterId = userEl.HasValue ? GetJsonInt(userEl.Value, "alterId") : GetJsonInt(node, "alterId");
+
+                endpoints.Add(new XrayOutboundEndpoint(host, port, null, password, encryption, flow, alterId, false));
+            }
+
+            return endpoints;
+        }
+
+        if (settingsEl.TryGetProperty("servers", out JsonElement serversEl) && serversEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (JsonElement srv in serversEl.EnumerateArray())
+            {
+                if (srv.ValueKind != JsonValueKind.Object) continue;
+                string host = (GetJsonString(srv, "address") ?? string.Empty).Trim();
+                int port = GetJsonInt(srv, "port");
+
+                string? username = GetJsonString(srv, "user") ?? GetJsonString(srv, "username");
+                string? password = GetJsonString(srv, "password") ?? GetJsonString(srv, "pass");
+                if (srv.TryGetProperty("users", out JsonElement usersEl) && usersEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement u in usersEl.EnumerateArray())
+                    {
+                        if (u.ValueKind != JsonValueKind.Object) continue;
+                        username ??= GetJsonString(u, "user") ?? GetJsonString(u, "username");
+                        password ??= GetJsonString(u, "pass") ?? GetJsonString(u, "password");
+                        break;
+                    }
+                }
+
+                string? method = GetJsonString(srv, "method") ?? GetJsonString(srv, "encryption");
+                string? flow = GetJsonString(srv, "flow");
+                bool uot = GetJsonBool(srv, "uot");
+
+                endpoints.Add(new XrayOutboundEndpoint(host, port, username, password, method, flow, 0, uot));
+            }
+
+            return endpoints;
+        }
+
+        // Flat settings schema fallback (custom 3x-ui / Happ compact JSON)
+        string flatHost = (GetJsonString(settingsEl, "address") ?? string.Empty).Trim();
+        int flatPort = GetJsonInt(settingsEl, "port");
+        if (!string.IsNullOrWhiteSpace(flatHost) && flatPort > 0)
+        {
+            string? username = GetJsonString(settingsEl, "user") ?? GetJsonString(settingsEl, "username");
+            string? password = GetJsonString(settingsEl, "id") ?? GetJsonString(settingsEl, "password") ?? GetJsonString(settingsEl, "pass");
+            string? encryption = GetJsonString(settingsEl, "encryption") ?? GetJsonString(settingsEl, "method");
+            string? flow = GetJsonString(settingsEl, "flow");
+            int alterId = GetJsonInt(settingsEl, "alterId");
+            bool uot = GetJsonBool(settingsEl, "uot");
+            endpoints.Add(new XrayOutboundEndpoint(flatHost, flatPort, username, password, encryption, flow, alterId, uot));
+        }
+
+        return endpoints;
     }
 
     private static string? GetJsonString(JsonElement obj, string propertyName)
@@ -284,6 +404,40 @@ public static class SubscriptionImporter
         return obj.TryGetProperty(propertyName, out JsonElement el) && el.ValueKind == JsonValueKind.String
             ? el.GetString()
             : null;
+    }
+
+    private static int GetJsonInt(JsonElement obj, string propertyName)
+    {
+        if (!obj.TryGetProperty(propertyName, out JsonElement el)) return 0;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int val)) return val;
+        if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), out int parsed)) return parsed;
+        return 0;
+    }
+
+    private static bool GetJsonBool(JsonElement obj, string propertyName)
+    {
+        if (!obj.TryGetProperty(propertyName, out JsonElement el)) return false;
+        if (el.ValueKind == JsonValueKind.True) return true;
+        if (el.ValueKind == JsonValueKind.String && bool.TryParse(el.GetString(), out bool b)) return b;
+        return false;
+    }
+
+    private static string? GetFirstJsonArrayString(JsonElement obj, string propertyName)
+    {
+        if (!obj.TryGetProperty(propertyName, out JsonElement el) || el.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (JsonElement item in el.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                string? s = item.GetString();
+                if (!string.IsNullOrWhiteSpace(s)) return s;
+            }
+        }
+        return null;
     }
 
     private static StreamTransportSettings? ParseXrayStreamTransport(JsonElement streamEl)
@@ -351,10 +505,10 @@ public static class SubscriptionImporter
         {
             return new StreamSecuritySettings(
                 Kind: StreamSecurityKind.Reality,
-                ServerName: GetJsonString(real, "serverName") ?? fallbackHost,
+                ServerName: GetJsonString(real, "serverName") ?? GetFirstJsonArrayString(real, "serverNames") ?? fallbackHost,
                 Fingerprint: GetJsonString(real, "fingerprint"),
                 PublicKey: GetJsonString(real, "publicKey"),
-                ShortId: GetJsonString(real, "shortId"),
+                ShortId: GetJsonString(real, "shortId") ?? GetFirstJsonArrayString(real, "shortIds"),
                 SpiderX: GetJsonString(real, "spiderX"));
         }
 

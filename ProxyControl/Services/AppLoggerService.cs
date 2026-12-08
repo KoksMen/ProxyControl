@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using ProxyControl.Diagnostics;
 
 namespace ProxyControl.Services
 {
@@ -44,6 +45,7 @@ namespace ProxyControl.Services
         private readonly Channel<LogEntry> _logChannel;
         private readonly string _logFilePath;
         private readonly object _uiLock = new object();
+        private readonly Task _writerTask;
 
         public ObservableCollection<LogEntry> LogEntries { get; } = new ObservableCollection<LogEntry>();
 
@@ -51,15 +53,25 @@ namespace ProxyControl.Services
         public LogLevel MinLevel { get; set; } = LogLevel.Debug;
 
         private AppLoggerService()
+            : this(GetDefaultLogsDir(), emitStartupEntry: true, runMaintenance: true)
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var logsDir = Path.Combine(appData, "ProxyManagerApp", "Logs");
+        }
+
+        internal AppLoggerService(string logsDir, bool emitStartupEntry = false)
+            : this(logsDir, emitStartupEntry, runMaintenance: false)
+        {
+        }
+
+        private AppLoggerService(string logsDir, bool emitStartupEntry, bool runMaintenance)
+        {
             if (!Directory.Exists(logsDir)) Directory.CreateDirectory(logsDir);
 
-            var oldLogsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
-            MigrateLegacyLogs(oldLogsDir, logsDir);
-
-            Task.Run(() => CleanupOldLogs(logsDir, 30));
+            if (runMaintenance)
+            {
+                var oldLogsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
+                MigrateLegacyLogs(oldLogsDir, logsDir);
+                Task.Run(() => CleanupOldLogs(logsDir, 30));
+            }
 
             _logFilePath = Path.Combine(logsDir, $"app_{DateTime.Now:yyyy-MM-dd}.log");
 
@@ -69,10 +81,19 @@ namespace ProxyControl.Services
                 SingleWriter = false,
                 FullMode = BoundedChannelFullMode.DropOldest
             });
-            Task.Run(ProcessLogQueue);
+            _writerTask = Task.Run(ProcessLogQueue);
 
-            // Log startup
-            Info("App", "ProxyControl started");
+            if (emitStartupEntry)
+            {
+                // Log startup
+                Info("App", "ProxyControl started");
+            }
+        }
+
+        private static string GetDefaultLogsDir()
+        {
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(appData, "ProxyManagerApp", "Logs");
         }
 
         public void Debug(string source, string message) => Log(LogLevel.Debug, source, message);
@@ -89,10 +110,16 @@ namespace ProxyControl.Services
                 Timestamp = DateTime.Now,
                 Level = level,
                 Source = source,
-                Message = message
+                Message = SecretSanitizer.Sanitize(message)
             };
 
             _logChannel.Writer.TryWrite(entry);
+        }
+
+        internal Task StopAndFlushAsync()
+        {
+            _logChannel.Writer.TryComplete();
+            return _writerTask;
         }
 
         private async Task ProcessLogQueue()
@@ -110,17 +137,15 @@ namespace ProxyControl.Services
                         wroteAny = true;
 
                         // Update UI (throttled)
-                        Application.Current?.Dispatcher?.BeginInvoke(DispatcherPriority.Background, () =>
+                        var dispatcher = Application.Current?.Dispatcher;
+                        if (dispatcher != null)
                         {
-                            lock (_uiLock)
-                            {
-                                LogEntries.Add(entry);
-                                while (LogEntries.Count > MaxLogEntries)
-                                {
-                                    LogEntries.RemoveAt(0);
-                                }
-                            }
-                        });
+                            _ = dispatcher.BeginInvoke(DispatcherPriority.Background, () => AddEntryToUiCollection(entry));
+                        }
+                        else
+                        {
+                            AddEntryToUiCollection(entry);
+                        }
                     }
 
                     if (wroteAny)
@@ -132,6 +157,18 @@ namespace ProxyControl.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"AppLogger error: {ex.Message}");
+            }
+        }
+
+        private void AddEntryToUiCollection(LogEntry entry)
+        {
+            lock (_uiLock)
+            {
+                LogEntries.Add(entry);
+                while (LogEntries.Count > MaxLogEntries)
+                {
+                    LogEntries.RemoveAt(0);
+                }
             }
         }
 

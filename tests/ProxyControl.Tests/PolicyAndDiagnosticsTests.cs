@@ -257,4 +257,75 @@ public sealed class PolicyAndDiagnosticsTests
         Assert.DoesNotContain("https://sub.invalid/secret", clean);
         Assert.Contains("***REDACTED***", clean);
     }
+
+    [Fact]
+    public void SecretSanitizer_MaskSubscriptionUrl_Redacts_Custom3xUiPaths_And_Query()
+    {
+        string maskedCustom = SecretSanitizer.MaskSubscriptionUrl("https://panel.example.com:2096/custom3xui/my-secret-token?flag=1#frag");
+        Assert.Equal("https://panel.example.com:2096/***REDACTED***", maskedCustom);
+
+        string maskedDefaultPort = SecretSanitizer.MaskSubscriptionUrl("https://user:pass@sub.example.com/weird-path/abc123");
+        Assert.Equal("https://sub.example.com/***REDACTED***", maskedDefaultPort);
+        Assert.DoesNotContain("my-secret-token", maskedCustom);
+        Assert.DoesNotContain("abc123", maskedDefaultPort);
+        Assert.DoesNotContain("user", maskedDefaultPort);
+    }
+
+    [Fact]
+    public void SecretSanitizer_Redacts_BareUuids_And_ExpandedRealityJsonAndKeyValueFields()
+    {
+        string raw = """
+            Connected with bare uuid 550e8400-e29b-41d4-a716-446655440000 on node
+            {"id":"node-secret-id","spiderX":"/secret-spx","spider_x":"/secret-spx2","url":"https://panel.invalid/custom/tok","pbk":"JSON_PBK","sid":"JSON_SID","spx":"/json-spx"}
+            uuid=KV_UUID_SECRET publicKey=KV_PUB_KEY privateKey:KV_PRIV_KEY shortId=KV_SID spx=/kv-spx spiderX=/kv-spider
+            """;
+
+        string clean = SecretSanitizer.Sanitize(raw);
+
+        Assert.DoesNotContain("550e8400-e29b-41d4-a716-446655440000", clean);
+        Assert.DoesNotContain("node-secret-id", clean);
+        Assert.DoesNotContain("/secret-spx", clean);
+        Assert.DoesNotContain("/secret-spx2", clean);
+        Assert.DoesNotContain("https://panel.invalid/custom/tok", clean);
+        Assert.DoesNotContain("JSON_PBK", clean);
+        Assert.DoesNotContain("JSON_SID", clean);
+        Assert.DoesNotContain("/json-spx", clean);
+        Assert.DoesNotContain("KV_UUID_SECRET", clean);
+        Assert.DoesNotContain("KV_PUB_KEY", clean);
+        Assert.DoesNotContain("KV_PRIV_KEY", clean);
+        Assert.DoesNotContain("KV_SID", clean);
+        Assert.DoesNotContain("/kv-spx", clean);
+        Assert.DoesNotContain("/kv-spider", clean);
+    }
+
+    [Fact]
+    public async Task AppLoggerService_Sanitizes_Secrets_Before_LogEntries_And_Disk()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-logger-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var logger = new ProxyControl.Services.AppLoggerService(tempDir, emitStartupEntry: false);
+            logger.Info("Test", "Failed vless://550e8400-e29b-41d4-a716-446655440000@1.2.3.4:443?pbk=SECRET_PBK_999&sid=ab12 and password=TOP_SECRET_PASS");
+            await logger.StopAndFlushAsync();
+
+            Assert.Single(logger.LogEntries);
+            string uiMsg = logger.LogEntries[0].Message;
+            Assert.DoesNotContain("550e8400-e29b-41d4-a716-446655440000", uiMsg);
+            Assert.DoesNotContain("SECRET_PBK_999", uiMsg);
+            Assert.DoesNotContain("TOP_SECRET_PASS", uiMsg);
+            Assert.Contains("***REDACTED***", uiMsg);
+
+            string logFile = Directory.GetFiles(tempDir, "app_*.log").Single();
+            string diskText = await File.ReadAllTextAsync(logFile);
+            Assert.DoesNotContain("550e8400-e29b-41d4-a716-446655440000", diskText);
+            Assert.DoesNotContain("SECRET_PBK_999", diskText);
+            Assert.DoesNotContain("TOP_SECRET_PASS", diskText);
+            Assert.Contains("***REDACTED***", diskText);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
 }

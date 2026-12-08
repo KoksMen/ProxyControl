@@ -125,7 +125,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 SubscriptionId = sub.SubscriptionId,
                 Name = string.IsNullOrWhiteSpace(sub.Name) ? "Subscription" : sub.Name,
                 Url = sub.Url,
-                MaskedUrl = SecretSanitizer.Sanitize(sub.Url),
+                MaskedUrl = SecretSanitizer.MaskSubscriptionUrl(sub.Url),
                 LastUpdatedText = sub.LastSuccessfulUpdateUtc.HasValue
                     ? $"Updated {sub.LastSuccessfulUpdateUtc.Value.ToLocalTime():HH:mm}"
                     : "Not yet updated",
@@ -149,24 +149,38 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
     }
 
+    private static bool TryValidateSubscriptionUrl(string? rawInput, out Uri? uri, out string? errorMessage)
+    {
+        uri = null;
+        string rawUrl = (rawInput ?? string.Empty).Trim();
+        if (rawUrl.StartsWith("happ://crypt", StringComparison.OrdinalIgnoreCase))
+        {
+            errorMessage = "Encrypted happ://crypt5/ links cannot be decrypted without Happ's proprietary key. Please paste the https:// subscription URL.";
+            return false;
+        }
+
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            errorMessage = "Subscription URL must be a valid http:// or https:// address.";
+            return false;
+        }
+
+        errorMessage = null;
+        return true;
+    }
+
     public async Task AddSubscriptionAsync()
     {
         string rawUrl = (SubscriptionUrlInput ?? string.Empty).Trim();
-        if (rawUrl.StartsWith("happ://crypt", StringComparison.OrdinalIgnoreCase))
+        if (!TryValidateSubscriptionUrl(rawUrl, out Uri? uri, out string? validationError) || uri == null)
         {
-            StatusMessage = "Encrypted happ://crypt5/ links cannot be decrypted without Happ's proprietary key. Please paste the https:// subscription URL.";
+            StatusMessage = validationError;
             return;
         }
 
-        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-        {
-            StatusMessage = "Subscription URL must be a valid http:// or https:// address.";
-            return;
-        }
-
-        string name = string.IsNullOrWhiteSpace(SubscriptionNameInput)
-            ? uri.Host
+        string requestedName = string.IsNullOrWhiteSpace(SubscriptionNameInput)
+            ? string.Empty
             : SubscriptionNameInput.Trim();
 
         IsBusy = true;
@@ -174,7 +188,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         try
         {
             CoordinatorActionResultDto res = await _coordinator.AddAndFetchSubscriptionUrlAsync(
-                new AddSubscriptionUrlRequestDto { Name = name, Url = rawUrl });
+                new AddSubscriptionUrlRequestDto { Name = requestedName, Url = rawUrl });
 
             if (!res.Success)
             {
@@ -188,9 +202,14 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 NotifyIfConflicts(res.State);
             }
 
+            string resolvedName = !string.IsNullOrWhiteSpace(requestedName)
+                ? requestedName
+                : (Subscriptions.FirstOrDefault(s => string.Equals(s.Url, rawUrl, StringComparison.OrdinalIgnoreCase))?.Name
+                    ?? uri.Host);
+
             SubscriptionUrlInput = string.Empty;
             SubscriptionNameInput = string.Empty;
-            StatusMessage = $"Subscription '{name}' updated.";
+            StatusMessage = $"Subscription '{resolvedName}' updated.";
         }
         catch (Exception ex)
         {
@@ -202,9 +221,9 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task RefreshSubscriptionAsync(SubscriptionGroupItem item)
+    public async Task<bool> RefreshSubscriptionAsync(SubscriptionGroupItem item)
     {
-        if (item == null || IsBusy) return;
+        if (item == null || IsBusy) return false;
         IsBusy = true;
         StatusMessage = $"Refreshing '{item.Name}'...";
         try
@@ -215,7 +234,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             if (!res.Success)
             {
                 StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? "Refresh failed; existing servers preserved.");
-                return;
+                return false;
             }
 
             if (res.State != null)
@@ -225,10 +244,12 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             }
 
             StatusMessage = $"Refreshed '{item.Name}'.";
+            return true;
         }
         catch (Exception ex)
         {
             StatusMessage = SecretSanitizer.Sanitize($"Refresh error: {ex.Message}");
+            return false;
         }
         finally
         {
@@ -362,8 +383,10 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 updatedDraft = TransitionReferencingRulesToConflictBlock(updatedDraft, new[] { profileId });
             }
 
-            await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
-            ApplyState(new PolicyStateEnvelopeDto { DraftPolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            PolicyStateEnvelopeDto savedState = await _coordinator.SaveDraftAsync(
+                new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(savedState);
+            NotifyIfConflicts(savedState);
         }
         finally
         {
@@ -371,26 +394,36 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task UpdateSubscriptionAsync(string subscriptionId, string newName, string newUrl)
+    public async Task<bool> UpdateSubscriptionAsync(string subscriptionId, string newName, string newUrl)
     {
-        if (string.IsNullOrWhiteSpace(subscriptionId) || IsBusy) return;
+        if (string.IsNullOrWhiteSpace(subscriptionId) || IsBusy) return false;
+        string trimmedUrl = (newUrl ?? string.Empty).Trim();
+        if (!TryValidateSubscriptionUrl(trimmedUrl, out _, out string? validationError))
+        {
+            StatusMessage = validationError;
+            return false;
+        }
+
         IsBusy = true;
         try
         {
             PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync();
-            if (string.IsNullOrWhiteSpace(state.DraftPolicyJson)) return;
+            if (string.IsNullOrWhiteSpace(state.DraftPolicyJson)) return false;
             PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson, JsonOpts);
-            if (draft == null) return;
+            if (draft == null) return false;
 
             var updatedSubs = (draft.Subscriptions ?? Array.Empty<SubscriptionSource>())
                 .Select(s => string.Equals(s.SubscriptionId, subscriptionId, StringComparison.OrdinalIgnoreCase)
-                    ? s with { Name = string.IsNullOrWhiteSpace(newName) ? s.Name : newName.Trim(), Url = string.IsNullOrWhiteSpace(newUrl) ? s.Url : newUrl.Trim() }
+                    ? s with { Name = string.IsNullOrWhiteSpace(newName) ? s.Name : newName.Trim(), Url = trimmedUrl }
                     : s)
                 .ToArray();
 
             PolicyDocument updatedDraft = draft with { Subscriptions = updatedSubs };
-            await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
-            ApplyState(new PolicyStateEnvelopeDto { DraftPolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            PolicyStateEnvelopeDto savedState = await _coordinator.SaveDraftAsync(
+                new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(savedState);
+            NotifyIfConflicts(savedState);
+            return true;
         }
         finally
         {
@@ -424,8 +457,10 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 .ToArray();
 
             PolicyDocument updatedDraft = draft with { Profiles = updatedProfiles };
-            await _coordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
-            ApplyState(new PolicyStateEnvelopeDto { DraftPolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            PolicyStateEnvelopeDto savedState = await _coordinator.SaveDraftAsync(
+                new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            ApplyState(savedState);
+            NotifyIfConflicts(savedState);
         }
         finally
         {
@@ -439,13 +474,21 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         if (ids.Count == 0) return draft;
 
         int affectedCount = 0;
+        bool defaultProxyAffected = !string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId)
+            && ids.Contains(draft.DefaultProxyProfileId);
+
+        bool IsAffectedDecision(RouteDecision? decision) =>
+            decision?.Action == RouteAction.Proxy
+            && ((decision.ProfileId != null && ids.Contains(decision.ProfileId))
+                || (string.IsNullOrWhiteSpace(decision.ProfileId) && defaultProxyAffected));
+
         var updatedGroups = (draft.Groups ?? Array.Empty<PolicyGroup>())
             .Select(g =>
             {
-                if (g.DefaultRoute?.ProfileId != null && ids.Contains(g.DefaultRoute.ProfileId))
+                if (IsAffectedDecision(g.DefaultRoute))
                 {
                     affectedCount++;
-                    return g with { DefaultRoute = new RouteDecision(RouteAction.Block, null) };
+                    return g with { DefaultRoute = new RouteDecision(RouteAction.Block, null, g.DefaultRoute!.LanOnly) };
                 }
                 return g;
             })
@@ -454,21 +497,51 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         var updatedApps = (draft.Apps ?? Array.Empty<AppPolicyEntry>())
             .Select(a =>
             {
-                if (a.DefaultRoute?.ProfileId != null && ids.Contains(a.DefaultRoute.ProfileId))
+                if (IsAffectedDecision(a.DefaultRoute))
                 {
                     affectedCount++;
-                    return a with { DefaultRoute = new RouteDecision(RouteAction.Block, null) };
+                    return a with { DefaultRoute = new RouteDecision(RouteAction.Block, null, a.DefaultRoute!.LanOnly) };
                 }
                 return a;
             })
             .ToArray();
 
-        if (affectedCount > 0)
+        var updatedRules = (draft.Rules ?? Array.Empty<PolicyRule>())
+            .Select(r =>
+            {
+                if (r.IsEnabled && IsAffectedDecision(r.Decision))
+                {
+                    affectedCount++;
+                    return r with { Decision = new RouteDecision(RouteAction.Block, null, r.Decision.LanOnly) };
+                }
+                return r;
+            })
+            .ToArray();
+
+        RouteDecision? nextGlobalDefault = IsAffectedDecision(draft.GlobalDefaultRoute)
+            ? new RouteDecision(RouteAction.Block, null, draft.GlobalDefaultRoute!.LanOnly)
+            : draft.GlobalDefaultRoute;
+        if (nextGlobalDefault != draft.GlobalDefaultRoute)
         {
-            NotificationRequested?.Invoke($"Rule(s) transitioned to Conflict (Block): {affectedCount} rule(s) referenced an unpinned or removed subscription server.");
+            affectedCount++;
         }
 
-        return draft with { Groups = updatedGroups, Apps = updatedApps };
+        string? nextDefaultProxyId = defaultProxyAffected ? null : draft.DefaultProxyProfileId;
+
+        if (affectedCount > 0 || defaultProxyAffected)
+        {
+            int reportedCount = affectedCount > 0 ? affectedCount : 1;
+            NotificationRequested?.Invoke($"Rule(s) transitioned to Conflict (Block): {reportedCount} rule(s) referenced an unpinned or removed subscription server.");
+        }
+
+        return draft with
+        {
+            Groups = updatedGroups,
+            Apps = updatedApps,
+            Rules = updatedRules,
+            DefaultProxyProfileId = nextDefaultProxyId,
+            GlobalDefaultRoute = nextGlobalDefault
+        };
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
