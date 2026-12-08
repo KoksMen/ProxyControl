@@ -14,5 +14,6 @@
 | [06](06-rules-groups-lanonly-simulator.md) | Группы приложений, `LAN-only`, конфликты и симулятор в вкладке `RULES` v3.5.0 | `03` | `done` |
 | [07](07-firewall-ui-hosts-lifecycle-l10n.md) | Интеграция с `Firewall.Service`, журнал WFP-блокировок, защита `hosts`, жизненный цикл и `RU`/`EN` | `02`, `03`, `05` | `ready-for-agent` |
 | [08](08-portable-zip-vm-acceptance.md) | Сборка portable ZIP и живая приёмка в изолированной Windows 11 VM | `04`, `05`, `06`, `07` | `ready-for-agent` |
+| [09](09-code-audit-firewall-rules-proxy-subscriptions.md) | Аудит кода и тестов (`Firewall`, `Правила`, `Прокси`, `Подписки`) | — | `done` |
 
 *(Старые черновые тикеты `PCN-000.md`–`PCN-040.md` сохранены в этой папке для истории и заменены актуальной очередью `01`–`08` по `ADR 0005`–`0007`.)*
