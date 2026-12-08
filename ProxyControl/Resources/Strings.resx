@@ -81,4 +81,20 @@
   <data name="Loc_Settings_AskWfpOnExit" xml:space="preserve"><value>Ask WFP behavior on Exit</value></data>
   <data name="Loc_Settings_KeepWfpOnExit" xml:space="preserve"><value>Keep WFP rules on Exit</value></data>
   <data name="Loc_Settings_FullCleanup" xml:space="preserve"><value>Full Cleanup</value></data>
+  <data name="Loc_Cleanup_ConfirmTitle" xml:space="preserve"><value>Full Cleanup</value></data>
+  <data name="Loc_Cleanup_ConfirmMessage" xml:space="preserve"><value>Stop proxy/DNS/TUN, remove all WFP firewall rules and TUN adapters, restore WinINet, DNS, and hosts baseline, and remove ProxyControl.Firewall.Service?</value></data>
+  <data name="Loc_Cleanup_DoneTitle" xml:space="preserve"><value>Firewall</value></data>
+  <data name="Loc_Cleanup_DoneMessage" xml:space="preserve"><value>Full cleanup completed</value></data>
+  <data name="Loc_Cleanup_ErrorTitle" xml:space="preserve"><value>Cleanup Error</value></data>
+  <data name="Loc_Cleanup_RemovedStatus" xml:space="preserve"><value>Removed</value></data>
+  <data name="Loc_Exit_PromptTitle" xml:space="preserve"><value>ProxyControl Exit</value></data>
+  <data name="Loc_Exit_PromptMessage" xml:space="preserve"><value>Keep WFP firewall rules active after exiting ProxyControl?
+
+Yes = Keep WFP rules
+No = Remove WFP rules
+Cancel = Stay running</value></data>
+  <data name="RulesNext_ApplySuccess" xml:space="preserve"><value>Policy rules applied.</value></data>
+  <data name="RulesNext_ApplyFailed" xml:space="preserve"><value>Failed to apply policy rules.</value></data>
+  <data name="RulesNext_PendingDefaultSummary" xml:space="preserve"><value>Pending Direct/Proxy rule changes require restart.</value></data>
+  <data name="RulesNext_OperationFailedPrefix" xml:space="preserve"><value>Rules operation failed</value></data>
 </root>

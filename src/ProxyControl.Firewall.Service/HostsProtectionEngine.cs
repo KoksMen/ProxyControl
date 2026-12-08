@@ -144,14 +144,7 @@ public sealed class HostsProtectionEngine : IDisposable
 
             string tmp = _baselineBackupPath + ".tmp";
             File.Copy(_hostsFilePath, tmp, overwrite: true);
-            if (File.Exists(_baselineBackupPath))
-            {
-                ReplaceWithRetry(tmp, _baselineBackupPath, null, ignoreMetadataErrors: true);
-            }
-            else
-            {
-                File.Move(tmp, _baselineBackupPath);
-            }
+            AtomicMoveOrReplace(tmp, _baselineBackupPath, null);
 
             _baselineSha256 = ComputeSha256Safe(_baselineBackupPath);
             _lastObservedSha256 = _baselineSha256;
@@ -279,8 +272,12 @@ public sealed class HostsProtectionEngine : IDisposable
 
             if (_watcher != null)
             {
-                try { _watcher.EnableRaisingEvents = false; } catch { }
-                try { _watcher.Dispose(); } catch { }
+                try { _watcher.EnableRaisingEvents = false; }
+                catch (Exception disableEx) { RecordHistory("WatcherWarning", $"Failed to stop hosts watcher: {disableEx.Message}"); }
+
+                try { _watcher.Dispose(); }
+                catch (Exception disposeEx) { RecordHistory("WatcherWarning", $"Failed to dispose hosts watcher: {disposeEx.Message}"); }
+
                 _watcher = null;
             }
 
@@ -359,9 +356,22 @@ public sealed class HostsProtectionEngine : IDisposable
             FileAttributes attrs = File.GetAttributes(path);
             return (attrs & FileAttributes.ReparsePoint) != 0;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            // Fail-closed: treat unreadable file attributes as unsafe rather than silently allowing replacement.
+            return true;
+        }
+    }
+
+    private static void AtomicMoveOrReplace(string tempPath, string targetPath, string? backupPath)
+    {
+        if (File.Exists(targetPath))
+        {
+            ReplaceWithRetry(tempPath, targetPath, backupPath, ignoreMetadataErrors: true);
+        }
+        else
+        {
+            File.Move(tempPath, targetPath);
         }
     }
 
@@ -419,14 +429,7 @@ public sealed class HostsProtectionEngine : IDisposable
         string tmp = policyFilePath + ".tmp";
         string json = JsonSerializer.Serialize(new PersistedHostsPolicy { Policy = policy }, IpcFraming.JsonOptions);
         File.WriteAllText(tmp, json);
-        if (File.Exists(policyFilePath))
-        {
-            ReplaceWithRetry(tmp, policyFilePath, null, ignoreMetadataErrors: true);
-        }
-        else
-        {
-            File.Move(tmp, policyFilePath);
-        }
+        AtomicMoveOrReplace(tmp, policyFilePath, null);
     }
 
     private void RecordHistory(string action, string details)

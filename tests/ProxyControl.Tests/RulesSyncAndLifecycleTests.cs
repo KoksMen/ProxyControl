@@ -310,8 +310,9 @@ public sealed class RulesSyncAndLifecycleTests
                 Assert.True(lifecycleOps.RestoreDnsCalls >= 1);
                 Assert.True(lifecycleOps.DisableSafetyNetCalls >= 1);
                 Assert.True(lifecycleOps.StopOrphanedCalls >= 1);
-                Assert.Contains(lifecycleOps.ScCommands, c => c.Contains("stop ProxyControl.Firewall.Service", StringComparison.OrdinalIgnoreCase));
-                Assert.Contains(lifecycleOps.ScCommands, c => c.Contains("delete ProxyControl.Firewall.Service", StringComparison.OrdinalIgnoreCase));
+                Assert.Equal(1, lifecycleOps.RemoveTunAdaptersCalls);
+                Assert.Equal(1, lifecycleOps.CleanupFirewallServiceCalls);
+                Assert.Equal(0, lifecycleOps.RestoreHostsFallbackCalls);
             }
             finally
             {
@@ -320,8 +321,44 @@ public sealed class RulesSyncAndLifecycleTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            CleanupTempDir(tempDir);
         }
+    }
+
+    [Fact]
+    public async Task FullFirewallCleanupAsync_FallsBackToOfflineHostsRestore_WhenIpcUnavailable()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-fullcleanup-offline-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty()) { ReturnNullOnRestoreHosts = true };
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var lifecycleOps = new FakeLifecycleSystemOperations { IsAdministrator = true };
+            var vm = new MainViewModel(coord, settingsSvc, lifecycleOps, skipStartupSideEffects: true);
+
+            try
+            {
+                await vm.ExecuteFullFirewallCleanupAsync();
+                Assert.Equal(1, lifecycleOps.RestoreHostsFallbackCalls);
+                Assert.Equal(1, lifecycleOps.CleanupFirewallServiceCalls);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            CleanupTempDir(tempDir);
+        }
+    }
+
+    private static void CleanupTempDir(string dir)
+    {
+        try { Directory.Delete(dir, recursive: true); }
+        catch (IOException) { /* best-effort temp cleanup */ }
+        catch (UnauthorizedAccessException) { /* best-effort temp cleanup */ }
     }
 
     [Fact]
@@ -403,8 +440,9 @@ public sealed class RulesSyncAndLifecycleTests
     private sealed class FakeLifecycleSystemOperations : ILifecycleSystemOperations
     {
         public bool IsAdministrator { get; set; } = true;
-        public List<string> ScCommands { get; } = new();
-        public List<string> CleanupExes { get; } = new();
+        public int CleanupFirewallServiceCalls { get; private set; }
+        public int RemoveTunAdaptersCalls { get; private set; }
+        public int RestoreHostsFallbackCalls { get; private set; }
         public int RestoreProxyCalls { get; private set; }
         public int RestoreDnsCalls { get; private set; }
         public int FlushDnsCalls { get; private set; }
@@ -419,16 +457,22 @@ public sealed class RulesSyncAndLifecycleTests
         public void FlushSystemDnsCache() => FlushDnsCalls++;
         public void StopOrphanedManagedProcesses() => StopOrphanedCalls++;
 
-        public Task<int> RunScAsync(string args)
+        public Task CleanupFirewallServiceAndWfpAsync()
         {
-            ScCommands.Add(args);
-            return Task.FromResult(0);
+            CleanupFirewallServiceCalls++;
+            return Task.CompletedTask;
         }
 
-        public Task<int> RunFirewallCleanupExeAsync(string exePath)
+        public Task RemoveTunAdaptersAsync()
         {
-            CleanupExes.Add(exePath);
-            return Task.FromResult(0);
+            RemoveTunAdaptersCalls++;
+            return Task.CompletedTask;
+        }
+
+        public bool RestoreHostsBaselineFallback()
+        {
+            RestoreHostsFallbackCalls++;
+            return true;
         }
 
         public MessageBoxResult ShowExitPrompt(string message, string title) => ExitPromptResult;
@@ -442,6 +486,7 @@ public sealed class RulesSyncAndLifecycleTests
         public int ApplyAndRestartCalls { get; private set; }
         public int ApplyFirewallOnlyCalls { get; private set; }
         public int RestoreHostsCalls { get; private set; }
+        public bool ReturnNullOnRestoreHosts { get; set; }
 
         public StubNetworkCoordinator(PolicyDocument initial) => CurrentDoc = initial;
 
@@ -510,7 +555,7 @@ public sealed class RulesSyncAndLifecycleTests
         public Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default)
         {
             RestoreHostsCalls++;
-            return Task.FromResult<HostsStatusDto?>(new HostsStatusDto());
+            return Task.FromResult<HostsStatusDto?>(ReturnNullOnRestoreHosts ? null : new HostsStatusDto());
         }
 
         public void Dispose() { }

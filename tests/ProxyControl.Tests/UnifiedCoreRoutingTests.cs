@@ -497,6 +497,22 @@ public sealed class UnifiedCoreRoutingTests
             Assert.Equal(TransportMode.TunOnly, draftDoc.GlobalTransportMode);
             Assert.Equal(FirewallProtectionMode.Normal, draftDoc.ProtectionMode);
             Assert.Contains(draftDoc.Rules, r => r.RuleId == "fw-oneclick-2");
+
+            // Also verify staged non-firewall Block rules (no RequiresTunnelRestart) are NOT erased from _draftPolicy
+            var withStagedUiBlock = initial with
+            {
+                ProtectionMode = FirewallProtectionMode.Normal,
+                Rules = new[]
+                {
+                    new PolicyRule("fw-oneclick-2", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct)),
+                    new PolicyRule("ui-BlackList-staged-block", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "staged-block.example", new RouteDecision(RouteAction.Block))
+                }
+            };
+            await coordinator.SaveDraftAsync(withStagedUiBlock, "draft-ui-block", CancellationToken.None);
+            var (fwOk2, _, fwErr2, fwState2) = await coordinator.ApplyFirewallOnlyAsync("fw-only-preserve-ui-block", simulateFirewallFailure: false, CancellationToken.None);
+            Assert.True(fwOk2, fwErr2);
+            PolicyDocument draftDoc2 = JsonSerializer.Deserialize<PolicyDocument>(fwState2.DraftPolicyJson!, PolicyStore.JsonOptions)!;
+            Assert.Contains(draftDoc2.Rules, r => r.RuleId == "ui-BlackList-staged-block");
         }
         finally
         {

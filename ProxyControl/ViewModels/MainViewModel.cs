@@ -4315,8 +4315,8 @@ namespace ProxyControl.ViewModels
         internal Task FullFirewallCleanupAsync()
         {
             ShowConfirmation(
-                "Full Cleanup",
-                "Stop proxy/DNS/TUN, remove all WFP firewall rules, restore WinINet, DNS, and hosts baseline, and remove ProxyControl.Firewall.Service?",
+                GetLocalizedString("Loc_Cleanup_ConfirmTitle", "Full Cleanup"),
+                GetLocalizedString("Loc_Cleanup_ConfirmMessage", "Stop proxy/DNS/TUN, remove all WFP firewall rules and TUN adapters, restore WinINet, DNS, and hosts baseline, and remove ProxyControl.Firewall.Service?"),
                 () => _ = ExecuteFullFirewallCleanupAsync());
             return Task.CompletedTask;
         }
@@ -4329,7 +4329,14 @@ namespace ProxyControl.ViewModels
                 _dnsProxyService.Stop();
                 if (_tunService.IsRunning || IsTunMode)
                 {
-                    try { await _tunService.StopAsync().ConfigureAwait(false); } catch { }
+                    try
+                    {
+                        await _tunService.StopAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception tunEx)
+                    {
+                        AppLoggerService.Instance.Warning("TUN", SecretSanitizer.Sanitize($"TUN stop warning during full cleanup: {tunEx.Message}"));
+                    }
                 }
                 _lifecycleOps.StopOrphanedManagedProcesses();
 
@@ -4341,13 +4348,19 @@ namespace ProxyControl.ViewModels
                     _lifecycleOps.FlushSystemDnsCache();
                 }
 
+                bool hostsRestored = false;
                 try
                 {
-                    await _networkCoordinator.RestoreHostsBaselineAsync().ConfigureAwait(false);
+                    hostsRestored = await _networkCoordinator.RestoreHostsBaselineAsync().ConfigureAwait(false) != null;
                 }
                 catch (Exception hostsEx)
                 {
-                    AppLoggerService.Instance.Warning("Hosts", SecretSanitizer.Sanitize($"Hosts restore during full cleanup skipped: {hostsEx.Message}"));
+                    AppLoggerService.Instance.Warning("Hosts", SecretSanitizer.Sanitize($"Hosts restore IPC warning during full cleanup: {hostsEx.Message}"));
+                }
+
+                if (!hostsRestored)
+                {
+                    _lifecycleOps.RestoreHostsBaselineFallback();
                 }
 
                 await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
@@ -4356,17 +4369,8 @@ namespace ProxyControl.ViewModels
                     FullCleanup = true
                 }).ConfigureAwait(false);
 
-                foreach (var svcName in new[] { FirewallServiceInstaller.ServiceName, "ProxyControlNextFirewallService" })
-                {
-                    await _lifecycleOps.RunScAsync($"stop {svcName}").ConfigureAwait(false);
-                    await _lifecycleOps.RunScAsync($"delete {svcName}").ConfigureAwait(false);
-                }
-
-                var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
-                if (File.Exists(serviceExe))
-                {
-                    await _lifecycleOps.RunFirewallCleanupExeAsync(serviceExe).ConfigureAwait(false);
-                }
+                await _lifecycleOps.RemoveTunAdaptersAsync().ConfigureAwait(false);
+                await _lifecycleOps.CleanupFirewallServiceAndWfpAsync().ConfigureAwait(false);
 
                 _settingsService.SetAutoStart(false);
 
@@ -4378,7 +4382,7 @@ namespace ProxyControl.ViewModels
                     _config.IsTunMode = false;
                     _isAutoStart = false;
                     HasPendingRestart = false;
-                    FirewallServiceStatusText = "Removed";
+                    FirewallServiceStatusText = GetLocalizedString("Loc_Cleanup_RemovedStatus", "Removed");
                     OnPropertyChanged(nameof(IsProxyRunning));
                     OnPropertyChanged(nameof(IsProxyRunningToggle));
                     OnPropertyChanged(nameof(ToggleProxyMenuText));
@@ -4388,7 +4392,10 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(TunModeStatus));
                     OnPropertyChanged(nameof(IsAutoStart));
                     SaveSettingsCore();
-                    RequestShowNotification?.Invoke("Firewall", "Full WFP cleanup completed", 0);
+                    RequestShowNotification?.Invoke(
+                        GetLocalizedString("Loc_Cleanup_DoneTitle", "Firewall"),
+                        GetLocalizedString("Loc_Cleanup_DoneMessage", "Full cleanup completed"),
+                        0);
                 }).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -4396,7 +4403,7 @@ namespace ProxyControl.ViewModels
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Error("Firewall", $"Full cleanup failed: {sanitized}");
                 await RunOnUiThreadAsync(() =>
-                    RequestShowNotification?.Invoke("Cleanup Error", sanitized, 0)).ConfigureAwait(false);
+                    RequestShowNotification?.Invoke(GetLocalizedString("Loc_Cleanup_ErrorTitle", "Cleanup Error"), sanitized, 0)).ConfigureAwait(false);
             }
         }
 
@@ -4406,8 +4413,8 @@ namespace ProxyControl.ViewModels
             if (AskWfpOnExit)
             {
                 var result = _lifecycleOps.ShowExitPrompt(
-                    "Keep WFP firewall rules active after exiting ProxyControl?\n\nYes = Keep WFP rules\nNo = Remove WFP rules\nCancel = Stay running",
-                    "ProxyControl Exit");
+                    GetLocalizedString("Loc_Exit_PromptMessage", "Keep WFP firewall rules active after exiting ProxyControl?\n\nYes = Keep WFP rules\nNo = Remove WFP rules\nCancel = Stay running"),
+                    GetLocalizedString("Loc_Exit_PromptTitle", "ProxyControl Exit"));
 
                 if (result == MessageBoxResult.Cancel)
                 {

@@ -14,14 +14,17 @@ internal interface ILifecycleSystemOperations
     void RestoreSystemDnsIfManagedByProxyControl();
     void FlushSystemDnsCache();
     void StopOrphanedManagedProcesses();
-    Task<int> RunScAsync(string args);
-    Task<int> RunFirewallCleanupExeAsync(string exePath);
+    Task CleanupFirewallServiceAndWfpAsync();
+    Task RemoveTunAdaptersAsync();
+    bool RestoreHostsBaselineFallback();
     MessageBoxResult ShowExitPrompt(string message, string title);
     void ShutdownApplication();
 }
 
 internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperations
 {
+    private const string LegacyFirewallServiceName = "ProxyControlNextFirewallService";
+
     public bool IsAdministrator => SystemProxyHelper.IsAdministrator();
 
     public void DisableSafetyNet() => SystemProxyHelper.DisableSafetyNet();
@@ -34,41 +37,110 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
 
     public void StopOrphanedManagedProcesses() => TunService.StopOrphanedManagedProcesses();
 
-    public async Task<int> RunScAsync(string args)
+    public async Task CleanupFirewallServiceAndWfpAsync()
     {
-        bool isAdmin = SystemProxyHelper.IsAdministrator();
-        var psi = new ProcessStartInfo("sc.exe", args)
+        foreach (var svcName in new[] { FirewallServiceInstaller.ServiceName, LegacyFirewallServiceName })
         {
-            UseShellExecute = !isAdmin,
-            Verb = isAdmin ? "" : "runas",
-            CreateNoWindow = isAdmin,
-            WindowStyle = ProcessWindowStyle.Hidden
-        };
-        using Process? proc = Process.Start(psi);
-        if (proc == null) return -1;
-        await proc.WaitForExitAsync().ConfigureAwait(false);
-        return proc.ExitCode;
+            await RunElevatedAsync("sc.exe", $"stop {svcName}").ConfigureAwait(false);
+            await RunElevatedAsync("sc.exe", $"delete {svcName}").ConfigureAwait(false);
+        }
+
+        string serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
+        if (File.Exists(serviceExe))
+        {
+            await RunElevatedAsync(serviceExe, "--cleanup-wfp").ConfigureAwait(false);
+        }
     }
 
-    public async Task<int> RunFirewallCleanupExeAsync(string exePath)
+    public Task RemoveTunAdaptersAsync()
     {
-        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return -1;
-        bool isAdmin = SystemProxyHelper.IsAdministrator();
-        var psi = new ProcessStartInfo(exePath, "--cleanup-wfp")
+        const string psCommand =
+            "Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { " +
+            "$_.Name -match 'ProxyControl|sing-tun|xray-tun|^tun0$' -or " +
+            "$_.InterfaceDescription -match 'Wintun|sing-tun|ProxyControl' " +
+            "} | ForEach-Object { " +
+            "Disable-NetAdapter -Name $_.Name -Confirm:$false -ErrorAction SilentlyContinue; " +
+            "if ($_.PnPDeviceID) { & pnputil.exe /remove-device $_.PnPDeviceID | Out-Null } }";
+
+        return RunElevatedAsync("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{psCommand}\"");
+    }
+
+    public bool RestoreHostsBaselineFallback()
+    {
+        string hostsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts");
+        string[] baselineCandidates =
         {
-            UseShellExecute = !isAdmin,
-            Verb = isAdmin ? "" : "runas",
-            CreateNoWindow = isAdmin,
-            WindowStyle = ProcessWindowStyle.Hidden
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyControlNext", "hosts", "hosts.baseline.bak"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ProxyControlNext", "hosts", "hosts.baseline.bak"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "config", "systemprofile", "AppData", "Local", "ProxyControlNext", "hosts", "hosts.baseline.bak")
         };
-        using Process? proc = Process.Start(psi);
-        if (proc == null) return -1;
-        await proc.WaitForExitAsync().ConfigureAwait(false);
-        return proc.ExitCode;
+
+        foreach (string baseline in baselineCandidates)
+        {
+            if (!File.Exists(baseline) || IsReparsePoint(baseline) || IsReparsePoint(hostsPath))
+            {
+                continue;
+            }
+
+            string? dir = Path.GetDirectoryName(hostsPath);
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+
+            string tmp = Path.Combine(dir, $".hosts.pcn.restore.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                File.Copy(baseline, tmp, overwrite: true);
+                if (File.Exists(hostsPath))
+                {
+                    File.Replace(tmp, hostsPath, null, ignoreMetadataErrors: true);
+                }
+                else
+                {
+                    File.Move(tmp, hostsPath);
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Hosts", $"Offline hosts baseline restore failed: {ex.Message}");
+            }
+            finally
+            {
+                if (File.Exists(tmp))
+                {
+                    try { File.Delete(tmp); }
+                    catch (Exception delEx) { AppLoggerService.Instance.Debug("Hosts", $"Temp file cleanup skipped: {delEx.Message}"); }
+                }
+            }
+        }
+
+        return false;
     }
 
     public MessageBoxResult ShowExitPrompt(string message, string title) =>
         MessageBox.Show(message, title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
 
     public void ShutdownApplication() => Application.Current?.Shutdown();
+
+    private static bool IsReparsePoint(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
+        catch { return true; }
+    }
+
+    private static async Task<int> RunElevatedAsync(string fileName, string args)
+    {
+        bool isAdmin = SystemProxyHelper.IsAdministrator();
+        var psi = new ProcessStartInfo(fileName, args)
+        {
+            UseShellExecute = !isAdmin,
+            Verb = isAdmin ? "" : "runas",
+            CreateNoWindow = isAdmin,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        using Process? proc = Process.Start(psi);
+        if (proc == null) return -1;
+        await proc.WaitForExitAsync().ConfigureAwait(false);
+        return proc.ExitCode;
+    }
 }

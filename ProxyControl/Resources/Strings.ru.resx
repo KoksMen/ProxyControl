@@ -81,4 +81,20 @@
   <data name="Loc_Settings_AskWfpOnExit" xml:space="preserve"><value>Спрашивать про WFP при выходе</value></data>
   <data name="Loc_Settings_KeepWfpOnExit" xml:space="preserve"><value>Оставлять WFP-правила при выходе</value></data>
   <data name="Loc_Settings_FullCleanup" xml:space="preserve"><value>Полный Cleanup</value></data>
+  <data name="Loc_Cleanup_ConfirmTitle" xml:space="preserve"><value>Полный Cleanup</value></data>
+  <data name="Loc_Cleanup_ConfirmMessage" xml:space="preserve"><value>Остановить прокси/DNS/TUN, удалить все WFP-правила и TUN-адаптеры, восстановить WinINet, DNS и эталон hosts, а также удалить службу ProxyControl.Firewall.Service?</value></data>
+  <data name="Loc_Cleanup_DoneTitle" xml:space="preserve"><value>Фаервол</value></data>
+  <data name="Loc_Cleanup_DoneMessage" xml:space="preserve"><value>Полный откат выполнен</value></data>
+  <data name="Loc_Cleanup_ErrorTitle" xml:space="preserve"><value>Ошибка очистки</value></data>
+  <data name="Loc_Cleanup_RemovedStatus" xml:space="preserve"><value>Удалена</value></data>
+  <data name="Loc_Exit_PromptTitle" xml:space="preserve"><value>Выход из ProxyControl</value></data>
+  <data name="Loc_Exit_PromptMessage" xml:space="preserve"><value>Оставить правила фаервола WFP активными после выхода из ProxyControl?
+
+Да = Оставить правила WFP
+Нет = Снять правила WFP
+Отмена = Остаться в работе</value></data>
+  <data name="RulesNext_ApplySuccess" xml:space="preserve"><value>Изменения правил применены.</value></data>
+  <data name="RulesNext_ApplyFailed" xml:space="preserve"><value>Ошибка применения правил.</value></data>
+  <data name="RulesNext_PendingDefaultSummary" xml:space="preserve"><value>Есть отложенные изменения правил Direct/Proxy.</value></data>
+  <data name="RulesNext_OperationFailedPrefix" xml:space="preserve"><value>Ошибка операции с правилами</value></data>
 </root>

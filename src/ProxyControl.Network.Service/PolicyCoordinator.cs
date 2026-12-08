@@ -718,11 +718,17 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
             else
             {
-                _draftPolicy = candidate;
                 _hasPendingRestart = false;
                 _pendingRestartReasons.Clear();
                 _status = PolicyGenerationStatus.Active;
             }
+
+            // Always preserve _draftPolicy rules/settings (e.g. staged non-firewall Block rules) until ApplyAndRestartAsync
+            _draftPolicy = _draftPolicy with
+            {
+                Generation = targetGen,
+                BlockOverlays = candidate.BlockOverlays
+            };
 
             _store.SaveEffective(_activePolicy);
             _store.SaveDraft(_draftPolicy);

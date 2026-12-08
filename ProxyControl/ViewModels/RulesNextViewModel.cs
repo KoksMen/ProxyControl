@@ -99,6 +99,12 @@ public sealed class RulesNextViewModel : RulesObservableObject
         Converters = { new JsonStringEnumConverter() }
     };
 
+    private static readonly System.Resources.ResourceManager StringsRes =
+        new("ProxyControl.Resources.Strings", typeof(RulesNextViewModel).Assembly);
+
+    private static string GetLocalizedString(string key, string fallback) =>
+        StringsRes.GetString(key, System.Globalization.CultureInfo.CurrentUICulture) ?? fallback;
+
     private readonly INetworkCoordinator _coordinator;
     private readonly Action? _onRulesApplied;
     private PolicyDocument? _currentDocument;
@@ -123,15 +129,15 @@ public sealed class RulesNextViewModel : RulesObservableObject
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
         _onRulesApplied = onRulesApplied;
 
-        RefreshCommand = new RulesRelayCommand(_ => _ = RunSafeAsync(LoadAsync, "Refresh failed"));
-        AddGroupCommand = new RulesRelayCommand(_ => _ = RunSafeAsync(AddGroupAsync, "Add group failed"), _ => !string.IsNullOrWhiteSpace(NewGroupName));
-        ApplyPendingChangesCommand = new RulesRelayCommand(_ => _ = RunSafeAsync(ApplyPendingChangesAsync, "Apply failed"), _ => HasPendingRestart);
+        RefreshCommand = new RulesRelayCommand(_ => _ = LoadAsync());
+        AddGroupCommand = new RulesRelayCommand(_ => _ = AddGroupAsync(), _ => !string.IsNullOrWhiteSpace(NewGroupName));
+        ApplyPendingChangesCommand = new RulesRelayCommand(_ => _ = ApplyPendingChangesAsync(), _ => HasPendingRestart);
         SimulateCommand = new RulesRelayCommand(_ => RunSimulation());
-        ToggleAppLanOnlyCommand = new RulesRelayCommand(p => _ = RunSafeAsync(() => ToggleAppLanOnlyAsync(p as AppPolicyItemViewModel), "Toggle LAN-only failed"));
-        SetAppTransportCommand = new RulesRelayCommand(p => _ = RunSafeAsync(() => SetAppTransportAsync(p), "Set transport failed"));
-        ResolveConflictCommand = new RulesRelayCommand(p => _ = RunSafeAsync(() => ResolveConflictAsync(p as PolicyConflictItemViewModel), "Resolve conflict failed"));
+        ToggleAppLanOnlyCommand = new RulesRelayCommand(p => _ = ToggleAppLanOnlyAsync(p as AppPolicyItemViewModel));
+        SetAppTransportCommand = new RulesRelayCommand(p => _ = SetAppTransportAsync(p));
+        ResolveConflictCommand = new RulesRelayCommand(p => _ = ResolveConflictAsync(p as PolicyConflictItemViewModel));
         AssignSelectedAppToSelectedGroupCommand = new RulesRelayCommand(
-            _ => _ = RunSafeAsync(() => AssignAppToGroupAsync(SelectedApp?.AppId ?? string.Empty, SelectedGroup?.GroupId), "Assign app failed"),
+            _ => _ = AssignAppToGroupAsync(SelectedApp?.AppId ?? string.Empty, SelectedGroup?.GroupId),
             _ => SelectedApp != null && SelectedGroup != null);
     }
 
@@ -173,7 +179,7 @@ public sealed class RulesNextViewModel : RulesObservableObject
                 if (!_isApplyingState && _currentDocument != null)
                 {
                     _currentDocument = _currentDocument with { RuleApplicationMode = targetMode };
-                    _ = RunSafeAsync(() => SaveDocumentAsync(_currentDocument), "Failed to save rule application mode");
+                    _ = RunSafeAsync(() => SaveDocumentAsync(_currentDocument), nameof(IsImmediateMode));
                 }
             }
         }
@@ -268,14 +274,11 @@ public sealed class RulesNextViewModel : RulesObservableObject
     public ICommand ResolveConflictCommand { get; }
     public ICommand AssignSelectedAppToSelectedGroupCommand { get; }
 
-    public async Task LoadAsync()
+    public Task LoadAsync() => RunSafeAsync(async () =>
     {
-        await RunSafeAsync(async () =>
-        {
-            var state = await _coordinator.GetPolicyStateAsync().ConfigureAwait(false);
-            ApplyState(state);
-        }, "Failed to load rules").ConfigureAwait(false);
-    }
+        var state = await _coordinator.GetPolicyStateAsync().ConfigureAwait(false);
+        ApplyState(state);
+    }, nameof(LoadAsync));
 
     private void ApplyState(PolicyStateEnvelopeDto state)
     {
@@ -303,7 +306,7 @@ public sealed class RulesNextViewModel : RulesObservableObject
 
             PendingRestartSummary = state.PendingRestartReasons.Count > 0
                 ? string.Join("; ", state.PendingRestartReasons)
-                : (state.HasPendingRestart ? "Есть отложенные изменения правил Direct/Proxy." : string.Empty);
+                : (state.HasPendingRestart ? GetLocalizedString("RulesNext_PendingDefaultSummary", "Pending Direct/Proxy rule changes require restart.") : string.Empty);
 
             var json = !string.IsNullOrWhiteSpace(state.DraftPolicyJson)
                 ? state.DraftPolicyJson
@@ -396,12 +399,12 @@ public sealed class RulesNextViewModel : RulesObservableObject
         }
     }
 
-    public async Task AddGroupAsync()
+    public Task AddGroupAsync()
     {
         if (_currentDocument == null || string.IsNullOrWhiteSpace(NewGroupName))
-            return;
+            return Task.CompletedTask;
 
-        await RunSafeAsync(async () =>
+        return RunSafeAsync(async () =>
         {
             var groupId = $"grp-{Guid.NewGuid():N}"[..12];
             var newGroup = new PolicyGroup(
@@ -416,15 +419,15 @@ public sealed class RulesNextViewModel : RulesObservableObject
 
             NewGroupName = string.Empty;
             await SaveDocumentAsync(updated).ConfigureAwait(false);
-        }, "Failed to add group").ConfigureAwait(false);
+        }, nameof(AddGroupAsync));
     }
 
-    public async Task AssignAppToGroupAsync(string appId, string? targetGroupId)
+    public Task AssignAppToGroupAsync(string appId, string? targetGroupId)
     {
         if (_currentDocument == null || string.IsNullOrWhiteSpace(appId))
-            return;
+            return Task.CompletedTask;
 
-        await RunSafeAsync(async () =>
+        return RunSafeAsync(async () =>
         {
             var updatedApps = _currentDocument.Apps.Select(a =>
             {
@@ -439,15 +442,15 @@ public sealed class RulesNextViewModel : RulesObservableObject
             }).ToList();
 
             await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
-        }, "Failed to assign app to group").ConfigureAwait(false);
+        }, nameof(AssignAppToGroupAsync));
     }
 
-    public async Task ToggleAppLanOnlyAsync(AppPolicyItemViewModel? appVm)
+    public Task ToggleAppLanOnlyAsync(AppPolicyItemViewModel? appVm)
     {
         if (_currentDocument == null || appVm == null)
-            return;
+            return Task.CompletedTask;
 
-        await RunSafeAsync(async () =>
+        return RunSafeAsync(async () =>
         {
             var newLanOnly = !appVm.IsLanOnly;
             var updatedApps = _currentDocument.Apps.Select(a =>
@@ -460,47 +463,47 @@ public sealed class RulesNextViewModel : RulesObservableObject
             }).ToList();
 
             await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
-        }, "Failed to toggle LAN-only").ConfigureAwait(false);
+        }, nameof(ToggleAppLanOnlyAsync));
     }
 
-    public async Task UpdateAppTransportAsync(AppPolicyItemViewModel? appVm, TransportMode? mode)
+    public Task UpdateAppTransportAsync(AppPolicyItemViewModel? appVm, TransportMode? mode)
     {
-        if (_currentDocument == null || appVm == null || mode == null)
-            return;
+        if (appVm == null || mode == null)
+            return Task.CompletedTask;
 
-        await RunSafeAsync(async () =>
-        {
-            var updatedApps = _currentDocument.Apps.Select(a =>
-                string.Equals(a.AppId, appVm.AppId, StringComparison.OrdinalIgnoreCase)
-                    ? a with { TransportOverride = mode.Value }
-                    : a).ToList();
-
-            await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
-        }, "Failed to update app transport").ConfigureAwait(false);
+        return UpdateAppTransportCoreAsync(appVm.AppId, mode.Value, nameof(UpdateAppTransportAsync));
     }
 
-    private async Task SetAppTransportAsync(object? parameter)
+    private Task SetAppTransportAsync(object? parameter)
     {
-        if (_currentDocument == null || SelectedApp == null || parameter is not TransportMode mode)
-            return;
+        if (SelectedApp == null || parameter is not TransportMode mode)
+            return Task.CompletedTask;
 
-        await RunSafeAsync(async () =>
+        return UpdateAppTransportCoreAsync(SelectedApp.AppId, mode, nameof(SetAppTransportAsync));
+    }
+
+    private Task UpdateAppTransportCoreAsync(string appId, TransportMode mode, string operationName)
+    {
+        if (_currentDocument == null || string.IsNullOrWhiteSpace(appId))
+            return Task.CompletedTask;
+
+        return RunSafeAsync(async () =>
         {
             var updatedApps = _currentDocument.Apps.Select(a =>
-                string.Equals(a.AppId, SelectedApp.AppId, StringComparison.OrdinalIgnoreCase)
+                string.Equals(a.AppId, appId, StringComparison.OrdinalIgnoreCase)
                     ? a with { TransportOverride = mode }
                     : a).ToList();
 
             await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
-        }, "Failed to set app transport").ConfigureAwait(false);
+        }, operationName);
     }
 
-    public async Task ResolveConflictAsync(PolicyConflictItemViewModel? conflictVm)
+    public Task ResolveConflictAsync(PolicyConflictItemViewModel? conflictVm)
     {
         if (_currentDocument == null || conflictVm == null || string.IsNullOrWhiteSpace(conflictVm.ManualWinnerRuleId))
-            return;
+            return Task.CompletedTask;
 
-        await RunSafeAsync(async () =>
+        return RunSafeAsync(async () =>
         {
             var winners = _currentDocument.ManualConflictWinners != null
                 ? new Dictionary<string, string>(_currentDocument.ManualConflictWinners, StringComparer.OrdinalIgnoreCase)
@@ -508,24 +511,21 @@ public sealed class RulesNextViewModel : RulesObservableObject
             winners[conflictVm.ConflictId] = conflictVm.ManualWinnerRuleId;
 
             await SaveDocumentAsync(_currentDocument with { ManualConflictWinners = winners }).ConfigureAwait(false);
-        }, "Failed to resolve conflict").ConfigureAwait(false);
+        }, nameof(ResolveConflictAsync));
     }
 
-    public async Task ApplyPendingChangesAsync()
+    public Task ApplyPendingChangesAsync() => RunSafeAsync(async () =>
     {
-        await RunSafeAsync(async () =>
+        var response = await _coordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+        StatusMessage = response.Success
+            ? GetLocalizedString("RulesNext_ApplySuccess", "Policy rules applied.")
+            : (response.ErrorMessage ?? GetLocalizedString("RulesNext_ApplyFailed", "Failed to apply policy rules."));
+        ApplyState(response.State);
+        if (response.Success)
         {
-            var response = await _coordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
-            StatusMessage = response.Success
-                ? "Изменения правил применены."
-                : (response.ErrorMessage ?? "Ошибка применения правил.");
-            ApplyState(response.State);
-            if (response.Success)
-            {
-                _onRulesApplied?.Invoke();
-            }
-        }, "Failed to apply pending rule changes").ConfigureAwait(false);
-    }
+            _onRulesApplied?.Invoke();
+        }
+    }, nameof(ApplyPendingChangesAsync));
 
     public void RunSimulation()
     {
@@ -561,7 +561,8 @@ public sealed class RulesNextViewModel : RulesObservableObject
         {
             string safe = SecretSanitizer.Sanitize(ex.Message);
             AppLoggerService.Instance.Warning("RulesNext", $"{errorContext}: {safe}");
-            StatusMessage = $"{errorContext}: {safe}";
+            string prefix = GetLocalizedString("RulesNext_OperationFailedPrefix", "Rules operation failed");
+            StatusMessage = $"{prefix}: {safe}";
         }
     }
 }
