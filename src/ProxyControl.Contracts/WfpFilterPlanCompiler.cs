@@ -156,13 +156,20 @@ public static class WfpFilterPlanCompiler
             }
         }
 
-        // Explicit user-selected system exceptions ONLY (never auto-installed silently in Normal mode)
+        if (plan.ProtectionMode == FirewallMode.Normal)
+        {
+            CompileNormalAutoEssentials(compiled);
+        }
+
         if (plan.ProtectionMode != FirewallMode.BlockAll
             && plan.ProtectionMode != FirewallMode.Disabled
             && plan.EnabledSystemExceptions != null
             && plan.EnabledSystemExceptions.Count > 0)
         {
-            CompileSystemExceptions(plan.EnabledSystemExceptions, compiled);
+            IEnumerable<SystemExceptionKind> remainingExceptions = plan.ProtectionMode == FirewallMode.Normal
+                ? FilterOutAutoEssentials(plan.EnabledSystemExceptions)
+                : plan.EnabledSystemExceptions;
+            CompileSystemExceptions(remainingExceptions, compiled);
         }
 
         if (plan.ProtectionMode != FirewallMode.BlockAll
@@ -203,7 +210,56 @@ public static class WfpFilterPlanCompiler
         return compiled;
     }
 
-    private static void CompileSystemExceptions(IReadOnlyList<SystemExceptionKind> exceptions, WfpCompiledPlan compiled)
+    private static IEnumerable<SystemExceptionKind> FilterOutAutoEssentials(IReadOnlyList<SystemExceptionKind> exceptions)
+    {
+        foreach (SystemExceptionKind kind in exceptions)
+        {
+            if (kind == SystemExceptionKind.Dns || kind == SystemExceptionKind.Dhcp)
+            {
+                continue;
+            }
+            yield return kind;
+        }
+    }
+
+    private static void CompileNormalAutoEssentials(WfpCompiledPlan compiled)
+    {
+        CompileSystemExceptions(new[] { SystemExceptionKind.Dns, SystemExceptionKind.Dhcp }, compiled);
+
+        foreach (WfpLayerKind layer in new[] { WfpLayerKind.AleAuthConnectV4, WfpLayerKind.AleAuthRecvAcceptV4 })
+        {
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"PCN SystemException Loopback V4 ({layer})",
+                Reason = "SystemExceptionLoopback",
+                Action = FirewallRuleAction.Allow,
+                Weight = WeightSystemException,
+                Persistent = true,
+                BootTime = false,
+                RemoteAddress = "127.0.0.0",
+                RemotePrefixLength = 8
+            });
+        }
+
+        foreach (WfpLayerKind layer in new[] { WfpLayerKind.AleAuthConnectV6, WfpLayerKind.AleAuthRecvAcceptV6 })
+        {
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"PCN SystemException Loopback V6 ({layer})",
+                Reason = "SystemExceptionLoopback",
+                Action = FirewallRuleAction.Allow,
+                Weight = WeightSystemException,
+                Persistent = true,
+                BootTime = false,
+                RemoteAddress = "::1",
+                RemotePrefixLength = 128
+            });
+        }
+    }
+
+    private static void CompileSystemExceptions(IEnumerable<SystemExceptionKind> exceptions, WfpCompiledPlan compiled)
     {
         var seen = new HashSet<SystemExceptionKind>();
         foreach (SystemExceptionKind kind in exceptions)

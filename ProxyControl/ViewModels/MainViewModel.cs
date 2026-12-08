@@ -2339,11 +2339,8 @@ namespace ProxyControl.ViewModels
             var fwTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             fwTimer.Tick += (_, _) =>
             {
-                if (string.Equals(CurrentView, "FirewallMonitor", StringComparison.Ordinal))
-                {
-                    _ = RefreshWfpBlockedEventsAsync();
-                    _ = PollLiveOsConnectionsAsync();
-                }
+                _ = RefreshWfpBlockedEventsAsync();
+                _ = PollLiveOsConnectionsAsync();
             };
             fwTimer.Start();
             _ = LoadSubscriptionsOnStartupAsync();
@@ -4150,7 +4147,7 @@ namespace ProxyControl.ViewModels
             {
                 PolicyJson = JsonSerializer.Serialize(updated, CoordinatorJsonOptions)
             });
-            var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
+            var applyResp = await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto());
             if (!applyResp.Success && !string.IsNullOrWhiteSpace(applyResp.ErrorMessage))
             {
                 throw new InvalidOperationException(applyResp.ErrorMessage);

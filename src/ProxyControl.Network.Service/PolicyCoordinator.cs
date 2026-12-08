@@ -71,6 +71,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     public bool HasPendingRestart => _hasPendingRestart;
     public int ActiveBlockOverlayCount => _activePolicy.BlockOverlays.Count;
     public bool HasActivePolicy => !_isInitialSetupRequired || _activePolicy.Generation > 0 || _activePolicy.BlockOverlays.Count > 0;
+    public FirewallMode ActiveProtectionMode => MapProtectionMode(_activePolicy.ProtectionMode);
     public bool IsCoreRunning => _coreManager.IsRunning;
     public TransportMode ActiveTransportMode => _activePolicy.GlobalTransportMode;
     public bool AutoRestoredOnStartup => _autoRestoredOnStartup;
@@ -598,6 +599,110 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         }
     }
 
+    /// <summary>
+    /// Applies only the Windows WFP FirewallPlan without stopping or restarting the proxy core.
+    /// Used for 1-click monitor rules and Allow Essentials so active proxy sessions are not disrupted.
+    /// </summary>
+    public async Task<(bool Success, IpcErrorCode ErrorCode, string? ErrorMessage, PolicyStateEnvelopeDto State)> ApplyFirewallOnlyAsync(
+        string correlationId,
+        bool simulateFirewallFailure = false,
+        CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            long prevGen = _activePolicy.Generation;
+            long targetGen = prevGen + 1;
+            PolicyDocument candidate = _draftPolicy with
+            {
+                Generation = targetGen,
+                BlockOverlays = Array.Empty<BlockOverlayEntry>()
+            };
+
+            _store.WriteJournal(new RecoveryJournalEntry(
+                DateTimeOffset.UtcNow,
+                correlationId,
+                "Applying",
+                prevGen,
+                targetGen,
+                candidate.BlockOverlays.Count,
+                "Starting transactional firewall-only apply."));
+
+            CoreEngineKind activeCore = candidate.ActiveCore;
+            string coreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
+            string? resolvedCoreExe = FindCoreExecutable(coreExeName);
+            FirewallPlanDto fwPlan = CompileFirewallPlan(
+                candidate,
+                simulateFirewallFailure,
+                resolvedCoreExe,
+                coreInternalMixedPort: _coreInternalMixedPort);
+
+            IpcResponse fwResp = await _firewallClient.SendAsync(
+                IpcCommands.FirewallApplyPlan,
+                fwPlan,
+                correlationId: correlationId,
+                connectTimeout: TimeSpan.FromMilliseconds(800),
+                requestTimeout: TimeSpan.FromSeconds(3),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            bool fwOffline = !simulateFirewallFailure && (fwResp.ErrorCode == IpcErrorCode.DependencyUnavailable || fwResp.ErrorCode == IpcErrorCode.Timeout);
+            if (!fwResp.Success && !fwOffline)
+            {
+                string err = SecretSanitizer.Sanitize($"Firewall apply failed (rolled back to gen {prevGen}, Block overlay preserved): {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
+                _lastError = err;
+                _status = PolicyGenerationStatus.RolledBack;
+                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
+
+                _store.WriteJournal(new RecoveryJournalEntry(
+                    DateTimeOffset.UtcNow, correlationId, "RolledBack", prevGen, targetGen, _activePolicy.BlockOverlays.Count, err));
+
+                return (false, IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
+            }
+
+            _diagnostics.Record("Info", "PolicyCoordinator", correlationId,
+                $"Applying firewall-only gen={targetGen} ProtectionMode={candidate.ProtectionMode} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} FwSuccess={fwResp.Success} FwOffline={fwOffline} FwError={fwResp.ErrorCode}");
+
+            if (fwOffline)
+            {
+                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId,
+                    $"Firewall.Service is offline ({fwResp.ErrorCode}); applying firewall-only generation {targetGen} locally in ProxyControl.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(fwResp.PayloadJson))
+            {
+                FirewallApplyResultDto? fwResult = JsonSerializer.Deserialize<FirewallApplyResultDto>(fwResp.PayloadJson!, IpcFraming.JsonOptions);
+                if (fwResult != null && (fwResult.RejectedCoreRuleCount > 0 || fwResult.Diagnostics.Count > 0))
+                {
+                    foreach (string diag in fwResult.Diagnostics)
+                    {
+                        _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, $"Firewall plan diagnostic: {diag}");
+                    }
+                }
+            }
+
+            _activePolicy = candidate;
+            _draftPolicy = candidate;
+            _isInitialSetupRequired = false;
+            _hasPendingRestart = false;
+            _pendingRestartReasons.Clear();
+            _status = PolicyGenerationStatus.Active;
+            _lastError = null;
+
+            _store.SaveEffective(_activePolicy);
+            _store.SaveDraft(_draftPolicy);
+            _store.WriteJournal(new RecoveryJournalEntry(
+                DateTimeOffset.UtcNow, correlationId, "Committed", prevGen, targetGen, _activePolicy.BlockOverlays.Count, "Generation active (firewall-only)."));
+
+            PolicyChanged?.Invoke();
+            _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Policy generation {targetGen} is now Active (firewall-only).");
+            return (true, IpcErrorCode.None, null, GetStateEnvelope());
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<(bool Success, string? Error, PolicyStateEnvelopeDto State)> ImportShareUriAsync(
         string uri,
         string correlationId,
@@ -828,6 +933,49 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         string? resolvedProxyControlExe = !string.IsNullOrWhiteSpace(proxyControlExePath)
             ? proxyControlExePath
             : Environment.ProcessPath;
+        if (policy.ProtectionMode == FirewallProtectionMode.Normal)
+        {
+            var essentialAppPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void TryAddEssentialApp(string? candidatePath)
+            {
+                if (!string.IsNullOrWhiteSpace(candidatePath) && Path.IsPathRooted(candidatePath))
+                {
+                    essentialAppPaths.Add(candidatePath!);
+                }
+            }
+
+            TryAddEssentialApp(resolvedProxyControlExe);
+            TryAddEssentialApp(coreAppPath);
+            TryAddEssentialApp(FindCoreExecutable("sing-box.exe"));
+            TryAddEssentialApp(FindCoreExecutable("xray.exe"));
+
+            string? coreDir = !string.IsNullOrWhiteSpace(activeCoreExePath) && Path.IsPathRooted(activeCoreExePath)
+                ? Path.GetDirectoryName(activeCoreExePath)
+                : null;
+            if (!string.IsNullOrWhiteSpace(coreDir))
+            {
+                string siblingSingBox = Path.Combine(coreDir!, "sing-box.exe");
+                if (File.Exists(siblingSingBox)) TryAddEssentialApp(siblingSingBox);
+                string siblingXray = Path.Combine(coreDir!, "xray.exe");
+                if (File.Exists(siblingXray)) TryAddEssentialApp(siblingXray);
+            }
+
+            int essentialIdx = 0;
+            foreach (string appPath in essentialAppPaths)
+            {
+                rules.Add(new FirewallRuleEntryDto
+                {
+                    RuleId = $"auto-essential-app-{essentialIdx++}",
+                    Action = FirewallRuleAction.Allow,
+                    ScopeKind = FirewallRuleScopeKind.App,
+                    AppPathOrId = appPath,
+                    DestinationPattern = "*",
+                    NetworkZone = FirewallNetworkZone.Any,
+                    Reason = "Auto-essential in Default Deny mode"
+                });
+            }
+        }
+
         if (coreInternalMixedPort is >= 1 and <= 65535
             && !string.IsNullOrWhiteSpace(resolvedProxyControlExe)
             && Path.IsPathRooted(resolvedProxyControlExe))
@@ -870,7 +1018,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
 
             string? scopeAppPath = r.ScopeKind == RuleScopeKind.App
-                ? ResolveRuleAppPath(r.ScopeId, policy)
+                ? (ResolveEssentialAppPath(r.RuleId, resolvedProxyControlExe, activeCoreExePath)
+                    ?? ResolveRuleAppPath(r.ScopeId, policy))
                 : r.ScopeId;
 
             rules.Add(new FirewallRuleEntryDto
@@ -888,6 +1037,18 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         List<SystemExceptionKind> resolvedExceptions = enabledSystemExceptions != null
             ? new List<SystemExceptionKind>(enabledSystemExceptions)
             : (policy.EnabledSystemExceptions?.Select(MapSystemException).ToList() ?? new List<SystemExceptionKind>());
+
+        if (policy.ProtectionMode == FirewallProtectionMode.Normal)
+        {
+            if (!resolvedExceptions.Contains(SystemExceptionKind.Dns))
+            {
+                resolvedExceptions.Add(SystemExceptionKind.Dns);
+            }
+            if (!resolvedExceptions.Contains(SystemExceptionKind.Dhcp))
+            {
+                resolvedExceptions.Add(SystemExceptionKind.Dhcp);
+            }
+        }
 
         return new FirewallPlanDto
         {
@@ -1045,6 +1206,45 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             defaultProfileId);
     }
 
+    private static string? ResolveEssentialAppPath(
+        string ruleId,
+        string? resolvedProxyControlExe,
+        string? activeCoreExePath)
+    {
+        if (string.Equals(ruleId, "essential-proxycontrol", StringComparison.OrdinalIgnoreCase))
+        {
+            return !string.IsNullOrWhiteSpace(resolvedProxyControlExe) && Path.IsPathRooted(resolvedProxyControlExe)
+                ? resolvedProxyControlExe
+                : null;
+        }
+
+        if (string.Equals(ruleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.IsNullOrWhiteSpace(activeCoreExePath)
+                && Path.IsPathRooted(activeCoreExePath)
+                && string.Equals(Path.GetFileName(activeCoreExePath), "sing-box.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return activeCoreExePath;
+            }
+
+            return FindCoreExecutable("sing-box.exe");
+        }
+
+        if (string.Equals(ruleId, "essential-xray", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.IsNullOrWhiteSpace(activeCoreExePath)
+                && Path.IsPathRooted(activeCoreExePath)
+                && string.Equals(Path.GetFileName(activeCoreExePath), "xray.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                return activeCoreExePath;
+            }
+
+            return FindCoreExecutable("xray.exe");
+        }
+
+        return null;
+    }
+
     private static string? FindCoreExecutable(string exeName)
     {
         string baseDir = AppContext.BaseDirectory;
@@ -1098,6 +1298,26 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     {
         string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
         var (success, code, error, state) = await ApplyAndRestartAsync(
+            corrId,
+            request?.SimulateFirewallFailure ?? false,
+            cancellationToken).ConfigureAwait(false);
+
+        return new PolicyApplyResponseDto
+        {
+            Success = success,
+            ErrorCode = code,
+            ErrorMessage = error,
+            State = state
+        };
+    }
+
+    async Task<PolicyApplyResponseDto> INetworkCoordinator.ApplyFirewallOnlyAsync(
+        PolicyApplyRestartRequestDto? request,
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        string corrId = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId!;
+        var (success, code, error, state) = await ApplyFirewallOnlyAsync(
             corrId,
             request?.SimulateFirewallFailure ?? false,
             cancellationToken).ConfigureAwait(false);

@@ -54,3 +54,4 @@
 7. [T07 — Интеграция с `Firewall.Service`, журнал WFP-блокировок, защита `hosts`, жизненный цикл и `RU`/`EN`](../tickets/07-firewall-ui-hosts-lifecycle-l10n.md) *(после T02, T03, T05)*
    - [T07a — Строгий `Default Deny` и защита локальных адресов для `Proxy`, `TUN` и `Mixed` (`sing-box` / `Xray` / WFP)](../tickets/07a-default-deny-proxy-tun-enforcement.md) *(после T07)*
 8. [T08 — Сборка portable ZIP и живая приёмка в изолированной Windows 11 VM](../tickets/08-portable-zip-vm-acceptance.md) *(после T04, T05, T06, T07)*
+9. [T07b — Единый монитор соединений и блокировок (Proxy / TUN / WFP) с управлением правилами в 1 клик](../tickets/07b-unified-firewall-connections-monitor.md) *(после T07, T07a)*
