@@ -117,7 +117,9 @@ public sealed class DefaultDenyEnforcementTests
         Assert.Contains(sbRules, r =>
             r?["ip_is_private"]?.GetValue<bool>() == true && r["outbound"]?.GetValue<string>() == "direct");
         Assert.Contains(sbRules, r =>
-            r?["ip_is_private"]?.GetValue<bool>() == false && r["outbound"]?.GetValue<string>() == "block");
+            r?["ip_is_private"]?.GetValue<bool>() == true
+            && r["invert"]?.GetValue<bool>() == true
+            && r["outbound"]?.GetValue<string>() == "block");
 
         string xrayJson = XrayConfigGenerator.GenerateTransportConfig(
             CreateTestProfile(),
@@ -221,6 +223,9 @@ public sealed class DefaultDenyEnforcementTests
         {
             new PolicyRule("r-lan-domain", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "nas.local", new RouteDecision(RouteAction.Direct, LanOnly: true)),
             new PolicyRule("r-lan-public-ip", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "8.8.8.8", new RouteDecision(RouteAction.Direct, LanOnly: true)),
+            new PolicyRule("r-lan-supernet-v4", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "10.0.0.0/1", new RouteDecision(RouteAction.Direct, LanOnly: true)),
+            new PolicyRule("r-lan-supernet-v6", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "fc00::/1", new RouteDecision(RouteAction.Direct, LanOnly: true)),
+            new PolicyRule("r-lan-valid-cidr", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "10.10.0.0/16", new RouteDecision(RouteAction.Direct, LanOnly: true)),
             new PolicyRule("r-lan-private-v6", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "fd00::1", new RouteDecision(RouteAction.Direct, LanOnly: true))
         };
         PolicyDocument policy = CreateNormalPolicy(rules);
@@ -230,6 +235,7 @@ public sealed class DefaultDenyEnforcementTests
             new XrayRuntimeOptions(TransportMode: TransportMode.Mixed),
             policy);
         JsonNode? xrayRoot = JsonNode.Parse(xrayJson);
+        Assert.Equal("IPOnDemand", xrayRoot?["routing"]?["domainStrategy"]?.GetValue<string>());
         JsonArray xrayRules = xrayRoot!["routing"]!["rules"]!.AsArray();
 
         JsonNode? domainRule = xrayRules.FirstOrDefault(r =>
@@ -239,12 +245,15 @@ public sealed class DefaultDenyEnforcementTests
         Assert.NotNull(domainRule!["ip"]);
         Assert.Contains("fc00::/7", domainRule["ip"]!.AsArray().Select(n => n!.GetValue<string>()));
 
-        // Non-LAN public IP under LanOnly must NOT get a direct rule
+        // Non-LAN public IP and overly broad supernets under LanOnly must NOT get a direct rule
         Assert.DoesNotContain(xrayRules, r =>
             r?["outboundTag"]?.GetValue<string>() == "direct"
-            && r["ip"]?.AsArray().Any(ip => ip?.GetValue<string>() == "8.8.8.8/32") == true);
+            && r["ip"]?.AsArray().Any(ip => ip?.GetValue<string>() is "8.8.8.8/32" or "10.0.0.0/1" or "fc00::/1") == true);
 
-        // Private IPv6 ULA under LanOnly is allowed
+        // Narrow LAN CIDR and private IPv6 ULA under LanOnly are allowed
+        Assert.Contains(xrayRules, r =>
+            r?["outboundTag"]?.GetValue<string>() == "direct"
+            && r["ip"]?.AsArray().Any(ip => ip?.GetValue<string>() == "10.10.0.0/16") == true);
         Assert.Contains(xrayRules, r =>
             r?["outboundTag"]?.GetValue<string>() == "direct"
             && r["ip"]?.AsArray().Any(ip => ip?.GetValue<string>() == "fd00::1/128") == true);

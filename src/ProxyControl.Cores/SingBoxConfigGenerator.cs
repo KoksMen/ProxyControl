@@ -350,7 +350,15 @@ public static class SingBoxConfigGenerator
 
             if (!string.Equals(outboundTag, "block", StringComparison.Ordinal))
             {
-                nonPrivateBlock["ip_is_private"] = false;
+                if (scopeKind == RuleScopeKind.Global && matchKind == DestinationMatchKind.Any)
+                {
+                    nonPrivateBlock["ip_is_private"] = true;
+                    nonPrivateBlock["invert"] = true;
+                }
+                else
+                {
+                    nonPrivateBlock["ip_is_private"] = false;
+                }
                 nonPrivateBlock["outbound"] = "block";
                 yield return nonPrivateBlock;
             }

@@ -130,10 +130,10 @@ public static class FirewallServiceInstaller
             var create = await sc.RunAsync($"create {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
             if (create.ExitCode == 1073)
             {
-                var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
-                if (config.ExitCode != 0)
+                var configError = await UpdateServiceConfigAsync(sc, binPath).ConfigureAwait(false);
+                if (configError != null)
                 {
-                    return $"Config update failed (code {config.ExitCode})";
+                    return configError;
                 }
             }
             else if (create.ExitCode != 0)
@@ -171,10 +171,10 @@ public static class FirewallServiceInstaller
                 }
             }
 
-            var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
-            if (config.ExitCode != 0)
+            var configError = await UpdateServiceConfigAsync(sc, binPath).ConfigureAwait(false);
+            if (configError != null)
             {
-                return $"Config update failed (code {config.ExitCode})";
+                return configError;
             }
             var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
             return start.ExitCode == 0 || start.ExitCode == 1056
@@ -196,6 +196,14 @@ public static class FirewallServiceInstaller
         }
 
         return "Unknown";
+    }
+
+    private static async Task<string?> UpdateServiceConfigAsync(IScRunner sc, string binPath)
+    {
+        var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+        return config.ExitCode != 0
+            ? $"Config update failed (code {config.ExitCode})"
+            : null;
     }
 
     private static string BuildBinPath(string serviceExePath) => $"\\\"{serviceExePath}\\\" --enable-wfp";

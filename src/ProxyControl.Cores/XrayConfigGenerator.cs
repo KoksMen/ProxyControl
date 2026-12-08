@@ -241,6 +241,14 @@ public static class XrayConfigGenerator
             ["outboundTag"] = finalOutbound
         });
 
+        bool hasLanOnlyDomainRule = !isBlockAll
+            && policy != null
+            && policy.Rules.Any(r =>
+                r.IsEnabled
+                && r.ScopeKind == RuleScopeKind.Global
+                && r.Decision.LanOnly
+                && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain);
+
         var root = new JsonObject
         {
             ["log"] = new JsonObject { ["loglevel"] = "warning" },
@@ -248,7 +256,7 @@ public static class XrayConfigGenerator
             ["outbounds"] = outbounds,
             ["routing"] = new JsonObject
             {
-                ["domainStrategy"] = "AsIs",
+                ["domainStrategy"] = hasLanOnlyDomainRule ? "IPOnDemand" : "AsIs",
                 ["rules"] = routingRules
             }
         };
@@ -457,30 +465,45 @@ public static class XrayConfigGenerator
             return false;
         }
 
-        if (ip.IsIPv4MappedToIPv6)
+        int maxPrefix = ip.AddressFamily == AddressFamily.InterNetworkV6 ? 128 : 32;
+        int prefix = maxPrefix;
+        if (slash > 0)
         {
-            ip = ip.MapToIPv4();
+            if (!int.TryParse(trimmed.Substring(slash + 1), out prefix) || prefix < 0 || prefix > maxPrefix)
+            {
+                return false;
+            }
         }
 
-        if (IPAddress.IsLoopback(ip))
+        if (ip.IsIPv4MappedToIPv6)
         {
-            return true;
+            if (prefix < 96)
+            {
+                return false;
+            }
+            ip = ip.MapToIPv4();
+            prefix -= 96;
         }
 
         byte[] bytes = ip.GetAddressBytes();
         if (ip.AddressFamily == AddressFamily.InterNetwork && bytes.Length == 4)
         {
-            return bytes[0] == 10
-                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
-                || (bytes[0] == 192 && bytes[1] == 168)
-                || (bytes[0] == 169 && bytes[1] == 254);
+            if (bytes[0] == 127) return prefix >= 8;
+            if (bytes[0] == 10) return prefix >= 8;
+            if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) return prefix >= 12;
+            if (bytes[0] == 192 && bytes[1] == 168) return prefix >= 16;
+            if (bytes[0] == 169 && bytes[1] == 254) return prefix >= 16;
+            return false;
         }
 
         if (ip.AddressFamily == AddressFamily.InterNetworkV6 && bytes.Length == 16)
         {
+            if (IPAddress.IsLoopback(ip)) return prefix == 128;
             bool isLinkLocal = bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80;
+            if (isLinkLocal) return prefix >= 10;
             bool isUla = (bytes[0] & 0xFE) == 0xFC;
-            return isLinkLocal || isUla;
+            if (isUla) return prefix >= 7;
+            return false;
         }
 
         return false;

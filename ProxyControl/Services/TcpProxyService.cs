@@ -1219,7 +1219,7 @@ namespace ProxyControl.Services
                             Port = coreSocksPort.Value,
                             Type = ProxyType.Socks5,
                             Username = !string.IsNullOrWhiteSpace(sim.ProfileId) ? sim.ProfileId : null,
-                            Password = !string.IsNullOrWhiteSpace(sim.ProfileId) ? (corePassword ?? "pcn") : null,
+                            Password = !string.IsNullOrWhiteSpace(sim.ProfileId) ? corePassword : null,
                             IsEnabled = true
                         };
                     }
