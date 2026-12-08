@@ -94,4 +94,89 @@ public sealed class PolicyEvaluator10aTests
         Assert.True(res.AppliedFromBlockOverlay);
         Assert.Equal("ov-app-bad", res.WinningRuleId);
     }
+
+    [Fact]
+    public void R03_GlobalConflict_DoesNotBlockValidAppOrGroupRules_Levels2To7()
+    {
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Profiles = new[] { ServerA() },
+            Groups = new[]
+            {
+                new PolicyGroup("grp-dev", "Dev", DefaultRoute: new RouteDecision(RouteAction.Direct))
+            },
+            Apps = new[]
+            {
+                new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a")),
+                new AppPolicyEntry("code.exe", "VS Code", new[] { "grp-dev" }, DefaultRoute: null)
+            },
+            Rules = new[]
+            {
+                // Valid Level 2 rule for chrome.exe
+                new PolicyRule("r-app-exact", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct)),
+                // Conflicting Global wildcard "*" rules (same scope/match/pattern, different decisions)
+                new PolicyRule("r-g1", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-g2", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"))
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+        Assert.True(eval.Validate().HasConflicts);
+
+        // Level 2 (App + exact) must NOT be blocked by global conflict
+        PolicyEvaluationResult appExact = eval.Evaluate(new ConnectionQuery("chrome.exe", "corp.local"));
+        Assert.Equal(RouteAction.Direct, appExact.Action);
+        Assert.Equal(PriorityLevel.AppExactDestination, appExact.WinningLevel);
+
+        // Level 5 (App default) must NOT be blocked by global conflict
+        PolicyEvaluationResult appDefault = eval.Evaluate(new ConnectionQuery("chrome.exe", "example.com"));
+        Assert.Equal(RouteAction.Proxy, appDefault.Action);
+        Assert.Equal(PriorityLevel.AppDefault, appDefault.WinningLevel);
+
+        // Level 7 (Group default) must NOT be blocked by global conflict
+        PolicyEvaluationResult grpDefault = eval.Evaluate(new ConnectionQuery("code.exe", "example.com"));
+        Assert.Equal(RouteAction.Direct, grpDefault.Action);
+        Assert.Equal(PriorityLevel.GroupDefault, grpDefault.WinningLevel);
+
+        // Unknown app falling through to Level 8 IS blocked by the global conflict
+        PolicyEvaluationResult globalHit = eval.Evaluate(new ConnectionQuery("other.exe", "example.com"));
+        Assert.Equal(RouteAction.Block, globalHit.Action);
+        Assert.Equal(PriorityLevel.ConflictBlock, globalHit.WinningLevel);
+    }
+
+    [Fact]
+    public void R03_DetectConflicts_DeduplicatesDuplicateProfileIds_AndChecksAppAndGroupDefaultRoutes()
+    {
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Profiles = new[]
+            {
+                ServerA("dup-id", isEnabled: true),
+                ServerA("dup-id", isEnabled: true),
+                ServerA("disabled-id", isEnabled: false)
+            },
+            Groups = new[]
+            {
+                new PolicyGroup("grp-missing", "Missing", DefaultRoute: new RouteDecision(RouteAction.Proxy, "no-such-profile")),
+                new PolicyGroup("grp-disabled", "Disabled", DefaultRoute: new RouteDecision(RouteAction.Proxy, "disabled-id"))
+            },
+            Apps = new[]
+            {
+                new AppPolicyEntry("missing-app.exe", "MissingApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "no-such-profile")),
+                new AppPolicyEntry("disabled-app.exe", "DisabledApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "disabled-id"))
+            }
+        };
+
+        // Must NOT throw ArgumentException on duplicate ProfileId
+        var eval = new PolicyEvaluator(policy);
+        PolicyValidationResult validation = eval.Validate();
+
+        Assert.True(validation.HasConflicts);
+        Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.App && c.ScopeId == "missing-app.exe" && c.Code == "MissingProxyProfile");
+        Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.App && c.ScopeId == "disabled-app.exe" && c.Code == "DisabledProxyProfile");
+        Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.Group && c.ScopeId == "grp-missing" && c.Code == "MissingProxyProfile");
+        Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.Group && c.ScopeId == "grp-disabled" && c.Code == "DisabledProxyProfile");
+    }
 }

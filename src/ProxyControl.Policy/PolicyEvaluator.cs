@@ -71,7 +71,7 @@ public sealed class PolicyEvaluator
                 IsLanOnly: false);
         }
 
-        // Level 1: Conflict Block (only affected scope)
+        // Level 1: Conflict Block (hierarchy conflicts on affected app)
         if (multipleParents)
         {
             return BlockConflict(
@@ -79,17 +79,6 @@ public sealed class PolicyEvaluator
                 "MultiplePoliticalParents",
                 $"App '{query.AppId}' has multiple active political parent groups; affected app is blocked until resolved.",
                 hasPendingRestart);
-        }
-
-        PolicyConflict? matchingConflict = FindMatchingConflict(query, groupChain);
-        if (matchingConflict != null)
-        {
-            return BlockConflict(
-                transport,
-                matchingConflict.Code,
-                matchingConflict.Description,
-                hasPendingRestart,
-                matchingConflict.ConflictId);
         }
 
         // App-scoped Immediate Block Overlay (applies at App level before Levels 2/3/5)
@@ -237,6 +226,17 @@ public sealed class PolicyEvaluator
         }
 
         // Level 8: Global Direct / Proxy destination (weaker than App default and Group rules)
+        PolicyConflict? globalConflict = FindMatchingGlobalConflict(query);
+        if (globalConflict != null)
+        {
+            return BlockConflict(
+                transport,
+                globalConflict.Code,
+                globalConflict.Description,
+                hasPendingRestart,
+                globalConflict.ConflictId);
+        }
+
         var globalAllow = FindWinningRule(
             RuleScopeKind.Global,
             null,
@@ -755,21 +755,12 @@ public sealed class PolicyEvaluator
         return scopeMatches && DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, query.Destination);
     }
 
-    private PolicyConflict? FindMatchingConflict(ConnectionQuery query, IReadOnlyList<PolicyGroup> groupChain)
+    private PolicyConflict? FindMatchingGlobalConflict(ConnectionQuery query)
     {
         foreach (PolicyConflict conflict in _conflicts)
         {
             if (conflict.ManualWinnerRuleId != null) continue;
-
-            bool scopeMatches = conflict.ScopeKind switch
-            {
-                RuleScopeKind.Global => true,
-                RuleScopeKind.App => AppIdMatches(conflict.ScopeId, query.AppId),
-                RuleScopeKind.Group => groupChain.Any(g => string.Equals(g.GroupId, conflict.ScopeId, StringComparison.OrdinalIgnoreCase)),
-                _ => false
-            };
-
-            if (!scopeMatches) continue;
+            if (conflict.ScopeKind != RuleScopeKind.Global) continue;
 
             string pat = (conflict.DestinationPattern ?? "*").Trim();
             if (string.IsNullOrWhiteSpace(pat) || pat == "*")
@@ -797,7 +788,9 @@ public sealed class PolicyEvaluator
     private static List<PolicyConflict> DetectConflicts(PolicyDocument policy)
     {
         var conflicts = new List<PolicyConflict>();
-        var profiles = policy.Profiles.ToDictionary(p => p.ProfileId, StringComparer.OrdinalIgnoreCase);
+        var profiles = policy.Profiles
+            .GroupBy(p => p.ProfileId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         // 1. Multiple political parents on an app
         foreach (AppPolicyEntry app in policy.Apps)
@@ -843,27 +836,97 @@ public sealed class PolicyEvaluator
                 winner));
         }
 
-        // 3. Missing profile references
+        // 3. Missing or disabled profile references (Rules, App.DefaultRoute, Group.DefaultRoute)
         string? defaultProfileId = ResolveDefaultProxyProfileId(policy);
         foreach (PolicyRule rule in policy.Rules.Where(r => r.IsEnabled && r.Decision.Action == RouteAction.Proxy))
         {
-            string? effectiveProfileId = !string.IsNullOrWhiteSpace(rule.Decision.ProfileId)
-                ? rule.Decision.ProfileId
-                : defaultProfileId;
-            if (string.IsNullOrWhiteSpace(effectiveProfileId) || !profiles.ContainsKey(effectiveProfileId!))
-            {
-                conflicts.Add(new PolicyConflict(
-                    $"conflict-missing-profile-{rule.RuleId}",
-                    rule.ScopeKind,
-                    rule.ScopeId,
-                    rule.DestinationPattern,
-                    "MissingProxyProfile",
-                    $"Rule '{rule.RuleId}' references missing proxy profile '{rule.Decision.ProfileId}'.",
-                    new[] { rule.RuleId }));
-            }
+            CheckProxyProfileConflict(
+                conflicts,
+                profiles,
+                rule.Decision.ProfileId,
+                defaultProfileId,
+                conflictIdPrefix: $"conflict-profile-rule-{rule.RuleId}",
+                scopeKind: rule.ScopeKind,
+                scopeId: rule.ScopeId,
+                destinationPattern: rule.DestinationPattern,
+                sourceLabel: $"Rule '{rule.RuleId}'",
+                conflictingRuleIds: new[] { rule.RuleId });
+        }
+
+        foreach (AppPolicyEntry app in policy.Apps.Where(a => a.DefaultRoute?.Action == RouteAction.Proxy))
+        {
+            CheckProxyProfileConflict(
+                conflicts,
+                profiles,
+                app.DefaultRoute!.ProfileId,
+                defaultProfileId,
+                conflictIdPrefix: $"conflict-profile-app-{app.AppId}",
+                scopeKind: RuleScopeKind.App,
+                scopeId: app.AppId,
+                destinationPattern: "*",
+                sourceLabel: $"App '{app.AppId}' default route",
+                conflictingRuleIds: new[] { $"app:{app.AppId}:default" });
+        }
+
+        foreach (PolicyGroup group in policy.Groups.Where(g => g.DefaultRoute?.Action == RouteAction.Proxy))
+        {
+            CheckProxyProfileConflict(
+                conflicts,
+                profiles,
+                group.DefaultRoute!.ProfileId,
+                defaultProfileId,
+                conflictIdPrefix: $"conflict-profile-group-{group.GroupId}",
+                scopeKind: RuleScopeKind.Group,
+                scopeId: group.GroupId,
+                destinationPattern: "*",
+                sourceLabel: $"Group '{group.GroupId}' default route",
+                conflictingRuleIds: new[] { $"group:{group.GroupId}:default" });
         }
 
         return conflicts;
+    }
+
+    private static void CheckProxyProfileConflict(
+        List<PolicyConflict> conflicts,
+        Dictionary<string, ProxyProfile> profiles,
+        string? requestedProfileId,
+        string? defaultProfileId,
+        string conflictIdPrefix,
+        RuleScopeKind scopeKind,
+        string? scopeId,
+        string destinationPattern,
+        string sourceLabel,
+        IReadOnlyList<string> conflictingRuleIds)
+    {
+        string? effectiveProfileId = !string.IsNullOrWhiteSpace(requestedProfileId)
+            ? requestedProfileId
+            : defaultProfileId;
+
+        if (string.IsNullOrWhiteSpace(effectiveProfileId)
+            || !profiles.TryGetValue(effectiveProfileId!, out ProxyProfile? profile))
+        {
+            conflicts.Add(new PolicyConflict(
+                conflictIdPrefix,
+                scopeKind,
+                scopeId,
+                destinationPattern,
+                "MissingProxyProfile",
+                $"{sourceLabel} references missing proxy profile '{requestedProfileId}'.",
+                conflictingRuleIds));
+            return;
+        }
+
+        if (!profile.IsEnabled)
+        {
+            conflicts.Add(new PolicyConflict(
+                conflictIdPrefix,
+                scopeKind,
+                scopeId,
+                destinationPattern,
+                "DisabledProxyProfile",
+                $"{sourceLabel} references disabled proxy profile '{profile.Name}' ('{effectiveProfileId}').",
+                conflictingRuleIds));
+        }
     }
 
     public static string BuildConflictKey(RuleScopeKind scopeKind, string? scopeId, IEnumerable<string> ruleIds)
