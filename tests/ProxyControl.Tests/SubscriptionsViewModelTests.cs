@@ -15,6 +15,12 @@ public sealed class SubscriptionsViewModelTests
 {
     private sealed class FakeCoordinator : INetworkCoordinator
     {
+        private static readonly JsonSerializerOptions JsonOptions = new()
+        {
+            PropertyNameCaseInsensitive = true,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+        };
+
         public PolicyDocument Draft { get; set; } = PolicyDocument.CreateEmpty();
 
         public List<PolicyConflict> Conflicts { get; set; } = new();
@@ -50,7 +56,7 @@ public sealed class SubscriptionsViewModelTests
         public Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
         {
             SaveDraftCalls++;
-            Draft = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? Draft;
+            Draft = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, JsonOptions) ?? Draft;
             var env = BuildEnvelope();
             PolicyChanged?.Invoke();
             return Task.FromResult(env);
@@ -63,7 +69,7 @@ public sealed class SubscriptionsViewModelTests
                 var res = OnAddUrl(request);
                 if (res.Success && res.State != null && !string.IsNullOrWhiteSpace(res.State.DraftPolicyJson))
                 {
-                    Draft = JsonSerializer.Deserialize<PolicyDocument>(res.State.DraftPolicyJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? Draft;
+                    Draft = JsonSerializer.Deserialize<PolicyDocument>(res.State.DraftPolicyJson, JsonOptions) ?? Draft;
                     Conflicts = new();
                 }
                 return Task.FromResult(res);
@@ -83,7 +89,7 @@ public sealed class SubscriptionsViewModelTests
                 var res = OnRefreshAll();
                 if (res.Success && res.State != null && !string.IsNullOrWhiteSpace(res.State.DraftPolicyJson))
                 {
-                    Draft = JsonSerializer.Deserialize<PolicyDocument>(res.State.DraftPolicyJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? Draft;
+                    Draft = JsonSerializer.Deserialize<PolicyDocument>(res.State.DraftPolicyJson, JsonOptions) ?? Draft;
                     Conflicts = new();
                 }
                 return Task.FromResult(res);

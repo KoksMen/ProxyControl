@@ -42,6 +42,10 @@ public static class SecretSanitizer
         @"(?i)\bhapp://(?<ver>crypt\d*)/(?<payload>[^\s#]+)",
         RegexOptions.Compiled);
 
+    private static readonly Regex SubscriptionPathTokenRegex = new Regex(
+        @"(?i)\b(?<prefix>https?://[^/\s]+/(?:sub|subscribe|subscription)/)(?<token>[^\s?#]+)",
+        RegexOptions.Compiled);
+
     public static string Sanitize(string? input)
     {
         if (string.IsNullOrEmpty(input))
@@ -58,6 +62,7 @@ public static class SecretSanitizer
         result = SensitiveJsonFieldRegex.Replace(result, "$1" + Redacted + "$3");
         result = KeyValueSecretRegex.Replace(result, "$1" + Redacted);
         result = HappCryptUriRegex.Replace(result, "happ://${ver}/" + Redacted);
+        result = SubscriptionPathTokenRegex.Replace(result, "${prefix}" + Redacted);
         return result;
     }
 }

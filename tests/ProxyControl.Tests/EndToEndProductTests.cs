@@ -45,7 +45,7 @@ public sealed class EndToEndProductTests
             var ui = new NamedPipeIpcClient(netPipe, "ProxyControl.App.E2E", "4.0.0-alpha.2");
 
             // 1. Import VLESS REALITY share link into unified catalog
-            string vlessUri = "vless://00000000-0000-0000-0000-000000000002@example.invalid:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=example.invalid&fp=chrome&pbk=TEST_PBK&sid=0102&type=tcp#E2EVless";
+            string vlessUri = "vless://00000000-0000-0000-0000-000000000002@example.invalid:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=example.invalid&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=0102&type=tcp#E2EVless";
             IpcResponse importResp = await ui.SendAsync(IpcCommands.ProfileImportUri, new ImportUriRequestDto { Uri = vlessUri });
             Assert.True(importResp.Success, importResp.ErrorMessage);
             var state1 = JsonSerializer.Deserialize<PolicyStateEnvelopeDto>(importResp.PayloadJson!, IpcFraming.JsonOptions)!;
@@ -56,7 +56,7 @@ public sealed class EndToEndProductTests
             // 2. Save policy with BOTH a Direct rule (PendingRestart) and a Block rule (Immediate BlockOverlay)
             var updatedDraft = draft1 with
             {
-                GlobalTransportMode = TransportMode.Mixed,
+                GlobalTransportMode = TransportMode.ProxyOnly,
                 Rules = new[]
                 {
                     new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct)),
