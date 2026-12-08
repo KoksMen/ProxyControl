@@ -179,4 +179,69 @@ public sealed class PolicyEvaluator10aTests
         Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.Group && c.ScopeId == "grp-missing" && c.Code == "MissingProxyProfile");
         Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.Group && c.ScopeId == "grp-disabled" && c.Code == "DisabledProxyProfile");
     }
+
+    [Fact]
+    public void R06_Level6GroupDest_And_Level8GlobalDest_PreferExactOverWildcardOverAny()
+    {
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Profiles = new[] { ServerA() },
+            Groups = new[]
+            {
+                new PolicyGroup("grp-work", "Work")
+            },
+            Apps = new[]
+            {
+                new AppPolicyEntry("work.exe", "WorkApp", new[] { "grp-work" }, DefaultRoute: null)
+            },
+            Rules = new[]
+            {
+                // Level 6: Group Exact vs Group Wildcard on same domain family
+                new PolicyRule("r-grp-wild", RuleScopeKind.Group, "grp-work", DestinationMatchKind.WildcardDomain, "*.example.com", new RouteDecision(RouteAction.Proxy, "server-a")),
+                new PolicyRule("r-grp-exact", RuleScopeKind.Group, "grp-work", DestinationMatchKind.ExactDomain, "api.example.com", new RouteDecision(RouteAction.Direct)),
+                // Level 8: Global Exact vs Global Wildcard vs Global Any
+                new PolicyRule("r-glb-any", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a")),
+                new PolicyRule("r-glb-wild", RuleScopeKind.Global, null, DestinationMatchKind.WildcardDomain, "*.corp.test", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-glb-exact", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "vpn.corp.test", new RouteDecision(RouteAction.Proxy, "server-a")),
+                // Level 8: ExactIp vs Cidr
+                new PolicyRule("r-glb-cidr", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "203.0.113.0/24", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-glb-ip", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "203.0.113.42", new RouteDecision(RouteAction.Proxy, "server-a"))
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+
+        // Level 6: Exact beats Wildcard without false AmbiguousSameLevelRules conflict
+        PolicyEvaluationResult grpExact = eval.Evaluate(new ConnectionQuery("work.exe", "api.example.com"));
+        Assert.Equal(RouteAction.Direct, grpExact.Action);
+        Assert.Equal(PriorityLevel.GroupDestination, grpExact.WinningLevel);
+        Assert.Equal("r-grp-exact", grpExact.WinningRuleId);
+
+        PolicyEvaluationResult grpWild = eval.Evaluate(new ConnectionQuery("work.exe", "www.example.com"));
+        Assert.Equal(RouteAction.Proxy, grpWild.Action);
+        Assert.Equal(PriorityLevel.GroupDestination, grpWild.WinningLevel);
+        Assert.Equal("r-grp-wild", grpWild.WinningRuleId);
+
+        // Level 8: Exact > Wildcard > Any
+        PolicyEvaluationResult glbExact = eval.Evaluate(new ConnectionQuery("other.exe", "vpn.corp.test"));
+        Assert.Equal(RouteAction.Proxy, glbExact.Action);
+        Assert.Equal(PriorityLevel.GlobalDirectOrProxyDestination, glbExact.WinningLevel);
+        Assert.Equal("r-glb-exact", glbExact.WinningRuleId);
+
+        PolicyEvaluationResult glbWild = eval.Evaluate(new ConnectionQuery("other.exe", "mail.corp.test"));
+        Assert.Equal(RouteAction.Direct, glbWild.Action);
+        Assert.Equal(PriorityLevel.GlobalDirectOrProxyDestination, glbWild.WinningLevel);
+        Assert.Equal("r-glb-wild", glbWild.WinningRuleId);
+
+        PolicyEvaluationResult glbAny = eval.Evaluate(new ConnectionQuery("other.exe", "unrelated.org"));
+        Assert.Equal(RouteAction.Proxy, glbAny.Action);
+        Assert.Equal(PriorityLevel.GlobalDirectOrProxyDestination, glbAny.WinningLevel);
+        Assert.Equal("r-glb-any", glbAny.WinningRuleId);
+
+        // Level 8: ExactIp > Cidr
+        PolicyEvaluationResult glbIp = eval.Evaluate(new ConnectionQuery("other.exe", "203.0.113.42"));
+        Assert.Equal(RouteAction.Proxy, glbIp.Action);
+        Assert.Equal("r-glb-ip", glbIp.WinningRuleId);
+    }
 }

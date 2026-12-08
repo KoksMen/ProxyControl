@@ -137,12 +137,12 @@ public sealed class PolicyEvaluator
             return globalOverlay;
         }
 
-        var globalBlock = FindWinningRule(
+        var globalBlock = FindWinningRuleBySpecificity(
             RuleScopeKind.Global,
             null,
             query.Destination,
-            r => r.Decision.Action == RouteAction.Block
-                && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp or DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr or DestinationMatchKind.Any);
+            r => r.Decision.Action == RouteAction.Block,
+            includeAny: true);
         if (globalBlock.Conflict != null)
         {
             return BlockConflict(transport, globalBlock.Conflict.Code, globalBlock.Conflict.Description, hasPendingRestart, globalBlock.Conflict.ConflictId);
@@ -187,11 +187,12 @@ public sealed class PolicyEvaluator
 
         foreach (PolicyGroup group in groupChain)
         {
-            var groupDest = FindWinningRule(
+            var groupDest = FindWinningRuleBySpecificity(
                 RuleScopeKind.Group,
                 group.GroupId,
                 query.Destination,
-                r => r.MatchKind != DestinationMatchKind.Any);
+                _ => true,
+                includeAny: false);
             if (groupDest.Conflict != null)
             {
                 return BlockConflict(transport, groupDest.Conflict.Code, groupDest.Conflict.Description, hasPendingRestart, groupDest.Conflict.ConflictId);
@@ -237,12 +238,12 @@ public sealed class PolicyEvaluator
                 globalConflict.ConflictId);
         }
 
-        var globalAllow = FindWinningRule(
+        var globalAllow = FindWinningRuleBySpecificity(
             RuleScopeKind.Global,
             null,
             query.Destination,
-            r => r.Decision.Action != RouteAction.Block
-                && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp or DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr or DestinationMatchKind.Any);
+            r => r.Decision.Action != RouteAction.Block,
+            includeAny: true);
         if (globalAllow.Conflict != null)
         {
             return BlockConflict(transport, globalAllow.Conflict.Code, globalAllow.Conflict.Description, hasPendingRestart, globalAllow.Conflict.ConflictId);
@@ -578,6 +579,45 @@ public sealed class PolicyEvaluator
         }
 
         return policy.Profiles.FirstOrDefault(p => p.IsEnabled)?.ProfileId;
+    }
+
+    private (PolicyRule? Rule, PolicyConflict? Conflict) FindWinningRuleBySpecificity(
+        RuleScopeKind scopeKind,
+        string? scopeId,
+        string destination,
+        Func<PolicyRule, bool> actionFilter,
+        bool includeAny)
+    {
+        var exact = FindWinningRule(
+            scopeKind,
+            scopeId,
+            destination,
+            r => actionFilter(r) && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp);
+        if (exact.Conflict != null || exact.Rule != null)
+        {
+            return exact;
+        }
+
+        var wildcardOrCidr = FindWinningRule(
+            scopeKind,
+            scopeId,
+            destination,
+            r => actionFilter(r) && r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr);
+        if (wildcardOrCidr.Conflict != null || wildcardOrCidr.Rule != null)
+        {
+            return wildcardOrCidr;
+        }
+
+        if (includeAny)
+        {
+            return FindWinningRule(
+                scopeKind,
+                scopeId,
+                destination,
+                r => actionFilter(r) && r.MatchKind == DestinationMatchKind.Any);
+        }
+
+        return (null, null);
     }
 
     private (PolicyRule? Rule, PolicyConflict? Conflict) FindWinningRule(
