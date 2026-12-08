@@ -84,7 +84,12 @@ public sealed record PolicyRule(
     string DestinationPattern,
     RouteDecision Decision,
     bool IsEnabled = true,
-    string? Notes = null);
+    string? Notes = null,
+    bool IsScheduleEnabled = false,
+    TimeSpan? ScheduleStart = null,
+    TimeSpan? ScheduleEnd = null,
+    IReadOnlyList<DayOfWeek>? ScheduleDays = null,
+    DateTimeOffset? ExpiresAtUtc = null);
 
 public sealed record BlockOverlayEntry(
     string OverlayId,

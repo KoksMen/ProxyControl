@@ -17,15 +17,18 @@ public sealed record PolicyChangeClassification(
 public sealed class PolicyEvaluator
 {
     private readonly PolicyDocument _policy;
+    private readonly TimeProvider _timeProvider;
     private readonly Dictionary<string, ProxyProfile> _profilesById;
     private readonly Dictionary<string, PolicyGroup> _groupsById;
     private readonly Dictionary<string, AppPolicyEntry> _appsById;
     private readonly Dictionary<string, AppPolicyEntry> _appsByNormalizedName;
+    private readonly Dictionary<string, PolicyRule> _rulesById;
     private readonly IReadOnlyList<PolicyConflict> _conflicts;
 
-    public PolicyEvaluator(PolicyDocument policy)
+    public PolicyEvaluator(PolicyDocument policy, TimeProvider? timeProvider = null)
     {
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _profilesById = policy.Profiles
             .GroupBy(p => p.ProfileId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -40,14 +43,18 @@ public sealed class PolicyEvaluator
             .Where(x => !string.IsNullOrWhiteSpace(x.Key))
             .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
+        _rulesById = policy.Rules
+            .GroupBy(r => r.RuleId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         _conflicts = DetectConflicts(policy);
     }
 
     public PolicyValidationResult Validate() => new(_conflicts, _conflicts.Count > 0);
 
-    public PolicyEvaluationResult Evaluate(ConnectionQuery query, bool hasPendingRestart = false)
+    public PolicyEvaluationResult Evaluate(ConnectionQuery query, bool hasPendingRestart = false, DateTimeOffset? now = null)
     {
         ArgumentNullException.ThrowIfNull(query);
+        DateTimeOffset effectiveNow = now ?? _timeProvider.GetLocalNow();
 
         if (!_appsById.TryGetValue(query.AppId, out AppPolicyEntry? app) && !string.IsNullOrWhiteSpace(query.AppId))
         {
@@ -114,7 +121,8 @@ public sealed class PolicyEvaluator
             RuleScopeKind.App,
             query.AppId,
             query.Destination,
-            r => r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp);
+            r => r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
+            effectiveNow);
         if (appExact.Conflict != null)
         {
             return BlockConflict(transport, appExact.Conflict.Code, appExact.Conflict.Description, hasPendingRestart, appExact.Conflict.ConflictId);
@@ -129,7 +137,8 @@ public sealed class PolicyEvaluator
             RuleScopeKind.App,
             query.AppId,
             query.Destination,
-            r => r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr);
+            r => r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
+            effectiveNow);
         if (appWildcard.Conflict != null)
         {
             return BlockConflict(transport, appWildcard.Conflict.Code, appWildcard.Conflict.Description, hasPendingRestart, appWildcard.Conflict.ConflictId);
@@ -157,7 +166,8 @@ public sealed class PolicyEvaluator
             null,
             query.Destination,
             r => r.Decision.Action == RouteAction.Block,
-            includeAny: true);
+            includeAny: true,
+            effectiveNow);
         if (globalBlock.Conflict != null)
         {
             return BlockConflict(transport, globalBlock.Conflict.Code, globalBlock.Conflict.Description, hasPendingRestart, globalBlock.Conflict.ConflictId);
@@ -172,7 +182,8 @@ public sealed class PolicyEvaluator
             RuleScopeKind.App,
             query.AppId,
             query.Destination,
-            r => r.MatchKind == DestinationMatchKind.Any);
+            r => r.MatchKind == DestinationMatchKind.Any,
+            effectiveNow);
         if (appAny.Conflict != null)
         {
             return BlockConflict(transport, appAny.Conflict.Code, appAny.Conflict.Description, hasPendingRestart, appAny.Conflict.ConflictId);
@@ -207,7 +218,8 @@ public sealed class PolicyEvaluator
                 group.GroupId,
                 query.Destination,
                 _ => true,
-                includeAny: false);
+                includeAny: false,
+                effectiveNow);
             if (groupDest.Conflict != null)
             {
                 return BlockConflict(transport, groupDest.Conflict.Code, groupDest.Conflict.Description, hasPendingRestart, groupDest.Conflict.ConflictId);
@@ -225,7 +237,8 @@ public sealed class PolicyEvaluator
                 RuleScopeKind.Group,
                 group.GroupId,
                 query.Destination,
-                r => r.MatchKind == DestinationMatchKind.Any);
+                r => r.MatchKind == DestinationMatchKind.Any,
+                effectiveNow);
             if (groupAny.Conflict != null)
             {
                 return BlockConflict(transport, groupAny.Conflict.Code, groupAny.Conflict.Description, hasPendingRestart, groupAny.Conflict.ConflictId);
@@ -242,7 +255,7 @@ public sealed class PolicyEvaluator
         }
 
         // Level 8: Global Direct / Proxy destination (weaker than App default and Group rules)
-        PolicyConflict? globalConflict = FindMatchingGlobalConflict(query);
+        PolicyConflict? globalConflict = FindMatchingGlobalConflict(query, effectiveNow);
         if (globalConflict != null)
         {
             return BlockConflict(
@@ -258,7 +271,8 @@ public sealed class PolicyEvaluator
             null,
             query.Destination,
             r => r.Decision.Action != RouteAction.Block,
-            includeAny: true);
+            includeAny: true,
+            effectiveNow);
         if (globalAllow.Conflict != null)
         {
             return BlockConflict(transport, globalAllow.Conflict.Code, globalAllow.Conflict.Description, hasPendingRestart, globalAllow.Conflict.ConflictId);
@@ -400,7 +414,7 @@ public sealed class PolicyEvaluator
             }
 
             bool isNewOrChanged = !activeRulesById.TryGetValue(rule.RuleId, out PolicyRule? oldRule)
-                || oldRule != rule;
+                || !PolicyRulesEqual(oldRule, rule);
             if (!isNewOrChanged) continue;
 
             if (rule.Decision.Action == RouteAction.Block)
@@ -467,6 +481,21 @@ public sealed class PolicyEvaluator
             RequiresTunnelRestart: pendingReasons.Count > 0,
             PendingRestartReasons: pendingReasons);
     }
+
+    private static bool PolicyRulesEqual(PolicyRule a, PolicyRule b) =>
+        string.Equals(a.RuleId, b.RuleId, StringComparison.OrdinalIgnoreCase)
+        && a.ScopeKind == b.ScopeKind
+        && string.Equals(a.ScopeId, b.ScopeId, StringComparison.OrdinalIgnoreCase)
+        && a.MatchKind == b.MatchKind
+        && string.Equals(a.DestinationPattern, b.DestinationPattern, StringComparison.Ordinal)
+        && a.Decision == b.Decision
+        && a.IsEnabled == b.IsEnabled
+        && string.Equals(a.Notes, b.Notes, StringComparison.Ordinal)
+        && a.IsScheduleEnabled == b.IsScheduleEnabled
+        && a.ScheduleStart == b.ScheduleStart
+        && a.ScheduleEnd == b.ScheduleEnd
+        && a.ExpiresAtUtc == b.ExpiresAtUtc
+        && (a.ScheduleDays ?? Array.Empty<DayOfWeek>()).SequenceEqual(b.ScheduleDays ?? Array.Empty<DayOfWeek>());
 
     private static bool AppEntriesEqual(AppPolicyEntry a, AppPolicyEntry b) =>
         string.Equals(a.AppId, b.AppId, StringComparison.OrdinalIgnoreCase)
@@ -625,13 +654,15 @@ public sealed class PolicyEvaluator
         string? scopeId,
         string destination,
         Func<PolicyRule, bool> actionFilter,
-        bool includeAny)
+        bool includeAny,
+        DateTimeOffset now)
     {
         var exact = FindWinningRule(
             scopeKind,
             scopeId,
             destination,
-            r => actionFilter(r) && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp);
+            r => actionFilter(r) && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
+            now);
         if (exact.Conflict != null || exact.Rule != null)
         {
             return exact;
@@ -641,7 +672,8 @@ public sealed class PolicyEvaluator
             scopeKind,
             scopeId,
             destination,
-            r => actionFilter(r) && r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr);
+            r => actionFilter(r) && r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
+            now);
         if (wildcardOrCidr.Conflict != null || wildcardOrCidr.Rule != null)
         {
             return wildcardOrCidr;
@@ -653,7 +685,8 @@ public sealed class PolicyEvaluator
                 scopeKind,
                 scopeId,
                 destination,
-                r => actionFilter(r) && r.MatchKind == DestinationMatchKind.Any);
+                r => actionFilter(r) && r.MatchKind == DestinationMatchKind.Any,
+                now);
         }
 
         return (null, null);
@@ -663,10 +696,11 @@ public sealed class PolicyEvaluator
         RuleScopeKind scopeKind,
         string? scopeId,
         string destination,
-        Func<PolicyRule, bool> filter)
+        Func<PolicyRule, bool> filter,
+        DateTimeOffset now)
     {
         var matches = _policy.Rules
-            .Where(r => r.IsEnabled
+            .Where(r => IsRuleActiveAt(r, now)
                 && r.ScopeKind == scopeKind
                 && (scopeKind == RuleScopeKind.Global || AppIdMatches(r.ScopeId, scopeId))
                 && filter(r)
@@ -840,12 +874,78 @@ public sealed class PolicyEvaluator
         return scopeMatches && DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, query.Destination);
     }
 
-    private PolicyConflict? FindMatchingGlobalConflict(ConnectionQuery query)
+    private static bool IsRuleActiveAt(PolicyRule rule, DateTimeOffset now)
+    {
+        if (!rule.IsEnabled)
+        {
+            return false;
+        }
+
+        if (rule.ExpiresAtUtc.HasValue && now >= rule.ExpiresAtUtc.Value)
+        {
+            return false;
+        }
+
+        if (rule.IsScheduleEnabled)
+        {
+            if (rule.ScheduleDays is { Count: > 0 } && !rule.ScheduleDays.Contains(now.DayOfWeek))
+            {
+                return false;
+            }
+
+            TimeSpan time = now.TimeOfDay;
+            if (rule.ScheduleStart.HasValue && rule.ScheduleEnd.HasValue)
+            {
+                TimeSpan start = rule.ScheduleStart.Value;
+                TimeSpan end = rule.ScheduleEnd.Value;
+                if (start <= end)
+                {
+                    if (time < start || time > end) return false;
+                }
+                else
+                {
+                    if (time < start && time > end) return false;
+                }
+            }
+            else if (rule.ScheduleStart.HasValue)
+            {
+                if (time < rule.ScheduleStart.Value) return false;
+            }
+            else if (rule.ScheduleEnd.HasValue)
+            {
+                if (time > rule.ScheduleEnd.Value) return false;
+            }
+        }
+
+        return true;
+    }
+
+    private PolicyConflict? FindMatchingGlobalConflict(ConnectionQuery query, DateTimeOffset now)
     {
         foreach (PolicyConflict conflict in _conflicts)
         {
             if (conflict.ManualWinnerRuleId != null) continue;
             if (conflict.ScopeKind != RuleScopeKind.Global) continue;
+
+            if (conflict.ConflictingRuleIds.Count > 0)
+            {
+                if (string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal))
+                {
+                    var activeRules = conflict.ConflictingRuleIds
+                        .Select(id => _rulesById.TryGetValue(id, out PolicyRule? r) ? r : null)
+                        .Where(r => r != null && IsRuleActiveAt(r, now))
+                        .ToList();
+                    if (activeRules.Count < 2 || activeRules.All(r => r!.Decision == activeRules[0]!.Decision))
+                    {
+                        continue;
+                    }
+                }
+                else if (_rulesById.TryGetValue(conflict.ConflictingRuleIds[0], out PolicyRule? rule)
+                    && !IsRuleActiveAt(rule, now))
+                {
+                    continue;
+                }
+            }
 
             string pat = (conflict.DestinationPattern ?? "*").Trim();
             if (string.IsNullOrWhiteSpace(pat) || pat == "*")

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ProxyControl.Domain;
 using ProxyControl.Policy;
 using Xunit;
@@ -351,5 +353,138 @@ public sealed class PolicyEvaluator10aTests
         PolicyEvaluationResult manualApp = eval.Evaluate(new ConnectionQuery("app-manual.exe", "example.com"));
         Assert.Equal(RouteAction.Proxy, manualApp.Action);
         Assert.Equal("manual-1", manualApp.ProfileId);
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    [Fact]
+    public void R05_PolicyRule_ScheduleAndExpiration_AreEvaluatedDeterministically()
+    {
+        // 2026-12-08 is a Tuesday
+        var tuesdayWorkHours = new DateTimeOffset(2026, 12, 8, 10, 30, 0, TimeSpan.Zero);
+        var tuesdayEvening = new DateTimeOffset(2026, 12, 8, 20, 0, 0, TimeSpan.Zero);
+        var wednesdayWorkHours = new DateTimeOffset(2026, 12, 9, 10, 30, 0, TimeSpan.Zero);
+        var nightActive = new DateTimeOffset(2026, 12, 8, 23, 30, 0, TimeSpan.Zero);
+        var nightEarlyMorning = new DateTimeOffset(2026, 12, 9, 2, 0, 0, TimeSpan.Zero);
+        var nightInactive = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+
+        var expiry = new DateTimeOffset(2026, 12, 8, 15, 0, 0, TimeSpan.Zero);
+
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Profiles = new[] { ServerA() },
+            Rules = new[]
+            {
+                new PolicyRule(
+                    "r-work",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "work.test",
+                    new RouteDecision(RouteAction.Direct),
+                    IsScheduleEnabled: true,
+                    ScheduleStart: new TimeSpan(9, 0, 0),
+                    ScheduleEnd: new TimeSpan(18, 0, 0),
+                    ScheduleDays: new[] { DayOfWeek.Tuesday }),
+                new PolicyRule(
+                    "r-overnight",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "night.test",
+                    new RouteDecision(RouteAction.Direct),
+                    IsScheduleEnabled: true,
+                    ScheduleStart: new TimeSpan(22, 0, 0),
+                    ScheduleEnd: new TimeSpan(6, 0, 0)),
+                new PolicyRule(
+                    "r-temp",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "temp.test",
+                    new RouteDecision(RouteAction.Direct),
+                    ExpiresAtUtc: expiry)
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+
+        // Daytime schedule with DayOfWeek filter
+        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery("chrome.exe", "work.test"), now: tuesdayWorkHours).Action);
+        Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery("chrome.exe", "work.test"), now: tuesdayEvening).Action);
+        Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery("chrome.exe", "work.test"), now: wednesdayWorkHours).Action);
+
+        // Overnight schedule (22:00 -> 06:00)
+        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery("chrome.exe", "night.test"), now: nightActive).Action);
+        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery("chrome.exe", "night.test"), now: nightEarlyMorning).Action);
+        Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery("chrome.exe", "night.test"), now: nightInactive).Action);
+
+        // ExpiresAtUtc: active before expiry, ignored at/after expiry
+        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery("chrome.exe", "temp.test"), now: expiry.AddMinutes(-1)).Action);
+        Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery("chrome.exe", "temp.test"), now: expiry).Action);
+        Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery("chrome.exe", "temp.test"), now: expiry.AddMinutes(5)).Action);
+
+        // TimeProvider injection works when now is omitted
+        var evalWithClock = new PolicyEvaluator(policy, new FixedTimeProvider(tuesdayWorkHours));
+        Assert.Equal(RouteAction.Direct, evalWithClock.Evaluate(new ConnectionQuery("chrome.exe", "work.test")).Action);
+
+        var evalAfterClock = new PolicyEvaluator(policy, new FixedTimeProvider(tuesdayEvening));
+        Assert.Equal(RouteAction.Block, evalAfterClock.Evaluate(new ConnectionQuery("chrome.exe", "work.test")).Action);
+    }
+
+    [Fact]
+    public void R05_PolicyRule_JsonBackwardCompatibility_And_ScheduleDaysEqualityInClassifyChanges()
+    {
+        var jsonOptions = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+            Converters = { new JsonStringEnumConverter() }
+        };
+
+        // Legacy JSON without any schedule or expiration fields
+        const string legacyJson = """
+            {
+              "RuleId": "r-legacy",
+              "ScopeKind": "App",
+              "ScopeId": "chrome.exe",
+              "MatchKind": "ExactDomain",
+              "DestinationPattern": "example.com",
+              "Decision": { "Action": "Direct" }
+            }
+            """;
+
+        PolicyRule? legacyRule = JsonSerializer.Deserialize<PolicyRule>(legacyJson, jsonOptions);
+        Assert.NotNull(legacyRule);
+        Assert.False(legacyRule!.IsScheduleEnabled);
+        Assert.Null(legacyRule.ScheduleStart);
+        Assert.Null(legacyRule.ScheduleEnd);
+        Assert.Null(legacyRule.ScheduleDays);
+        Assert.Null(legacyRule.ExpiresAtUtc);
+
+        // ClassifyChanges must treat identical ScheduleDays lists (different instances) as equal
+        var ruleA = new PolicyRule(
+            "r-sched",
+            RuleScopeKind.App,
+            "chrome.exe",
+            DestinationMatchKind.ExactDomain,
+            "work.test",
+            new RouteDecision(RouteAction.Direct),
+            IsScheduleEnabled: true,
+            ScheduleStart: new TimeSpan(9, 0, 0),
+            ScheduleEnd: new TimeSpan(18, 0, 0),
+            ScheduleDays: new[] { DayOfWeek.Monday, DayOfWeek.Friday });
+
+        var ruleB = ruleA with { ScheduleDays = new[] { DayOfWeek.Monday, DayOfWeek.Friday } };
+        var docA = PolicyDocument.CreateEmpty() with { Rules = new[] { ruleA } };
+        var docB = PolicyDocument.CreateEmpty() with { Rules = new[] { ruleB } };
+
+        PolicyChangeClassification diff = PolicyEvaluator.ClassifyChanges(docA, docB);
+        Assert.False(diff.RequiresTunnelRestart);
+        Assert.Empty(diff.PendingRestartReasons);
     }
 }
