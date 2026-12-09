@@ -571,8 +571,12 @@ namespace ProxyControl.Services
 
             try
             {
-                await listener.SendAsync(data, data.Length, clientEndpoint).ConfigureAwait(false);
+                await listener.SendAsync(data.AsMemory(), clientEndpoint, cancellationToken).ConfigureAwait(false);
                 return true;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return false;
             }
             catch (ObjectDisposedException)
             {
@@ -582,6 +586,20 @@ namespace ProxyControl.Services
             {
                 return false;
             }
+        }
+
+        private void LogDnsEvent(string host, string result, string detail, string color)
+        {
+            _trafficMonitor.CreateConnectionItem("DNS System", null, host, result, detail, null, color);
+            OnConnectionLog?.Invoke(new ConnectionLog
+            {
+                Time = DateTime.Now.ToString("HH:mm:ss"),
+                ProcessName = "DNS System",
+                Host = host,
+                Result = result,
+                Color = color,
+                Type = TrafficType.DNS
+            });
         }
 
         private async Task HandleDnsQueryAsync(byte[] dnsQuery, IPEndPoint clientEndpoint)
@@ -599,16 +617,7 @@ namespace ProxyControl.Services
                     if (IsStrictDefaultDenyMode())
                     {
                         AppLoggerService.Instance.Warning("DNS", $"Blocked malformed/unrecognized DNS packet ({dnsQuery?.Length ?? 0} bytes) in Default Deny mode (fail-closed).");
-                        _trafficMonitor.CreateConnectionItem("DNS System", null, "(malformed)", "BLOCKED (Malformed DNS)", "Fail-Closed", null, "#FF5555");
-                        OnConnectionLog?.Invoke(new ConnectionLog
-                        {
-                            Time = DateTime.Now.ToString("HH:mm:ss"),
-                            ProcessName = "DNS System",
-                            Host = "(malformed)",
-                            Result = "BLOCKED (Malformed DNS)",
-                            Color = "#FF5555",
-                            Type = TrafficType.DNS
-                        });
+                        LogDnsEvent("(malformed)", "BLOCKED (Malformed DNS)", "Fail-Closed", "#FF5555");
 
                         if (dnsQuery is { Length: >= 12 })
                         {
@@ -627,16 +636,7 @@ namespace ProxyControl.Services
                 {
                     byte[] nxdomain = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: 3);
                     await TrySendUdpResponseAsync(nxdomain, clientEndpoint, shutdownToken).ConfigureAwait(false);
-                    _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "BLOCKED (Policy)", "NXDOMAIN", null, "#FF5555");
-                    OnConnectionLog?.Invoke(new ConnectionLog
-                    {
-                        Time = DateTime.Now.ToString("HH:mm:ss"),
-                        ProcessName = "DNS System",
-                        Host = domain,
-                        Result = "BLOCKED (Policy)",
-                        Color = "#FF5555",
-                        Type = TrafficType.DNS
-                    });
+                    LogDnsEvent(domain, "BLOCKED (Policy)", "NXDOMAIN", "#FF5555");
                     return;
                 }
 
@@ -645,16 +645,7 @@ namespace ProxyControl.Services
                 {
                     byte[] aaaaDrop = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: 0);
                     await TrySendUdpResponseAsync(aaaaDrop, clientEndpoint, shutdownToken).ConfigureAwait(false);
-                    _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "IPv6 Drop (AAAA)", "Fast Drop", null, "#888888");
-                    OnConnectionLog?.Invoke(new ConnectionLog
-                    {
-                        Time = DateTime.Now.ToString("HH:mm:ss"),
-                        ProcessName = "DNS System",
-                        Host = domain,
-                        Result = "IPv6 Drop (AAAA)",
-                        Color = "#888888",
-                        Type = TrafficType.DNS
-                    });
+                    LogDnsEvent(domain, "IPv6 Drop (AAAA)", "Fast Drop", "#888888");
                     return;
                 }
 
@@ -662,23 +653,14 @@ namespace ProxyControl.Services
                 if (_isWebRtcBlockingEnabled && IsStunServer(domain))
                 {
                     AppLoggerService.Instance.Warning("WebRTC", $"DNS blocked STUN/TURN: {domain}");
-                    _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "BLOCKED (STUN)", "WebRTC Protection", null, "#FF5555");
-                    OnConnectionLog?.Invoke(new ConnectionLog
-                    {
-                        Time = DateTime.Now.ToString("HH:mm:ss"),
-                        ProcessName = "DNS System",
-                        Host = domain,
-                        Result = "BLOCKED (STUN)",
-                        Color = "#FF5555",
-                        Type = TrafficType.DNS
-                    });
+                    LogDnsEvent(domain, "BLOCKED (STUN)", "WebRTC Protection", "#FF5555");
                     // Don't respond - let it timeout (blocks WebRTC ICE candidate gathering)
                     return;
                 }
 
                 // 1.1 Local TTL DNS Cache
                 string cacheKey = $"{qtype}:{domain.TrimEnd('.').ToLowerInvariant()}";
-                if (TryServeFromDnsCache(cacheKey, dnsQuery, clientEndpoint, domain, shutdownToken))
+                if (await TryServeFromDnsCacheAsync(cacheKey, dnsQuery, clientEndpoint, domain, shutdownToken).ConfigureAwait(false))
                 {
                     return;
                 }
@@ -731,16 +713,7 @@ namespace ProxyControl.Services
                 }
 
                 // Log to Traffic Monitor
-                _trafficMonitor.CreateConnectionItem("DNS System", null, domain, logResult, "UDP 53", null, logColor);
-                OnConnectionLog?.Invoke(new ConnectionLog
-                {
-                    Time = DateTime.Now.ToString("HH:mm:ss"),
-                    ProcessName = "DNS System",
-                    Host = domain,
-                    Result = logResult,
-                    Color = logColor,
-                    Type = TrafficType.DNS
-                });
+                LogDnsEvent(domain, logResult, "UDP 53", logColor);
 
                 // Only Direct decisions may forward directly when DoH was disabled or failed
                 if (!success && decision.Action == RuleAction.Direct && !shutdownToken.IsCancellationRequested)
@@ -1066,7 +1039,7 @@ namespace ProxyControl.Services
                 conn?.Dispose();
                 return false;
             }
-            catch (Exception ex) when (ex is not ObjectDisposedException)
+            catch (Exception ex)
             {
                 AppLoggerService.Instance.Debug("DNS", $"HTTP/TCP DNS tunnel attempt failed: {ex.Message}");
                 conn?.Dispose();
@@ -1088,7 +1061,7 @@ namespace ProxyControl.Services
                     conn?.Dispose();
                     return false;
                 }
-                catch (Exception ex) when (ex is not ObjectDisposedException)
+                catch (Exception ex)
                 {
                     AppLoggerService.Instance.Debug("DNS", $"HTTP/TCP DNS tunnel retry failed: {ex.Message}");
                     conn?.Dispose();
@@ -1217,7 +1190,7 @@ namespace ProxyControl.Services
             {
                 return null;
             }
-            catch (Exception ex) when (ex is not ObjectDisposedException)
+            catch (Exception ex)
             {
                 AppLoggerService.Instance.Debug("DNS", $"Direct DNS query to {dnsServer} failed: {ex.Message}");
                 return null;
@@ -1332,20 +1305,6 @@ namespace ProxyControl.Services
             return ResolveDnsAction(host).Action;
         }
 
-        private string ParseDomainFromQuery(byte[] data)
-        {
-            try
-            {
-                int offset = 12; // Пропускаем заголовок
-                if (data.Length <= offset) return "";
-                return ParseName(data, ref offset);
-            }
-            catch
-            {
-                return "";
-            }
-        }
-
         private bool IsStrictDefaultDenyMode()
         {
             return _coordinator != null
@@ -1365,27 +1324,20 @@ namespace ProxyControl.Services
             int qdCount = (data[4] << 8) | data[5];
             if (qdCount < 1) return false;
 
-            try
-            {
-                int offset = 12;
-                if (!TryParseQuestionName(data, ref offset, out domain) ||
-                    string.IsNullOrEmpty(domain) ||
-                    offset + 4 > data.Length)
-                {
-                    return false;
-                }
-
-                qtype = (ushort)((data[offset] << 8) | data[offset + 1]);
-                questionEndOffset = offset + 4;
-                return true;
-            }
-            catch
+            int offset = 12;
+            if (!TryParseDnsName(data, ref offset, out domain) ||
+                string.IsNullOrEmpty(domain) ||
+                offset + 4 > data.Length)
             {
                 return false;
             }
+
+            qtype = (ushort)((data[offset] << 8) | data[offset + 1]);
+            questionEndOffset = offset + 4;
+            return true;
         }
 
-        private static bool TryParseQuestionName(byte[] data, ref int offset, out string domain)
+        private static bool TryParseDnsName(byte[] data, ref int offset, out string domain)
         {
             domain = string.Empty;
             var sb = new StringBuilder();
@@ -1416,7 +1368,7 @@ namespace ProxyControl.Services
                     if (pointer < 12 || pointer >= data.Length) return false;
 
                     visitedOffsets ??= new HashSet<int>();
-                    if (!visitedOffsets.Add(offset) || !visitedOffsets.Add(pointer))
+                    if (!visitedOffsets.Add(offset))
                     {
                         return false;
                     }
@@ -1484,13 +1436,13 @@ namespace ProxyControl.Services
                 int offset = 12;
                 for (int i = 0; i < qdCount; i++)
                 {
-                    ParseName(response, ref offset);
+                    if (!TryParseDnsName(response, ref offset, out _)) return 60;
                     offset += 4; // QTYPE + QCLASS
                     if (offset >= response.Length) return 60;
                 }
 
                 // First Answer RR: NAME
-                ParseName(response, ref offset);
+                if (!TryParseDnsName(response, ref offset, out _)) return 60;
                 // TYPE (2), CLASS (2), TTL (4)
                 if (offset + 8 <= response.Length)
                 {
@@ -1501,7 +1453,10 @@ namespace ProxyControl.Services
                     return Math.Clamp(ttl, 10u, 3600u);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("DNS", $"ExtractDnsTtl failed: {ex.Message}");
+            }
             return 60;
         }
 
@@ -1517,7 +1472,7 @@ namespace ProxyControl.Services
             _dnsCache[cacheKey] = new DnsCacheEntry(response, DateTime.UtcNow.AddSeconds(ttl));
         }
 
-        private bool TryServeFromDnsCache(string cacheKey, byte[] dnsQuery, IPEndPoint clientEndpoint, string domain, CancellationToken shutdownToken)
+        private async Task<bool> TryServeFromDnsCacheAsync(string cacheKey, byte[] dnsQuery, IPEndPoint clientEndpoint, string domain, CancellationToken shutdownToken)
         {
             if (_dnsCache.TryGetValue(cacheKey, out var entry))
             {
@@ -1526,18 +1481,8 @@ namespace ProxyControl.Services
                     byte[] resp = (byte[])entry.ResponseData.Clone();
                     resp[0] = dnsQuery[0];
                     resp[1] = dnsQuery[1];
-                    _ = TrySendUdpResponseAsync(resp, clientEndpoint, shutdownToken);
-
-                    _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "Cache", "Memory (TTL)", null, "#33CC99");
-                    OnConnectionLog?.Invoke(new ConnectionLog
-                    {
-                        Time = DateTime.Now.ToString("HH:mm:ss"),
-                        ProcessName = "DNS System",
-                        Host = domain,
-                        Result = "Cache",
-                        Color = "#33CC99",
-                        Type = TrafficType.DNS
-                    });
+                    await TrySendUdpResponseAsync(resp, clientEndpoint, shutdownToken).ConfigureAwait(false);
+                    LogDnsEvent(domain, "Cache", "Memory (TTL)", "#33CC99");
                     return true;
                 }
                 else
@@ -1546,50 +1491,6 @@ namespace ProxyControl.Services
                 }
             }
             return false;
-        }
-
-        private static string ParseName(byte[] data, ref int offset)
-        {
-            StringBuilder sb = new StringBuilder();
-            int jumpOffset = -1;
-            int steps = 0;
-
-            while (true)
-            {
-                if (steps++ > 20) break;
-                if (offset >= data.Length) break;
-
-                byte len = data[offset];
-
-                if (len == 0)
-                {
-                    offset++;
-                    break;
-                }
-
-                // Обработка сжатия (0xC0)
-                if ((len & 0xC0) == 0xC0)
-                {
-                    if (offset + 1 >= data.Length) break;
-
-                    int pointer = ((len & 0x3F) << 8) | data[offset + 1];
-                    if (jumpOffset == -1) jumpOffset = offset + 2;
-
-                    offset = pointer;
-                    continue;
-                }
-
-                offset++;
-                if (sb.Length > 0) sb.Append(".");
-
-                if (offset + len > data.Length) break;
-
-                sb.Append(Encoding.ASCII.GetString(data, offset, len));
-                offset += len;
-            }
-
-            if (jumpOffset != -1) offset = jumpOffset;
-            return sb.ToString();
         }
 
         private async Task<int> ReadExactAsync(Stream stream, byte[] buffer, int length, CancellationToken cancellationToken)
