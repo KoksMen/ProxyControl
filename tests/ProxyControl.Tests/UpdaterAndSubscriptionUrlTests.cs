@@ -291,7 +291,7 @@ public sealed class UpdaterAndSubscriptionUrlTests
         // 1. Direct network failure quoting the custom 3x-ui URL (no /sub/, no query params)
         var directErrHandler = new StubHttpHandler(_ => throw new HttpRequestException(
             $"Connection failed for {customUrl}",
-            new InvalidOperationException($"Inner GET /custom3xui/my-secret-token failed on panel.example.invalid:2096")));
+            new InvalidOperationException("Inner GET /custom3xui/my-secret-token.")));
 
         SubscriptionFetchResult directFail = await SubscriptionFetcher.FetchAsync(customUrl, directErrHandler);
         Assert.False(directFail.Success);

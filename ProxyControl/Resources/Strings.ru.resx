@@ -113,6 +113,8 @@
   <data name="Sub_ConflictUnpinnedFormat" xml:space="preserve"><value>Правила переведены в Conflict (Block): {0} правил(а) ссылались на откреплённый или удалённый сервер подписки.</value></data>
   <data name="Sub_RefreshFailedSummaryFormat" xml:space="preserve"><value>Ошибка обновления подписки '{0}'</value></data>
   <data name="Sub_ServerCountFormat" xml:space="preserve"><value>Серверов: {0}</value></data>
+  <data name="Sub_RefreshAllFailed" xml:space="preserve"><value>Не удалось обновить некоторые подписки.</value></data>
+  <data name="Sub_RemoveErrorFormat" xml:space="preserve"><value>Ошибка удаления: {0}</value></data>
   <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, активное ядро, ProxyControl)</value></data>
   <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Разрешить только базовые системные исключения (DNS, DHCP), ProxyControl.exe и текущее активное сетевое ядро</value></data>
   <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Разрешены базовые исключения: DNS, DHCP, ProxyControl.exe, {0}</value></data>

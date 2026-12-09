@@ -27,12 +27,12 @@ public static class SecretSanitizer
         @"(?i)([?&](?:password|pwd|pass|token|key|secret|pbk|sid|spx|auth|uuid|id|sub|subscription)=)([^&\s#]+)",
         RegexOptions.Compiled);
 
-    private const string SensitiveJsonFieldNames =
-        "password|passwords|pwd|pwds|pass|token|tokens|secret|secrets|uuid|uuids|id|" +
+    private const string SensitiveArrayFieldNames =
+        "password|passwords|pwd|pwds|pass|token|tokens|secret|secrets|uuid|uuids|" +
         "publicKey|public_key|publicKeys|public_keys|" +
         "privateKey|private_key|privateKeys|private_keys|" +
         "shortId|short_id|shortIds|short_ids|" +
-        "subscriptionUrl|subscription_url|subscriptionUrls|subscription_urls|url|urls|" +
+        "subscriptionUrl|subscription_url|subscriptionUrls|subscription_urls|" +
         "apiKey|api_key|apiKeys|api_keys|" +
         "authKey|auth_key|authKeys|auth_keys|" +
         "secretKey|secret_key|secretKeys|secret_keys|" +
@@ -40,12 +40,17 @@ public static class SecretSanitizer
         "refreshToken|refresh_token|refreshTokens|refresh_tokens|" +
         "pbk|pbks|sid|sids|spx|spxs|spiderX|spider_x|spiderXs|spider_xs";
 
+    private const string SensitiveJsonScalarFieldNames = SensitiveArrayFieldNames + "|id|url";
+
+    private const string ArrayBodyPattern =
+        @"(?<body>(?:[^\[\]{}""\\]|\\""(?:[^""\\]|\\\\.)*(?:\\""|$)|""(?:[^""\\]|\\.)*(?:""|$)|\\.)*)(?<suffix>\]?)";
+
     private static readonly Regex SensitiveJsonFieldRegex = new Regex(
-        $@"(?i)(?<prefix>""(?:{SensitiveJsonFieldNames})""\s*:\s*"")(?:[^""\\]|\\.)*(?<suffix>"")|(?<prefix>\\""(?:{SensitiveJsonFieldNames})\\""\s*:\s*\\"")(?:[^""\\]|\\\\.)*(?<suffix>\\"")",
+        $@"(?i)(?<prefix>""(?:{SensitiveJsonScalarFieldNames})""\s*:\s*"")(?:[^""\\]|\\.)*(?<suffix>"")|(?<prefix>\\""(?:{SensitiveJsonScalarFieldNames})\\""\s*:\s*\\"")(?:[^""\\]|\\\\.)*(?<suffix>\\"")",
         RegexOptions.Compiled);
 
     private static readonly Regex SensitiveJsonArrayRegex = new Regex(
-        $@"(?is)(?<prefix>(?:\\?"")(?:{SensitiveJsonFieldNames})(?:\\?"")\s*:\s*\[)(?<body>[^\[\]{{}}]*)(?<suffix>\]?)",
+        $@"(?is)(?<prefix>(?:\\?"")(?:{SensitiveArrayFieldNames})(?:\\?"")\s*:\s*\[){ArrayBodyPattern}",
         RegexOptions.Compiled);
 
     private static readonly Regex AuthHeaderRegex = new Regex(
@@ -53,15 +58,15 @@ public static class SecretSanitizer
         RegexOptions.Compiled);
 
     private static readonly Regex KeyValueArraySecretRegex = new Regex(
-        @"(?is)\b(?<prefix>(?:password|passwords|pwd|pwds|token|tokens|secret|secrets|uuid|uuids|publicKey|public_key|publicKeys|public_keys|privateKey|private_key|privateKeys|private_keys|shortId|short_id|shortIds|short_ids|subscriptionUrl|subscription_url|subscriptionUrls|subscription_urls|apiKey|api_key|apiKeys|api_keys|pbk|pbks|sid|sids|spx|spxs|spiderX|spider_x|spiderXs|spider_xs)\s*[=:]\s*\[)(?<body>[^\[\]{}]*)(?<suffix>\]?)",
+        $@"(?is)\b(?<prefix>(?:{SensitiveArrayFieldNames})\s*[=:]\s*\[){ArrayBodyPattern}",
         RegexOptions.Compiled);
 
     private static readonly Regex KeyValueSecretRegex = new Regex(
-        @"(?i)\b((?:password|passwords|pwd|pwds|token|tokens|secret|secrets|uuid|uuids|publicKey|public_key|publicKeys|public_keys|privateKey|private_key|privateKeys|private_keys|shortId|short_id|shortIds|short_ids|subscriptionUrl|subscription_url|pbk|pbks|sid|sids|spx|spxs|spiderX|spider_x|apikey|api_key|apiKeys|api_keys)\s*[=:]\s*)([^\s;,&""'\[\]]+)",
+        $@"(?i)\b((?:{SensitiveArrayFieldNames})\s*[=:]\s*)([^\s;,&""'\[\]]+)",
         RegexOptions.Compiled);
 
     private static readonly Regex ArrayElementTokenRegex = new Regex(
-        @"(?<estr>\\""(?:[^""\\]|\\\\.)*(?<eend>\\"")?)|(?<str>""(?:[^""\\]|\\.)*(?<end>"")?)|(?<bare>[^\s,\[\]""'\\]+)",
+        @"(?<escapedStr>\\""(?:[^""\\]|\\\\.)*(?<escapedEnd>\\"")?)|(?<quotedStr>""(?:[^""\\]|\\.)*(?<quotedEnd>"")?)|(?<bare>[^\s,\[\]""'\\]+)",
         RegexOptions.Compiled);
 
     private static readonly Regex BareUuidRegex = new Regex(
@@ -151,82 +156,16 @@ public static class SecretSanitizer
             string authorityWithPort = $"{uri.Host}:{uri.Port}";
             bool hasPathOrQuery = uri.AbsolutePath.Length > 1 || !string.IsNullOrEmpty(uri.Query);
 
-            void AddFull(string? candidate)
-            {
-                if (!string.IsNullOrWhiteSpace(candidate) && !fullAndHostReplacements.ContainsKey(candidate!))
-                {
-                    fullAndHostReplacements[candidate!] = maskedFull;
-                }
-            }
+            TryAddCandidate(fullAndHostReplacements, trimmed, maskedFull);
+            TryAddCandidate(fullAndHostReplacements, uri.OriginalString.Trim(), maskedFull);
+            AddUriFullVariants(uri, maskedFull, hasPathOrQuery, fullAndHostReplacements);
 
-            AddFull(trimmed);
-            AddFull(uri.OriginalString.Trim());
-            AddFull(uri.AbsoluteUri);
-            AddFull(uri.ToString());
-            AddFull(Uri.UnescapeDataString(uri.AbsoluteUri));
-            AddFull(uri.GetLeftPart(UriPartial.Query));
-            if (hasPathOrQuery)
-            {
-                AddFull(uri.GetLeftPart(UriPartial.Path));
-            }
-
-            var cleanBuilder = new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty };
-            Uri cleanUri = cleanBuilder.Uri;
-            AddFull(cleanUri.AbsoluteUri);
-            AddFull(cleanUri.ToString());
-            AddFull(Uri.UnescapeDataString(cleanUri.AbsoluteUri));
-            AddFull(cleanUri.GetLeftPart(UriPartial.Query));
-            if (hasPathOrQuery)
-            {
-                AddFull(cleanUri.GetLeftPart(UriPartial.Path));
-            }
+            Uri cleanUri = new UriBuilder(uri) { UserName = string.Empty, Password = string.Empty }.Uri;
+            AddUriFullVariants(cleanUri, maskedFull, hasPathOrQuery, fullAndHostReplacements);
 
             if (hasPathOrQuery)
             {
-                AddFull($"{scheme}://{authority}{uri.PathAndQuery}");
-                AddFull($"{scheme}://{authorityWithPort}{uri.PathAndQuery}");
-                AddFull($"{scheme}://{authority}{uri.AbsolutePath}");
-                AddFull($"{scheme}://{authorityWithPort}{uri.AbsolutePath}");
-                AddFull(Uri.UnescapeDataString($"{scheme}://{authority}{uri.PathAndQuery}"));
-                AddFull(Uri.UnescapeDataString($"{scheme}://{authorityWithPort}{uri.PathAndQuery}"));
-
-                string hostMasked = $"{authority}/{Redacted}";
-                string hostPortMasked = $"{authorityWithPort}/{Redacted}";
-
-                void AddHostPath(string? candidate, string replacement)
-                {
-                    if (!string.IsNullOrWhiteSpace(candidate) && !fullAndHostReplacements.ContainsKey(candidate!))
-                    {
-                        fullAndHostReplacements[candidate!] = replacement;
-                    }
-                }
-
-                AddHostPath($"{authority}{uri.PathAndQuery}", hostMasked);
-                AddHostPath($"{authorityWithPort}{uri.PathAndQuery}", hostPortMasked);
-                AddHostPath(Uri.UnescapeDataString($"{authority}{uri.PathAndQuery}"), hostMasked);
-                AddHostPath(Uri.UnescapeDataString($"{authorityWithPort}{uri.PathAndQuery}"), hostPortMasked);
-
-                if (uri.AbsolutePath.Length > 1)
-                {
-                    AddHostPath($"{authority}{uri.AbsolutePath}", hostMasked);
-                    AddHostPath($"{authorityWithPort}{uri.AbsolutePath}", hostPortMasked);
-                    AddHostPath(Uri.UnescapeDataString($"{authority}{uri.AbsolutePath}"), hostMasked);
-                    AddHostPath(Uri.UnescapeDataString($"{authorityWithPort}{uri.AbsolutePath}"), hostPortMasked);
-
-                    string pathMasked = $"/{Redacted}";
-                    void AddPath(string? candidate)
-                    {
-                        if (!string.IsNullOrWhiteSpace(candidate) && candidate!.Length > 1 && !pathReplacements.ContainsKey(candidate))
-                        {
-                            pathReplacements[candidate] = pathMasked;
-                        }
-                    }
-
-                    AddPath(uri.PathAndQuery);
-                    AddPath(uri.AbsolutePath);
-                    AddPath(Uri.UnescapeDataString(uri.PathAndQuery));
-                    AddPath(Uri.UnescapeDataString(uri.AbsolutePath));
-                }
+                AddExplicitPortAndPathVariants(uri, scheme, authority, authorityWithPort, maskedFull, fullAndHostReplacements, pathReplacements);
             }
         }
 
@@ -249,7 +188,7 @@ public static class SecretSanitizer
             IEnumerable<string> orderedPaths = pathReplacements.Keys
                 .OrderByDescending(k => k.Length)
                 .Select(Regex.Escape);
-            patternParts.Add($@"(?<=^|[\s""'(\[=:])(?:{string.Join("|", orderedPaths)})(?=$|[\s""'),;\]:])");
+            patternParts.Add($@"(?<=^|[\s""'(\[=:])(?:{string.Join("|", orderedPaths)})(?=$|[\s""'),;.\]}}:])");
         }
 
         string combinedPattern = string.Join("|", patternParts);
@@ -280,15 +219,15 @@ public static class SecretSanitizer
             ? body
             : ArrayElementTokenRegex.Replace(body, elementMatch =>
             {
-                if (elementMatch.Groups["estr"].Success)
+                if (elementMatch.Groups["escapedStr"].Success)
                 {
-                    string endQuote = elementMatch.Groups["eend"].Success ? "\\\"" : string.Empty;
+                    string endQuote = elementMatch.Groups["escapedEnd"].Success ? "\\\"" : string.Empty;
                     return "\\\"" + Redacted + endQuote;
                 }
 
-                if (elementMatch.Groups["str"].Success)
+                if (elementMatch.Groups["quotedStr"].Success)
                 {
-                    string endQuote = elementMatch.Groups["end"].Success ? "\"" : string.Empty;
+                    string endQuote = elementMatch.Groups["quotedEnd"].Success ? "\"" : string.Empty;
                     return "\"" + Redacted + endQuote;
                 }
 
@@ -296,6 +235,64 @@ public static class SecretSanitizer
             });
 
         return match.Groups["prefix"].Value + maskedBody + match.Groups["suffix"].Value;
+    }
+
+    private static void TryAddCandidate(Dictionary<string, string> target, string? candidate, string replacement, int minLength = 1)
+    {
+        if (!string.IsNullOrWhiteSpace(candidate) && candidate!.Length >= minLength && !target.ContainsKey(candidate))
+        {
+            target[candidate] = replacement;
+        }
+    }
+
+    private static void AddUriFullVariants(Uri uri, string maskedFull, bool hasPathOrQuery, Dictionary<string, string> replacements)
+    {
+        TryAddCandidate(replacements, uri.AbsoluteUri, maskedFull);
+        TryAddCandidate(replacements, uri.ToString(), maskedFull);
+        TryAddCandidate(replacements, Uri.UnescapeDataString(uri.AbsoluteUri), maskedFull);
+        TryAddCandidate(replacements, uri.GetLeftPart(UriPartial.Query), maskedFull);
+        if (hasPathOrQuery)
+        {
+            TryAddCandidate(replacements, uri.GetLeftPart(UriPartial.Path), maskedFull);
+        }
+    }
+
+    private static void AddExplicitPortAndPathVariants(
+        Uri uri,
+        string scheme,
+        string authority,
+        string authorityWithPort,
+        string maskedFull,
+        Dictionary<string, string> fullAndHostReplacements,
+        Dictionary<string, string> pathReplacements)
+    {
+        string hostMasked = $"{authority}/{Redacted}";
+        string hostPortMasked = $"{authorityWithPort}/{Redacted}";
+
+        string[] suffixes = uri.AbsolutePath.Length > 1
+            ? new[] { uri.PathAndQuery, uri.AbsolutePath }
+            : new[] { uri.PathAndQuery };
+
+        foreach (string suffix in suffixes)
+        {
+            foreach (string candidateSuffix in new[] { suffix, Uri.UnescapeDataString(suffix) })
+            {
+                TryAddCandidate(fullAndHostReplacements, $"{scheme}://{authority}{candidateSuffix}", maskedFull);
+                TryAddCandidate(fullAndHostReplacements, $"{scheme}://{authorityWithPort}{candidateSuffix}", maskedFull);
+                TryAddCandidate(fullAndHostReplacements, $"{authority}{candidateSuffix}", hostMasked);
+                TryAddCandidate(fullAndHostReplacements, $"{authorityWithPort}{candidateSuffix}", hostPortMasked);
+            }
+        }
+
+        if (uri.AbsolutePath.Length > 1)
+        {
+            string pathMasked = $"/{Redacted}";
+            foreach (string suffix in suffixes)
+            {
+                TryAddCandidate(pathReplacements, suffix, pathMasked, minLength: 2);
+                TryAddCandidate(pathReplacements, Uri.UnescapeDataString(suffix), pathMasked, minLength: 2);
+            }
+        }
     }
 }
 

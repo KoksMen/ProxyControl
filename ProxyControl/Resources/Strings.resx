@@ -113,6 +113,8 @@ Cancel = Stay running</value></data>
   <data name="Sub_ConflictUnpinnedFormat" xml:space="preserve"><value>Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.</value></data>
   <data name="Sub_RefreshFailedSummaryFormat" xml:space="preserve"><value>Subscription '{0}' refresh failed</value></data>
   <data name="Sub_ServerCountFormat" xml:space="preserve"><value>{0} servers</value></data>
+  <data name="Sub_RefreshAllFailed" xml:space="preserve"><value>Some subscriptions failed to refresh.</value></data>
+  <data name="Sub_RemoveErrorFormat" xml:space="preserve"><value>Remove error: {0}</value></data>
   <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, Active Core, ProxyControl)</value></data>
   <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Allow only essential system exceptions (DNS, DHCP), ProxyControl.exe, and the current active network core</value></data>
   <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Allowed essentials: DNS, DHCP, ProxyControl.exe, {0}</value></data>

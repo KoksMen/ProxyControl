@@ -402,9 +402,10 @@ public sealed class PolicyAndDiagnosticsTests
         Assert.Contains("example.com", exported);
         Assert.Contains("corr-998877", exported);
 
-        // Escaped JSON, truncated arrays, and unquoted key=value arrays must also be masked without eating adjacent fields
+        // Escaped JSON, truncated arrays, braces inside quoted values, and unquoted key=value arrays
         string escapedAndTruncated = """
             {\"password\":\"escSecret\",\"shortIds\":[\"0102esc\",\"abcdesc\"],\"host\":\"keep.example.com\"}
+            {"secrets":["pre{braceSecret}","second[bracketSecret]"],"urls":["https://www.google.com/generate_204"],"id":["policy-001"]}
             shortIds=[kv0102, kvabcd]
             "shortIds": ["trunc1", "trunc2
             """;
@@ -412,10 +413,14 @@ public sealed class PolicyAndDiagnosticsTests
         Assert.DoesNotContain("escSecret", cleanEscaped);
         Assert.DoesNotContain("0102esc", cleanEscaped);
         Assert.DoesNotContain("abcdesc", cleanEscaped);
+        Assert.DoesNotContain("braceSecret", cleanEscaped);
+        Assert.DoesNotContain("bracketSecret", cleanEscaped);
         Assert.DoesNotContain("kv0102", cleanEscaped);
         Assert.DoesNotContain("kvabcd", cleanEscaped);
         Assert.DoesNotContain("trunc1", cleanEscaped);
         Assert.DoesNotContain("trunc2", cleanEscaped);
         Assert.Contains("keep.example.com", cleanEscaped);
+        Assert.Contains("https://www.google.com/generate_204", cleanEscaped);
+        Assert.Contains("policy-001", cleanEscaped);
     }
 }

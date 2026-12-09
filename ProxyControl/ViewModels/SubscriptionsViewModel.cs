@@ -285,11 +285,11 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             StatusMessage = res.Success
                 ? "All subscriptions refreshed."
-                : SecretSanitizer.Sanitize(res.ErrorMessage ?? "Some subscriptions failed to refresh.", knownUrls.Concat(Subscriptions.Select(s => s.Url)));
+                : SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_RefreshAllFailed", "Some subscriptions failed to refresh."), knownUrls.Concat(Subscriptions.Select(s => s.Url)));
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize($"Refresh error: {ex.Message}", knownUrls);
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_RefreshErrorFormat", "Refresh error: {0}", ex.Message), knownUrls);
         }
         finally
         {
@@ -326,7 +326,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize($"Remove error: {ex.Message}", new[] { item.Url });
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_RemoveErrorFormat", "Remove error: {0}", ex.Message), new[] { item.Url });
         }
         finally
         {
