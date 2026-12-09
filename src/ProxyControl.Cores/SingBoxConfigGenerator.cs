@@ -191,8 +191,8 @@ public static class SingBoxConfigGenerator
 
         bool isBlockAll = policy?.ProtectionMode == FirewallProtectionMode.BlockAll;
 
-        // Compile explicit policy BlockOverlay & LanOnly rules BEFORE mixed-in auth_user rules
-        // so LanOnly blocking and Direct routing are never shadowed by general auth_user rules.
+        // Compile explicit policy rules in priority order so App/Group rules keep precedence over Global rules,
+        // and BlockOverlays + LanOnly blocking precede mixed-in auth_user forwarding rules.
         if (policy != null)
         {
             foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
@@ -207,10 +207,11 @@ public static class SingBoxConfigGenerator
                 }
             }
 
-            AppendPolicyRules(rules, policy, profileTagMap, isBlockAll, lanOnlyOnly: true);
+            AppendScopedAndBlockRules(rules, policy, profileTagMap, isBlockAll);
+            AppendPolicyRules(rules, policy, profileTagMap, isBlockAll, r => r.ScopeKind == RuleScopeKind.Global && r.Decision.LanOnly && r.Decision.Action != RouteAction.Block);
         }
 
-        // Per-profile auth_user routing for LocalPolicyProxyServer / TcpProxyService -> sing-box forwarding (after BlockOverlays and LanOnly!)
+        // Per-profile auth_user routing for LocalPolicyProxyServer / TcpProxyService -> sing-box forwarding
         // Always emitted for >= 1 profile (unless BlockAll) so Normal (Default Deny) per-app Proxy traffic doesn't fall into final="block".
         if (!isBlockAll && validProfiles.Count >= 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
@@ -227,7 +228,7 @@ public static class SingBoxConfigGenerator
 
         if (policy != null)
         {
-            AppendPolicyRules(rules, policy, profileTagMap, isBlockAll, lanOnlyOnly: false);
+            AppendPolicyRules(rules, policy, profileTagMap, isBlockAll, r => r.ScopeKind == RuleScopeKind.Global && !r.Decision.LanOnly && r.Decision.Action != RouteAction.Block);
         }
 
         string finalOutbound = policy == null
@@ -274,15 +275,95 @@ public static class SingBoxConfigGenerator
         return root.ToJsonString(PrettyOptions);
     }
 
+    private static void AppendScopedAndBlockRules(
+        JsonArray rules,
+        PolicyDocument policy,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        bool isBlockAll)
+    {
+        var items = new List<(int Rank, Func<IEnumerable<JsonObject>> Build)>();
+
+        foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled))
+        {
+            if (pRule.Direction == TrafficDirection.Inbound) continue;
+            if (pRule.ScopeKind == RuleScopeKind.Global && pRule.Decision.Action != RouteAction.Block) continue;
+            if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy) continue;
+
+            PolicyRule captured = pRule;
+            string outboundTag = ResolveOutboundTag(captured, profileTagMap);
+            items.Add((
+                GetRulePriorityRank(captured),
+                () => BuildRouteRules(captured.ScopeKind, captured.ScopeId, captured.MatchKind, captured.DestinationPattern, outboundTag, captured.Decision.LanOnly, policy)));
+        }
+
+        if (!isBlockAll)
+        {
+            Dictionary<string, PolicyGroup> groupsById = policy.Groups
+                .GroupBy(g => g.GroupId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (AppPolicyEntry app in policy.Apps)
+            {
+                RouteDecision? defaultRoute = ResolveEffectiveDefaultRoute(app, groupsById);
+                if (defaultRoute is not { LanOnly: true }) continue;
+
+                string appId = app.AppId;
+                string outboundTag = defaultRoute.Action == RouteAction.Block ? "block" : "direct";
+                items.Add((
+                    550,
+                    () => BuildRouteRules(RuleScopeKind.App, appId, DestinationMatchKind.Any, "*", outboundTag, lanOnly: true, policy)));
+            }
+        }
+
+        foreach (var item in items.OrderBy(i => i.Rank))
+        {
+            foreach (JsonObject rule in item.Build())
+            {
+                rules.Add(rule);
+            }
+        }
+    }
+
+    private static RouteDecision? ResolveEffectiveDefaultRoute(
+        AppPolicyEntry app,
+        IReadOnlyDictionary<string, PolicyGroup> groupsById)
+    {
+        if (app.PoliticalParentGroupIds.Count > 1) return null;
+        if (app.DefaultRoute != null) return app.DefaultRoute;
+        if (app.PoliticalParentGroupIds.Count == 0) return null;
+
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? currentGroupId = app.PoliticalParentGroupIds[0];
+        while (!string.IsNullOrWhiteSpace(currentGroupId)
+            && visited.Add(currentGroupId!)
+            && groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
+        {
+            if (group.DefaultRoute != null) return group.DefaultRoute;
+            currentGroupId = group.ParentGroupId;
+        }
+
+        return null;
+    }
+
+    private static string ResolveOutboundTag(PolicyRule pRule, IReadOnlyDictionary<string, string> profileTagMap) =>
+        pRule.Decision.Action == RouteAction.Block
+            ? "block"
+            : pRule.Decision.LanOnly || pRule.Decision.Action == RouteAction.Direct
+                ? "direct"
+                : !string.IsNullOrWhiteSpace(pRule.Decision.ProfileId)
+                    && profileTagMap.TryGetValue(pRule.Decision.ProfileId!, out string? mappedTag)
+                        ? mappedTag
+                        : "proxy";
+
     private static void AppendPolicyRules(
         JsonArray rules,
         PolicyDocument policy,
         IReadOnlyDictionary<string, string> profileTagMap,
         bool isBlockAll,
-        bool lanOnlyOnly)
+        Func<PolicyRule, bool> predicate)
     {
         foreach (PolicyRule pRule in policy.Rules
-            .Where(r => r.IsEnabled && r.Decision.LanOnly == lanOnlyOnly)
+            .Where(r => r.IsEnabled && predicate(r))
             .OrderBy(GetRulePriorityRank))
         {
             if (pRule.Direction == TrafficDirection.Inbound)
@@ -294,15 +375,7 @@ public static class SingBoxConfigGenerator
                 continue;
             }
 
-            string outboundTag = pRule.Decision.Action == RouteAction.Block
-                ? "block"
-                : pRule.Decision.LanOnly || pRule.Decision.Action == RouteAction.Direct
-                    ? "direct"
-                    : !string.IsNullOrWhiteSpace(pRule.Decision.ProfileId)
-                        && profileTagMap.TryGetValue(pRule.Decision.ProfileId!, out string? mappedTag)
-                            ? mappedTag
-                            : "proxy";
-
+            string outboundTag = ResolveOutboundTag(pRule, profileTagMap);
             foreach (JsonObject rule in BuildRouteRules(pRule.ScopeKind, pRule.ScopeId, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly, policy))
             {
                 rules.Add(rule);

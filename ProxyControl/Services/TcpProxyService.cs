@@ -437,7 +437,13 @@ namespace ProxyControl.Services
 
         private readonly record struct ProcessIdentity(int Pid, string Name, string Path);
 
-        private async Task EnforceActiveConnectionPoliciesAsync(string reason, CancellationToken token = default)
+        private Task EnforceActiveConnectionPoliciesAsync(string reason, CancellationToken token = default) =>
+            EnforceActiveConnectionsAsync(reason, blockOnly: false, token);
+
+        private Task EnforceBlockedActiveConnectionsOnlyAsync(string reason, CancellationToken token = default) =>
+            EnforceActiveConnectionsAsync(reason, blockOnly: true, token);
+
+        private async Task EnforceActiveConnectionsAsync(string reason, bool blockOnly, CancellationToken token)
         {
             foreach (var kvp in _activeClients)
             {
@@ -446,27 +452,13 @@ namespace ProxyControl.Services
 
                 var decision = await ResolveActionWithReasonAsync(
                     appForPolicy, host, ctx.TargetPort, ctx.Protocol, ctx.Pid, token, ctx.ResolvedDirectAddresses).ConfigureAwait(false);
-                if (!ShouldTerminateConnection(ctx, (decision.Action, decision.Proxy, decision.BlockDir))) continue;
+                bool shouldTerminate = blockOnly
+                    ? decision.Action == RuleAction.Block
+                    : ShouldTerminateConnection(ctx, (decision.Action, decision.Proxy, decision.BlockDir));
+                if (!shouldTerminate) continue;
 
-                _logger.Debug("Schedule", $"Terminating active connection {ctx.AppName} -> {host} due to {reason}.");
-                ctx.Cts?.Cancel();
-                ForceClose(ctx.Client);
-                ForceClose(ctx.Remote);
-            }
-        }
-
-        private async Task EnforceBlockedActiveConnectionsOnlyAsync(string reason, CancellationToken token = default)
-        {
-            foreach (var kvp in _activeClients)
-            {
-                var ctx = kvp.Value;
-                if (!TryGetActiveConnectionPolicyTarget(ctx, out string appForPolicy, out string host)) continue;
-
-                var decision = await ResolveActionWithReasonAsync(
-                    appForPolicy, host, ctx.TargetPort, ctx.Protocol, ctx.Pid, token, ctx.ResolvedDirectAddresses).ConfigureAwait(false);
-                if (decision.Action != RuleAction.Block) continue;
-
-                _logger.Debug("Schedule", $"Terminating blocked active connection {ctx.AppName} -> {host} due to {reason}.");
+                string prefix = blockOnly ? "Terminating blocked active connection" : "Terminating active connection";
+                _logger.Debug("Schedule", $"{prefix} {ctx.AppName} -> {host} due to {reason}.");
                 ctx.Cts?.Cancel();
                 ForceClose(ctx.Client);
                 ForceClose(ctx.Remote);
@@ -692,14 +684,15 @@ namespace ProxyControl.Services
         {
             if (resolvedAddresses is { Length: > 0 })
             {
-                IPAddress[] ordered = resolvedAddresses
-                    .OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)
-                    .ToArray();
+                IPAddress[] ordered = OrderAddressesPreferIPv4(resolvedAddresses);
                 return CreateAndConnectTcpCoreAsync(client => client.ConnectAsync(ordered, port, token), token);
             }
 
             return CreateAndConnectTcpCoreAsync(client => client.ConnectAsync(host, port, token), token);
         }
+
+        private static IPAddress[] OrderAddressesPreferIPv4(IPAddress[] addresses) =>
+            addresses.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToArray();
 
         private async Task<TcpClient> CreateAndConnectTcpCoreAsync(Func<TcpClient, ValueTask> connectAction, CancellationToken token)
         {
@@ -1461,8 +1454,18 @@ namespace ProxyControl.Services
 
                 return addresses ?? Array.Empty<IPAddress>();
             }
-            catch
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
+                _logger.Warning("Proxy", $"DNS resolution timed out for LAN-only host '{host}' (fail-closed).");
+                return Array.Empty<IPAddress>();
+            }
+            catch (OperationCanceledException)
+            {
+                return Array.Empty<IPAddress>();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning("Proxy", $"DNS resolution failed for LAN-only host '{host}': {ex.Message} (fail-closed).");
                 return Array.Empty<IPAddress>();
             }
         }
@@ -2547,9 +2550,9 @@ namespace ProxyControl.Services
                                         directClient = new UdpClient();
                                         try
                                         {
-                                            IPAddress? targetIp = specificDecision.ResolvedDirectAddresses?
-                                                .OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)
-                                                .FirstOrDefault();
+                                            IPAddress? targetIp = specificDecision.ResolvedDirectAddresses is { Length: > 0 }
+                                                ? OrderAddressesPreferIPv4(specificDecision.ResolvedDirectAddresses)[0]
+                                                : null;
                                             if (targetIp == null && !IPAddress.TryParse(targetHost, out targetIp))
                                             {
                                                 var addresses = await Dns.GetHostAddressesAsync(targetHost, sessionToken);

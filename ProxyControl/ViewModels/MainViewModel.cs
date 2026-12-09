@@ -1421,15 +1421,9 @@ namespace ProxyControl.ViewModels
                 _modalFirewallAction = next;
                 OnPropertyChanged();
 
-                if (transitioningToLanOnly && !string.IsNullOrWhiteSpace(ModalHost))
+                if (transitioningToLanOnly && !IsValidLanOnlyHostPattern(ModalHost))
                 {
-                    string trimmedHost = ModalHost.Trim();
-                    if (trimmedHost != "*"
-                        && ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(trimmedHost, out System.Net.IPAddress? parsedIp, out byte? prefix, out _)
-                        && !ProxyControl.Contracts.WfpFilterPlanCompiler.IsLanRange(parsedIp!, prefix))
-                    {
-                        ModalHost = "*";
-                    }
+                    ModalHost = "*";
                 }
             }
         }
@@ -3503,10 +3497,7 @@ namespace ProxyControl.ViewModels
                     : RuleAction.Direct;
                 if (isLanOnly && fwAction != RuleAction.Block && !IsValidLanOnlyHostPattern(ModalHost))
                 {
-                    RequestShowNotification?.Invoke(
-                        GetLocalizedString("MainVm_FirewallRuleErrorTitle", "Firewall Rule Error"),
-                        GetLocalizedString("Modal_LanOnlyInvalidHostMessage", "LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain."),
-                        4000);
+                    ShowLanOnlyInvalidHostError();
                     return;
                 }
 
@@ -3794,10 +3785,7 @@ namespace ProxyControl.ViewModels
                 var cleanHost = string.IsNullOrWhiteSpace(hostPattern) ? "*" : hostPattern.Trim();
                 if (effectiveLanOnly && !IsValidLanOnlyHostPattern(cleanHost))
                 {
-                    RequestShowNotification?.Invoke(
-                        GetLocalizedString("MainVm_FirewallRuleErrorTitle", "Firewall Rule Error"),
-                        GetLocalizedString("Modal_LanOnlyInvalidHostMessage", "LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain."),
-                        4000);
+                    ShowLanOnlyInvalidHostError();
                     return;
                 }
 
@@ -7215,6 +7203,12 @@ namespace ProxyControl.ViewModels
                 Rules = mappedRules
             };
         }
+
+        private void ShowLanOnlyInvalidHostError() =>
+            RequestShowNotification?.Invoke(
+                GetLocalizedString("MainVm_FirewallRuleErrorTitle", "Firewall Rule Error"),
+                GetLocalizedString("Modal_LanOnlyInvalidHostMessage", "LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain."),
+                4000);
 
         private static bool IsValidLanOnlyHostPattern(string? hostPattern)
         {

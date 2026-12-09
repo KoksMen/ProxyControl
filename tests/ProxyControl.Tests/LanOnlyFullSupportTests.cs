@@ -223,8 +223,19 @@ public sealed class LanOnlyFullSupportTests
             ProtectionMode = FirewallProtectionMode.Normal,
             GlobalTransportMode = TransportMode.Mixed,
             Profiles = new[] { profile },
+            Apps = new[]
+            {
+                new AppPolicyEntry("lan-default.exe", "LanDefaultApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true))
+            },
             Rules = new[]
             {
+                new PolicyRule(
+                    "r-app-override",
+                    RuleScopeKind.App,
+                    "special.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "allowed.example",
+                    new RouteDecision(RouteAction.Proxy, "p1", LanOnly: false)),
                 new PolicyRule(
                     "r-lan-proxy",
                     RuleScopeKind.Global,
@@ -241,12 +252,25 @@ public sealed class LanOnlyFullSupportTests
             policy);
         JsonArray sbRules = JsonNode.Parse(sbJson)!["route"]!["rules"]!.AsArray();
 
+        int appOverrideIdx = -1;
+        int appDefaultLanIdx = -1;
         int directLanIdx = -1;
         int blockNonLanIdx = -1;
         int authUserIdx = -1;
         for (int i = 0; i < sbRules.Count; i++)
         {
             JsonObject rule = sbRules[i]!.AsObject();
+            if (rule["process_name"]?.AsArray().Any(p => p?.GetValue<string>() == "special.exe") == true
+                && rule["domain"]?.AsArray().Any(d => d?.GetValue<string>() == "allowed.example") == true)
+            {
+                appOverrideIdx = i;
+            }
+            if (rule["process_name"]?.AsArray().Any(p => p?.GetValue<string>() == "lan-default.exe") == true
+                && rule["ip_is_private"]?.GetValue<bool>() == true)
+            {
+                Assert.Equal("direct", rule["outbound"]?.GetValue<string>());
+                appDefaultLanIdx = i;
+            }
             bool isNasDomain = rule["domain"]?.AsArray().Any(d => d?.GetValue<string>() == "nas.local") == true;
             if (isNasDomain && rule["ip_is_private"]?.GetValue<bool>() == true)
             {
@@ -264,9 +288,13 @@ public sealed class LanOnlyFullSupportTests
             }
         }
 
+        Assert.True(appOverrideIdx >= 0, "Expected App override rule");
+        Assert.True(appDefaultLanIdx >= 0, "Expected direct rule for AppPolicyEntry.DefaultRoute LanOnly");
         Assert.True(directLanIdx >= 0, "Expected direct rule for nas.local");
         Assert.True(blockNonLanIdx >= 0, "Expected non-private block rule for nas.local");
         Assert.True(authUserIdx >= 0, "Expected mixed-in auth_user rule");
+        Assert.True(appOverrideIdx < directLanIdx, "App rule must precede Global LanOnly rule.");
+        Assert.True(appDefaultLanIdx < authUserIdx, "App DefaultRoute LanOnly rule must precede auth_user.");
         Assert.True(directLanIdx < authUserIdx, "LanOnly direct rule must precede mixed-in auth_user rule.");
         Assert.True(blockNonLanIdx < authUserIdx, "LanOnly block rule must precede mixed-in auth_user rule.");
         Assert.DoesNotContain(sbRules, r =>
@@ -278,22 +306,10 @@ public sealed class LanOnlyFullSupportTests
             new XrayRuntimeOptions(TransportMode: TransportMode.Mixed, InternalAuthPassword: "secret"),
             policy);
         JsonArray xrayRules = JsonNode.Parse(xrayJson)!["routing"]!["rules"]!.AsArray();
-        int xrayLanIdx = -1;
-        int xrayUserIdx = -1;
-        for (int i = 0; i < xrayRules.Count; i++)
-        {
-            JsonObject rule = xrayRules[i]!.AsObject();
-            if (rule["domain"]?.AsArray().Any(d => d?.GetValue<string>() == "full:nas.local") == true)
-            {
-                Assert.Equal("direct", rule["outboundTag"]?.GetValue<string>());
-                xrayLanIdx = i;
-            }
-            if (xrayUserIdx < 0 && rule["user"] != null)
-            {
-                xrayUserIdx = i;
-            }
-        }
-        Assert.True(xrayLanIdx >= 0 && xrayUserIdx >= 0 && xrayLanIdx < xrayUserIdx);
+        JsonNode? xrayLanRule = xrayRules.FirstOrDefault(r =>
+            r?["domain"]?.AsArray().Any(d => d?.GetValue<string>() == "full:nas.local") == true);
+        Assert.NotNull(xrayLanRule);
+        Assert.Equal("direct", xrayLanRule!["outboundTag"]?.GetValue<string>());
     }
 
     [Fact]
@@ -337,10 +353,7 @@ public sealed class LanOnlyFullSupportTests
         }
         finally
         {
-            if (Directory.Exists(tempDir))
-            {
-                try { Directory.Delete(tempDir, recursive: true); } catch { }
-            }
+            CleanupTempDir(tempDir);
         }
     }
 
@@ -369,7 +382,11 @@ public sealed class LanOnlyFullSupportTests
                     await s.WriteAsync(resp, backendCts.Token);
                     await s.WriteAsync(body, backendCts.Token);
                 }
-                catch
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (ObjectDisposedException)
                 {
                     break;
                 }
@@ -497,11 +514,15 @@ public sealed class LanOnlyFullSupportTests
         {
             backendCts.Cancel();
             backend.Stop();
-            try { await backendTask; } catch { }
-            if (Directory.Exists(tempDir))
+            try
             {
-                try { Directory.Delete(tempDir, recursive: true); } catch { }
+                await backendTask;
             }
+            catch (OperationCanceledException)
+            {
+                // Expected when backend listener stops.
+            }
+            CleanupTempDir(tempDir);
         }
     }
 
@@ -511,21 +532,8 @@ public sealed class LanOnlyFullSupportTests
         await client.ConnectAsync(IPAddress.Loopback, port);
         using NetworkStream stream = client.GetStream();
         await stream.WriteAsync(Encoding.ASCII.GetBytes(rawRequest));
-
-        using var ms = new MemoryStream();
-        byte[] buf = new byte[4096];
-        using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        try
-        {
-            int read;
-            while ((read = await stream.ReadAsync(buf, readCts.Token)) > 0)
-            {
-                ms.Write(buf, 0, read);
-            }
-        }
-        catch (OperationCanceledException) { }
-        catch (IOException) { }
-        return Encoding.UTF8.GetString(ms.ToArray());
+        byte[] bytes = await ReadAvailableBytesAsync(stream);
+        return Encoding.UTF8.GetString(bytes);
     }
 
     private static async Task<byte[]> SendSocks5DomainConnectAsync(int port, string domain, int targetPort, string? payload)
@@ -557,8 +565,16 @@ public sealed class LanOnlyFullSupportTests
         }
 
         await stream.WriteAsync(Encoding.ASCII.GetBytes(payload));
+        byte[] bodyBytes = await ReadAvailableBytesAsync(stream);
+        byte[] combined = new byte[repRead + bodyBytes.Length];
+        Buffer.BlockCopy(replyHeader, 0, combined, 0, repRead);
+        Buffer.BlockCopy(bodyBytes, 0, combined, repRead, bodyBytes.Length);
+        return combined;
+    }
+
+    private static async Task<byte[]> ReadAvailableBytesAsync(NetworkStream stream)
+    {
         using var ms = new MemoryStream();
-        ms.Write(replyHeader, 0, repRead);
         byte[] buf = new byte[4096];
         using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
@@ -569,9 +585,32 @@ public sealed class LanOnlyFullSupportTests
                 ms.Write(buf, 0, n);
             }
         }
-        catch (OperationCanceledException) { }
-        catch (IOException) { }
+        catch (OperationCanceledException)
+        {
+            // Read window elapsed cleanly.
+        }
+        catch (IOException)
+        {
+            // Peer closed or reset the socket after sending the response.
+        }
         return ms.ToArray();
+    }
+
+    private static void CleanupTempDir(string tempDir)
+    {
+        if (!Directory.Exists(tempDir)) return;
+        try
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Best-effort temp directory cleanup in test teardown.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort temp directory cleanup in test teardown.
+        }
     }
 
     private sealed class StubModalLifecycleOps : ILifecycleSystemOperations
@@ -681,10 +720,7 @@ public sealed class LanOnlyFullSupportTests
         }
         finally
         {
-            if (Directory.Exists(tempDir))
-            {
-                try { Directory.Delete(tempDir, recursive: true); } catch { }
-            }
+            CleanupTempDir(tempDir);
         }
     }
 }

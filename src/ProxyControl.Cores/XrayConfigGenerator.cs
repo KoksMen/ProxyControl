@@ -202,8 +202,6 @@ public static class XrayConfigGenerator
                 JsonObject? rule = BuildXrayRouteRule(overlay.ScopeKind, overlay.MatchKind, overlay.DestinationPattern, "block", lanOnly: false);
                 if (rule != null) routingRules.Add(rule);
             }
-
-            AppendXrayPolicyRules(routingRules, policy, profileTagMap, isBlockAll, lanOnlyOnly: true);
         }
 
         if (!isBlockAll && validProfiles.Count >= 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
@@ -222,7 +220,21 @@ public static class XrayConfigGenerator
 
         if (policy != null)
         {
-            AppendXrayPolicyRules(routingRules, policy, profileTagMap, isBlockAll, lanOnlyOnly: false);
+            foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
+            {
+                if (pRule.Direction == TrafficDirection.Inbound)
+                {
+                    continue;
+                }
+                if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
+                {
+                    continue;
+                }
+
+                string outboundTag = ResolveOutboundTag(pRule.Decision, profileTagMap, "block");
+                JsonObject? rule = BuildXrayRouteRule(pRule.ScopeKind, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly);
+                if (rule != null) routingRules.Add(rule);
+            }
         }
 
         string finalOutbound = policy == null
@@ -365,32 +377,6 @@ public static class XrayConfigGenerator
         };
 
         return outbound;
-    }
-
-    private static void AppendXrayPolicyRules(
-        JsonArray routingRules,
-        PolicyDocument policy,
-        IReadOnlyDictionary<string, string> profileTagMap,
-        bool isBlockAll,
-        bool lanOnlyOnly)
-    {
-        foreach (PolicyRule pRule in policy.Rules
-            .Where(r => r.IsEnabled && r.Decision.LanOnly == lanOnlyOnly)
-            .OrderBy(GetRulePriorityRank))
-        {
-            if (pRule.Direction == TrafficDirection.Inbound)
-            {
-                continue;
-            }
-            if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
-            {
-                continue;
-            }
-
-            string outboundTag = ResolveOutboundTag(pRule.Decision, profileTagMap, "block");
-            JsonObject? rule = BuildXrayRouteRule(pRule.ScopeKind, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly);
-            if (rule != null) routingRules.Add(rule);
-        }
     }
 
     private static string ResolveOutboundTag(
