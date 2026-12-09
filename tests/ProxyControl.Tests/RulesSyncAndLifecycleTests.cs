@@ -482,6 +482,7 @@ public sealed class RulesSyncAndLifecycleTests
     private sealed class StubNetworkCoordinator : INetworkCoordinator
     {
         public PolicyDocument CurrentDoc { get; private set; }
+        public PolicyDocument? ActiveDocOverride { get; set; }
         public List<ProtectionStopRequestDto> StopCalls { get; } = new();
         public int ApplyAndRestartCalls { get; private set; }
         public int ApplyFirewallOnlyCalls { get; private set; }
@@ -499,14 +500,18 @@ public sealed class RulesSyncAndLifecycleTests
         public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
         public string? GetActiveCoreAuthPassword() => null;
 
-        private PolicyStateEnvelopeDto BuildEnvelope() => new()
+        private PolicyStateEnvelopeDto BuildEnvelope()
         {
-            ActivePolicyJson = JsonSerializer.Serialize(CurrentDoc, PolicyStore.JsonOptions),
-            DraftPolicyJson = JsonSerializer.Serialize(CurrentDoc, PolicyStore.JsonOptions),
-            ActiveGeneration = CurrentDoc.Generation,
-            RuleApplicationMode = RuleApplicationMode,
-            LocalProxyPort = LocalProxyPort
-        };
+            PolicyDocument activeDoc = ActiveDocOverride ?? CurrentDoc;
+            return new()
+            {
+                ActivePolicyJson = JsonSerializer.Serialize(activeDoc, PolicyStore.JsonOptions),
+                DraftPolicyJson = JsonSerializer.Serialize(CurrentDoc, PolicyStore.JsonOptions),
+                ActiveGeneration = activeDoc.Generation,
+                RuleApplicationMode = RuleApplicationMode,
+                LocalProxyPort = LocalProxyPort
+            };
+        }
 
         public Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(BuildEnvelope());
@@ -799,6 +804,60 @@ public sealed class RulesSyncAndLifecycleTests
                     && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase)
                     && f.RemoteAddress == "203.0.113.10"
                     && f.RemotePort == 443);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_AllowFirewallEssentialsAsync_WithPendingCoreSwitch_TargetsRunningActiveCore()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-essentials-pending-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            PolicyDocument activeDoc = PolicyDocument.CreateEmpty() with
+            {
+                Generation = 1,
+                ActiveCore = CoreEngineKind.SingBox
+            };
+            PolicyDocument draftDoc = activeDoc with
+            {
+                ActiveCore = CoreEngineKind.Xray,
+                Rules = new[]
+                {
+                    new PolicyRule("essential-xray", RuleScopeKind.App, "xray.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
+                }
+            };
+
+            var coord = new StubNetworkCoordinator(draftDoc)
+            {
+                ActiveDocOverride = activeDoc
+            };
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+            try
+            {
+                vm.ActiveCoreEngine = CoreEngineKind.Xray;
+                await vm.AllowFirewallEssentialsAsync();
+
+                // Active generation is still SingBox until Apply & Restart, so Allow Essentials targets SingBox
+                // and preserves the pending Xray draft selection without overwriting Draft.ActiveCore.
+                Assert.Equal(CoreEngineKind.Xray, coord.CurrentDoc.ActiveCore);
+                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, EssentialRuleConventions.SingBoxRuleId, StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, EssentialRuleConventions.XrayRuleId, StringComparison.OrdinalIgnoreCase));
             }
             finally
             {

@@ -478,6 +478,18 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     public ICommand AllowAppProxyCommand { get; }
     public ICommand AllowAppDirectCommand { get; }
     public ICommand AllowLanOnlyCommand { get; }
+    private static readonly System.Resources.ResourceManager StringsRes =
+        new("ProxyControl.Resources.Strings", typeof(FirewallMonitorViewModel).Assembly);
+
+    private static string GetLocalizedString(string key, string fallback) =>
+        StringsRes.GetString(key, System.Globalization.CultureInfo.CurrentUICulture) ?? fallback;
+
+    public string AllowEssentialsButtonText =>
+        GetLocalizedString("Fw_AllowEssentialsButton", "⚡ Allow Essentials (DNS, DHCP, Active Core, ProxyControl)");
+
+    public string AllowEssentialsTooltipText =>
+        GetLocalizedString("Fw_AllowEssentialsTooltip", "Allow only essential system exceptions (DNS, DHCP), ProxyControl.exe, and the current active network core");
+
     public ICommand AllowEssentialsCommand { get; }
 
     internal async Task ExecuteAllowEssentialsSafeAsync()
@@ -488,17 +500,27 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             {
                 await _allowEssentialsCallback();
                 await LoadActiveRulesAsync();
-                string activeCoreLabel = _allActiveRules.Any(r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase))
-                    ? "xray.exe"
-                    : (_allActiveRules.Any(r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase))
-                        ? "sing-box.exe"
-                        : "active core");
-                LastActionStatus = $"Allowed essentials: DNS, DHCP, ProxyControl.exe, {activeCoreLabel}";
+                string activeCoreLabel = GetLocalizedString("Fw_ActiveCoreFallbackLabel", "active core");
+                foreach (ActiveRuleItem rule in _allActiveRules)
+                {
+                    if (ProxyControl.Domain.EssentialRuleConventions.TryGetCoreTarget(rule.RuleId, rule.Scope, isAppScope: true, out var targetCore))
+                    {
+                        activeCoreLabel = ProxyControl.Domain.EssentialRuleConventions.GetCoreExecutableName(targetCore);
+                        break;
+                    }
+                }
+                LastActionStatus = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("Fw_AllowedEssentialsFormat", "Allowed essentials: DNS, DHCP, ProxyControl.exe, {0}"),
+                    activeCoreLabel);
             }
         }
         catch (Exception ex)
         {
-            LastActionStatus = $"Failed to allow essentials: {ex.Message}";
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_AllowEssentialsFailedFormat", "Failed to allow essentials: {0}"),
+                ex.Message);
         }
     }
     public ICommand BlockForeverCommand { get; }

@@ -318,6 +318,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     Generation = nextGen,
                     RuleApplicationMode = RuleApplicationMode.ImmediateV350,
                     LocalProxyPort = _localProxyPort,
+                    Rules = EssentialRuleConventions.PruneInactiveCoreEssentialRules(proposed.Rules, proposed.ActiveCore),
                     BlockOverlays = Array.Empty<BlockOverlayEntry>()
                 };
 
@@ -448,6 +449,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             PolicyDocument candidate = _draftPolicy with
             {
                 Generation = targetGen,
+                Rules = EssentialRuleConventions.PruneInactiveCoreEssentialRules(_draftPolicy.Rules, _draftPolicy.ActiveCore),
                 BlockOverlays = Array.Empty<BlockOverlayEntry>()
             };
 
@@ -749,7 +751,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         !string.IsNullOrWhiteSpace(ruleId)
         && (ruleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
             || ruleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
-            || ruleId.StartsWith("essential-", StringComparison.OrdinalIgnoreCase));
+            || EssentialRuleConventions.IsEssentialRuleId(ruleId));
 
     public async Task<(bool Success, string? Error, PolicyStateEnvelopeDto State)> ImportShareUriAsync(
         string uri,
@@ -1076,7 +1078,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         // User policy rules
         foreach (PolicyRule r in policy.Rules.Where(r => r.IsEnabled))
         {
-            if (TryGetEssentialCoreTarget(r, out CoreEngineKind essentialCore))
+            if (EssentialRuleConventions.TryGetCoreTarget(r.RuleId, r.ScopeId, r.ScopeKind == RuleScopeKind.App, out CoreEngineKind essentialCore))
             {
                 if (essentialCore != policy.ActiveCore)
                 {
@@ -1445,95 +1447,37 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             defaultProfileId);
     }
 
-    private static bool TryGetEssentialCoreTarget(PolicyRule rule, out CoreEngineKind targetCore)
-    {
-        if (!string.IsNullOrWhiteSpace(rule.RuleId)
-            && rule.RuleId.StartsWith("essential-", StringComparison.OrdinalIgnoreCase))
-        {
-            if (string.Equals(rule.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase))
-            {
-                targetCore = CoreEngineKind.SingBox;
-                return true;
-            }
-
-            if (string.Equals(rule.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase))
-            {
-                targetCore = CoreEngineKind.Xray;
-                return true;
-            }
-
-            if (rule.ScopeKind == RuleScopeKind.App && !string.IsNullOrWhiteSpace(rule.ScopeId))
-            {
-                string fileName = Path.GetFileName(rule.ScopeId.Trim());
-                if (string.Equals(fileName, "sing-box.exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    targetCore = CoreEngineKind.SingBox;
-                    return true;
-                }
-
-                if (string.Equals(fileName, "xray.exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    targetCore = CoreEngineKind.Xray;
-                    return true;
-                }
-            }
-        }
-
-        targetCore = default;
-        return false;
-    }
-
     private static string? ResolveEssentialAppPath(
         string ruleId,
         CoreEngineKind activeCore,
         string? resolvedProxyControlExe,
         string? activeCoreExePath)
     {
-        if (string.Equals(ruleId, "essential-proxycontrol", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(ruleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase))
         {
             return !string.IsNullOrWhiteSpace(resolvedProxyControlExe) && Path.IsPathRooted(resolvedProxyControlExe)
                 ? resolvedProxyControlExe
                 : null;
         }
 
-        if (string.Equals(ruleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase))
+        if (!EssentialRuleConventions.TryGetCoreTarget(ruleId, null, isAppScope: true, out CoreEngineKind targetCore)
+            || targetCore != activeCore)
         {
-            if (activeCore != CoreEngineKind.SingBox)
-            {
-                return null;
-            }
-
-            if (!string.IsNullOrWhiteSpace(activeCoreExePath)
-                && Path.IsPathRooted(activeCoreExePath)
-                && string.Equals(Path.GetFileName(activeCoreExePath), "sing-box.exe", StringComparison.OrdinalIgnoreCase))
-            {
-                return activeCoreExePath;
-            }
-
-            return FindCoreExecutable("sing-box.exe");
+            return null;
         }
 
-        if (string.Equals(ruleId, "essential-xray", StringComparison.OrdinalIgnoreCase))
+        string expectedExeName = EssentialRuleConventions.GetCoreExecutableName(activeCore);
+        if (!string.IsNullOrWhiteSpace(activeCoreExePath)
+            && Path.IsPathRooted(activeCoreExePath)
+            && string.Equals(Path.GetFileName(activeCoreExePath), expectedExeName, StringComparison.OrdinalIgnoreCase))
         {
-            if (activeCore != CoreEngineKind.Xray)
-            {
-                return null;
-            }
-
-            if (!string.IsNullOrWhiteSpace(activeCoreExePath)
-                && Path.IsPathRooted(activeCoreExePath)
-                && string.Equals(Path.GetFileName(activeCoreExePath), "xray.exe", StringComparison.OrdinalIgnoreCase))
-            {
-                return activeCoreExePath;
-            }
-
-            return FindCoreExecutable("xray.exe");
+            return activeCoreExePath;
         }
 
-        return null;
+        return FindCoreExecutable(expectedExeName);
     }
 
-    public static string? FindCoreExecutable(string exeName)
+    private static string? FindCoreExecutable(string exeName)
     {
         string baseDir = AppContext.BaseDirectory;
         string direct = Path.Combine(baseDir, "cores", exeName);

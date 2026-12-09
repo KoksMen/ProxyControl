@@ -647,8 +647,11 @@ public sealed class DefaultDenyEnforcementTests
                 ActiveCore = CoreEngineKind.Xray
             };
             await coordinator.SaveDraftAsync(xrayPolicy, "step2-save", CancellationToken.None);
-            var (ok2, _, err2, _) = await coordinator.ApplyAndRestartAsync("step2-apply", simulateFirewallFailure: false, CancellationToken.None);
+            var (ok2, _, err2, state2) = await coordinator.ApplyAndRestartAsync("step2-apply", simulateFirewallFailure: false, CancellationToken.None);
             Assert.True(ok2, err2);
+
+            PolicyDocument activeAfterSwitch = JsonSerializer.Deserialize<PolicyDocument>(state2.ActivePolicyJson!, PolicyStore.JsonOptions)!;
+            Assert.DoesNotContain(activeAfterSwitch.Rules, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
 
             FirewallPlanDto plan2;
             lock (capturedPlans) { plan2 = capturedPlans.Last(); }
@@ -670,7 +673,9 @@ public sealed class DefaultDenyEnforcementTests
                 RuleApplicationMode = RuleApplicationMode.ImmediateV350
             };
 
-            await coordinator.SaveDraftAsync(immediateIpPolicy, "step3-immediate", CancellationToken.None);
+            PolicyStateEnvelopeDto state3 = await coordinator.SaveDraftAsync(immediateIpPolicy, "step3-immediate", CancellationToken.None);
+            PolicyDocument activeAfterImmediate = JsonSerializer.Deserialize<PolicyDocument>(state3.ActivePolicyJson!, PolicyStore.JsonOptions)!;
+            Assert.DoesNotContain(activeAfterImmediate.Rules, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
 
             FirewallPlanDto plan3;
             lock (capturedPlans) { plan3 = capturedPlans.Last(); }

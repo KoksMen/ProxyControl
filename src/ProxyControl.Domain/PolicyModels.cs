@@ -178,3 +178,73 @@ public sealed record PolicyEvaluationResult(
     bool AppliedFromBlockOverlay,
     bool HasPendingRestart,
     bool IsLanOnly);
+
+/// <summary>
+/// Shared rule-ID and executable naming conventions for Allow Essentials across UI and coordinator.
+/// </summary>
+public static class EssentialRuleConventions
+{
+    public const string RuleIdPrefix = "essential-";
+    public const string ProxyControlRuleId = "essential-proxycontrol";
+    public const string SingBoxRuleId = "essential-sing-box";
+    public const string XrayRuleId = "essential-xray";
+
+    public static bool IsEssentialRuleId(string? ruleId) =>
+        !string.IsNullOrWhiteSpace(ruleId)
+        && ruleId.StartsWith(RuleIdPrefix, StringComparison.OrdinalIgnoreCase);
+
+    public static string GetCoreRuleId(CoreEngineKind core) =>
+        core == CoreEngineKind.Xray ? XrayRuleId : SingBoxRuleId;
+
+    public static string GetCoreExecutableName(CoreEngineKind core) =>
+        core == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
+
+    public static bool TryGetCoreTarget(
+        string? ruleId,
+        string? scopeId,
+        bool isAppScope,
+        out CoreEngineKind targetCore)
+    {
+        if (IsEssentialRuleId(ruleId))
+        {
+            if (string.Equals(ruleId, SingBoxRuleId, StringComparison.OrdinalIgnoreCase))
+            {
+                targetCore = CoreEngineKind.SingBox;
+                return true;
+            }
+
+            if (string.Equals(ruleId, XrayRuleId, StringComparison.OrdinalIgnoreCase))
+            {
+                targetCore = CoreEngineKind.Xray;
+                return true;
+            }
+
+            if (isAppScope && !string.IsNullOrWhiteSpace(scopeId))
+            {
+                string fileName = Path.GetFileName(scopeId.Trim());
+                if (string.Equals(fileName, "sing-box.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetCore = CoreEngineKind.SingBox;
+                    return true;
+                }
+
+                if (string.Equals(fileName, "xray.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetCore = CoreEngineKind.Xray;
+                    return true;
+                }
+            }
+        }
+
+        targetCore = default;
+        return false;
+    }
+
+    public static IReadOnlyList<PolicyRule> PruneInactiveCoreEssentialRules(
+        IReadOnlyList<PolicyRule> rules,
+        CoreEngineKind activeCore) =>
+        rules
+            .Where(r => !(TryGetCoreTarget(r.RuleId, r.ScopeId, r.ScopeKind == RuleScopeKind.App, out var targetCore)
+                          && targetCore != activeCore))
+            .ToList();
+}
