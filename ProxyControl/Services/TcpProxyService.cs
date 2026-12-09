@@ -67,6 +67,7 @@ namespace ProxyControl.Services
         public IPAddress BindAddress { get; set; } = IPAddress.Any;
         public bool AllowHeaderAppOverride { get; set; } = false;
         public Func<int, Task<int>>? PidLookupOverride { get; set; }
+        public Func<int, (string Name, string Path)>? ProcessIdentityOverride { get; set; }
         public bool EnableSystemProxyManagement { get; set; } = true;
         public bool UseImmediateRuleReapplyV350 { get; set; } = false;
 
@@ -149,6 +150,7 @@ namespace ProxyControl.Services
             public TcpClient Client { get; set; }
             public TcpClient Remote { get; set; }
             public CancellationTokenSource Cts { get; set; }
+            public string AppId { get; set; } = string.Empty;
             public string AppName { get; set; }
             public string Host { get; set; }
             public int Pid { get; set; } = AssumedKnownPid;
@@ -425,9 +427,10 @@ namespace ProxyControl.Services
             foreach (var kvp in _activeClients)
             {
                 var ctx = kvp.Value;
-                if (string.IsNullOrEmpty(ctx.AppName) || string.IsNullOrEmpty(ctx.Host)) continue;
+                string appForPolicy = !string.IsNullOrWhiteSpace(ctx.AppId) ? ctx.AppId : ctx.AppName;
+                if (string.IsNullOrEmpty(appForPolicy) || string.IsNullOrEmpty(ctx.Host)) continue;
 
-                var decision = ResolveAction(ctx.AppName, ctx.Host, ctx.Pid);
+                var decision = ResolveAction(appForPolicy, ctx.Host, ctx.Pid);
                 if (!ShouldTerminateConnection(ctx, decision)) continue;
 
                 _logger.Debug("Schedule", $"Terminating active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
@@ -442,9 +445,10 @@ namespace ProxyControl.Services
             foreach (var kvp in _activeClients)
             {
                 var ctx = kvp.Value;
-                if (string.IsNullOrEmpty(ctx.AppName) || string.IsNullOrEmpty(ctx.Host)) continue;
+                string appForPolicy = !string.IsNullOrWhiteSpace(ctx.AppId) ? ctx.AppId : ctx.AppName;
+                if (string.IsNullOrEmpty(appForPolicy) || string.IsNullOrEmpty(ctx.Host)) continue;
 
-                var decision = ResolveAction(ctx.AppName, ctx.Host, ctx.Pid);
+                var decision = ResolveAction(appForPolicy, ctx.Host, ctx.Pid);
                 if (decision.Action != RuleAction.Block) continue;
 
                 _logger.Debug("Schedule", $"Terminating blocked active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
@@ -776,6 +780,7 @@ namespace ProxyControl.Services
                 var identity = await identityTask;
                 int pid = identity.Pid;
                 string processName = identity.Name;
+                string processPath = identity.Path;
                 ImageSource? icon = identity.Icon;
 
                 if (bytesRead == 0) return;
@@ -783,7 +788,7 @@ namespace ProxyControl.Services
                 if (bytesRead > 0 && buffer[0] == 0x05)
                 {
                     // SOCKS5 detected (from TUN/sing-box or local SOCKS5 client)
-                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, processName, pid, ctx, ctx.Cts.Token);
+                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, processName, processPath, pid, ctx, ctx.Cts.Token);
                     return;
                 }
 
@@ -792,12 +797,15 @@ namespace ProxyControl.Services
                     return;
                 }
 
+                string appIdForPolicy = GetEffectivePolicyAppId(processName, processPath);
                 if (AllowHeaderAppOverride && TryExtractHeaderAppOverride(headerStr, out string headerApp))
                 {
-                    processName = headerApp;
+                    appIdForPolicy = headerApp;
+                    processName = Path.IsPathRooted(headerApp) ? Path.GetFileName(headerApp) : headerApp;
                 }
 
-                var decision = ResolveActionWithReason(processName, targetHost, targetPort, isConnectMethod ? "HTTPS" : "HTTP", pid);
+                var decision = ResolveActionWithReason(appIdForPolicy, targetHost, targetPort, isConnectMethod ? "HTTPS" : "HTTP", pid);
+                ctx.AppId = appIdForPolicy;
                 ctx.AppName = processName;
                 ctx.Host = targetHost;
                 ctx.Pid = pid;
@@ -1010,22 +1018,33 @@ namespace ProxyControl.Services
             }
         }
 
+        private (string Name, string Path) ResolveProcessIdentity(int pid)
+        {
+            if (pid <= 0)
+            {
+                return ("Unknown", string.Empty);
+            }
+
+            if (ProcessIdentityOverride != null)
+            {
+                var overridden = ProcessIdentityOverride(pid);
+                string name = string.IsNullOrWhiteSpace(overridden.Name) ? "Unknown" : overridden.Name.Trim();
+                string path = string.IsNullOrWhiteSpace(overridden.Path) ? string.Empty : overridden.Path.Trim();
+                return (name, path);
+            }
+
+            return _processMonitor.GetProcessIdentity(pid);
+        }
+
+        private static string GetEffectivePolicyAppId(string processName, string processPath) =>
+            !string.IsNullOrWhiteSpace(processPath) ? processPath : processName;
+
         private async Task<(int Pid, string Name, string Path, ImageSource? Icon)> GetProcessIdentityAsync(int clientPort)
         {
             int pid = PidLookupOverride != null
                 ? await PidLookupOverride(clientPort).ConfigureAwait(false)
                 : await SystemProxyHelper.GetPidByPortAsync(clientPort).ConfigureAwait(false);
-            string processName = pid <= 0 ? "Unknown" : _processMonitor.GetProcessName(pid);
-            string processPath = string.Empty;
-            try
-            {
-                if (pid > 0)
-                {
-                    using var proc = Process.GetProcessById(pid);
-                    processPath = proc.MainModule?.FileName ?? string.Empty;
-                }
-            }
-            catch { }
+            var (processName, processPath) = ResolveProcessIdentity(pid);
 
             ImageSource? icon = null;
             try
@@ -1870,7 +1889,7 @@ namespace ProxyControl.Services
 
         // --- SOCKS5 Server Logic ---
 
-        private async Task HandleSocks5ServerAsync(NetworkStream stream, byte[] initialBuffer, int initialLength, TcpClient client, string processName, int pid, ClientContext ctx, CancellationToken token)
+        private async Task HandleSocks5ServerAsync(NetworkStream stream, byte[] initialBuffer, int initialLength, TcpClient client, string processName, string processPath, int pid, ClientContext ctx, CancellationToken token)
         {
             if (initialLength <= 0) return;
 
@@ -2000,11 +2019,11 @@ namespace ProxyControl.Services
 
             if (cmd == 0x01) // CONNECT
             {
-                await HandleSocks5Connect(stream, targetHost, targetPort, processName, pid, client, ctx, token);
+                await HandleSocks5Connect(stream, targetHost, targetPort, processName, processPath, pid, client, ctx, token);
             }
             else if (cmd == 0x03) // UDP ASSOCIATE
             {
-                await HandleSocks5UdpAssociate(stream, processName, pid, token);
+                await HandleSocks5UdpAssociate(stream, processName, processPath, pid, token);
             }
             else
             {
@@ -2065,7 +2084,7 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, string processName, int pid, TcpClient client, ClientContext ctx, CancellationToken token)
+        private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, string processName, string processPath, int pid, TcpClient client, ClientContext ctx, CancellationToken token)
         {
             bool isStrictDefaultDeny = _coordinator != null
                 && _coordinator.HasActivePolicy
@@ -2089,7 +2108,7 @@ namespace ProxyControl.Services
                         if (realPid > 0)
                         {
                             pid = realPid;
-                            processName = _processMonitor.GetProcessName(realPid);
+                            (processName, processPath) = ResolveProcessIdentity(realPid);
                             resolvedFromTable = true;
                             System.Diagnostics.Debug.WriteLine($"TUN Resolved: {targetHost}:{targetPort} -> PID {realPid} ({processName})");
                         }
@@ -2100,11 +2119,14 @@ namespace ProxyControl.Services
                 if (!resolvedFromTable && !(isStrictDefaultDeny && isUnknownProcess))
                 {
                     processName = "System/TUN";
+                    processPath = string.Empty;
                 }
             }
 
-            var decision = ResolveActionWithReason(processName, targetHost, targetPort, "SOCKS5", pid);
+            string appIdForPolicy = GetEffectivePolicyAppId(processName, processPath);
+            var decision = ResolveActionWithReason(appIdForPolicy, targetHost, targetPort, "SOCKS5", pid);
             ConnectionHistoryItem? historyItem = null;
+            ctx.AppId = appIdForPolicy;
             ctx.AppName = processName;
             ctx.Host = targetHost;
             ctx.Pid = pid;
@@ -2243,12 +2265,13 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task HandleSocks5UdpAssociate(NetworkStream stream, string processName, int pid, CancellationToken token)
+        private async Task HandleSocks5UdpAssociate(NetworkStream stream, string processName, string processPath, int pid, CancellationToken token)
         {
             TcpClient? proxyControlClient = null;
             UdpClient? proxyUdpClient = null;
             IPEndPoint? proxyUdpEndpoint = null;
             IPEndPoint? latestClientEndpoint = null;
+            string appIdForPolicy = GetEffectivePolicyAppId(processName, processPath);
 
             // Map: Destination (Host:Port) -> Direct UdpClient
             var directUdpClients = new ConcurrentDictionary<string, UdpClient>();
@@ -2256,7 +2279,7 @@ namespace ProxyControl.Services
             try
             {
                 // Evaluate global UDP rule before opening relay socket or returning 0x00
-                var decision = ResolveActionWithReason(processName, "*", 0, "UDP", pid);
+                var decision = ResolveActionWithReason(appIdForPolicy, "*", 0, "UDP", pid);
                 if (decision.Action == RuleAction.Block)
                 {
                     byte[] blockRep = { 0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0 }; // 0x02 = Not allowed by ruleset
@@ -2345,7 +2368,7 @@ namespace ProxyControl.Services
                                 _trafficMonitor.AddLiveTraffic(processName, payload.Length, false);
 
                                 // Check specific rule for this target
-                                var specificDecision = ResolveActionWithReason(processName, targetHost, targetPort, "UDP", pid);
+                                var specificDecision = ResolveActionWithReason(appIdForPolicy, targetHost, targetPort, "UDP", pid);
                                 if (specificDecision.Action == RuleAction.Block) continue;
 
                                 if (specificDecision.Action == RuleAction.Proxy)

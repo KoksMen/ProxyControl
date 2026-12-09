@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
+using ProxyControl.Domain;
 
 namespace ProxyControl.Services
 {
@@ -19,49 +21,86 @@ namespace ProxyControl.Services
         {
         }
 
-        public string GetProcessName(int pid)
-        {
-            if (pid <= 0) return "Unknown";
+        public string GetProcessName(int pid) => GetProcessIdentity(pid).Name;
 
-            try { return ResolveProcessName(pid); } catch { return "Unknown"; }
+        public string GetProcessPath(int pid) => GetProcessIdentity(pid).FullPath;
+
+        public (string Name, string FullPath) GetProcessIdentity(int pid)
+        {
+            if (pid <= 0) return ("Unknown", string.Empty);
+
+            try { return ResolveProcessIdentity(pid); }
+            catch { return ("Unknown", string.Empty); }
         }
 
-        private string ResolveProcessName(int pid)
+        private static (string Name, string FullPath) ResolveProcessIdentity(int pid)
         {
-            // 1. Try Native method (fast, low overhead)
-            string name = GetProcessNameNative(pid);
-            if (!string.IsNullOrEmpty(name) && name != "Unknown") return name;
+            // 1. Try Native method (fast, low overhead, works with PROCESS_QUERY_LIMITED_INFORMATION)
+            string fullPath = GetProcessPathNative(pid);
+            if (!string.IsNullOrEmpty(fullPath))
+            {
+                string fileName = Path.GetFileName(fullPath);
+                return (string.IsNullOrEmpty(fileName) ? "Unknown" : fileName, fullPath);
+            }
 
-            // 2. Fallback to .NET Process API (reliable but heavier)
+            // 2. Fallback to .NET Process API when native query fails
             try
             {
                 using var p = Process.GetProcessById(pid);
-                return p.ProcessName + ".exe";
+                string fallbackName = string.IsNullOrWhiteSpace(p.ProcessName)
+                    ? "Unknown"
+                    : (p.ProcessName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                        ? p.ProcessName
+                        : p.ProcessName + ".exe");
+
+                string modulePath = string.Empty;
+                try
+                {
+                    string? rawModulePath = p.MainModule?.FileName;
+                    if (!string.IsNullOrWhiteSpace(rawModulePath))
+                    {
+                        modulePath = AppPathMatcher.NormalizeFullPath(rawModulePath);
+                        string moduleFileName = Path.GetFileName(modulePath);
+                        if (!string.IsNullOrEmpty(moduleFileName))
+                        {
+                            fallbackName = moduleFileName;
+                        }
+                    }
+                }
+                catch
+                {
+                    // MainModule can throw AccessDenied for protected/elevated processes; keep process name fallback.
+                }
+
+                return (fallbackName, modulePath);
             }
             catch
             {
-                return "Unknown";
+                return ("Unknown", string.Empty);
             }
         }
 
-        [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, int processId);
-        [DllImport("kernel32.dll")] private static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
-        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr hHandle);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern SafeProcessHandle OpenProcess(uint processAccess, bool bInheritHandle, int processId);
 
-        private string GetProcessNameNative(int pid)
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool QueryFullProcessImageName(SafeProcessHandle hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
+
+        private static string GetProcessPathNative(int pid)
         {
             // PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-            IntPtr hProcess = OpenProcess(0x1000, false, pid);
-            if (hProcess == IntPtr.Zero) return "Unknown";
-            try
+            using SafeProcessHandle hProcess = OpenProcess(0x1000, false, pid);
+            if (hProcess.IsInvalid) return string.Empty;
+
+            int cap = 1024;
+            var sb = new StringBuilder(cap);
+            int size = cap;
+            if (QueryFullProcessImageName(hProcess, 0, sb, ref size) && size > 0)
             {
-                int cap = 1024;
-                StringBuilder sb = new StringBuilder(cap);
-                int size = cap;
-                if (QueryFullProcessImageName(hProcess, 0, sb, ref size)) return Path.GetFileName(sb.ToString());
+                return AppPathMatcher.NormalizeFullPath(sb.ToString(0, size));
             }
-            finally { CloseHandle(hProcess); }
-            return "Unknown";
+
+            return string.Empty;
         }
     }
 }

@@ -20,8 +20,8 @@ public sealed class PolicyEvaluator
     private readonly TimeProvider _timeProvider;
     private readonly Dictionary<string, ProxyProfile> _profilesById;
     private readonly Dictionary<string, PolicyGroup> _groupsById;
-    private readonly Dictionary<string, AppPolicyEntry> _appsById;
-    private readonly Dictionary<string, AppPolicyEntry> _appsByNormalizedName;
+    private readonly Dictionary<string, AppPolicyEntry> _appsByRootedPath;
+    private readonly Dictionary<string, AppPolicyEntry> _appsByLegacyName;
     private readonly Dictionary<string, PolicyRule> _rulesById;
     private readonly IReadOnlyList<PolicyConflict> _conflicts;
 
@@ -31,9 +31,15 @@ public sealed class PolicyEvaluator
         _timeProvider = timeProvider ?? TimeProvider.System;
         _profilesById = ToFirstWinsDictionary(policy.Profiles, p => p.ProfileId);
         _groupsById = ToFirstWinsDictionary(policy.Groups, g => g.GroupId);
-        _appsById = ToFirstWinsDictionary(policy.Apps, a => a.AppId);
-        _appsByNormalizedName = policy.Apps
-            .Select(a => (Key: NormalizeAppName(a.AppId), Entry: a))
+        _appsByRootedPath = policy.Apps
+            .Where(a => AppPathMatcher.IsRootedPath(a.AppId))
+            .Select(a => (Key: AppPathMatcher.NormalizeFullPath(a.AppId), Entry: a))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Key))
+            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
+        _appsByLegacyName = policy.Apps
+            .Where(a => !AppPathMatcher.IsRootedPath(a.AppId))
+            .Select(a => (Key: AppPathMatcher.NormalizeLegacyName(a.AppId), Entry: a))
             .Where(x => !string.IsNullOrWhiteSpace(x.Key))
             .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
@@ -48,23 +54,7 @@ public sealed class PolicyEvaluator
         ArgumentNullException.ThrowIfNull(query);
         DateTimeOffset effectiveNow = now ?? _timeProvider.GetLocalNow();
 
-        if (!_appsById.TryGetValue(query.AppId, out AppPolicyEntry? app) && !string.IsNullOrWhiteSpace(query.AppId))
-        {
-            string fileName = Path.GetFileName(query.AppId);
-            if (!string.Equals(fileName, query.AppId, StringComparison.OrdinalIgnoreCase))
-            {
-                _appsById.TryGetValue(fileName, out app);
-            }
-
-            if (app == null)
-            {
-                string normalized = NormalizeAppName(query.AppId);
-                if (!string.IsNullOrWhiteSpace(normalized))
-                {
-                    _appsByNormalizedName.TryGetValue(normalized, out app);
-                }
-            }
-        }
+        AppPolicyEntry? app = ResolveAppEntry(query.AppId);
         IReadOnlyList<PolicyGroup> groupChain = ResolveGroupChain(app, out bool multipleParents);
         TransportMode transport = ResolveTransport(app, groupChain);
 
@@ -689,7 +679,9 @@ public sealed class PolicyEvaluator
         var matches = _policy.Rules
             .Where(r => IsRuleActiveAt(r, now)
                 && r.ScopeKind == scopeKind
-                && (scopeKind == RuleScopeKind.Global || AppIdMatches(r.ScopeId, scopeId))
+                && (scopeKind == RuleScopeKind.Global
+                    || (scopeKind == RuleScopeKind.Group && string.Equals(r.ScopeId?.Trim(), scopeId?.Trim(), StringComparison.OrdinalIgnoreCase))
+                    || (scopeKind == RuleScopeKind.App && AppIdMatches(r.ScopeId, scopeId)))
                 && filter(r)
                 && DestinationMatcher.Matches(r.MatchKind, r.DestinationPattern, destination))
             .ToList();
@@ -713,13 +705,23 @@ public sealed class PolicyEvaluator
 
         // Check if the user manually selected a winner for this conflict key
         string conflictKey = BuildConflictKey(scopeKind, scopeId, matches.Select(m => m.RuleId));
-        if (_policy.ManualConflictWinners != null
-            && _policy.ManualConflictWinners.TryGetValue(conflictKey, out string? winnerId))
+        if (_policy.ManualConflictWinners != null)
         {
-            PolicyRule? winner = matches.FirstOrDefault(m => string.Equals(m.RuleId, winnerId, StringComparison.OrdinalIgnoreCase));
-            if (winner != null)
+            string? winnerId = null;
+            if (!_policy.ManualConflictWinners.TryGetValue(conflictKey, out winnerId)
+                && scopeKind == RuleScopeKind.App)
             {
-                return (winner, null);
+                string ruleScopeKey = BuildConflictKey(scopeKind, matches[0].ScopeId, matches.Select(m => m.RuleId));
+                _policy.ManualConflictWinners.TryGetValue(ruleScopeKey, out winnerId);
+            }
+
+            if (winnerId != null)
+            {
+                PolicyRule? winner = matches.FirstOrDefault(m => string.Equals(m.RuleId, winnerId, StringComparison.OrdinalIgnoreCase));
+                if (winner != null)
+                {
+                    return (winner, null);
+                }
             }
         }
 
@@ -800,21 +802,50 @@ public sealed class PolicyEvaluator
         return _policy.GlobalTransportMode;
     }
 
-    private static bool AppIdMatches(string? policyScopeId, string? queryAppId)
+    private AppPolicyEntry? ResolveAppEntry(string? queryAppId)
     {
-        if (string.IsNullOrWhiteSpace(policyScopeId) || string.IsNullOrWhiteSpace(queryAppId)) return false;
-        if (string.Equals(policyScopeId, queryAppId, StringComparison.OrdinalIgnoreCase)) return true;
-        return string.Equals(NormalizeAppName(policyScopeId), NormalizeAppName(queryAppId), StringComparison.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(queryAppId))
+        {
+            return null;
+        }
+
+        if (AppPathMatcher.IsRootedPath(queryAppId))
+        {
+            string fullPath = AppPathMatcher.NormalizeFullPath(queryAppId);
+            if (_appsByRootedPath.TryGetValue(fullPath, out AppPolicyEntry? rootedApp))
+            {
+                return rootedApp;
+            }
+        }
+
+        string normalized = AppPathMatcher.NormalizeLegacyName(queryAppId);
+        if (!string.IsNullOrWhiteSpace(normalized)
+            && _appsByLegacyName.TryGetValue(normalized, out AppPolicyEntry? legacyApp))
+        {
+            return legacyApp;
+        }
+
+        return null;
     }
 
-    private static string NormalizeAppName(string? appId)
-    {
-        if (string.IsNullOrWhiteSpace(appId)) return string.Empty;
-        return StripExeSuffix(Path.GetFileName(appId.Trim()));
-    }
+    private static bool AppIdMatches(string? policyScopeId, string? queryAppId) =>
+        AppPathMatcher.Matches(policyScopeId, queryAppId);
 
-    private static string StripExeSuffix(string name) =>
-        name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+    private static string NormalizeScopeIdForKey(RuleScopeKind scopeKind, string? scopeId)
+    {
+        if (scopeKind == RuleScopeKind.Global || string.IsNullOrWhiteSpace(scopeId))
+        {
+            return "global";
+        }
+
+        string trimmed = scopeId!.Trim();
+        if (scopeKind == RuleScopeKind.App && AppPathMatcher.IsRootedPath(trimmed))
+        {
+            return AppPathMatcher.NormalizeFullPath(trimmed).ToLowerInvariant();
+        }
+
+        return trimmed.ToLowerInvariant();
+    }
 
     private static Dictionary<string, T> ToFirstWinsDictionary<T>(IEnumerable<T> items, Func<T, string> keySelector) =>
         items
@@ -1020,7 +1051,11 @@ public sealed class PolicyEvaluator
         // 2. Duplicate exact same scope + matchKind + pattern with different decisions
         var groups = policy.Rules
             .Where(r => r.IsEnabled)
-            .GroupBy(r => (r.ScopeKind, ScopeId: (r.ScopeId ?? string.Empty).ToLowerInvariant(), r.MatchKind, Pattern: r.DestinationPattern.Trim().ToLowerInvariant()));
+            .GroupBy(r => (
+                r.ScopeKind,
+                ScopeId: r.ScopeKind == RuleScopeKind.Global ? string.Empty : NormalizeScopeIdForKey(r.ScopeKind, r.ScopeId),
+                r.MatchKind,
+                Pattern: r.DestinationPattern.Trim().ToLowerInvariant()));
 
         foreach (var grp in groups)
         {
@@ -1154,7 +1189,7 @@ public sealed class PolicyEvaluator
     public static string BuildConflictKey(RuleScopeKind scopeKind, string? scopeId, IEnumerable<string> ruleIds)
     {
         string sortedIds = string.Join("+", ruleIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
-        string normScope = string.IsNullOrWhiteSpace(scopeId) ? "global" : scopeId!.Trim().ToLowerInvariant();
+        string normScope = NormalizeScopeIdForKey(scopeKind, scopeId);
         return $"{scopeKind}:{normScope}:{sortedIds}";
     }
 }

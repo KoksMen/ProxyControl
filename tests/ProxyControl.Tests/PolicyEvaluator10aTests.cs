@@ -248,13 +248,11 @@ public sealed class PolicyEvaluator10aTests
     }
 
     [Theory]
-    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", "chrome")]
-    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", "chrome.exe")]
-    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", @"D:\Portable\Chrome\chrome.exe")]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", @"c:/Program Files/Google/Chrome/Application/../Application/chrome.exe")]
     [InlineData("chrome.exe", "chrome")]
     [InlineData("chrome", @"C:\Program Files\Google\Chrome\Application\chrome.exe")]
     [InlineData("chrome", "chrome.exe")]
-    public void R07_AppLookup_MatchesFullPathExeAndBareNameEquivalently(string policyAppId, string queryAppId)
+    public void R07_AppLookup_MatchesNormalizedRootedPath_AndLegacyBareName(string policyAppId, string queryAppId)
     {
         var policy = PolicyDocument.CreateEmpty() with
         {
@@ -271,6 +269,28 @@ public sealed class PolicyEvaluator10aTests
         Assert.Equal(RouteAction.Proxy, res.Action);
         Assert.Equal(PriorityLevel.AppDefault, res.WinningLevel);
         Assert.Equal("server-a", res.ProfileId);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", "chrome")]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", "chrome.exe")]
+    [InlineData(@"C:\Program Files\Google\Chrome\Application\chrome.exe", @"D:\Portable\Chrome\chrome.exe")]
+    public void R07_AppLookup_RootedPolicyPath_RejectsDifferentFolderAndBareName(string policyAppId, string queryAppId)
+    {
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            Profiles = new[] { ServerA() },
+            Apps = new[]
+            {
+                new AppPolicyEntry(policyAppId, "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a"))
+            }
+        };
+
+        var eval = new PolicyEvaluator(policy);
+        PolicyEvaluationResult res = eval.Evaluate(new ConnectionQuery(queryAppId, "example.com"));
+        Assert.Equal(RouteAction.Block, res.Action);
+        Assert.Equal(PriorityLevel.DefaultDeny, res.WinningLevel);
     }
 
     [Fact]

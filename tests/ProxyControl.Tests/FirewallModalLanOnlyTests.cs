@@ -240,7 +240,7 @@ public sealed class FirewallModalLanOnlyTests
             {
                 string proxyResp = await SendRawProxyRequestAsync(
                     localProxy.ListeningPort,
-                    "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\nX-ProxyControl-App: lanonly-client.exe\r\n\r\n");
+                    "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\nX-ProxyControl-App: C:\\Apps\\lanonly-client.exe\r\n\r\n");
                 Assert.Contains("403 Forbidden", proxyResp);
                 Assert.Contains("LanOnlyInternetBlocked", proxyResp);
             }
