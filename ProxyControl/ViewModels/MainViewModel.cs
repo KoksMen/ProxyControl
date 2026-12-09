@@ -807,6 +807,28 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private void ReportSettingsSaveFailure(string formatKey, string fallbackFormat, string? errorMessage)
+        {
+            string message = string.IsNullOrWhiteSpace(errorMessage)
+                ? GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk.")
+                : string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString(formatKey, fallbackFormat),
+                    SecretSanitizer.Sanitize(errorMessage));
+            ReportSanitizedErrorMessage("Settings", message);
+        }
+
+        private bool EnsureUniqueProxyName(string candidateName, ProxyItem? excludeItem = null)
+        {
+            if (!Proxies.Any(p => !ReferenceEquals(p, excludeItem) && p.Name.Equals(candidateName, StringComparison.OrdinalIgnoreCase)))
+                return true;
+
+            ShowMessage(
+                GetLocalizedString("MainVm_DuplicateProxyTitle", "Duplicate Proxy Name"),
+                GetLocalizedString("MainVm_DuplicateProxyMessage", "Proxy names must be unique."));
+            return false;
+        }
+
         private async Task RunBackgroundSafeAsync(Func<Task> action, string logSource, string? userErrorFormatKey = null, string? fallbackFormat = null)
         {
             try
@@ -2743,7 +2765,7 @@ namespace ProxyControl.ViewModels
                 catch (Exception ex)
                 {
                     IsProxyRunning = false;
-                    System.Diagnostics.Debug.WriteLine($"Proxy Start Failed: {ex.Message}");
+                    ReportSanitizedError("Startup", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
                 }
             }
 
@@ -3244,21 +3266,15 @@ namespace ProxyControl.ViewModels
                 {
                     var newProxy = new ProxyItem { IpAddress = ProxyModalIp, Port = ProxyModalPort, Username = ProxyModalUser, Password = ProxyModalPass, UseTls = ProxyModalUseTls, UseSsl = ProxyModalUseSsl, IsEnabled = true, Status = "New", Type = ProxyModalType };
                     newProxy.Name = string.IsNullOrWhiteSpace(ProxyModalName) ? newProxy.Id : ProxyModalName.Trim();
-                    if (Proxies.Any(p => p.Name.Equals(newProxy.Name, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        MessageBox.Show("Proxy names must be unique.", "Duplicate Proxy Name", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    if (!EnsureUniqueProxyName(newProxy.Name))
                         return;
-                    }
                     Proxies.Add(newProxy); SelectedProxy = newProxy; _ = CheckSingleProxy(newProxy);
                 }
                 else
                 {
                     string newName = string.IsNullOrWhiteSpace(ProxyModalName) ? _editingProxyItem.Id : ProxyModalName.Trim();
-                    if (Proxies.Any(p => !ReferenceEquals(p, _editingProxyItem) && p.Name.Equals(newName, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        MessageBox.Show("Proxy names must be unique.", "Duplicate Proxy Name", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    if (!EnsureUniqueProxyName(newName, _editingProxyItem))
                         return;
-                    }
                     _editingProxyItem.Name = newName;
                     _editingProxyItem.IpAddress = ProxyModalIp; _editingProxyItem.Port = ProxyModalPort; _editingProxyItem.Username = ProxyModalUser;
                     _editingProxyItem.Password = ProxyModalPass; _editingProxyItem.UseTls = ProxyModalUseTls; _editingProxyItem.UseSsl = ProxyModalUseSsl;
@@ -5020,9 +5036,7 @@ namespace ProxyControl.ViewModels
                 bool saved = await _settingsService.SaveAsync(data, token);
                 if (!saved && !token.IsCancellationRequested)
                 {
-                    ReportSanitizedErrorMessage(
-                        "Settings",
-                        GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk."));
+                    ReportSettingsSaveFailure("MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}", _settingsService.LastSaveError);
                 }
             }
             catch (OperationCanceledException) { }
@@ -5044,13 +5058,7 @@ namespace ProxyControl.ViewModels
                 ApplyConfig();
                 if (!_settingsService.TrySave(CreateSettingsSnapshot(), null, out string? errorMessage))
                 {
-                    string message = string.IsNullOrWhiteSpace(errorMessage)
-                        ? GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk.")
-                        : string.Format(
-                            System.Globalization.CultureInfo.CurrentUICulture,
-                            GetLocalizedString("MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}"),
-                            errorMessage);
-                    ReportSanitizedErrorMessage("Settings", message);
+                    ReportSettingsSaveFailure("MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}", errorMessage);
                     return false;
                 }
                 return true;
@@ -5093,9 +5101,7 @@ namespace ProxyControl.ViewModels
                 bool saved = await _settingsService.SaveAsync(CreateSettingsSnapshot());
                 if (!saved)
                 {
-                    ReportSanitizedErrorMessage(
-                        "Settings",
-                        GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk."));
+                    ReportSettingsSaveFailure("MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}", _settingsService.LastSaveError);
                 }
                 return saved;
             }
@@ -5149,6 +5155,7 @@ namespace ProxyControl.ViewModels
             else
             {
                 DohSaveStatus = "Save failed";
+                ReportSettingsSaveFailure("MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}", _settingsService.LastSaveError);
             }
         }
 
@@ -5384,8 +5391,11 @@ namespace ProxyControl.ViewModels
                     if (group != null)
                     {
                         ShowConfirmation(
-                            "Delete Subscription?",
-                            $"Are you sure you want to delete subscription '{SelectedProxy.Name}'?",
+                            GetLocalizedString("MainVm_DeleteSubscriptionTitle", "Delete Subscription?"),
+                            string.Format(
+                                System.Globalization.CultureInfo.CurrentUICulture,
+                                GetLocalizedString("MainVm_DeleteSubscriptionConfirmFormat", "Are you sure you want to delete subscription '{0}'?"),
+                                SelectedProxy.Name),
                             () => _ = RunBackgroundSafeAsync(async () =>
                             {
                                 await SubscriptionsVm.RemoveSubscriptionAsync(group);
@@ -5731,7 +5741,10 @@ namespace ProxyControl.ViewModels
                 if (ReferenceEquals(SelectedProxy, proxy))
                 {
                     ProxyCheckStatus = "Offline";
-                    ProxyCheckSummary = $"{proxy.Name} could not be checked";
+                    ProxyCheckSummary = string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("MainVm_ProxyCheckFailedSummaryFormat", "{0} could not be checked"),
+                        proxy.Name);
                     ProxyCheckDetails = safe;
                 }
             }
@@ -5916,7 +5929,7 @@ namespace ProxyControl.ViewModels
                 catch (Exception ex)
                 {
                     IsProxyRunning = false;
-                    ShowMessage("Proxy Service", $"Failed to start proxy service: {ex.Message}");
+                    ReportSanitizedError("Proxy", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
                 }
             }
             else
@@ -5951,8 +5964,15 @@ namespace ProxyControl.ViewModels
         {
             _ = Task.Run(() =>
             {
-                if (IsProxyRunning && IsDnsProtectionEnabled) _dnsProxyService.Start();
-                else _dnsProxyService.Stop();
+                try
+                {
+                    if (IsProxyRunning && IsDnsProtectionEnabled) _dnsProxyService.Start();
+                    else _dnsProxyService.Stop();
+                }
+                catch (Exception ex)
+                {
+                    ReportSanitizedError("DNS", "MainVm_DnsServiceUpdateFailedFormat", "Failed to update DNS service state: {0}", ex);
+                }
             });
         }
 
@@ -5981,7 +6001,9 @@ namespace ProxyControl.ViewModels
                 ReloadRulesForCurrentMode();
                 _suppressSave = false;
                 RequestSaveSettings();
-                MessageBox.Show("Imported!");
+                ShowMessage(
+                    GetLocalizedString("NavSettings", "Settings"),
+                    GetLocalizedString("MainVm_ImportedMessage", "Imported!"));
             }
             catch (Exception ex)
             {
@@ -5998,15 +6020,13 @@ namespace ProxyControl.ViewModels
             {
                 if (_settingsService.TrySave(CreateSettingsSnapshot(), dlg.FileName, out string? errorMessage))
                 {
-                    MessageBox.Show("Exported!");
+                    ShowMessage(
+                        GetLocalizedString("NavSettings", "Settings"),
+                        GetLocalizedString("MainVm_ExportedMessage", "Exported!"));
                 }
                 else
                 {
-                    string message = string.Format(
-                        System.Globalization.CultureInfo.CurrentUICulture,
-                        GetLocalizedString("MainVm_ExportFailedFormat", "Failed to export settings: {0}"),
-                        errorMessage ?? GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk."));
-                    ReportSanitizedErrorMessage("Settings", message);
+                    ReportSettingsSaveFailure("MainVm_ExportFailedFormat", "Failed to export settings: {0}", errorMessage);
                 }
             }
             catch (Exception ex)

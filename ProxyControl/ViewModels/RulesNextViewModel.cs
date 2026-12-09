@@ -80,7 +80,15 @@ public sealed class PolicyConflictItemViewModel : RulesObservableObject
     public string? DestinationPattern { get; init; }
     public string Code { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;
+    public string LocalizedCode => RulesNextViewModel.LocalizeConflictCode(Code);
+    public string LocalizedDescription => RulesNextViewModel.LocalizeConflictDescription(this);
     public ObservableCollection<string> ConflictingRuleIds { get; } = new();
+
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(LocalizedCode));
+        OnPropertyChanged(nameof(LocalizedDescription));
+    }
 
     private string? _manualWinnerRuleId;
     public string? ManualWinnerRuleId
@@ -312,6 +320,8 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         UpdatePendingRestartSummary();
         UpdateStatusMessage();
         NotifySimulationDisplayChanged();
+        foreach (var conflict in Conflicts)
+            conflict.RefreshLocalization();
     }
 
     public void Dispose()
@@ -351,9 +361,15 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
             "ProtectionModeBlockAll" => GetLocalizedString("RulesNext_SimReason_BlockAll", result.Explanation),
             "ProtectionModeAllowOutgoing" => GetLocalizedString("RulesNext_SimReason_AllowOutgoing", result.Explanation),
             "ProtectionModeDisabled" => GetLocalizedString("RulesNext_SimReason_Disabled", result.Explanation),
-            "LanOnlyBlocked" => GetLocalizedString("RulesNext_SimReason_LanOnlyBlocked", result.Explanation),
+            "LanOnlyBlocked" or "LanOnlyInternetBlocked" => GetLocalizedString("RulesNext_SimReason_LanOnlyBlocked", result.Explanation),
+            "MultiplePoliticalParents" => GetLocalizedString("RulesNext_SimReason_MultipleParents", result.Explanation),
+            "IncompatibleProxyOnlyApp" => GetLocalizedString("RulesNext_SimReason_IncompatibleProxyOnly", result.Explanation),
+            "MissingOrDisabledProxyProfile" or "MissingProxyProfile" or "DisabledProxyProfile" => GetLocalizedString("RulesNext_SimReason_MissingOrDisabledProfile", result.Explanation),
+            "UnpinnedSubscriptionProfile" => GetLocalizedString("RulesNext_SimReason_UnpinnedProfile", result.Explanation),
+            "ProxyUnavailableAutoProtect" => GetLocalizedString("RulesNext_SimReason_ProxyUnavailable", result.Explanation),
+            "AmbiguousSameLevelRules" or "DuplicateRuleDifferentDecision" => GetLocalizedFormat("RulesNext_SimReason_ConflictBlocked", result.Explanation, ruleId),
             "ImmediateBlockOverlay" => GetLocalizedFormat("RulesNext_SimReason_ImmediateBlockOverlay", result.Explanation, ruleId),
-            "AppExactDestination"
+            not null when result.ReasonCode is "AppExactDestination"
                 or "AppWildcardOrCidr"
                 or "GlobalBlockOverridesAppDefault"
                 or "AppAnyRule"
@@ -361,20 +377,67 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
                 or "GlobalDirectOrProxyDestination"
                 or "BlackListModeDefaultProxy"
                 or "WhiteListModeDefaultDirect"
-                or "GlobalDefaultRoute" => GetLocalizedFormat(
+                or "GlobalDefaultRoute"
+                || result.ReasonCode.StartsWith("Group", StringComparison.Ordinal) => GetLocalizedFormat(
                     "RulesNext_SimReason_MatchedFormat",
                     result.Explanation,
                     result.WinningLevel,
                     ruleId,
                     LocalizeRouteAction(result.Action)),
-            not null when result.ReasonCode.StartsWith("Group", StringComparison.Ordinal) => GetLocalizedFormat(
-                "RulesNext_SimReason_MatchedFormat",
-                result.Explanation,
-                result.WinningLevel,
-                ruleId,
-                LocalizeRouteAction(result.Action)),
             _ => result.Explanation
         };
+    }
+
+    internal static string LocalizeConflictCode(string code) => code switch
+    {
+        "MultiplePoliticalParents" => GetLocalizedString("RulesNext_ConflictCode_MultipleParents", code),
+        "DuplicateRuleDifferentDecision" or "AmbiguousSameLevelRules" => GetLocalizedString("RulesNext_ConflictCode_DuplicateRule", code),
+        "MissingProxyProfile" => GetLocalizedString("RulesNext_ConflictCode_MissingProfile", code),
+        "DisabledProxyProfile" => GetLocalizedString("RulesNext_ConflictCode_DisabledProfile", code),
+        "UnpinnedSubscriptionProfile" => GetLocalizedString("RulesNext_ConflictCode_UnpinnedProfile", code),
+        _ => code
+    };
+
+    internal static string LocalizeConflictDescription(PolicyConflictItemViewModel conflict)
+    {
+        string target = !string.IsNullOrWhiteSpace(conflict.DestinationPattern) && conflict.DestinationPattern != "*"
+            ? conflict.DestinationPattern
+            : (!string.IsNullOrWhiteSpace(conflict.ScopeId) ? conflict.ScopeId : GetLocalizedString("RulesNext_SimRuleNone", "none"));
+
+        return conflict.Code switch
+        {
+            "MultiplePoliticalParents" => GetLocalizedFormat("RulesNext_ConflictDesc_MultipleParents", conflict.Description, conflict.ScopeId ?? target),
+            "DuplicateRuleDifferentDecision" or "AmbiguousSameLevelRules" => GetLocalizedFormat("RulesNext_ConflictDesc_DuplicateRule", conflict.Description, target),
+            "MissingProxyProfile" => GetLocalizedFormat("RulesNext_ConflictDesc_MissingProfile", conflict.Description, target),
+            "DisabledProxyProfile" => GetLocalizedFormat("RulesNext_ConflictDesc_DisabledProfile", conflict.Description, target),
+            "UnpinnedSubscriptionProfile" => GetLocalizedFormat("RulesNext_ConflictDesc_UnpinnedProfile", conflict.Description, target),
+            _ => conflict.Description
+        };
+    }
+
+    private static string LocalizePendingReason(string reason)
+    {
+        if (reason.StartsWith("ProtectionMode changed:", StringComparison.Ordinal))
+            return $"{GetLocalizedString("RulesNext_Pending_ProtectionModeChanged", "ProtectionMode changed")}{reason["ProtectionMode changed".Length..]}";
+        if (reason.StartsWith("GlobalTransportMode changed:", StringComparison.Ordinal))
+            return $"{GetLocalizedString("RulesNext_Pending_TransportModeChanged", "GlobalTransportMode changed")}{reason["GlobalTransportMode changed".Length..]}";
+        if (reason.StartsWith("GlobalDefaultRoute changed", StringComparison.Ordinal))
+            return GetLocalizedString("RulesNext_Pending_GlobalDefaultChanged", reason);
+        if (reason.StartsWith("ListMode changed:", StringComparison.Ordinal))
+            return $"{GetLocalizedString("RulesNext_Pending_ListModeChanged", "ListMode changed")}{reason["ListMode changed".Length..]}";
+        if (reason.StartsWith("DefaultProxyProfileId changed", StringComparison.Ordinal))
+            return GetLocalizedString("RulesNext_Pending_DefaultProxyChanged", reason);
+        if (reason.StartsWith("LocalProxyPort changed:", StringComparison.Ordinal))
+            return $"{GetLocalizedString("RulesNext_Pending_LocalPortChanged", "LocalProxyPort changed")}{reason["LocalProxyPort changed".Length..]}";
+        if (reason.StartsWith("ActiveCore changed:", StringComparison.Ordinal))
+            return $"{GetLocalizedString("RulesNext_Pending_ActiveCoreChanged", "ActiveCore changed")}{reason["ActiveCore changed".Length..]}";
+        if (reason.StartsWith("Proxy profiles changed", StringComparison.Ordinal))
+            return GetLocalizedString("RulesNext_Pending_ProfilesChanged", reason);
+        if (reason.StartsWith("Policy groups changed", StringComparison.Ordinal))
+            return GetLocalizedString("RulesNext_Pending_GroupsChanged", reason);
+        if (reason.StartsWith("Rule '", StringComparison.Ordinal) || reason.StartsWith("App policy '", StringComparison.Ordinal))
+            return GetLocalizedString("RulesNext_Pending_RuleOrAppChanged", reason);
+        return reason;
     }
 
     public ICommand RefreshCommand { get; }
@@ -688,7 +751,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     private void UpdatePendingRestartSummary()
     {
         PendingRestartSummary = PendingRestartReasons.Count > 0
-            ? string.Join("; ", PendingRestartReasons)
+            ? string.Join("; ", PendingRestartReasons.Select(LocalizePendingReason))
             : (HasPendingRestart ? GetLocalizedString("RulesNext_PendingDefaultSummary", "Pending Direct/Proxy rule changes require restart.") : string.Empty);
     }
 

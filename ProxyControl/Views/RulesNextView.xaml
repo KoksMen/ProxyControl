@@ -290,10 +290,10 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:PolicyConflictItemViewModel}">
                                         <StackPanel Margin="4">
-                                            <TextBlock Text="{Binding Code}"
+                                            <TextBlock Text="{Binding LocalizedCode}"
                                                        Foreground="{DynamicResource ForegroundBrush}"
                                                        FontWeight="SemiBold"/>
-                                            <TextBlock Text="{Binding Description}"
+                                            <TextBlock Text="{Binding LocalizedDescription}"
                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
                                                        TextWrapping="Wrap"
                                                        Margin="0,2,0,4"/>

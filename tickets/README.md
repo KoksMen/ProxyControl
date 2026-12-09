@@ -25,6 +25,6 @@
 | [11b](11b-firewall-modal-real-lanonly.md) | Реальный режим `LanOnly` в модальном окне правил Firewall | — | `done` |
 | [11c](11c-sanitizer-json-arrays-and-error-urls.md) | Закрытие оставшихся утечек секретов (JSON-массивы и кастомные пути `3x-ui` в ошибках) | — | `done` |
 | [11d](11d-dns-shutdown-race-and-malformed-failclosed.md) | Защита остановки DNS-прокси и `fail-closed` для битых DNS-пакетов | — | `done` |
-| [11e](11e-rules-next-l10n-and-mainvm-error-handling.md) | `RU`/`EN`-локализация вкладки `RULES (NEXT)` и устранение `async void` / пустых `catch` в `MainViewModel` | — | `ready-for-agent` |
+| [11e](11e-rules-next-l10n-and-mainvm-error-handling.md) | `RU`/`EN`-локализация вкладки `RULES (NEXT)` и устранение `async void` / пустых `catch` в `MainViewModel` | — | `done` |
 
 *(Старые черновые тикеты `PCN-000.md`–`PCN-040.md` сохранены в этой папке для истории и заменены актуальной очередью `01`–`11e` по `ADR 0005`–`0007` и итогам аудита [docs/audit-report-09.md](../docs/audit-report-09.md).)*

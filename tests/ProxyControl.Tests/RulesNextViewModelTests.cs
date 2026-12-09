@@ -254,6 +254,33 @@ public sealed class RulesNextViewModelTests
 
             Assert.StartsWith("Ошибка операции с правилами:", vm.StatusMessage);
             Assert.StartsWith("Маршрут:", vm.SimulationRouteText);
+
+            // Real PolicyEvaluator ReasonCode ("LanOnlyInternetBlocked"), conflict localization, and ClassifyChanges PendingRestartReasons
+            var realStyleCoord = new FakeNetworkCoordinator(doc)
+            {
+                HasPendingRestart = true,
+                PendingRestartReasons = new List<string> { "ProtectionMode changed: Normal -> AllowOutgoing" },
+                SimulatedReasonCodeOverride = "LanOnlyInternetBlocked"
+            };
+            using var vmReal = new RulesNextViewModel(realStyleCoord);
+            await vmReal.LoadAsync();
+            Assert.StartsWith("Изменён режим защиты фаервола:", vmReal.PendingRestartSummary);
+            Assert.Equal("Конфликт правил одного уровня", vmReal.Conflicts[0].LocalizedCode);
+            Assert.Contains("противоречащие маршруты", vmReal.Conflicts[0].LocalizedDescription);
+
+            vmReal.SimulatorAppId = "notepad.exe";
+            vmReal.SimulatorDestination = "1.1.1.1";
+            vmReal.RunSimulation();
+            Assert.Contains("локальной сетью", vmReal.SimulationExplanationText);
+
+            System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("en-US");
+            App.LoadLocalizationResources();
+
+            Assert.StartsWith("Firewall protection mode changed:", vmReal.PendingRestartSummary);
+            Assert.Equal("Conflicting rules on same level", vmReal.Conflicts[0].LocalizedCode);
+            Assert.Contains("conflicting decisions", vmReal.Conflicts[0].LocalizedDescription);
+            Assert.Contains("LAN-only", vmReal.SimulationExplanationText);
         }
         finally
         {
@@ -271,6 +298,7 @@ public sealed class RulesNextViewModelTests
         public bool UsePolicyStoreJsonOptions { get; set; }
         public bool ThrowOnGetPolicyState { get; set; }
         public bool ThrowOnApplyAndRestart { get; set; }
+        public string SimulatedReasonCodeOverride { get; set; } = "LanOnlyBlocked";
 
         public FakeNetworkCoordinator(PolicyDocument doc) => CurrentDocument = doc;
 
@@ -337,7 +365,7 @@ public sealed class RulesNextViewModelTests
             return new CoordinatorSimulationResultDto
             {
                 Action = "Block",
-                ReasonCode = "LanOnlyBlocked",
+                ReasonCode = SimulatedReasonCodeOverride,
                 Explanation = "App is marked LAN-only and cannot access Internet.",
                 IsLanOnly = true,
                 WinningLevel = 1

@@ -152,6 +152,32 @@
   <data name="RulesNext_SimReason_AllowOutgoing" xml:space="preserve"><value>Режим фаервола (AllowOutgoing) разрешает несопоставленные исходящие соединения напрямую.</value></data>
   <data name="RulesNext_SimReason_Disabled" xml:space="preserve"><value>Защита фаервола отключена; несопоставленные исходящие соединения разрешены напрямую.</value></data>
   <data name="RulesNext_SimReason_LanOnlyBlocked" xml:space="preserve"><value>Приложение ограничено только локальной сетью (LAN-only) и не может выходить в Интернет.</value></data>
+  <data name="RulesNext_SimReason_MultipleParents" xml:space="preserve"><value>Приложению назначено несколько политических групп-родителей; трафик заблокирован до разрешения конфликта.</value></data>
+  <data name="RulesNext_SimReason_IncompatibleProxyOnly" xml:space="preserve"><value>Приложение не поддерживает прокси-протокол в строгом режиме ProxyOnly; скрытый обход запрещён.</value></data>
+  <data name="RulesNext_SimReason_MissingOrDisabledProfile" xml:space="preserve"><value>Указанный профиль прокси отсутствует или отключён; скрытый откат в Direct запрещён.</value></data>
+  <data name="RulesNext_SimReason_UnpinnedProfile" xml:space="preserve"><value>Указанный сервер подписки не закреплён; маршрут заблокирован до закрепления или переназначения.</value></data>
+  <data name="RulesNext_SimReason_ProxyUnavailable" xml:space="preserve"><value>Профиль прокси недоступен при включённом AutoProtect; маршрут заблокирован без отката в Direct.</value></data>
+  <data name="RulesNext_SimReason_ConflictBlocked" xml:space="preserve"><value>Заблокировано из-за неразрешённого конфликта политики ({0}).</value></data>
+  <data name="RulesNext_ConflictCode_MultipleParents" xml:space="preserve"><value>Несколько политических родителей</value></data>
+  <data name="RulesNext_ConflictCode_DuplicateRule" xml:space="preserve"><value>Конфликт правил одного уровня</value></data>
+  <data name="RulesNext_ConflictCode_MissingProfile" xml:space="preserve"><value>Отсутствующий профиль прокси</value></data>
+  <data name="RulesNext_ConflictCode_DisabledProfile" xml:space="preserve"><value>Отключённый профиль прокси</value></data>
+  <data name="RulesNext_ConflictCode_UnpinnedProfile" xml:space="preserve"><value>Незакреплённый сервер подписки</value></data>
+  <data name="RulesNext_ConflictDesc_MultipleParents" xml:space="preserve"><value>Приложение '{0}' относится к нескольким политическим группам.</value></data>
+  <data name="RulesNext_ConflictDesc_DuplicateRule" xml:space="preserve"><value>Несколько правил задают противоречащие маршруты для '{0}'.</value></data>
+  <data name="RulesNext_ConflictDesc_MissingProfile" xml:space="preserve"><value>Правило или маршрут по умолчанию для '{0}' ссылается на отсутствующий профиль прокси.</value></data>
+  <data name="RulesNext_ConflictDesc_DisabledProfile" xml:space="preserve"><value>Правило или маршрут по умолчанию для '{0}' ссылается на отключённый профиль прокси.</value></data>
+  <data name="RulesNext_ConflictDesc_UnpinnedProfile" xml:space="preserve"><value>Правило или маршрут по умолчанию для '{0}' ссылается на незакреплённый сервер подписки.</value></data>
+  <data name="RulesNext_Pending_ProtectionModeChanged" xml:space="preserve"><value>Изменён режим защиты фаервола</value></data>
+  <data name="RulesNext_Pending_TransportModeChanged" xml:space="preserve"><value>Изменён глобальный режим транспорта</value></data>
+  <data name="RulesNext_Pending_GlobalDefaultChanged" xml:space="preserve"><value>Изменён глобальный маршрут по умолчанию (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_Pending_ListModeChanged" xml:space="preserve"><value>Изменён режим списков маршрутизации</value></data>
+  <data name="RulesNext_Pending_DefaultProxyChanged" xml:space="preserve"><value>Изменён прокси по умолчанию (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_Pending_LocalPortChanged" xml:space="preserve"><value>Изменён локальный порт прокси</value></data>
+  <data name="RulesNext_Pending_ActiveCoreChanged" xml:space="preserve"><value>Изменено активное сетевое ядро</value></data>
+  <data name="RulesNext_Pending_ProfilesChanged" xml:space="preserve"><value>Изменены профили прокси (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_Pending_GroupsChanged" xml:space="preserve"><value>Изменены группы политики (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_Pending_RuleOrAppChanged" xml:space="preserve"><value>Изменены правила или политики приложений (требуется перезапуск туннеля)</value></data>
   <data name="RulesNext_SimReason_ImmediateBlockOverlay" xml:space="preserve"><value>Немедленно заблокировано активным правилом Block overlay ({0}).</value></data>
   <data name="RulesNext_SimReason_MatchedFormat" xml:space="preserve"><value>Сработало правило уровня {0} ({1}) → {2}</value></data>
   <data name="MainVm_ErrorTitle" xml:space="preserve"><value>Ошибка</value></data>
@@ -163,4 +189,13 @@
   <data name="MainVm_ExportFailedFormat" xml:space="preserve"><value>Не удалось экспортировать настройки: {0}</value></data>
   <data name="MainVm_ProxySaveFailedFormat" xml:space="preserve"><value>Не удалось сохранить настройки прокси: {0}</value></data>
   <data name="MainVm_PasteProxyFailedFormat" xml:space="preserve"><value>Не удалось вставить прокси из буфера обмена: {0}</value></data>
+  <data name="MainVm_DuplicateProxyTitle" xml:space="preserve"><value>Дубликат имени прокси</value></data>
+  <data name="MainVm_DuplicateProxyMessage" xml:space="preserve"><value>Имена прокси должны быть уникальными.</value></data>
+  <data name="MainVm_DeleteSubscriptionTitle" xml:space="preserve"><value>Удалить подписку?</value></data>
+  <data name="MainVm_DeleteSubscriptionConfirmFormat" xml:space="preserve"><value>Удалить подписку '{0}'?</value></data>
+  <data name="MainVm_ProxyCheckFailedSummaryFormat" xml:space="preserve"><value>Не удалось проверить {0}</value></data>
+  <data name="MainVm_ProxyServiceStartFailedFormat" xml:space="preserve"><value>Не удалось запустить локальный прокси-сервис: {0}</value></data>
+  <data name="MainVm_DnsServiceUpdateFailedFormat" xml:space="preserve"><value>Не удалось обновить состояние DNS-сервиса: {0}</value></data>
+  <data name="MainVm_ImportedMessage" xml:space="preserve"><value>Импортировано!</value></data>
+  <data name="MainVm_ExportedMessage" xml:space="preserve"><value>Экспортировано!</value></data>
 </root>

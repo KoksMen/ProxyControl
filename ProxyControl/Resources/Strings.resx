@@ -152,6 +152,32 @@ Cancel = Stay running</value></data>
   <data name="RulesNext_SimReason_AllowOutgoing" xml:space="preserve"><value>Firewall mode (AllowOutgoing) permits unmatched outgoing connections Direct.</value></data>
   <data name="RulesNext_SimReason_Disabled" xml:space="preserve"><value>Firewall protection is disabled; unmatched outgoing connections are permitted Direct.</value></data>
   <data name="RulesNext_SimReason_LanOnlyBlocked" xml:space="preserve"><value>Application is marked LAN-only and cannot access Internet.</value></data>
+  <data name="RulesNext_SimReason_MultipleParents" xml:space="preserve"><value>Application has multiple active political parent groups and is blocked until resolved.</value></data>
+  <data name="RulesNext_SimReason_IncompatibleProxyOnly" xml:space="preserve"><value>Application does not support proxy protocol in strict ProxyOnly mode; hidden fallback is forbidden.</value></data>
+  <data name="RulesNext_SimReason_MissingOrDisabledProfile" xml:space="preserve"><value>Referenced proxy profile is missing or disabled; hidden Direct fallback is forbidden.</value></data>
+  <data name="RulesNext_SimReason_UnpinnedProfile" xml:space="preserve"><value>Referenced subscription proxy profile is not pinned; route is blocked until pinned or reassigned.</value></data>
+  <data name="RulesNext_SimReason_ProxyUnavailable" xml:space="preserve"><value>Proxy profile is unhealthy under AutoProtect; route is blocked without Direct fallback.</value></data>
+  <data name="RulesNext_SimReason_ConflictBlocked" xml:space="preserve"><value>Blocked due to an unresolved policy conflict ({0}).</value></data>
+  <data name="RulesNext_ConflictCode_MultipleParents" xml:space="preserve"><value>Multiple policy parents</value></data>
+  <data name="RulesNext_ConflictCode_DuplicateRule" xml:space="preserve"><value>Conflicting rules on same level</value></data>
+  <data name="RulesNext_ConflictCode_MissingProfile" xml:space="preserve"><value>Missing proxy profile</value></data>
+  <data name="RulesNext_ConflictCode_DisabledProfile" xml:space="preserve"><value>Disabled proxy profile</value></data>
+  <data name="RulesNext_ConflictCode_UnpinnedProfile" xml:space="preserve"><value>Unpinned subscription profile</value></data>
+  <data name="RulesNext_ConflictDesc_MultipleParents" xml:space="preserve"><value>App '{0}' belongs to multiple political groups.</value></data>
+  <data name="RulesNext_ConflictDesc_DuplicateRule" xml:space="preserve"><value>Multiple rules assign conflicting decisions for '{0}'.</value></data>
+  <data name="RulesNext_ConflictDesc_MissingProfile" xml:space="preserve"><value>Rule or default route for '{0}' references a missing proxy profile.</value></data>
+  <data name="RulesNext_ConflictDesc_DisabledProfile" xml:space="preserve"><value>Rule or default route for '{0}' references a disabled proxy profile.</value></data>
+  <data name="RulesNext_ConflictDesc_UnpinnedProfile" xml:space="preserve"><value>Rule or default route for '{0}' references an unpinned subscription proxy profile.</value></data>
+  <data name="RulesNext_Pending_ProtectionModeChanged" xml:space="preserve"><value>Firewall protection mode changed</value></data>
+  <data name="RulesNext_Pending_TransportModeChanged" xml:space="preserve"><value>Global transport mode changed</value></data>
+  <data name="RulesNext_Pending_GlobalDefaultChanged" xml:space="preserve"><value>Global default route changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_Pending_ListModeChanged" xml:space="preserve"><value>Routing list mode changed</value></data>
+  <data name="RulesNext_Pending_DefaultProxyChanged" xml:space="preserve"><value>Default proxy profile changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_Pending_LocalPortChanged" xml:space="preserve"><value>Local proxy port changed</value></data>
+  <data name="RulesNext_Pending_ActiveCoreChanged" xml:space="preserve"><value>Active network core changed</value></data>
+  <data name="RulesNext_Pending_ProfilesChanged" xml:space="preserve"><value>Proxy profiles changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_Pending_GroupsChanged" xml:space="preserve"><value>Policy groups changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_Pending_RuleOrAppChanged" xml:space="preserve"><value>Rules or app policies changed (requires tunnel restart)</value></data>
   <data name="RulesNext_SimReason_ImmediateBlockOverlay" xml:space="preserve"><value>Blocked immediately by persistent Block overlay ({0}).</value></data>
   <data name="RulesNext_SimReason_MatchedFormat" xml:space="preserve"><value>Matched priority level {0} ({1}) → {2}</value></data>
   <data name="MainVm_ErrorTitle" xml:space="preserve"><value>Error</value></data>
@@ -163,4 +189,13 @@ Cancel = Stay running</value></data>
   <data name="MainVm_ExportFailedFormat" xml:space="preserve"><value>Failed to export settings: {0}</value></data>
   <data name="MainVm_ProxySaveFailedFormat" xml:space="preserve"><value>Failed to save proxy settings: {0}</value></data>
   <data name="MainVm_PasteProxyFailedFormat" xml:space="preserve"><value>Failed to paste proxy from clipboard: {0}</value></data>
+  <data name="MainVm_DuplicateProxyTitle" xml:space="preserve"><value>Duplicate Proxy Name</value></data>
+  <data name="MainVm_DuplicateProxyMessage" xml:space="preserve"><value>Proxy names must be unique.</value></data>
+  <data name="MainVm_DeleteSubscriptionTitle" xml:space="preserve"><value>Delete Subscription?</value></data>
+  <data name="MainVm_DeleteSubscriptionConfirmFormat" xml:space="preserve"><value>Are you sure you want to delete subscription '{0}'?</value></data>
+  <data name="MainVm_ProxyCheckFailedSummaryFormat" xml:space="preserve"><value>{0} could not be checked</value></data>
+  <data name="MainVm_ProxyServiceStartFailedFormat" xml:space="preserve"><value>Failed to start proxy service: {0}</value></data>
+  <data name="MainVm_DnsServiceUpdateFailedFormat" xml:space="preserve"><value>Failed to update DNS service state: {0}</value></data>
+  <data name="MainVm_ImportedMessage" xml:space="preserve"><value>Imported!</value></data>
+  <data name="MainVm_ExportedMessage" xml:space="preserve"><value>Exported!</value></data>
 </root>
