@@ -874,4 +874,164 @@ public sealed class RulesSyncAndLifecycleTests
             catch (UnauthorizedAccessException) { }
         }
     }
+
+    [Fact]
+    public void MainViewModel_HasNoAsyncVoidMethods()
+    {
+        var methods = typeof(MainViewModel).GetMethods(
+            System.Reflection.BindingFlags.Public |
+            System.Reflection.BindingFlags.NonPublic |
+            System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.Static |
+            System.Reflection.BindingFlags.DeclaredOnly);
+
+        var asyncVoidMethods = methods
+            .Where(m => m.ReturnType == typeof(void)
+                && m.GetCustomAttributes(typeof(System.Runtime.CompilerServices.AsyncStateMachineAttribute), inherit: false).Length > 0)
+            .Select(m => m.Name)
+            .ToList();
+
+        Assert.Empty(asyncVoidMethods);
+    }
+
+    [Fact]
+    public async Task MainViewModel_SaveSettingsErrors_AreLoggedSanitized_AndReportedToUser()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-save-err-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        const string secretUrl = "https://user:super-secret-pass@panel.example.com/sub/secret-token-xyz";
+        try
+        {
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var failingSettings = new FailingSettingsService(
+                Path.Combine(tempDir, "settings.json"),
+                $"Disk write error for {secretUrl}");
+            var vm = new MainViewModel(coord, failingSettings, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+
+            try
+            {
+                // 1. Synchronous SaveSettingsCore failure
+                bool savedSync = vm.SaveSettingsCore();
+                Assert.False(savedSync);
+                Assert.True(vm.IsConfirmModalVisible);
+                Assert.DoesNotContain("super-secret-pass", vm.ConfirmMessage, StringComparison.Ordinal);
+                Assert.DoesNotContain("secret-token-xyz", vm.ConfirmMessage, StringComparison.Ordinal);
+
+                // Reset modal and test async delayed save exception path
+                vm.CloseConfirmModalCommand.Execute(null);
+                Assert.False(vm.IsConfirmModalVisible);
+
+                failingSettings.ThrowOnSaveAsync = true;
+                await vm.SaveSettingsAfterDelayAsync(CancellationToken.None);
+
+                Assert.True(vm.IsConfirmModalVisible);
+                Assert.DoesNotContain("super-secret-pass", vm.ConfirmMessage, StringComparison.Ordinal);
+                Assert.DoesNotContain("secret-token-xyz", vm.ConfirmMessage, StringComparison.Ordinal);
+
+                // Verify AppLoggerService recorded sanitized error without leaking secret
+                var deadline = DateTime.UtcNow.AddSeconds(2);
+                LogEntry? logged = null;
+                while (DateTime.UtcNow < deadline)
+                {
+                    logged = AppLoggerService.Instance.LogEntries
+                        .LastOrDefault(e => e.Level == LogLevel.Error && e.Source == "Settings" && e.Message.Contains("Disk write error", StringComparison.Ordinal));
+                    if (logged != null) break;
+                    await Task.Delay(25);
+                }
+                Assert.NotNull(logged);
+                Assert.DoesNotContain("super-secret-pass", logged!.Message, StringComparison.Ordinal);
+                Assert.DoesNotContain("secret-token-xyz", logged.Message, StringComparison.Ordinal);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            CleanupTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_SaveProxyFromModalAsync_And_CheckSelectedProxyAsync_HandleErrorsSafely()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-async-safe-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        const string secretUrl = "https://user:modal-secret-pass@panel.example.com/sub/modal-token-123";
+        try
+        {
+            var coord = new StubNetworkCoordinator(PolicyDocument.CreateEmpty());
+            var failingSettings = new FailingSettingsService(
+                Path.Combine(tempDir, "settings.json"),
+                $"Write failure for {secretUrl}")
+            {
+                ThrowOnSaveAsync = true
+            };
+            var vm = new MainViewModel(coord, failingSettings, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+
+            try
+            {
+                vm.OpenAddProxyModalCommand.Execute(null);
+                vm.ProxyModalName = "TestProxy1";
+                vm.ProxyModalIp = "127.0.0.1";
+                vm.ProxyModalPort = 8080;
+
+                await vm.SaveProxyFromModalAsync();
+
+                Assert.True(vm.IsConfirmModalVisible);
+                Assert.DoesNotContain("modal-secret-pass", vm.ConfirmMessage, StringComparison.Ordinal);
+                Assert.DoesNotContain("modal-token-123", vm.ConfirmMessage, StringComparison.Ordinal);
+
+                // CheckSelectedProxyAsync on subscription proxy with failing coordinator must sanitize and not crash
+                coord.OnAddAndFetch = _ => throw new InvalidOperationException($"Fetch crashed for {secretUrl}");
+                var sub = new SubscriptionSource("sub-err", "ErrSub", secretUrl);
+                var doc = PolicyDocument.CreateEmpty() with { Subscriptions = new[] { sub } };
+                await coord.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(doc, PolicyStore.JsonOptions) });
+                await vm.SubscriptionsVm.ReloadAsync();
+                vm.SyncSubscriptionsToProxies();
+                vm.SelectedProxy = Assert.Single(vm.Proxies, p => p.IsSubscription);
+
+                await vm.CheckSelectedProxyAsync();
+                Assert.Equal("Error", vm.ProxyCheckStatus);
+                Assert.DoesNotContain("modal-secret-pass", vm.ProxyCheckDetails, StringComparison.Ordinal);
+                Assert.DoesNotContain("modal-token-123", vm.ProxyCheckDetails, StringComparison.Ordinal);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            CleanupTempDir(tempDir);
+        }
+    }
+
+    private sealed class FailingSettingsService : SettingsService
+    {
+        private readonly string _errorMessage;
+        public bool ThrowOnSaveAsync { get; set; }
+
+        public FailingSettingsService(string filePath, string errorMessage) : base(filePath)
+        {
+            _errorMessage = errorMessage;
+        }
+
+        internal override bool TrySave(AppSettings settings, string? path, out string? errorMessage)
+        {
+            errorMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(_errorMessage);
+            AppLoggerService.Instance.Error("Settings", $"Failed to save settings: {errorMessage}");
+            return false;
+        }
+
+        public override Task<bool> SaveAsync(AppSettings settings, CancellationToken token = default, string? path = null)
+        {
+            if (ThrowOnSaveAsync)
+            {
+                throw new IOException(_errorMessage);
+            }
+            return Task.FromResult(false);
+        }
+    }
 }

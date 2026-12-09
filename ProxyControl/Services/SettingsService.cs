@@ -44,6 +44,11 @@ namespace ProxyControl.Services
 
         public void Save(AppSettings settings, string? path = null)
         {
+            TrySave(settings, path, out _);
+        }
+
+        internal virtual bool TrySave(AppSettings settings, string? path, out string? errorMessage)
+        {
             try
             {
                 string targetPath = path ?? _filePath;
@@ -55,14 +60,25 @@ namespace ProxyControl.Services
 
                 if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)
                 {
-                    try { File.Copy(targetPath, backupPath, overwrite: true); } catch { }
+                    try
+                    {
+                        File.Copy(targetPath, backupPath, overwrite: true);
+                    }
+                    catch (Exception backupEx)
+                    {
+                        AppLoggerService.Instance.Warning("Settings", $"Failed to create settings backup: {backupEx.Message}");
+                    }
                 }
 
                 File.Move(tempPath, targetPath, overwrite: true);
+                errorMessage = null;
+                return true;
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Error("Settings", $"Failed to save settings: {ex.Message}");
+                errorMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Error("Settings", $"Failed to save settings: {errorMessage}");
+                return false;
             }
         }
 
@@ -157,7 +173,7 @@ namespace ProxyControl.Services
             return $"/Create /F /SC ONLOGON /RL HIGHEST /TN \"{ScheduledTaskName}\" /TR \"{taskRun}\"";
         }
 
-        public async Task<bool> SaveAsync(AppSettings settings, CancellationToken token = default, string? path = null)
+        public virtual async Task<bool> SaveAsync(AppSettings settings, CancellationToken token = default, string? path = null)
         {
             string targetPath = path ?? _filePath;
             string tempPath = targetPath + ".tmp";

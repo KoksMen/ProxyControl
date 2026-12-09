@@ -3496,7 +3496,7 @@
                                 </Border>
                                     </Grid>
                                 </TabItem>
-                                <TabItem Header="🧩 Группы, LAN-only, Конфликты и Симулятор">
+                                <TabItem Header="{DynamicResource RulesNext_TabHeader}">
                                     <views:RulesNextView DataContext="{Binding RulesNextVm}" />
                                 </TabItem>
                             </TabControl>

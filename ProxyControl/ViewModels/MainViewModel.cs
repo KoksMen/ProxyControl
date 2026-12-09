@@ -776,6 +776,86 @@ namespace ProxyControl.ViewModels
         public ICommand CloseConfirmModalCommand { get; }
         public ICommand ConfirmActionCommand { get; }
 
+        private void RunOnUiThread(Action action)
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                action();
+                return;
+            }
+            dispatcher.BeginInvoke(action);
+        }
+
+        private void ReportSanitizedError(string logSource, string localizedFormatKey, string fallbackFormat, Exception ex, bool notifyUser = true)
+        {
+            string safe = SecretSanitizer.Sanitize(ex.Message);
+            string message = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString(localizedFormatKey, fallbackFormat),
+                safe);
+            ReportSanitizedErrorMessage(logSource, message, notifyUser);
+        }
+
+        private void ReportSanitizedErrorMessage(string logSource, string message, bool notifyUser = true)
+        {
+            string safe = SecretSanitizer.Sanitize(message);
+            AppLoggerService.Instance.Error(logSource, safe);
+            if (notifyUser)
+            {
+                RunOnUiThread(() => ShowMessage(GetLocalizedString("MainVm_ErrorTitle", "Error"), safe));
+            }
+        }
+
+        private async Task RunBackgroundSafeAsync(Func<Task> action, string logSource, string? userErrorFormatKey = null, string? fallbackFormat = null)
+        {
+            try
+            {
+                await action();
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected cancellation when superseded or shutting down.
+            }
+            catch (Exception ex)
+            {
+                ReportSanitizedError(logSource, userErrorFormatKey ?? "{0}", fallbackFormat ?? "{0}", ex, notifyUser: userErrorFormatKey != null);
+            }
+        }
+
+        private static void TryCopyToClipboard(string text, string context)
+        {
+            try
+            {
+                Clipboard.SetText(text);
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Clipboard", SecretSanitizer.Sanitize($"Failed to copy {context} to clipboard: {ex.Message}"));
+            }
+        }
+
+        private static string? TryResolveShortcutTargetExe(string shortcutPath)
+        {
+            try
+            {
+                var shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null) return null;
+                dynamic shell = Activator.CreateInstance(shellType)!;
+                var shortcut = shell.CreateShortcut(shortcutPath);
+                string targetPath = shortcut.TargetPath;
+                if (!string.IsNullOrEmpty(targetPath) && targetPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    return System.IO.Path.GetFileNameWithoutExtension(targetPath);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("Shortcut", SecretSanitizer.Sanitize($"Shortcut parsing skipped: {ex.Message}"));
+            }
+            return null;
+        }
+
         public void ShowMessage(string title, string message)
         {
             ConfirmTitle = title;
@@ -935,8 +1015,9 @@ namespace ProxyControl.ViewModels
                         })
                         .ToList();
                 }
-                catch
+                catch (Exception ex)
                 {
+                    AppLoggerService.Instance.Debug("Rules", SecretSanitizer.Sanitize($"SelectedGroupApps projection error: {ex.Message}"));
                     return Enumerable.Empty<AppRuleInfo>();
                 }
             }
@@ -971,8 +1052,9 @@ namespace ProxyControl.ViewModels
 
                     return groupRules.ToList();
                 }
-                catch
+                catch (Exception ex)
                 {
+                    AppLoggerService.Instance.Debug("Rules", SecretSanitizer.Sanitize($"SelectedGroupRules projection error: {ex.Message}"));
                     return Enumerable.Empty<TrafficRule>();
                 }
             }
@@ -2423,7 +2505,7 @@ namespace ProxyControl.ViewModels
 
             OpenAddProxyModalCommand = new RelayCommand(_ => OpenProxyModal(null));
             OpenEditProxyModalCommand = new RelayCommand(p => OpenProxyModal(p as ProxyItem));
-            SaveProxyModalCommand = new RelayCommand(_ => SaveProxyFromModal());
+            SaveProxyModalCommand = new RelayCommand(_ => _ = SaveProxyFromModalAsync());
             TogglePinServerCommand = new RelayCommand(p =>
             {
                 if (p is ProxyItem server && !string.IsNullOrEmpty(server.Id))
@@ -2433,12 +2515,12 @@ namespace ProxyControl.ViewModels
             });
             CloseProxyModalCommand = new RelayCommand(_ => IsProxyModalVisible = false);
 
-            PasteProxyCommand = new RelayCommand(_ => PasteProxy());
+            PasteProxyCommand = new RelayCommand(_ => _ = PasteProxyAsync());
             RemoveProxyCommand = new RelayCommand(_ => RemoveProxy());
-            SaveChangesCommand = new RelayCommand(async _ => await SaveDohSettingsNowAsync());
-            CheckDnsCommand = new RelayCommand(async _ => await CheckDnsServersAsync());
-            CheckProxyCommand = new RelayCommand(_ => CheckSelectedProxy());
-            CheckAllProxiesCommand = new RelayCommand(async _ => await CheckAllProxies());
+            SaveChangesCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(SaveDohSettingsNowAsync, "DNS", "MainVm_ConfigApplyFailedFormat", "Failed to apply configuration: {0}"));
+            CheckDnsCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(CheckDnsServersAsync, "DNS", "MainVm_ConfigApplyFailedFormat", "Failed to apply configuration: {0}"));
+            CheckProxyCommand = new RelayCommand(_ => _ = CheckSelectedProxyAsync());
+            CheckAllProxiesCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(() => CheckAllProxies(), "ProxyCheck"));
             SetProxyCheckPresetCommand = new RelayCommand(url => { if (url != null) ProxyCheckUrl = url.ToString()!; });
             SetProxySpeedPresetCommand = new RelayCommand(url => { if (url != null) ProxySpeedTestUrl = url.ToString()!; });
 
@@ -2541,7 +2623,7 @@ namespace ProxyControl.ViewModels
             ImportConfigCommand = new RelayCommand(_ => ImportConfig());
             ExportConfigCommand = new RelayCommand(_ => ExportConfig());
 
-            CheckUpdateCommand = new RelayCommand(async _ => await PerformUpdateCheck(silent: false));
+            CheckUpdateCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(() => PerformUpdateCheck(silent: false), "Updater"));
             ClearLogsCommand = new RelayCommand(_ => Logs.Clear());
             ClearLogFiltersCommand = new RelayCommand(_ => ClearLogFilters());
             RefreshWfpBlockedEventsCommand = new RelayCommand(_ => _ = RefreshWfpBlockedEventsAsync());
@@ -2588,7 +2670,7 @@ namespace ProxyControl.ViewModels
                 else if (obj is TrafficRule tr) text = tr.TargetApps?.FirstOrDefault() ?? tr.TargetHosts?.FirstOrDefault() ?? tr.GroupName;
                 if (!string.IsNullOrEmpty(text))
                 {
-                    try { Clipboard.SetText(text); } catch { }
+                    TryCopyToClipboard(text, "selection");
                 }
             });
             SelectRuleCommand = new RelayCommand(r => SelectedRule = r as TrafficRule);
@@ -2597,27 +2679,7 @@ namespace ProxyControl.ViewModels
             LoadPresetCommand = new RelayCommand(_ => LoadPreset());
             DeletePresetCommand = new RelayCommand(p => DeletePreset(p as RulePreset));
 
-            OpenUpdateModalCommand = new RelayCommand(async _ =>
-            {
-                // Restore Window
-                Application.Current.Dispatcher.Invoke(() =>
-                {
-                    var win = Application.Current.MainWindow;
-                    if (win != null)
-                    {
-                        win.Show();
-                        if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal;
-                        win.Topmost = true;  // Briefly force top logic if needed
-                        win.Activate();
-                        win.Topmost = false;
-                    }
-                });
-
-                if (!string.IsNullOrEmpty(PendingUpdateUrl))
-                {
-                    await ExecuteUpdate(PendingUpdateUrl, PendingUpdateSize);
-                }
-            });
+            OpenUpdateModalCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(OpenUpdateModalAsync, "Updater"));
 
 
             CloseConfirmModalCommand = new RelayCommand(_ => IsConfirmModalVisible = false);
@@ -2627,18 +2689,7 @@ namespace ProxyControl.ViewModels
                 _pendingConfirmAction?.Invoke();
             });
 
-            ConfirmUpdateCommand = new RelayCommand(async _ =>
-            {
-                IsUpdateFoundModalVisible = false;
-                if (PendingUpdateInfo != null && !string.IsNullOrEmpty(PendingUpdateInfo.DownloadUrl))
-                {
-                    await ExecuteUpdate(PendingUpdateInfo.DownloadUrl, PendingUpdateInfo.FileSize);
-                }
-                else if (!string.IsNullOrEmpty(PendingUpdateUrl))
-                {
-                    await ExecuteUpdate(PendingUpdateUrl, PendingUpdateSize);
-                }
-            });
+            ConfirmUpdateCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(ConfirmUpdateAsync, "Updater"));
             DismissUpdateFoundModalCommand = new RelayCommand(_ => IsUpdateFoundModalVisible = false);
 
             OpenWhatsNewModalCommand = new RelayCommand(v => OpenWhatsNewModal(v as string ?? CurrentVersion));
@@ -2666,9 +2717,10 @@ namespace ProxyControl.ViewModels
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 _config = new AppConfig();
+                ReportSanitizedError("Startup", "MainVm_ConfigApplyFailedFormat", "Failed to apply configuration: {0}", ex);
             }
 
             if (skipStartupSideEffects)
@@ -2720,15 +2772,23 @@ namespace ProxyControl.ViewModels
                 }
             });
 
-            Task.Run(async () =>
+            _ = Task.Run(async () =>
             {
-                await Task.Delay(2000);
-                if (CheckUpdateOnStartup)
+                try
                 {
-                    await Application.Current.Dispatcher.InvokeAsync(async () =>
+                    await Task.Delay(2000);
+                    if (CheckUpdateOnStartup)
                     {
-                        await PerformUpdateCheck(silent: true);
-                    });
+                        var dispatcher = Application.Current?.Dispatcher;
+                        if (dispatcher != null)
+                        {
+                            await await dispatcher.InvokeAsync(() => PerformUpdateCheck(silent: true));
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Warning("Updater", SecretSanitizer.Sanitize($"Startup update check failed: {ex.Message}"));
                 }
             });
         }
@@ -2814,6 +2874,40 @@ namespace ProxyControl.ViewModels
 
         public event Action<string, string, long> RequestShowNotification; // Tag, Url, Size
 
+        private async Task OpenUpdateModalAsync()
+        {
+            RunOnUiThread(() =>
+            {
+                var win = Application.Current?.MainWindow;
+                if (win != null)
+                {
+                    win.Show();
+                    if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal;
+                    win.Topmost = true;
+                    win.Activate();
+                    win.Topmost = false;
+                }
+            });
+
+            if (!string.IsNullOrEmpty(PendingUpdateUrl))
+            {
+                await ExecuteUpdate(PendingUpdateUrl, PendingUpdateSize);
+            }
+        }
+
+        private async Task ConfirmUpdateAsync()
+        {
+            IsUpdateFoundModalVisible = false;
+            if (PendingUpdateInfo != null && !string.IsNullOrEmpty(PendingUpdateInfo.DownloadUrl))
+            {
+                await ExecuteUpdate(PendingUpdateInfo.DownloadUrl, PendingUpdateInfo.FileSize);
+            }
+            else if (!string.IsNullOrEmpty(PendingUpdateUrl))
+            {
+                await ExecuteUpdate(PendingUpdateUrl, PendingUpdateSize);
+            }
+        }
+
         private async Task PerformUpdateCheck(bool silent)
         {
             _updateService.OnMessage -= ShowMessage;
@@ -2877,7 +2971,8 @@ namespace ProxyControl.ViewModels
                 });
             }
 
-            try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+            try { System.Media.SystemSounds.Exclamation.Play(); }
+            catch (Exception ex) { AppLoggerService.Instance.Debug("UI", SecretSanitizer.Sanitize($"Notification sound skipped: {ex.Message}")); }
 
             bool isVisible = false;
             Application.Current.Dispatcher.Invoke(() =>
@@ -2967,9 +3062,9 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(AvailableRuleProxies));
                 });
             }
-            catch
+            catch (Exception ex)
             {
-                // Service may still be starting; ignore startup reload errors.
+                AppLoggerService.Instance.Debug("Subscriptions", SecretSanitizer.Sanitize($"Startup subscription reload deferred: {ex.Message}"));
             }
         });
 
@@ -3110,88 +3205,92 @@ namespace ProxyControl.ViewModels
             IsProxyModalVisible = true;
         }
 
-        private async void SaveProxyFromModal()
+        internal async Task SaveProxyFromModalAsync()
         {
-            if (IsSubscriptionModalMode && SubscriptionsVm != null)
+            try
             {
+                if (IsSubscriptionModalMode && SubscriptionsVm != null)
+                {
+                    if (_editingProxyItem == null)
+                    {
+                        SubscriptionsVm.SubscriptionUrlInput = ProxyModalSubscriptionUrl;
+                        SubscriptionsVm.SubscriptionNameInput = ProxyModalName;
+                        bool added = await SubscriptionsVm.AddSubscriptionAsync();
+                        if (!added)
+                        {
+                            ShowMessage(
+                                GetLocalizedString("Sub_DialogTitle", "Subscription"),
+                                SubscriptionsVm.StatusMessage ?? GetLocalizedString("Sub_FetchFailed", "Failed to fetch subscription."));
+                            return;
+                        }
+                    }
+                    else if (_editingProxyItem.IsSubscription && !string.IsNullOrEmpty(_editingProxyItem.SubscriptionId))
+                    {
+                        bool updated = await SubscriptionsVm.UpdateSubscriptionAsync(_editingProxyItem.SubscriptionId, ProxyModalName, ProxyModalSubscriptionUrl);
+                        if (!updated)
+                        {
+                            ShowMessage(
+                                GetLocalizedString("Sub_DialogTitle", "Subscription"),
+                                SubscriptionsVm.StatusMessage ?? GetLocalizedString("Sub_InvalidUrl", "Subscription URL must be a valid http:// or https:// address."));
+                            return;
+                        }
+                    }
+                    SyncSubscriptionsToProxies();
+                    IsProxyModalVisible = false;
+                    return;
+                }
+
                 if (_editingProxyItem == null)
                 {
-                    SubscriptionsVm.SubscriptionUrlInput = ProxyModalSubscriptionUrl;
-                    SubscriptionsVm.SubscriptionNameInput = ProxyModalName;
-                    bool added = await SubscriptionsVm.AddSubscriptionAsync();
-                    if (!added)
+                    var newProxy = new ProxyItem { IpAddress = ProxyModalIp, Port = ProxyModalPort, Username = ProxyModalUser, Password = ProxyModalPass, UseTls = ProxyModalUseTls, UseSsl = ProxyModalUseSsl, IsEnabled = true, Status = "New", Type = ProxyModalType };
+                    newProxy.Name = string.IsNullOrWhiteSpace(ProxyModalName) ? newProxy.Id : ProxyModalName.Trim();
+                    if (Proxies.Any(p => p.Name.Equals(newProxy.Name, StringComparison.OrdinalIgnoreCase)))
                     {
-                        ShowMessage(
-                            GetLocalizedString("Sub_DialogTitle", "Subscription"),
-                            SubscriptionsVm.StatusMessage ?? GetLocalizedString("Sub_FetchFailed", "Failed to fetch subscription."));
+                        MessageBox.Show("Proxy names must be unique.", "Duplicate Proxy Name", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
+                    Proxies.Add(newProxy); SelectedProxy = newProxy; _ = CheckSingleProxy(newProxy);
                 }
-                else if (_editingProxyItem.IsSubscription && !string.IsNullOrEmpty(_editingProxyItem.SubscriptionId))
+                else
                 {
-                    bool updated = await SubscriptionsVm.UpdateSubscriptionAsync(_editingProxyItem.SubscriptionId, ProxyModalName, ProxyModalSubscriptionUrl);
-                    if (!updated)
+                    string newName = string.IsNullOrWhiteSpace(ProxyModalName) ? _editingProxyItem.Id : ProxyModalName.Trim();
+                    if (Proxies.Any(p => !ReferenceEquals(p, _editingProxyItem) && p.Name.Equals(newName, StringComparison.OrdinalIgnoreCase)))
                     {
-                        ShowMessage(
-                            GetLocalizedString("Sub_DialogTitle", "Subscription"),
-                            SubscriptionsVm.StatusMessage ?? GetLocalizedString("Sub_InvalidUrl", "Subscription URL must be a valid http:// or https:// address."));
+                        MessageBox.Show("Proxy names must be unique.", "Duplicate Proxy Name", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
                     }
+                    _editingProxyItem.Name = newName;
+                    _editingProxyItem.IpAddress = ProxyModalIp; _editingProxyItem.Port = ProxyModalPort; _editingProxyItem.Username = ProxyModalUser;
+                    _editingProxyItem.Password = ProxyModalPass; _editingProxyItem.UseTls = ProxyModalUseTls; _editingProxyItem.UseSsl = ProxyModalUseSsl;
+                    _editingProxyItem.Type = ProxyModalType;
+                    _editingProxyItem.Status = "Updated"; _ = CheckSingleProxy(_editingProxyItem);
+                    if (ReferenceEquals(SelectedProxy, _editingProxyItem))
+                    {
+                        ProxyCheckStatus = "Ready";
+                        ProxyCheckSummary = _editingProxyItem.Name;
+                        ProxyCheckDetails = _editingProxyItem.Endpoint;
+                    }
                 }
-                SyncSubscriptionsToProxies();
+                if (_editingProxyItem != null && !string.IsNullOrEmpty(_editingProxyItem.SubscriptionId) && SubscriptionsVm != null)
+                {
+                    await SubscriptionsVm.UpdateSubscriptionServerAsync(
+                        _editingProxyItem.Id,
+                        _editingProxyItem.Name,
+                        _editingProxyItem.IpAddress,
+                        _editingProxyItem.Port,
+                        _editingProxyItem.Username,
+                        _editingProxyItem.Password,
+                        _editingProxyItem.UseTls);
+                    SyncSubscriptionsToProxies();
+                }
+
                 IsProxyModalVisible = false;
-                return;
+                _saveDebounceCts?.Cancel();
+                await SaveSettingsCoreAsync();
             }
-
-            if (_editingProxyItem == null)
+            catch (Exception ex)
             {
-                var newProxy = new ProxyItem { IpAddress = ProxyModalIp, Port = ProxyModalPort, Username = ProxyModalUser, Password = ProxyModalPass, UseTls = ProxyModalUseTls, UseSsl = ProxyModalUseSsl, IsEnabled = true, Status = "New", Type = ProxyModalType };
-                newProxy.Name = string.IsNullOrWhiteSpace(ProxyModalName) ? newProxy.Id : ProxyModalName.Trim();
-                if (Proxies.Any(p => p.Name.Equals(newProxy.Name, StringComparison.OrdinalIgnoreCase)))
-                {
-                    MessageBox.Show("Proxy names must be unique.", "Duplicate Proxy Name", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-                Proxies.Add(newProxy); SelectedProxy = newProxy; _ = CheckSingleProxy(newProxy);
-            }
-            else
-            {
-                string newName = string.IsNullOrWhiteSpace(ProxyModalName) ? _editingProxyItem.Id : ProxyModalName.Trim();
-                if (Proxies.Any(p => !ReferenceEquals(p, _editingProxyItem) && p.Name.Equals(newName, StringComparison.OrdinalIgnoreCase)))
-                {
-                    MessageBox.Show("Proxy names must be unique.", "Duplicate Proxy Name", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-                _editingProxyItem.Name = newName;
-                _editingProxyItem.IpAddress = ProxyModalIp; _editingProxyItem.Port = ProxyModalPort; _editingProxyItem.Username = ProxyModalUser;
-                _editingProxyItem.Password = ProxyModalPass; _editingProxyItem.UseTls = ProxyModalUseTls; _editingProxyItem.UseSsl = ProxyModalUseSsl;
-                _editingProxyItem.Type = ProxyModalType;
-                _editingProxyItem.Status = "Updated"; _ = CheckSingleProxy(_editingProxyItem);
-                if (ReferenceEquals(SelectedProxy, _editingProxyItem))
-                {
-                    ProxyCheckStatus = "Ready";
-                    ProxyCheckSummary = _editingProxyItem.Name;
-                    ProxyCheckDetails = _editingProxyItem.Endpoint;
-                }
-            }
-            if (_editingProxyItem != null && !string.IsNullOrEmpty(_editingProxyItem.SubscriptionId) && SubscriptionsVm != null)
-            {
-                await SubscriptionsVm.UpdateSubscriptionServerAsync(
-                    _editingProxyItem.Id,
-                    _editingProxyItem.Name,
-                    _editingProxyItem.IpAddress,
-                    _editingProxyItem.Port,
-                    _editingProxyItem.Username,
-                    _editingProxyItem.Password,
-                    _editingProxyItem.UseTls);
-                SyncSubscriptionsToProxies();
-            }
-
-            IsProxyModalVisible = false;
-            _saveDebounceCts?.Cancel();
-            if (!await SaveSettingsCoreAsync())
-            {
-                MessageBox.Show("The proxy name could not be written to the settings file.", "Save Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                ReportSanitizedError("Proxy", "MainVm_ProxySaveFailedFormat", "Failed to save proxy settings: {0}", ex);
             }
         }
 
@@ -3755,24 +3854,13 @@ namespace ProxyControl.ViewModels
             };
             if (dialog.ShowDialog() == true)
             {
-                try
+                var targetExe = TryResolveShortcutTargetExe(dialog.FileName);
+                if (!string.IsNullOrEmpty(targetExe))
                 {
-                    // Parse .lnk file to get target exe
-                    var shellType = Type.GetTypeFromProgID("WScript.Shell");
-                    if (shellType != null)
-                    {
-                        dynamic shell = Activator.CreateInstance(shellType)!;
-                        var shortcut = shell.CreateShortcut(dialog.FileName);
-                        string targetPath = shortcut.TargetPath;
-                        if (!string.IsNullOrEmpty(targetPath) && targetPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                        {
-                            ModalProcessName = System.IO.Path.GetFileNameWithoutExtension(targetPath);
-                            _modalIcon = IconHelper.GetIconByProcessName(ModalProcessName);
-                            OnPropertyChanged(nameof(ModalProcessName));
-                        }
-                    }
+                    ModalProcessName = targetExe;
+                    _modalIcon = IconHelper.GetIconByProcessName(ModalProcessName);
+                    OnPropertyChanged(nameof(ModalProcessName));
                 }
-                catch { /* Ignore shortcut parsing errors */ }
             }
         }
 
@@ -3787,21 +3875,11 @@ namespace ProxyControl.ViewModels
             {
                 if (dialog.FileName.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
                 {
-                    try
+                    var targetExe = TryResolveShortcutTargetExe(dialog.FileName);
+                    if (!string.IsNullOrEmpty(targetExe))
                     {
-                        var shellType = Type.GetTypeFromProgID("WScript.Shell");
-                        if (shellType != null)
-                        {
-                            dynamic shell = Activator.CreateInstance(shellType)!;
-                            var shortcut = shell.CreateShortcut(dialog.FileName);
-                            string targetPath = shortcut.TargetPath;
-                            if (!string.IsNullOrEmpty(targetPath) && targetPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                            {
-                                ModalProcessName = System.IO.Path.GetFileNameWithoutExtension(targetPath);
-                            }
-                        }
+                        ModalProcessName = targetExe;
                     }
-                    catch { }
                 }
                 else
                 {
@@ -4711,9 +4789,9 @@ namespace ProxyControl.ViewModels
                     FirewallMonitorVm.IngestNewOsConnections(events);
                 });
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore transient polling errors
+                AppLoggerService.Instance.Debug("Monitor", SecretSanitizer.Sanitize($"OS connection polling warning: {ex.Message}"));
             }
         }
 
@@ -4813,7 +4891,10 @@ namespace ProxyControl.ViewModels
                 }
             }
             catch (OperationCanceledException) { }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("Icons", SecretSanitizer.Sanitize($"Connection icon queue stopped: {ex.Message}"));
+            }
         }
 
         private void StartEnforcementLoop()
@@ -4877,20 +4958,27 @@ namespace ProxyControl.ViewModels
 
         private async Task LoadSiteIconAsync(TrafficRule rule, string signature)
         {
-            ImageSource? icon = await _siteIconCacheService
-                .GetFirstIconAsync(rule.TargetHosts.ToArray())
-                .ConfigureAwait(false);
-
-            if (Application.Current == null)
-                return;
-
-            await Application.Current.Dispatcher.InvokeAsync(() =>
+            try
             {
-                if (GetSiteIconSignature(rule) == signature)
+                ImageSource? icon = await _siteIconCacheService
+                    .GetFirstIconAsync(rule.TargetHosts.ToArray())
+                    .ConfigureAwait(false);
+
+                if (Application.Current == null)
+                    return;
+
+                await Application.Current.Dispatcher.InvokeAsync(() =>
                 {
-                    rule.SiteIcon = icon;
-                }
-            }, DispatcherPriority.Background);
+                    if (GetSiteIconSignature(rule) == signature)
+                    {
+                        rule.SiteIcon = icon;
+                    }
+                }, DispatcherPriority.Background);
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("Icons", SecretSanitizer.Sanitize($"Site icon load skipped: {ex.Message}"));
+            }
         }
 
         private static string GetSiteIconSignature(TrafficRule rule) =>
@@ -4899,14 +4987,21 @@ namespace ProxyControl.ViewModels
         private void RequestSaveSettings()
         {
             if (_suppressSave) return;
-            try { ApplyConfig(); } catch { }
+            try
+            {
+                ApplyConfig();
+            }
+            catch (Exception ex)
+            {
+                ReportSanitizedError("Config", "MainVm_ConfigApplyFailedFormat", "Failed to apply configuration: {0}", ex);
+            }
             _saveDebounceCts?.Cancel();
             _saveDebounceCts?.Dispose();
             _saveDebounceCts = new CancellationTokenSource();
             _ = SaveSettingsAfterDelayAsync(_saveDebounceCts.Token);
         }
 
-        private async Task SaveSettingsAfterDelayAsync(CancellationToken token)
+        internal async Task SaveSettingsAfterDelayAsync(CancellationToken token)
         {
             try
             {
@@ -4922,9 +5017,19 @@ namespace ProxyControl.ViewModels
                     data = await dispatcher.InvokeAsync(CreateSettingsSnapshot);
                 }
 
-                await _settingsService.SaveAsync(data, token);
+                bool saved = await _settingsService.SaveAsync(data, token);
+                if (!saved && !token.IsCancellationRequested)
+                {
+                    ReportSanitizedErrorMessage(
+                        "Settings",
+                        GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk."));
+                }
             }
             catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                ReportSanitizedError("Settings", "MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}", ex);
+            }
         }
 
         private void SaveSettingsNow()
@@ -4937,10 +5042,24 @@ namespace ProxyControl.ViewModels
             try
             {
                 ApplyConfig();
-                _settingsService.Save(CreateSettingsSnapshot());
+                if (!_settingsService.TrySave(CreateSettingsSnapshot(), null, out string? errorMessage))
+                {
+                    string message = string.IsNullOrWhiteSpace(errorMessage)
+                        ? GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk.")
+                        : string.Format(
+                            System.Globalization.CultureInfo.CurrentUICulture,
+                            GetLocalizedString("MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}"),
+                            errorMessage);
+                    ReportSanitizedErrorMessage("Settings", message);
+                    return false;
+                }
                 return true;
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                ReportSanitizedError("Settings", "MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}", ex);
+                return false;
+            }
         }
 
         private string? _lastSeenVersion;
@@ -4966,14 +5085,25 @@ namespace ProxyControl.ViewModels
             };
         }
 
-        private async Task<bool> SaveSettingsCoreAsync()
+        internal async Task<bool> SaveSettingsCoreAsync()
         {
             try
             {
                 ApplyConfig();
-                return await _settingsService.SaveAsync(CreateSettingsSnapshot());
+                bool saved = await _settingsService.SaveAsync(CreateSettingsSnapshot());
+                if (!saved)
+                {
+                    ReportSanitizedErrorMessage(
+                        "Settings",
+                        GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk."));
+                }
+                return saved;
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                ReportSanitizedError("Settings", "MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}", ex);
+                return false;
+            }
         }
 
         private void MarkDohSettingsChanged()
@@ -5205,12 +5335,14 @@ namespace ProxyControl.ViewModels
 
         private void AddProxy() { var p = new ProxyItem { IpAddress = "", Port = 8080, IsEnabled = true, Status = "New" }; Proxies.Add(p); SelectedProxy = p; }
 
-        private async void PasteProxy()
+        internal async Task PasteProxyAsync()
         {
-            if (Clipboard.ContainsText())
+            try
             {
+                if (!Clipboard.ContainsText()) return;
                 var lines = Clipboard.GetText().Trim().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 bool added = false;
+                var checkTasks = new List<Task>();
                 foreach (var line in lines)
                 {
                     var parts = line.Trim().Split(':');
@@ -5223,7 +5355,7 @@ namespace ProxyControl.ViewModels
                             p.Password = parts[3];
                         }
                         Proxies.Add(p);
-                        _ = CheckSingleProxy(p);
+                        checkTasks.Add(CheckSingleProxy(p));
                         if (!added)
                         {
                             SelectedProxy = p;
@@ -5231,6 +5363,14 @@ namespace ProxyControl.ViewModels
                         }
                     }
                 }
+                if (checkTasks.Count > 0)
+                {
+                    await Task.WhenAll(checkTasks);
+                }
+            }
+            catch (Exception ex)
+            {
+                ReportSanitizedError("Proxy", "MainVm_PasteProxyFailedFormat", "Failed to paste proxy from clipboard: {0}", ex);
             }
         }
 
@@ -5246,11 +5386,11 @@ namespace ProxyControl.ViewModels
                         ShowConfirmation(
                             "Delete Subscription?",
                             $"Are you sure you want to delete subscription '{SelectedProxy.Name}'?",
-                            async () =>
+                            () => _ = RunBackgroundSafeAsync(async () =>
                             {
                                 await SubscriptionsVm.RemoveSubscriptionAsync(group);
                                 SyncSubscriptionsToProxies();
-                            });
+                            }, "Subscriptions", "Sub_RemoveErrorFormat", "Remove error: {0}"));
                     }
                     return;
                 }
@@ -5343,21 +5483,13 @@ namespace ProxyControl.ViewModels
         private void CopyRuleHosts(TrafficRule? rule)
         {
             if (rule == null || rule.TargetHosts == null || rule.TargetHosts.Count == 0) return;
-            try
-            {
-                Clipboard.SetText(string.Join(", ", rule.TargetHosts));
-            }
-            catch { }
+            TryCopyToClipboard(string.Join(", ", rule.TargetHosts), "rule hosts");
         }
 
         private void CopyRuleApps(TrafficRule? rule)
         {
             if (rule == null || rule.TargetApps == null || rule.TargetApps.Count == 0) return;
-            try
-            {
-                Clipboard.SetText(string.Join(", ", rule.TargetApps));
-            }
-            catch { }
+            TryCopyToClipboard(string.Join(", ", rule.TargetApps), "rule apps");
         }
 
         private async Task CheckSpecificProxy(ProxyItem? proxy)
@@ -5386,35 +5518,23 @@ namespace ProxyControl.ViewModels
         private void CopyProxyEndpoint(ProxyItem? proxy)
         {
             if (proxy == null) return;
-            try
-            {
-                Clipboard.SetText(proxy.Endpoint);
-            }
-            catch { }
+            TryCopyToClipboard(proxy.Endpoint, "proxy endpoint");
         }
 
         private void CopyProxyIp(ProxyItem? proxy)
         {
             if (proxy == null) return;
-            try
-            {
-                Clipboard.SetText(proxy.IpAddress);
-            }
-            catch { }
+            TryCopyToClipboard(proxy.IpAddress, "proxy IP");
         }
 
         private void CopyProxyFull(ProxyItem? proxy)
         {
             if (proxy == null) return;
-            try
-            {
-                string scheme = proxy.Type == ProxyType.Socks5 ? "socks5" : (proxy.UseTls || proxy.UseSsl ? "https" : "http");
-                string formatted = !string.IsNullOrEmpty(proxy.Username)
-                    ? $"{scheme}://{proxy.Username}:{proxy.Password}@{proxy.IpAddress}:{proxy.Port}"
-                    : $"{scheme}://{proxy.IpAddress}:{proxy.Port}";
-                Clipboard.SetText(formatted);
-            }
-            catch { }
+            string scheme = proxy.Type == ProxyType.Socks5 ? "socks5" : (proxy.UseTls || proxy.UseSsl ? "https" : "http");
+            string formatted = !string.IsNullOrEmpty(proxy.Username)
+                ? $"{scheme}://{proxy.Username}:{proxy.Password}@{proxy.IpAddress}:{proxy.Port}"
+                : $"{scheme}://{proxy.IpAddress}:{proxy.Port}";
+            TryCopyToClipboard(formatted, "proxy URL");
         }
 
         private void ToggleProxyEnabled(ProxyItem? proxy)
@@ -5434,7 +5554,7 @@ namespace ProxyControl.ViewModels
 
         private async Task CheckSingleProxy(ProxyItem p)
         {
-            Application.Current.Dispatcher.Invoke(() =>
+            RunOnUiThread(() =>
             {
                 p.Status = "Checking...";
                 p.IsSpeedChecking = true;
@@ -5451,9 +5571,13 @@ namespace ProxyControl.ViewModels
                         await tcp.ConnectAsync(p.IpAddress, p.Port).WaitAsync(TimeSpan.FromSeconds(5));
                         ok = tcp.Connected;
                     }
-                    catch { ok = false; }
+                    catch (Exception ex)
+                    {
+                        ok = false;
+                        AppLoggerService.Instance.Debug("ProxyCheck", SecretSanitizer.Sanitize($"TCP probe failed for {p.Endpoint}: {ex.Message}"));
+                    }
                     sw.Stop();
-                    Application.Current.Dispatcher.Invoke(() =>
+                    RunOnUiThread(() =>
                     {
                         p.Status = ok ? "Online" : "Offline";
                         p.PingMs = ok ? Math.Max(1, sw.ElapsedMilliseconds) : 0;
@@ -5462,11 +5586,16 @@ namespace ProxyControl.ViewModels
                 }
 
                 var res = await Task.Run(() => _proxyService.CheckProxy(p));
-                Application.Current.Dispatcher.Invoke(() => { p.Status = res.IsSuccess ? "Online" : "Offline"; p.PingMs = res.Ping; p.SpeedMBps = res.Speed; if (!string.IsNullOrEmpty(res.CountryCode)) p.CountryCode = res.CountryCode; });
+                RunOnUiThread(() => { p.Status = res.IsSuccess ? "Online" : "Offline"; p.PingMs = res.Ping; p.SpeedMBps = res.Speed; if (!string.IsNullOrEmpty(res.CountryCode)) p.CountryCode = res.CountryCode; });
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("ProxyCheck", SecretSanitizer.Sanitize($"Proxy check failed for {p.Endpoint}: {ex.Message}"));
+                RunOnUiThread(() => p.Status = "Offline");
             }
             finally
             {
-                Application.Current.Dispatcher.Invoke(() => p.IsSpeedChecking = false);
+                RunOnUiThread(() => p.IsSpeedChecking = false);
             }
         }
 
@@ -5514,13 +5643,24 @@ namespace ProxyControl.ViewModels
                         ?? GetLocalizedString("Sub_RefreshFailedPreserve", "Refresh failed; existing servers preserved.");
                 }
             }
+            catch (Exception ex)
+            {
+                string safe = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Subscriptions", $"Subscription check failed for '{proxy.Name}': {safe}");
+                ProxyCheckStatus = "Error";
+                ProxyCheckSummary = string.Format(
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    GetLocalizedString("Sub_RefreshFailedSummaryFormat", "Subscription '{0}' refresh failed"),
+                    proxy.Name);
+                ProxyCheckDetails = safe;
+            }
             finally
             {
                 IsProxyCheckInProgress = false;
             }
         }
 
-        private async void CheckSelectedProxy()
+        internal async Task CheckSelectedProxyAsync()
         {
             var proxy = SelectedProxy;
             if (proxy == null || IsProxyCheckInProgress) return;
@@ -5541,6 +5681,14 @@ namespace ProxyControl.ViewModels
                     ProxyCheckStatus = proxy.Status;
                     ProxyCheckSummary = proxy.Status == "Online" ? $"{proxy.Name} is reachable" : $"{proxy.Name} is unreachable";
                     ProxyCheckDetails = proxy.Status == "Online" ? $"{proxy.Endpoint} • {proxy.PingFormatted}" : $"{proxy.Endpoint} • TCP connect failed";
+                }
+                catch (Exception ex)
+                {
+                    string safe = SecretSanitizer.Sanitize(ex.Message);
+                    AppLoggerService.Instance.Warning("ProxyCheck", $"Subscription server check failed for {proxy.Endpoint}: {safe}");
+                    ProxyCheckStatus = "Offline";
+                    ProxyCheckSummary = $"{proxy.Name} could not be checked";
+                    ProxyCheckDetails = safe;
                 }
                 finally
                 {
@@ -5572,17 +5720,19 @@ namespace ProxyControl.ViewModels
                         : $"{proxy.Name} is unavailable";
                     ProxyCheckDetails = result.IsSuccess
                         ? $"{proxy.Endpoint}  •  Ping {proxy.PingFormatted}  •  Speed {proxy.SpeedFormatted}"
-                        : $"{proxy.Endpoint}  •  {result.SslError}";
+                        : $"{proxy.Endpoint}  •  {SecretSanitizer.Sanitize(result.SslError)}";
                 }
             }
             catch (Exception ex)
             {
+                string safe = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("ProxyCheck", $"Proxy check error for {proxy.Endpoint}: {safe}");
                 proxy.Status = "Offline";
                 if (ReferenceEquals(SelectedProxy, proxy))
                 {
                     ProxyCheckStatus = "Offline";
                     ProxyCheckSummary = $"{proxy.Name} could not be checked";
-                    ProxyCheckDetails = ex.Message;
+                    ProxyCheckDetails = safe;
                 }
             }
             finally
@@ -5833,13 +5983,37 @@ namespace ProxyControl.ViewModels
                 RequestSaveSettings();
                 MessageBox.Show("Imported!");
             }
-            catch
+            catch (Exception ex)
             {
                 _suppressSave = false;
+                ReportSanitizedError("Settings", "MainVm_ImportFailedFormat", "Failed to import settings: {0}", ex);
             }
         }
 
-        private void ExportConfig() { var dlg = new SaveFileDialog { Filter = "JSON|*.json", FileName = "settings.json" }; if (dlg.ShowDialog() == true) { try { _settingsService.Save(CreateSettingsSnapshot(), dlg.FileName); MessageBox.Show("Exported!"); } catch { } } }
+        private void ExportConfig()
+        {
+            var dlg = new SaveFileDialog { Filter = "JSON|*.json", FileName = "settings.json" };
+            if (dlg.ShowDialog() != true) return;
+            try
+            {
+                if (_settingsService.TrySave(CreateSettingsSnapshot(), dlg.FileName, out string? errorMessage))
+                {
+                    MessageBox.Show("Exported!");
+                }
+                else
+                {
+                    string message = string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("MainVm_ExportFailedFormat", "Failed to export settings: {0}"),
+                        errorMessage ?? GetLocalizedString("MainVm_SettingsSaveFailedGeneric", "Settings could not be written to disk."));
+                    ReportSanitizedErrorMessage("Settings", message);
+                }
+            }
+            catch (Exception ex)
+            {
+                ReportSanitizedError("Settings", "MainVm_ExportFailedFormat", "Failed to export settings: {0}", ex);
+            }
+        }
 
         private void LoadSettings(bool skipFirstRunPopup = false)
         {
@@ -5929,7 +6103,10 @@ namespace ProxyControl.ViewModels
             if (isFirstRunForNewVersion && !skipFirstRunPopup)
             {
                 _lastSeenVersion = CurrentVersion;
-                try { _settingsService.Save(CreateSettingsSnapshot()); } catch { }
+                if (!_settingsService.TrySave(CreateSettingsSnapshot(), null, out string? saveError))
+                {
+                    AppLoggerService.Instance.Warning("Settings", SecretSanitizer.Sanitize($"Failed to persist LastSeenVersion: {saveError}"));
+                }
                 Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                 {
                     OpenWhatsNewModal(CurrentVersion);
@@ -5991,7 +6168,10 @@ namespace ProxyControl.ViewModels
                     // We need to ensure logic knows we are back to System Proxy
                     _proxyService.EnforceSystemProxy();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    ReportSanitizedError("SystemProxy", "MainVm_ConfigApplyFailedFormat", "Failed to apply configuration: {0}", ex);
+                }
             }
         }
 
@@ -6713,7 +6893,7 @@ namespace ProxyControl.ViewModels
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"Failed to sync UI rules to coordinator: {ex.Message}"));
+                ReportSanitizedError("Coordinator", "MainVm_CoordinatorSyncFailedFormat", "Failed to synchronize policy with coordinator: {0}", ex);
             }
             finally
             {
@@ -7011,9 +7191,13 @@ namespace ProxyControl.ViewModels
                 _dnsProxyService?.Stop();
                 _tunService?.Stop();
                 _networkCoordinator.Dispose();
+                RulesNextVm.Dispose();
                 _siteIconCacheService.Dispose();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Cleanup", SecretSanitizer.Sanitize($"Cleanup warning: {ex.Message}"));
+            }
         }
     }
 

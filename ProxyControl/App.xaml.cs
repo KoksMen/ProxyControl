@@ -106,6 +106,8 @@ namespace ProxyControl
             return true;
         }
 
+        public static event Action? LocalizationReloaded;
+
         public static void LoadLocalizationResources()
         {
             try
@@ -113,17 +115,21 @@ namespace ProxyControl
                 var rm = new System.Resources.ResourceManager("ProxyControl.Resources.Strings", typeof(App).Assembly);
                 var rs = rm.GetResourceSet(System.Globalization.CultureInfo.CurrentUICulture, true, true);
                 if (rs == null) return;
-                foreach (System.Collections.DictionaryEntry entry in rs)
+                if (Current != null)
                 {
-                    if (entry.Key is string key && entry.Value is string val)
+                    foreach (System.Collections.DictionaryEntry entry in rs)
                     {
-                        Current.Resources[key] = val;
+                        if (entry.Key is string key && entry.Value is string val)
+                        {
+                            Current.Resources[key] = val;
+                        }
                     }
                 }
+                LocalizationReloaded?.Invoke();
             }
             catch (Exception ex)
             {
-                ProxyControl.Services.AppLoggerService.Instance.Warning("L10n", $"Failed to load localization resources: {ex.Message}");
+                ProxyControl.Services.AppLoggerService.Instance.Warning("L10n", $"Failed to load localization resources: {ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message)}");
             }
         }
 

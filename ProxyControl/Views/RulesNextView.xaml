@@ -3,12 +3,52 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:domain="clr-namespace:ProxyControl.Domain;assembly=ProxyControl.Domain"
              xmlns:vm="clr-namespace:ProxyControl.ViewModels"
              mc:Ignorable="d"
              Foreground="{DynamicResource ForegroundBrush}"
              d:DesignHeight="640" d:DesignWidth="960">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+
+        <DataTemplate x:Key="TransportComboBoxItemTemplate">
+            <TextBlock>
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="{Binding}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding}" Value="{x:Static domain:TransportMode.ProxyOnly}">
+                                <Setter Property="Text" Value="{DynamicResource TransportProxyOnly}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding}" Value="{x:Static domain:TransportMode.TunOnly}">
+                                <Setter Property="Text" Value="{DynamicResource TransportTunOnly}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding}" Value="{x:Static domain:TransportMode.Mixed}">
+                                <Setter Property="Text" Value="{DynamicResource TransportMixed}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ZoneComboBoxItemTemplate">
+            <TextBlock>
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="{Binding}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding}" Value="Internet">
+                                <Setter Property="Text" Value="{DynamicResource RulesNext_ZoneInternet}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding}" Value="LAN">
+                                <Setter Property="Text" Value="{DynamicResource RulesNext_ZoneLan}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </DataTemplate>
 
         <Style x:Key="DarkTreeViewItemStyle" TargetType="TreeViewItem">
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
@@ -43,13 +83,13 @@
                 Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right"
-                        Content="Применить изменения"
+                        Content="{DynamicResource RulesNext_ApplyChangesButton}"
                         Command="{Binding ApplyPendingChangesCommand}"
                         Padding="12,6"
                         Margin="12,0,0,0"
                         FontWeight="SemiBold"/>
                 <StackPanel>
-                    <TextBlock Text="Ожидается применение изменений (PendingRestart)"
+                    <TextBlock Text="{DynamicResource RulesNext_PendingBannerTitle}"
                                Foreground="{DynamicResource ForegroundBrush}"
                                FontWeight="SemiBold"/>
                     <TextBlock Text="{Binding PendingRestartSummary}"
@@ -83,22 +123,22 @@
                     <StackPanel Grid.Row="0" Margin="0,0,0,8">
                         <DockPanel LastChildFill="True" Margin="0,0,0,8">
                             <CheckBox DockPanel.Dock="Right"
-                                      Content="Немедленное переприменение v3.5.0"
+                                      Content="{DynamicResource RulesNext_ImmediateReapply}"
                                       IsChecked="{Binding IsImmediateMode}"
                                       Foreground="{DynamicResource ForegroundMutedBrush}"
                                       VerticalAlignment="Center"/>
-                            <TextBlock Text="Группы и приложения (единый политический родитель)"
+                            <TextBlock Text="{DynamicResource RulesNext_GroupsHeader}"
                                        Foreground="{DynamicResource ForegroundBrush}"
                                        FontSize="13" FontWeight="SemiBold"/>
                         </DockPanel>
 
-                        <TextBlock Text="Имя новой группы или подгруппы (создаётся внутри выбранной группы):"
+                        <TextBlock Text="{DynamicResource RulesNext_NewGroupLabel}"
                                    FontSize="11"
                                    Foreground="{DynamicResource ForegroundMutedBrush}"
                                    Margin="0,0,0,4"/>
                         <DockPanel LastChildFill="True">
                             <Button DockPanel.Dock="Right"
-                                    Content="+ Создать группу"
+                                    Content="{DynamicResource RulesNext_CreateGroupButton}"
                                     Command="{Binding AddGroupCommand}"
                                     Padding="12,5"
                                     Margin="8,0,0,0"/>
@@ -107,7 +147,7 @@
                                      Foreground="{DynamicResource ForegroundBrush}"
                                      BorderBrush="{DynamicResource BorderBrush}"
                                      Padding="8,5"
-                                     ToolTip="Введите имя новой группы или подгруппы"/>
+                                     ToolTip="{DynamicResource RulesNext_NewGroupTooltip}"/>
                         </DockPanel>
                     </StackPanel>
 
@@ -137,7 +177,7 @@
                                                                    Width="140"
                                                                    VerticalAlignment="Center"
                                                                    TextTrimming="CharacterEllipsis"/>
-                                                        <CheckBox Content="LAN-only"
+                                                        <CheckBox Content="{DynamicResource RulesNext_LanOnly}"
                                                                   Foreground="{DynamicResource ForegroundMutedBrush}"
                                                                   IsChecked="{Binding IsLanOnly, Mode=OneWay}"
                                                                   Command="{Binding DataContext.ToggleAppLanOnlyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -145,9 +185,10 @@
                                                                   VerticalAlignment="Center"
                                                                   Margin="8,0"/>
                                                         <ComboBox ItemsSource="{Binding DataContext.AvailableTransports, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                  ItemTemplate="{StaticResource TransportComboBoxItemTemplate}"
                                                                   SelectedItem="{Binding TransportOverride, Mode=TwoWay}"
                                                                   SelectionChanged="AppTransport_SelectionChanged"
-                                                                  Width="110"
+                                                                  Width="125"
                                                                   Margin="6,0,0,0"/>
                                                     </StackPanel>
                                                 </DataTemplate>
@@ -158,7 +199,7 @@
                             </TreeView.ItemTemplate>
                         </TreeView>
 
-                        <TextBlock Text="Групп пока нет — введите имя выше и нажмите «+ Создать группу»."
+                        <TextBlock Text="{DynamicResource RulesNext_EmptyGroups}"
                                    Foreground="{DynamicResource ForegroundMutedBrush}"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
@@ -174,11 +215,11 @@
                                 Visibility="{Binding HasUnassignedApps, Converter={StaticResource BoolToVis}}">
                         <DockPanel LastChildFill="True" Margin="0,0,0,4">
                             <Button DockPanel.Dock="Right"
-                                    Content="Назначить в выбранную группу"
+                                    Content="{DynamicResource RulesNext_AssignToGroupButton}"
                                     Command="{Binding AssignSelectedAppToSelectedGroupCommand}"
                                     Padding="10,4"
                                     FontSize="11"/>
-                            <TextBlock Text="Приложения без группы"
+                            <TextBlock Text="{DynamicResource RulesNext_UnassignedAppsHeader}"
                                        Foreground="{DynamicResource ForegroundMutedBrush}"
                                        FontSize="12"
                                        FontWeight="SemiBold"
@@ -200,7 +241,7 @@
                                                    Width="150"
                                                    VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis"/>
-                                        <CheckBox Content="LAN-only"
+                                        <CheckBox Content="{DynamicResource RulesNext_LanOnly}"
                                                   Foreground="{DynamicResource ForegroundMutedBrush}"
                                                   IsChecked="{Binding IsLanOnly, Mode=OneWay}"
                                                   Command="{Binding DataContext.ToggleAppLanOnlyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -208,9 +249,10 @@
                                                   VerticalAlignment="Center"
                                                   Margin="8,0"/>
                                         <ComboBox ItemsSource="{Binding DataContext.AvailableTransports, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                  ItemTemplate="{StaticResource TransportComboBoxItemTemplate}"
                                                   SelectedItem="{Binding TransportOverride, Mode=TwoWay}"
                                                   SelectionChanged="AppTransport_SelectionChanged"
-                                                  Width="110"
+                                                  Width="125"
                                                   Margin="6,0,0,0"/>
                                     </StackPanel>
                                 </DataTemplate>
@@ -235,7 +277,7 @@
                         BorderThickness="1">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top"
-                                   Text="Конфликты политики (Conflict / Block)"
+                                   Text="{DynamicResource RulesNext_ConflictsHeader}"
                                    Foreground="{DynamicResource ForegroundBrush}"
                                    FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
                         <Grid>
@@ -259,7 +301,7 @@
                                                 <ComboBox ItemsSource="{Binding ConflictingRuleIds}"
                                                           SelectedItem="{Binding ManualWinnerRuleId}"
                                                           Width="150"/>
-                                                <Button Content="Выбрать победителя"
+                                                <Button Content="{DynamicResource RulesNext_SelectWinnerButton}"
                                                         Command="{Binding DataContext.ResolveConflictCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"
                                                         Margin="8,0,0,0"
@@ -270,7 +312,7 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
 
-                            <TextBlock Text="Конфликтов политики не обнаружено."
+                            <TextBlock Text="{DynamicResource RulesNext_NoConflicts}"
                                        Foreground="{DynamicResource ForegroundMutedBrush}"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"
@@ -281,13 +323,13 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Simulator: Почему это решение? -->
+                <!-- Simulator: Why this decision? -->
                 <Border Grid.Row="2" Padding="12" CornerRadius="8"
                         Background="{DynamicResource SurfaceMediumBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="1">
                     <StackPanel>
-                        <TextBlock Text="Симулятор: Почему это решение?"
+                        <TextBlock Text="{DynamicResource RulesNext_SimulatorHeader}"
                                    Foreground="{DynamicResource ForegroundBrush}"
                                    FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
                         <Grid>
@@ -297,7 +339,7 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Приложение (AppId, напр. chrome.exe)"
+                                <TextBlock Text="{DynamicResource RulesNext_SimulatorAppLabel}"
                                            FontSize="11"
                                            Foreground="{DynamicResource ForegroundMutedBrush}"
                                            Margin="0,0,0,3"/>
@@ -308,7 +350,7 @@
                                          Padding="8,5"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Домен или IP (напр. 1.1.1.1)"
+                                <TextBlock Text="{DynamicResource RulesNext_SimulatorDestinationLabel}"
                                            FontSize="11"
                                            Foreground="{DynamicResource ForegroundMutedBrush}"
                                            Margin="0,0,0,3"/>
@@ -322,14 +364,15 @@
 
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <ComboBox ItemsSource="{Binding AvailableZones}"
+                                      ItemTemplate="{StaticResource ZoneComboBoxItemTemplate}"
                                       SelectedItem="{Binding SimulatorZone}"
-                                      Width="105"/>
-                            <CheckBox Content="Через локальный proxy endpoint"
+                                      Width="125"/>
+                            <CheckBox Content="{DynamicResource RulesNext_SimulatorViaLocalProxy}"
                                       Foreground="{DynamicResource ForegroundMutedBrush}"
                                       IsChecked="{Binding SimulatorViaLocalProxyEndpoint}"
                                       VerticalAlignment="Center"
                                       Margin="10,0"/>
-                            <Button Content="Проверить"
+                            <Button Content="{DynamicResource RulesNext_SimulatorCheckButton}"
                                     Command="{Binding SimulateCommand}"
                                     Padding="12,5"/>
                         </StackPanel>
@@ -339,14 +382,14 @@
                                 BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="1">
                             <StackPanel>
-                                <TextBlock Text="{Binding SimulationResult.Action, StringFormat='Маршрут: {0}', TargetNullValue='Введите AppId и адрес, затем нажмите «Проверить».'}"
+                                <TextBlock Text="{Binding SimulationRouteText}"
                                            Foreground="{DynamicResource ForegroundBrush}"
                                            FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding SimulationResult.WinningLevel, StringFormat='Уровень приоритета: {0}'}"
+                                <TextBlock Text="{Binding SimulationLevelText}"
                                            Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <TextBlock Text="{Binding SimulationResult.WinningRuleId, StringFormat='Правило/группа: {0}'}"
+                                <TextBlock Text="{Binding SimulationRuleText}"
                                            Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <TextBlock Text="{Binding SimulationResult.Explanation}"
+                                <TextBlock Text="{Binding SimulationExplanationText}"
                                            Foreground="{DynamicResource ForegroundBrush}"
                                            TextWrapping="Wrap"
                                            Margin="0,2,0,0"/>

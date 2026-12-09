@@ -120,4 +120,47 @@
   <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Разрешены базовые исключения: DNS, DHCP, ProxyControl.exe, {0}</value></data>
   <data name="Fw_ActiveCoreFallbackLabel" xml:space="preserve"><value>активное ядро</value></data>
   <data name="Fw_AllowEssentialsFailedFormat" xml:space="preserve"><value>Не удалось разрешить базовые исключения: {0}</value></data>
+  <data name="RulesNext_TabHeader" xml:space="preserve"><value>🧩 Группы, LAN-only, Конфликты и Симулятор</value></data>
+  <data name="RulesNext_ApplyChangesButton" xml:space="preserve"><value>Применить изменения</value></data>
+  <data name="RulesNext_PendingBannerTitle" xml:space="preserve"><value>Ожидается применение изменений (PendingRestart)</value></data>
+  <data name="RulesNext_ImmediateReapply" xml:space="preserve"><value>Немедленное переприменение v3.5.0</value></data>
+  <data name="RulesNext_GroupsHeader" xml:space="preserve"><value>Группы и приложения (единый политический родитель)</value></data>
+  <data name="RulesNext_NewGroupLabel" xml:space="preserve"><value>Имя новой группы или подгруппы (создаётся внутри выбранной группы):</value></data>
+  <data name="RulesNext_CreateGroupButton" xml:space="preserve"><value>+ Создать группу</value></data>
+  <data name="RulesNext_NewGroupTooltip" xml:space="preserve"><value>Введите имя новой группы или подгруппы</value></data>
+  <data name="RulesNext_LanOnly" xml:space="preserve"><value>Только LAN</value></data>
+  <data name="RulesNext_EmptyGroups" xml:space="preserve"><value>Групп пока нет — введите имя выше и нажмите «+ Создать группу».</value></data>
+  <data name="RulesNext_AssignToGroupButton" xml:space="preserve"><value>Назначить в выбранную группу</value></data>
+  <data name="RulesNext_UnassignedAppsHeader" xml:space="preserve"><value>Приложения без группы</value></data>
+  <data name="RulesNext_ConflictsHeader" xml:space="preserve"><value>Конфликты политики (Conflict / Block)</value></data>
+  <data name="RulesNext_SelectWinnerButton" xml:space="preserve"><value>Выбрать победителя</value></data>
+  <data name="RulesNext_NoConflicts" xml:space="preserve"><value>Конфликтов политики не обнаружено.</value></data>
+  <data name="RulesNext_SimulatorHeader" xml:space="preserve"><value>Симулятор: Почему это решение?</value></data>
+  <data name="RulesNext_SimulatorAppLabel" xml:space="preserve"><value>Приложение (AppId, напр. chrome.exe)</value></data>
+  <data name="RulesNext_SimulatorDestinationLabel" xml:space="preserve"><value>Домен или IP (напр. 1.1.1.1)</value></data>
+  <data name="RulesNext_ZoneInternet" xml:space="preserve"><value>Интернет</value></data>
+  <data name="RulesNext_ZoneLan" xml:space="preserve"><value>Локальная сеть</value></data>
+  <data name="RulesNext_SimulatorViaLocalProxy" xml:space="preserve"><value>Через локальный proxy endpoint</value></data>
+  <data name="RulesNext_SimulatorCheckButton" xml:space="preserve"><value>Проверить</value></data>
+  <data name="RulesNext_SimPrompt" xml:space="preserve"><value>Введите AppId и адрес, затем нажмите «Проверить».</value></data>
+  <data name="RulesNext_SimRouteFormat" xml:space="preserve"><value>Маршрут: {0}</value></data>
+  <data name="RulesNext_SimLevelFormat" xml:space="preserve"><value>Уровень приоритета: {0}</value></data>
+  <data name="RulesNext_SimRuleFormat" xml:space="preserve"><value>Правило/группа: {0}</value></data>
+  <data name="RulesNext_SimRuleNone" xml:space="preserve"><value>нет</value></data>
+  <data name="RulesNext_SimReason_DefaultDeny" xml:space="preserve"><value>Подходящее разрешающее правило не найдено; заблокировано политикой Default Deny.</value></data>
+  <data name="RulesNext_SimReason_BlockAll" xml:space="preserve"><value>Глобальный режим фаервола установлен в BlockAll (блокировать всё).</value></data>
+  <data name="RulesNext_SimReason_AllowOutgoing" xml:space="preserve"><value>Режим фаервола (AllowOutgoing) разрешает несопоставленные исходящие соединения напрямую.</value></data>
+  <data name="RulesNext_SimReason_Disabled" xml:space="preserve"><value>Защита фаервола отключена; несопоставленные исходящие соединения разрешены напрямую.</value></data>
+  <data name="RulesNext_SimReason_LanOnlyBlocked" xml:space="preserve"><value>Приложение ограничено только локальной сетью (LAN-only) и не может выходить в Интернет.</value></data>
+  <data name="RulesNext_SimReason_ImmediateBlockOverlay" xml:space="preserve"><value>Немедленно заблокировано активным правилом Block overlay ({0}).</value></data>
+  <data name="RulesNext_SimReason_MatchedFormat" xml:space="preserve"><value>Сработало правило уровня {0} ({1}) → {2}</value></data>
+  <data name="MainVm_ErrorTitle" xml:space="preserve"><value>Ошибка</value></data>
+  <data name="MainVm_ConfigApplyFailedFormat" xml:space="preserve"><value>Не удалось применить конфигурацию: {0}</value></data>
+  <data name="MainVm_SettingsSaveFailedFormat" xml:space="preserve"><value>Не удалось сохранить настройки: {0}</value></data>
+  <data name="MainVm_SettingsSaveFailedGeneric" xml:space="preserve"><value>Не удалось записать настройки на диск.</value></data>
+  <data name="MainVm_CoordinatorSyncFailedFormat" xml:space="preserve"><value>Не удалось синхронизировать политику с координатором: {0}</value></data>
+  <data name="MainVm_ImportFailedFormat" xml:space="preserve"><value>Не удалось импортировать настройки: {0}</value></data>
+  <data name="MainVm_ExportFailedFormat" xml:space="preserve"><value>Не удалось экспортировать настройки: {0}</value></data>
+  <data name="MainVm_ProxySaveFailedFormat" xml:space="preserve"><value>Не удалось сохранить настройки прокси: {0}</value></data>
+  <data name="MainVm_PasteProxyFailedFormat" xml:space="preserve"><value>Не удалось вставить прокси из буфера обмена: {0}</value></data>
 </root>

@@ -90,8 +90,17 @@ public sealed class PolicyConflictItemViewModel : RulesObservableObject
     }
 }
 
-public sealed class RulesNextViewModel : RulesObservableObject
+public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 {
+    private enum RulesStatusKind
+    {
+        None,
+        ApplySuccess,
+        ApplyFailed,
+        ApplyFailedMessage,
+        OperationFailed
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -105,10 +114,16 @@ public sealed class RulesNextViewModel : RulesObservableObject
     private static string GetLocalizedString(string key, string fallback) =>
         StringsRes.GetString(key, System.Globalization.CultureInfo.CurrentUICulture) ?? fallback;
 
+    private static string GetLocalizedFormat(string key, string fallback, params object[] args) =>
+        string.Format(System.Globalization.CultureInfo.CurrentUICulture, GetLocalizedString(key, fallback), args);
+
     private readonly INetworkCoordinator _coordinator;
     private readonly Action? _onRulesApplied;
     private PolicyDocument? _currentDocument;
     private bool _isApplyingState;
+    private RulesStatusKind _lastStatusKind = RulesStatusKind.None;
+    private string? _lastStatusDetail;
+    private bool _disposed;
 
     private bool _hasPendingRestart;
     private string _pendingRestartSummary = string.Empty;
@@ -139,6 +154,8 @@ public sealed class RulesNextViewModel : RulesObservableObject
         AssignSelectedAppToSelectedGroupCommand = new RulesRelayCommand(
             _ => _ = AssignAppToGroupAsync(SelectedApp?.AppId ?? string.Empty, SelectedGroup?.GroupId),
             _ => SelectedApp != null && SelectedGroup != null);
+
+        App.LocalizationReloaded += OnLocalizationReloaded;
     }
 
     public ObservableCollection<GroupTreeItemViewModel> RootGroups { get; } = new();
@@ -256,13 +273,108 @@ public sealed class RulesNextViewModel : RulesObservableObject
     public CoordinatorSimulationResultDto? SimulationResult
     {
         get => _simulationResult;
-        private set => SetProperty(ref _simulationResult, value);
+        private set
+        {
+            if (SetProperty(ref _simulationResult, value))
+                NotifySimulationDisplayChanged();
+        }
     }
+
+    public string SimulationRouteText => _simulationResult == null
+        ? GetLocalizedString("RulesNext_SimPrompt", "Enter AppId and address, then click \"Check\".")
+        : GetLocalizedFormat("RulesNext_SimRouteFormat", "Route: {0}", LocalizeRouteAction(_simulationResult.Action));
+
+    public string SimulationLevelText => _simulationResult == null
+        ? string.Empty
+        : GetLocalizedFormat("RulesNext_SimLevelFormat", "Priority level: {0}", _simulationResult.WinningLevel);
+
+    public string SimulationRuleText => _simulationResult == null
+        ? string.Empty
+        : GetLocalizedFormat(
+            "RulesNext_SimRuleFormat",
+            "Rule/group: {0}",
+            string.IsNullOrWhiteSpace(_simulationResult.WinningRuleId)
+                ? GetLocalizedString("RulesNext_SimRuleNone", "none")
+                : _simulationResult.WinningRuleId);
+
+    public string SimulationExplanationText => _simulationResult == null
+        ? string.Empty
+        : LocalizeSimulationExplanation(_simulationResult);
 
     public string StatusMessage
     {
         get => _statusMessage;
         private set => SetProperty(ref _statusMessage, value);
+    }
+
+    public void RefreshLocalization()
+    {
+        UpdatePendingRestartSummary();
+        UpdateStatusMessage();
+        NotifySimulationDisplayChanged();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        App.LocalizationReloaded -= OnLocalizationReloaded;
+    }
+
+    private void OnLocalizationReloaded() => RefreshLocalization();
+
+    private void NotifySimulationDisplayChanged()
+    {
+        OnPropertyChanged(nameof(SimulationRouteText));
+        OnPropertyChanged(nameof(SimulationLevelText));
+        OnPropertyChanged(nameof(SimulationRuleText));
+        OnPropertyChanged(nameof(SimulationExplanationText));
+    }
+
+    private static string LocalizeRouteAction(string? action) => action switch
+    {
+        "Direct" => GetLocalizedString("RouteActionDirect", "Direct"),
+        "Proxy" => GetLocalizedString("RouteActionProxy", "Proxy"),
+        "Block" => GetLocalizedString("RouteActionBlock", "Block"),
+        _ => action ?? string.Empty
+    };
+
+    private static string LocalizeSimulationExplanation(CoordinatorSimulationResultDto result)
+    {
+        string ruleId = string.IsNullOrWhiteSpace(result.WinningRuleId)
+            ? GetLocalizedString("RulesNext_SimRuleNone", "none")
+            : result.WinningRuleId;
+
+        return result.ReasonCode switch
+        {
+            "DefaultDeny" => GetLocalizedString("RulesNext_SimReason_DefaultDeny", result.Explanation),
+            "ProtectionModeBlockAll" => GetLocalizedString("RulesNext_SimReason_BlockAll", result.Explanation),
+            "ProtectionModeAllowOutgoing" => GetLocalizedString("RulesNext_SimReason_AllowOutgoing", result.Explanation),
+            "ProtectionModeDisabled" => GetLocalizedString("RulesNext_SimReason_Disabled", result.Explanation),
+            "LanOnlyBlocked" => GetLocalizedString("RulesNext_SimReason_LanOnlyBlocked", result.Explanation),
+            "ImmediateBlockOverlay" => GetLocalizedFormat("RulesNext_SimReason_ImmediateBlockOverlay", result.Explanation, ruleId),
+            "AppExactDestination"
+                or "AppWildcardOrCidr"
+                or "GlobalBlockOverridesAppDefault"
+                or "AppAnyRule"
+                or "AppDefaultRoute"
+                or "GlobalDirectOrProxyDestination"
+                or "BlackListModeDefaultProxy"
+                or "WhiteListModeDefaultDirect"
+                or "GlobalDefaultRoute" => GetLocalizedFormat(
+                    "RulesNext_SimReason_MatchedFormat",
+                    result.Explanation,
+                    result.WinningLevel,
+                    ruleId,
+                    LocalizeRouteAction(result.Action)),
+            not null when result.ReasonCode.StartsWith("Group", StringComparison.Ordinal) => GetLocalizedFormat(
+                "RulesNext_SimReason_MatchedFormat",
+                result.Explanation,
+                result.WinningLevel,
+                ruleId,
+                LocalizeRouteAction(result.Action)),
+            _ => result.Explanation
+        };
     }
 
     public ICommand RefreshCommand { get; }
@@ -304,9 +416,7 @@ public sealed class RulesNextViewModel : RulesObservableObject
             foreach (var reason in state.PendingRestartReasons)
                 PendingRestartReasons.Add(reason);
 
-            PendingRestartSummary = state.PendingRestartReasons.Count > 0
-                ? string.Join("; ", state.PendingRestartReasons)
-                : (state.HasPendingRestart ? GetLocalizedString("RulesNext_PendingDefaultSummary", "Pending Direct/Proxy rule changes require restart.") : string.Empty);
+            UpdatePendingRestartSummary();
 
             var json = !string.IsNullOrWhiteSpace(state.DraftPolicyJson)
                 ? state.DraftPolicyJson
@@ -517,9 +627,19 @@ public sealed class RulesNextViewModel : RulesObservableObject
     public Task ApplyPendingChangesAsync() => RunSafeAsync(async () =>
     {
         var response = await _coordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
-        StatusMessage = response.Success
-            ? GetLocalizedString("RulesNext_ApplySuccess", "Policy rules applied.")
-            : (response.ErrorMessage ?? GetLocalizedString("RulesNext_ApplyFailed", "Failed to apply policy rules."));
+        if (response.Success)
+        {
+            SetStatus(RulesStatusKind.ApplySuccess);
+        }
+        else if (!string.IsNullOrWhiteSpace(response.ErrorMessage))
+        {
+            SetStatus(RulesStatusKind.ApplyFailedMessage, SecretSanitizer.Sanitize(response.ErrorMessage));
+        }
+        else
+        {
+            SetStatus(RulesStatusKind.ApplyFailed);
+        }
+
         ApplyState(response.State);
         if (response.Success)
         {
@@ -561,8 +681,33 @@ public sealed class RulesNextViewModel : RulesObservableObject
         {
             string safe = SecretSanitizer.Sanitize(ex.Message);
             AppLoggerService.Instance.Warning("RulesNext", $"{errorContext}: {safe}");
-            string prefix = GetLocalizedString("RulesNext_OperationFailedPrefix", "Rules operation failed");
-            StatusMessage = $"{prefix}: {safe}";
+            SetStatus(RulesStatusKind.OperationFailed, safe);
         }
+    }
+
+    private void UpdatePendingRestartSummary()
+    {
+        PendingRestartSummary = PendingRestartReasons.Count > 0
+            ? string.Join("; ", PendingRestartReasons)
+            : (HasPendingRestart ? GetLocalizedString("RulesNext_PendingDefaultSummary", "Pending Direct/Proxy rule changes require restart.") : string.Empty);
+    }
+
+    private void SetStatus(RulesStatusKind kind, string? detail = null)
+    {
+        _lastStatusKind = kind;
+        _lastStatusDetail = detail;
+        UpdateStatusMessage();
+    }
+
+    private void UpdateStatusMessage()
+    {
+        StatusMessage = _lastStatusKind switch
+        {
+            RulesStatusKind.ApplySuccess => GetLocalizedString("RulesNext_ApplySuccess", "Policy rules applied."),
+            RulesStatusKind.ApplyFailed => GetLocalizedString("RulesNext_ApplyFailed", "Failed to apply policy rules."),
+            RulesStatusKind.ApplyFailedMessage => _lastStatusDetail ?? string.Empty,
+            RulesStatusKind.OperationFailed => $"{GetLocalizedString("RulesNext_OperationFailedPrefix", "Rules operation failed")}: {_lastStatusDetail}",
+            _ => string.Empty
+        };
     }
 }

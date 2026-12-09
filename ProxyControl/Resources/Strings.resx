@@ -120,4 +120,47 @@ Cancel = Stay running</value></data>
   <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Allowed essentials: DNS, DHCP, ProxyControl.exe, {0}</value></data>
   <data name="Fw_ActiveCoreFallbackLabel" xml:space="preserve"><value>active core</value></data>
   <data name="Fw_AllowEssentialsFailedFormat" xml:space="preserve"><value>Failed to allow essentials: {0}</value></data>
+  <data name="RulesNext_TabHeader" xml:space="preserve"><value>🧩 Groups, LAN-only, Conflicts &amp; Simulator</value></data>
+  <data name="RulesNext_ApplyChangesButton" xml:space="preserve"><value>Apply changes</value></data>
+  <data name="RulesNext_PendingBannerTitle" xml:space="preserve"><value>Pending rule changes (PendingRestart)</value></data>
+  <data name="RulesNext_ImmediateReapply" xml:space="preserve"><value>Immediate reapply (v3.5.0)</value></data>
+  <data name="RulesNext_GroupsHeader" xml:space="preserve"><value>Groups and applications (single policy parent)</value></data>
+  <data name="RulesNext_NewGroupLabel" xml:space="preserve"><value>New group or subgroup name (created inside selected group):</value></data>
+  <data name="RulesNext_CreateGroupButton" xml:space="preserve"><value>+ Create group</value></data>
+  <data name="RulesNext_NewGroupTooltip" xml:space="preserve"><value>Enter the name of the new group or subgroup</value></data>
+  <data name="RulesNext_LanOnly" xml:space="preserve"><value>LAN-only</value></data>
+  <data name="RulesNext_EmptyGroups" xml:space="preserve"><value>No groups yet — enter a name above and click "+ Create group".</value></data>
+  <data name="RulesNext_AssignToGroupButton" xml:space="preserve"><value>Assign to selected group</value></data>
+  <data name="RulesNext_UnassignedAppsHeader" xml:space="preserve"><value>Unassigned applications</value></data>
+  <data name="RulesNext_ConflictsHeader" xml:space="preserve"><value>Policy conflicts (Conflict / Block)</value></data>
+  <data name="RulesNext_SelectWinnerButton" xml:space="preserve"><value>Select winner</value></data>
+  <data name="RulesNext_NoConflicts" xml:space="preserve"><value>No policy conflicts detected.</value></data>
+  <data name="RulesNext_SimulatorHeader" xml:space="preserve"><value>Simulator: Why this decision?</value></data>
+  <data name="RulesNext_SimulatorAppLabel" xml:space="preserve"><value>Application (AppId, e.g. chrome.exe)</value></data>
+  <data name="RulesNext_SimulatorDestinationLabel" xml:space="preserve"><value>Domain or IP (e.g. 1.1.1.1)</value></data>
+  <data name="RulesNext_ZoneInternet" xml:space="preserve"><value>Internet</value></data>
+  <data name="RulesNext_ZoneLan" xml:space="preserve"><value>LAN</value></data>
+  <data name="RulesNext_SimulatorViaLocalProxy" xml:space="preserve"><value>Via local proxy endpoint</value></data>
+  <data name="RulesNext_SimulatorCheckButton" xml:space="preserve"><value>Check</value></data>
+  <data name="RulesNext_SimPrompt" xml:space="preserve"><value>Enter AppId and address, then click "Check".</value></data>
+  <data name="RulesNext_SimRouteFormat" xml:space="preserve"><value>Route: {0}</value></data>
+  <data name="RulesNext_SimLevelFormat" xml:space="preserve"><value>Priority level: {0}</value></data>
+  <data name="RulesNext_SimRuleFormat" xml:space="preserve"><value>Rule/group: {0}</value></data>
+  <data name="RulesNext_SimRuleNone" xml:space="preserve"><value>none</value></data>
+  <data name="RulesNext_SimReason_DefaultDeny" xml:space="preserve"><value>No matching allow rule; blocked by Default Deny.</value></data>
+  <data name="RulesNext_SimReason_BlockAll" xml:space="preserve"><value>Global firewall protection mode is set to BlockAll.</value></data>
+  <data name="RulesNext_SimReason_AllowOutgoing" xml:space="preserve"><value>Firewall mode (AllowOutgoing) permits unmatched outgoing connections Direct.</value></data>
+  <data name="RulesNext_SimReason_Disabled" xml:space="preserve"><value>Firewall protection is disabled; unmatched outgoing connections are permitted Direct.</value></data>
+  <data name="RulesNext_SimReason_LanOnlyBlocked" xml:space="preserve"><value>Application is marked LAN-only and cannot access Internet.</value></data>
+  <data name="RulesNext_SimReason_ImmediateBlockOverlay" xml:space="preserve"><value>Blocked immediately by persistent Block overlay ({0}).</value></data>
+  <data name="RulesNext_SimReason_MatchedFormat" xml:space="preserve"><value>Matched priority level {0} ({1}) → {2}</value></data>
+  <data name="MainVm_ErrorTitle" xml:space="preserve"><value>Error</value></data>
+  <data name="MainVm_ConfigApplyFailedFormat" xml:space="preserve"><value>Failed to apply configuration: {0}</value></data>
+  <data name="MainVm_SettingsSaveFailedFormat" xml:space="preserve"><value>Failed to save settings: {0}</value></data>
+  <data name="MainVm_SettingsSaveFailedGeneric" xml:space="preserve"><value>Settings could not be written to disk.</value></data>
+  <data name="MainVm_CoordinatorSyncFailedFormat" xml:space="preserve"><value>Failed to synchronize policy with coordinator: {0}</value></data>
+  <data name="MainVm_ImportFailedFormat" xml:space="preserve"><value>Failed to import settings: {0}</value></data>
+  <data name="MainVm_ExportFailedFormat" xml:space="preserve"><value>Failed to export settings: {0}</value></data>
+  <data name="MainVm_ProxySaveFailedFormat" xml:space="preserve"><value>Failed to save proxy settings: {0}</value></data>
+  <data name="MainVm_PasteProxyFailedFormat" xml:space="preserve"><value>Failed to paste proxy from clipboard: {0}</value></data>
 </root>

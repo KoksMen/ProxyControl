@@ -51,4 +51,31 @@ public class LocalizationParityTests
         Assert.All(en, kvp => Assert.False(string.IsNullOrWhiteSpace(kvp.Value), $"Empty EN value for {kvp.Key}"));
         Assert.All(ru, kvp => Assert.False(string.IsNullOrWhiteSpace(kvp.Value), $"Empty RU value for {kvp.Key}"));
     }
+
+    [Fact]
+    public void RulesNextView_DynamicResourceKeys_ExistInBothEnAndRuResources()
+    {
+        var root = FindRepoRoot();
+        var en = LoadResx(Path.Combine(root, "ProxyControl", "Resources", "Strings.resx"));
+        var ru = LoadResx(Path.Combine(root, "ProxyControl", "Resources", "Strings.ru.resx"));
+
+        var rulesNextXaml = File.ReadAllText(Path.Combine(root, "ProxyControl", "Views", "RulesNextView.xaml"));
+        var matches = System.Text.RegularExpressions.Regex.Matches(
+            rulesNextXaml,
+            @"\{DynamicResource\s+([A-Za-z0-9_]+)\}");
+
+        var resourceKeys = matches
+            .Select(m => m.Groups[1].Value)
+            .Where(k => !k.EndsWith("Brush", StringComparison.Ordinal))
+            .Append("RulesNext_TabHeader")
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(resourceKeys);
+        foreach (string key in resourceKeys)
+        {
+            Assert.True(en.ContainsKey(key), $"Key '{key}' referenced by RulesNextView is missing in Strings.resx");
+            Assert.True(ru.ContainsKey(key), $"Key '{key}' referenced by RulesNextView is missing in Strings.ru.resx");
+        }
+    }
 }

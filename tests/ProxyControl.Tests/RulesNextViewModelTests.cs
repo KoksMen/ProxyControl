@@ -194,6 +194,75 @@ public sealed class RulesNextViewModelTests
         Assert.Equal(1, refreshCount);
     }
 
+    [Fact]
+    public async Task SwitchLanguage_RuToEnAndBack_UpdatesAllLocalizedStrings_WithoutMixedTexts()
+    {
+        var originalUiCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var originalCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            var doc = CreateSampleDocument();
+            var coordinator = new FakeNetworkCoordinator(doc)
+            {
+                HasPendingRestart = true
+            };
+
+            System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("ru-RU");
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("ru-RU");
+            App.LoadLocalizationResources();
+
+            using var vm = new RulesNextViewModel(coordinator);
+            Assert.Contains("Введите AppId", vm.SimulationRouteText);
+
+            await vm.LoadAsync();
+            Assert.Equal("Есть отложенные изменения правил Direct/Proxy.", vm.PendingRestartSummary);
+
+            vm.SimulatorAppId = "notepad.exe";
+            vm.SimulatorDestination = "1.1.1.1";
+            vm.RunSimulation();
+
+            Assert.StartsWith("Маршрут:", vm.SimulationRouteText);
+            Assert.Contains("Блокировать", vm.SimulationRouteText);
+            Assert.StartsWith("Уровень приоритета:", vm.SimulationLevelText);
+            Assert.StartsWith("Правило/группа:", vm.SimulationRuleText);
+            Assert.Contains("локальной сетью", vm.SimulationExplanationText);
+
+            await vm.ApplyPendingChangesAsync();
+            Assert.Equal("Изменения правил применены.", vm.StatusMessage);
+
+            // Switch to English dynamically
+            System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("en-US");
+            App.LoadLocalizationResources();
+
+            Assert.StartsWith("Route:", vm.SimulationRouteText);
+            Assert.Contains("Block", vm.SimulationRouteText);
+            Assert.DoesNotContain("Маршрут", vm.SimulationRouteText);
+            Assert.StartsWith("Priority level:", vm.SimulationLevelText);
+            Assert.StartsWith("Rule/group:", vm.SimulationRuleText);
+            Assert.Contains("LAN-only", vm.SimulationExplanationText);
+            Assert.Equal("Policy rules applied.", vm.StatusMessage);
+
+            coordinator.ThrowOnGetPolicyState = true;
+            await vm.LoadAsync();
+            Assert.StartsWith("Rules operation failed:", vm.StatusMessage);
+
+            // Switch back to Russian dynamically
+            System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("ru-RU");
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("ru-RU");
+            App.LoadLocalizationResources();
+
+            Assert.StartsWith("Ошибка операции с правилами:", vm.StatusMessage);
+            Assert.StartsWith("Маршрут:", vm.SimulationRouteText);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = originalUiCulture;
+            System.Globalization.CultureInfo.CurrentCulture = originalCulture;
+            App.LoadLocalizationResources();
+        }
+    }
+
     private sealed class FakeNetworkCoordinator : INetworkCoordinator
     {
         public PolicyDocument CurrentDocument { get; private set; }
