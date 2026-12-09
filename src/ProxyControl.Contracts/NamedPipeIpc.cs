@@ -80,6 +80,10 @@ public sealed class NamedPipeIpcClient
         {
             return IpcResponse.Fail(corrId, IpcErrorCode.Timeout, $"IPC request '{command}' timed out.");
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            return IpcResponse.Fail(corrId, IpcErrorCode.Unauthorized, $"IPC access denied (administrator privileges required): {ex.Message}");
+        }
         catch (IOException ex)
         {
             return IpcResponse.Fail(corrId, IpcErrorCode.DependencyUnavailable, $"IPC pipe I/O error: {ex.Message}");

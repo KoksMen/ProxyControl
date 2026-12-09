@@ -123,9 +123,10 @@ public static class FirewallServiceInstaller
         IScRunner sc,
         string serviceExePath,
         bool isAdmin,
-        Func<string, bool>? fileExists = null)
+        Func<string, bool>? fileExists = null,
+        bool allowUacElevation = false)
     {
-        if (!isAdmin)
+        if (!isAdmin && !allowUacElevation)
         {
             return AdminRequiredStatus;
         }

@@ -321,7 +321,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     Generation = nextGen,
                     RuleApplicationMode = RuleApplicationMode.ImmediateV350,
                     LocalProxyPort = _localProxyPort,
-                    Rules = EssentialRuleConventions.PruneInactiveCoreEssentialRules(proposed.Rules, proposed.ActiveCore),
                     BlockOverlays = Array.Empty<BlockOverlayEntry>()
                 };
 
@@ -452,7 +451,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             PolicyDocument candidate = _draftPolicy with
             {
                 Generation = targetGen,
-                Rules = EssentialRuleConventions.PruneInactiveCoreEssentialRules(_draftPolicy.Rules, _draftPolicy.ActiveCore),
                 BlockOverlays = Array.Empty<BlockOverlayEntry>()
             };
 
@@ -676,9 +674,14 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 cancellationToken: cancellationToken).ConfigureAwait(false);
 
             bool fwOffline = !simulateFirewallFailure && (fwResp.ErrorCode == IpcErrorCode.DependencyUnavailable || fwResp.ErrorCode == IpcErrorCode.Timeout);
-            if (!fwResp.Success && !fwOffline)
+            if (!fwResp.Success)
             {
-                string err = SecretSanitizer.Sanitize($"Firewall apply failed (rolled back to gen {prevGen}, Block overlay preserved): {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
+                IpcErrorCode resultCode = fwOffline || fwResp.ErrorCode == IpcErrorCode.Unauthorized
+                    ? fwResp.ErrorCode
+                    : IpcErrorCode.ApplyFailedRolledBack;
+                string err = SecretSanitizer.Sanitize(fwOffline
+                    ? $"Firewall.Service is unavailable ({fwResp.ErrorCode}; rolled back to gen {prevGen}, Block overlay preserved): {fwResp.ErrorMessage ?? "service offline"}"
+                    : $"Firewall apply failed (rolled back to gen {prevGen}, Block overlay preserved): {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
                 _lastError = err;
                 _status = PolicyGenerationStatus.RolledBack;
                 _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
@@ -686,17 +689,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 _store.WriteJournal(new RecoveryJournalEntry(
                     DateTimeOffset.UtcNow, correlationId, "RolledBack", prevGen, targetGen, _activePolicy.BlockOverlays.Count, err));
 
-                return (false, IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
+                return (false, resultCode, err, GetStateEnvelope());
             }
 
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId,
-                $"Applying firewall-only gen={targetGen} ProtectionMode={candidate.ProtectionMode} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} FwSuccess={fwResp.Success} FwOffline={fwOffline} FwError={fwResp.ErrorCode}");
-
-            if (fwOffline)
-            {
-                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId,
-                    $"Firewall.Service is offline ({fwResp.ErrorCode}); applying firewall-only generation {targetGen} locally in ProxyControl.");
-            }
+                $"Applying firewall-only gen={targetGen} ProtectionMode={candidate.ProtectionMode} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}");
 
             if (!string.IsNullOrWhiteSpace(fwResp.PayloadJson))
             {
@@ -989,9 +986,16 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         string? resolvedProxyControlExe = !string.IsNullOrWhiteSpace(proxyControlExePath)
             ? proxyControlExePath
             : Environment.ProcessPath;
+        bool hasExplicitProxyControlEssential = policy.Rules.Any(r =>
+            r.IsEnabled && string.Equals(r.RuleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase));
+        bool hasExplicitActiveCoreEssential = policy.Rules.Any(r =>
+            r.IsEnabled
+            && EssentialRuleConventions.TryGetCoreTarget(r.RuleId, r.ScopeId, r.ScopeKind == RuleScopeKind.App, out CoreEngineKind ec)
+            && ec == policy.ActiveCore);
+
         if (policy.ProtectionMode == FirewallProtectionMode.Normal)
         {
-            if (!string.IsNullOrWhiteSpace(resolvedProxyControlExe) && Path.IsPathRooted(resolvedProxyControlExe))
+            if (!hasExplicitProxyControlEssential && !string.IsNullOrWhiteSpace(resolvedProxyControlExe) && Path.IsPathRooted(resolvedProxyControlExe))
             {
                 rules.Add(new FirewallRuleEntryDto
                 {
@@ -1005,9 +1009,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 });
             }
 
-            // Only the ACTIVE core gets auto-essential outbound when an enabled upstream is configured by domain;
-            // IP/CIDR upstreams use narrow core-upstream-* rules above. The inactive core is NEVER auto-allowed.
-            if (hasDomainUpstream && !string.IsNullOrWhiteSpace(coreAppPath) && Path.IsPathRooted(coreAppPath))
+            // If user hasn't added an explicit essential rule for the active core, allow active core outbound only when an enabled upstream uses a domain.
+            if (!hasExplicitActiveCoreEssential && hasDomainUpstream && !string.IsNullOrWhiteSpace(coreAppPath) && Path.IsPathRooted(coreAppPath))
             {
                 rules.Add(new FirewallRuleEntryDto
                 {
@@ -1093,21 +1096,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         // User policy rules
         foreach (PolicyRule r in policy.Rules.Where(r => r.IsEnabled))
         {
-            if (EssentialRuleConventions.TryGetCoreTarget(r.RuleId, r.ScopeId, r.ScopeKind == RuleScopeKind.App, out CoreEngineKind essentialCore))
-            {
-                if (essentialCore != policy.ActiveCore)
-                {
-                    continue;
-                }
-
-                bool isWildcardAllow = r.Decision.Action != RouteAction.Block
-                    && (string.IsNullOrWhiteSpace(r.DestinationPattern) || r.DestinationPattern.Trim() == "*");
-                if (isWildcardAllow && (!hasDomainUpstream || policy.ProtectionMode == FirewallProtectionMode.Normal))
-                {
-                    continue;
-                }
-            }
-
             if (r.ScopeKind == RuleScopeKind.Group)
             {
                 if (string.IsNullOrWhiteSpace(r.ScopeId)) continue;
@@ -1131,7 +1119,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
 
             string? scopeAppPath = r.ScopeKind == RuleScopeKind.App
-                ? (ResolveEssentialAppPath(r.RuleId, policy.ActiveCore, resolvedProxyControlExe, activeCoreExePath)
+                ? (ResolveEssentialAppPath(r.RuleId, r.ScopeId, policy.ActiveCore, resolvedProxyControlExe, activeCoreExePath)
                     ?? ResolveRuleAppPath(r.ScopeId, policy))
                 : r.ScopeId;
 
@@ -1188,6 +1176,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
         }
 
+        List<string> dnsAllowedAppPaths = CollectDnsAllowedAppPaths(
+            policy,
+            resolvedProxyControlExe,
+            activeCoreExePath);
+
         return new FirewallPlanDto
         {
             Generation = policy.Generation,
@@ -1195,6 +1188,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             ProtectionMode = MapProtectionMode(policy.ProtectionMode),
             SimulateFailureForTest = simulateFailure,
             EnabledSystemExceptions = resolvedExceptions,
+            DnsAllowedAppPaths = dnsAllowedAppPaths,
             Rules = rules,
             BlockOverlayRules = CompileBlockOverlays(policy)
         };
@@ -1466,58 +1460,142 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             defaultProfileId);
     }
 
+    private static List<string> CollectDnsAllowedAppPaths(
+        PolicyDocument policy,
+        string? resolvedProxyControlExe,
+        string? activeCoreExePath)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string? candidate)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate) && Path.IsPathRooted(candidate) && seen.Add(candidate!.Trim()))
+            {
+                result.Add(candidate.Trim());
+            }
+        }
+
+        string? explicitProxyControlRule = policy.Rules
+            .FirstOrDefault(r => r.IsEnabled && string.Equals(r.RuleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase))
+            ?.ScopeId;
+        TryAdd(ResolveEssentialAppPath(
+            EssentialRuleConventions.ProxyControlRuleId,
+            explicitProxyControlRule,
+            policy.ActiveCore,
+            resolvedProxyControlExe,
+            activeCoreExePath));
+        TryAdd(resolvedProxyControlExe);
+
+        foreach (CoreEngineKind core in new[] { CoreEngineKind.SingBox, CoreEngineKind.Xray })
+        {
+            string coreRuleId = EssentialRuleConventions.GetCoreRuleId(core);
+            string? explicitCoreScope = policy.Rules
+                .FirstOrDefault(r => r.IsEnabled
+                    && EssentialRuleConventions.TryGetCoreTarget(r.RuleId, r.ScopeId, r.ScopeKind == RuleScopeKind.App, out CoreEngineKind target)
+                    && target == core)
+                ?.ScopeId;
+
+            string? resolved = ResolveEssentialAppPath(
+                coreRuleId,
+                explicitCoreScope,
+                policy.ActiveCore,
+                resolvedProxyControlExe,
+                activeCoreExePath);
+            TryAdd(resolved);
+        }
+
+        return result;
+    }
+
     private static string? ResolveEssentialAppPath(
         string ruleId,
+        string? ruleScopeId,
         CoreEngineKind activeCore,
         string? resolvedProxyControlExe,
         string? activeCoreExePath)
     {
         if (string.Equals(ruleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase))
         {
-            return !string.IsNullOrWhiteSpace(resolvedProxyControlExe) && Path.IsPathRooted(resolvedProxyControlExe)
-                ? resolvedProxyControlExe
-                : null;
+            if (!string.IsNullOrWhiteSpace(ruleScopeId) && Path.IsPathRooted(ruleScopeId) && File.Exists(ruleScopeId))
+            {
+                return ruleScopeId;
+            }
+            if (!string.IsNullOrWhiteSpace(resolvedProxyControlExe) && Path.IsPathRooted(resolvedProxyControlExe))
+            {
+                return resolvedProxyControlExe;
+            }
+            return !string.IsNullOrWhiteSpace(ruleScopeId) && Path.IsPathRooted(ruleScopeId) ? ruleScopeId : null;
         }
 
-        if (!EssentialRuleConventions.TryGetCoreTarget(ruleId, null, isAppScope: true, out CoreEngineKind targetCore)
-            || targetCore != activeCore)
+        if (!EssentialRuleConventions.TryGetCoreTarget(ruleId, ruleScopeId, isAppScope: true, out CoreEngineKind targetCore))
         {
             return null;
         }
 
-        string expectedExeName = EssentialRuleConventions.GetCoreExecutableName(activeCore);
-        if (!string.IsNullOrWhiteSpace(activeCoreExePath)
+        string expectedExeName = EssentialRuleConventions.GetCoreExecutableName(targetCore);
+        if (!string.IsNullOrWhiteSpace(ruleScopeId)
+            && Path.IsPathRooted(ruleScopeId)
+            && File.Exists(ruleScopeId))
+        {
+            return ruleScopeId;
+        }
+
+        if (targetCore == activeCore
+            && !string.IsNullOrWhiteSpace(activeCoreExePath)
             && Path.IsPathRooted(activeCoreExePath)
             && string.Equals(Path.GetFileName(activeCoreExePath), expectedExeName, StringComparison.OrdinalIgnoreCase))
         {
             return activeCoreExePath;
         }
 
-        return FindCoreExecutable(expectedExeName);
+        string? siblingFromActiveCore = FindSiblingCoreExecutable(activeCoreExePath, expectedExeName);
+        if (siblingFromActiveCore != null)
+        {
+            return siblingFromActiveCore;
+        }
+
+        string? siblingFromProxyControl = FindSiblingCoreExecutable(resolvedProxyControlExe, expectedExeName);
+        if (siblingFromProxyControl != null)
+        {
+            return siblingFromProxyControl;
+        }
+
+        string? discovered = FindCoreExecutable(expectedExeName);
+        if (discovered != null)
+        {
+            return discovered;
+        }
+
+        return !string.IsNullOrWhiteSpace(ruleScopeId) && Path.IsPathRooted(ruleScopeId)
+            ? ruleScopeId
+            : null;
     }
 
-    private static string? FindCoreExecutable(string exeName)
+    private static string? FindSiblingCoreExecutable(string? anchorExePath, string expectedExeName)
     {
-        string baseDir = AppContext.BaseDirectory;
-        string direct = Path.Combine(baseDir, "cores", exeName);
+        if (string.IsNullOrWhiteSpace(anchorExePath) || !Path.IsPathRooted(anchorExePath))
+        {
+            return null;
+        }
+
+        string? anchorDir = Path.GetDirectoryName(anchorExePath);
+        if (string.IsNullOrWhiteSpace(anchorDir))
+        {
+            return null;
+        }
+
+        string direct = Path.Combine(anchorDir, expectedExeName);
         if (File.Exists(direct)) return direct;
 
-        string? dir = baseDir.TrimEnd(Path.DirectorySeparatorChar);
-        for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
-        {
-            string? parent = Directory.GetParent(dir)?.FullName;
-            if (string.IsNullOrEmpty(parent)) break;
+        string coresSub = Path.Combine(anchorDir, "cores", expectedExeName);
+        if (File.Exists(coresSub)) return coresSub;
 
-            string sibling = Path.Combine(parent, "cores", exeName);
-            if (File.Exists(sibling)) return sibling;
-
-            string artifactsCore = Path.Combine(parent, "artifacts", "cores", exeName);
-            if (File.Exists(artifactsCore)) return artifactsCore;
-
-            dir = parent;
-        }
         return null;
     }
+
+    private static string? FindCoreExecutable(string exeName) =>
+        EssentialRuleConventions.FindCoreExecutable(exeName);
 
     #region INetworkCoordinator implementation
 

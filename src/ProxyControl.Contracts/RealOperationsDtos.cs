@@ -25,6 +25,8 @@ public sealed class FirewallPlanDto
     public FirewallMode ProtectionMode { get; set; } = FirewallMode.Normal;
     public bool SimulateFailureForTest { get; set; }
     public List<SystemExceptionKind> EnabledSystemExceptions { get; set; } = new List<SystemExceptionKind>();
+    public string? SvchostExePath { get; set; }
+    public List<string> DnsAllowedAppPaths { get; set; } = new List<string>();
     public List<FirewallRuleEntryDto> Rules { get; set; } = new List<FirewallRuleEntryDto>();
     public List<FirewallRuleEntryDto> BlockOverlayRules { get; set; } = new List<FirewallRuleEntryDto>();
 }

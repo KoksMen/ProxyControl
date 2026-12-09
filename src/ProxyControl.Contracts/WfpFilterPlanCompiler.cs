@@ -17,6 +17,7 @@ public sealed class WfpFilterSpec
     public bool Persistent { get; set; } = true;
     public bool BootTime { get; set; }
     public string? AppPath { get; set; }
+    public string? ServiceName { get; set; }
     public string? RemoteAddress { get; set; }
     public byte? RemotePrefixLength { get; set; }
     public ushort? RemotePort { get; set; }
@@ -184,7 +185,7 @@ public static class WfpFilterPlanCompiler
 
         if (plan.ProtectionMode == FirewallMode.Normal)
         {
-            CompileNormalAutoEssentials(compiled);
+            CompileNormalAutoEssentials(plan, existsCheck, compiled);
         }
 
         if (plan.ProtectionMode != FirewallMode.BlockAll
@@ -195,7 +196,7 @@ public static class WfpFilterPlanCompiler
             IEnumerable<SystemExceptionKind> remainingExceptions = plan.ProtectionMode == FirewallMode.Normal
                 ? FilterOutAutoEssentials(plan.EnabledSystemExceptions)
                 : plan.EnabledSystemExceptions;
-            CompileSystemExceptions(remainingExceptions, compiled);
+            CompileSystemExceptions(remainingExceptions, plan, existsCheck, compiled);
         }
 
         if (plan.ProtectionMode != FirewallMode.BlockAll
@@ -248,9 +249,12 @@ public static class WfpFilterPlanCompiler
         }
     }
 
-    private static void CompileNormalAutoEssentials(WfpCompiledPlan compiled)
+    private static void CompileNormalAutoEssentials(
+        FirewallPlanDto plan,
+        Func<string, bool> fileExists,
+        WfpCompiledPlan compiled)
     {
-        CompileSystemExceptions(new[] { SystemExceptionKind.Dns, SystemExceptionKind.Dhcp }, compiled);
+        CompileSystemExceptions(new[] { SystemExceptionKind.Dns, SystemExceptionKind.Dhcp }, plan, fileExists, compiled);
 
         foreach (WfpLayerKind layer in new[] { WfpLayerKind.AleAuthConnectV4, WfpLayerKind.AleAuthRecvAcceptV4 })
         {
@@ -285,7 +289,20 @@ public static class WfpFilterPlanCompiler
         }
     }
 
-    private static void CompileSystemExceptions(IEnumerable<SystemExceptionKind> exceptions, WfpCompiledPlan compiled)
+    private static readonly (WfpIpProtocol Protocol, ushort Port)[] DnsEndpointSpecs =
+    {
+        (WfpIpProtocol.Udp, 53),
+        (WfpIpProtocol.Tcp, 53),
+        (WfpIpProtocol.Tcp, 853),
+        (WfpIpProtocol.Tcp, 443),
+        (WfpIpProtocol.Udp, 443)
+    };
+
+    private static void CompileSystemExceptions(
+        IEnumerable<SystemExceptionKind> exceptions,
+        FirewallPlanDto plan,
+        Func<string, bool> fileExists,
+        WfpCompiledPlan compiled)
     {
         var seen = new HashSet<SystemExceptionKind>();
         foreach (SystemExceptionKind kind in exceptions)
@@ -322,27 +339,147 @@ public static class WfpFilterPlanCompiler
                         LocalPort = dhcpPort
                     });
                 }
+
+                foreach (ushort dhcp6Port in new ushort[] { 546, 547 })
+                {
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = WfpLayerKind.AleAuthConnectV6,
+                        Name = $"PCN SystemException DHCPv6 Out UDP:{dhcp6Port}",
+                        Reason = "SystemExceptionDhcp",
+                        Action = FirewallRuleAction.Allow,
+                        Weight = WeightSystemException,
+                        Persistent = true,
+                        BootTime = false,
+                        Protocol = WfpIpProtocol.Udp,
+                        RemotePort = dhcp6Port
+                    });
+
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = WfpLayerKind.AleAuthRecvAcceptV6,
+                        Name = $"PCN SystemException DHCPv6 In UDP:{dhcp6Port}",
+                        Reason = "SystemExceptionDhcp",
+                        Action = FirewallRuleAction.Allow,
+                        Weight = WeightSystemException,
+                        Persistent = true,
+                        BootTime = false,
+                        Protocol = WfpIpProtocol.Udp,
+                        LocalPort = dhcp6Port
+                    });
+                }
             }
             else if (kind == SystemExceptionKind.Dns)
             {
-                foreach (WfpLayerKind layer in OutboundCoreLayers)
+                CompileNarrowDnsExceptions(plan, fileExists, compiled);
+            }
+        }
+    }
+
+    private static void CompileNarrowDnsExceptions(
+        FirewallPlanDto plan,
+        Func<string, bool> fileExists,
+        WfpCompiledPlan compiled)
+    {
+        string svchostPath = !string.IsNullOrWhiteSpace(plan.SvchostExePath)
+            ? plan.SvchostExePath!.Trim()
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "svchost.exe");
+
+        if (Path.IsPathRooted(svchostPath) && fileExists(svchostPath))
+        {
+            EmitDnsFiltersForTarget("dnscache", svchostPath, "dnscache", compiled);
+        }
+        else
+        {
+            compiled.Diagnostics.Add(new WfpRuleDiagnostic
+            {
+                RuleId = "system-dns-dnscache",
+                Code = "DnsClientAppSkippedInvalidPath",
+                Message = $"System DNS client path '{svchostPath}' is not rooted or does not exist; skipped dnscache DNS filter.",
+                IsError = false
+            });
+        }
+
+        var seenApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (plan.DnsAllowedAppPaths != null)
+        {
+            foreach (string rawPath in plan.DnsAllowedAppPaths)
+            {
+                if (string.IsNullOrWhiteSpace(rawPath)) continue;
+                string trimmed = rawPath.Trim();
+                if (!seenApps.Add(trimmed)) continue;
+
+                if (Path.IsPathRooted(trimmed) && fileExists(trimmed))
                 {
-                    foreach (WfpIpProtocol proto in new[] { WfpIpProtocol.Udp, WfpIpProtocol.Tcp })
-                    {
-                        compiled.Filters.Add(new WfpFilterSpec
-                        {
-                            Layer = layer,
-                            Name = $"PCN SystemException DNS Out {proto}:53 ({layer})",
-                            Reason = "SystemExceptionDns",
-                            Action = FirewallRuleAction.Allow,
-                            Weight = WeightSystemException,
-                            Persistent = true,
-                            BootTime = false,
-                            Protocol = proto,
-                            RemotePort = 53
-                        });
-                    }
+                    EmitDnsFiltersForTarget(Path.GetFileName(trimmed), trimmed, serviceName: null, compiled);
                 }
+                else
+                {
+                    compiled.Diagnostics.Add(new WfpRuleDiagnostic
+                    {
+                        RuleId = $"system-dns-{Path.GetFileName(trimmed)}",
+                        Code = "DnsClientAppSkippedInvalidPath",
+                        Message = $"DNS allowed app '{trimmed}' is not rooted or does not exist; skipped narrow DNS filter.",
+                        IsError = false
+                    });
+                }
+            }
+        }
+
+        if (plan.Rules != null)
+        {
+            foreach (FirewallRuleEntryDto rule in plan.Rules)
+            {
+                if (rule == null
+                    || rule.Action != FirewallRuleAction.Allow
+                    || rule.ScopeKind != FirewallRuleScopeKind.App
+                    || string.IsNullOrWhiteSpace(rule.AppPathOrId))
+                {
+                    continue;
+                }
+
+                string appPath = rule.AppPathOrId!.Trim();
+                string fileName = Path.GetFileName(appPath);
+                if (!string.Equals(fileName, "ProxyControl.exe", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(fileName, "sing-box.exe", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(fileName, "xray.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!seenApps.Add(appPath)) continue;
+                if (Path.IsPathRooted(appPath) && fileExists(appPath))
+                {
+                    EmitDnsFiltersForTarget(fileName, appPath, serviceName: null, compiled);
+                }
+            }
+        }
+    }
+
+    private static void EmitDnsFiltersForTarget(
+        string targetLabel,
+        string appPath,
+        string? serviceName,
+        WfpCompiledPlan compiled)
+    {
+        foreach (WfpLayerKind layer in OutboundCoreLayers)
+        {
+            foreach (var (proto, port) in DnsEndpointSpecs)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN SystemException DNS Out {targetLabel} {proto}:{port} ({layer})",
+                    Reason = "SystemExceptionDns",
+                    Action = FirewallRuleAction.Allow,
+                    Weight = WeightSystemException,
+                    Persistent = true,
+                    BootTime = false,
+                    AppPath = appPath,
+                    ServiceName = serviceName,
+                    Protocol = proto,
+                    RemotePort = port
+                });
             }
         }
     }

@@ -366,6 +366,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     private readonly Action<ActiveRuleItem>? _editRuleModalCallback;
     private readonly Func<string, Task>? _setProtectionModeCallback;
     private readonly Func<Task>? _allowEssentialsCallback;
+    private readonly Func<IReadOnlyList<string>>? _missingEssentialBinariesProvider;
 
     public FirewallMonitorViewModel(
         IFirewallMonitorRuleApplier ruleApplier,
@@ -374,7 +375,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         Action<FirewallMonitorEvent>? openRuleModalCallback = null,
         Action<ActiveRuleItem>? editRuleModalCallback = null,
         Func<string, Task>? setProtectionModeCallback = null,
-        Func<Task>? allowEssentialsCallback = null)
+        Func<Task>? allowEssentialsCallback = null,
+        Func<IReadOnlyList<string>>? missingEssentialBinariesProvider = null)
     {
         _ruleApplier = ruleApplier ?? throw new ArgumentNullException(nameof(ruleApplier));
         _enableFirewallServiceCallback = enableFirewallServiceCallback;
@@ -383,6 +385,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         _editRuleModalCallback = editRuleModalCallback;
         _setProtectionModeCallback = setProtectionModeCallback;
         _allowEssentialsCallback = allowEssentialsCallback;
+        _missingEssentialBinariesProvider = missingEssentialBinariesProvider;
 
         ConfigureRuleCommand = new RulesRelayCommand(p =>
         {
@@ -541,10 +544,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         StringsRes.GetString(key, System.Globalization.CultureInfo.CurrentUICulture) ?? fallback;
 
     public string AllowEssentialsButtonText =>
-        GetLocalizedString("Fw_AllowEssentialsButton", "⚡ Allow Essentials (DNS, DHCP, Active Core, ProxyControl)");
+        GetLocalizedString("Fw_AllowEssentialsButton", "⚡ Allow Essentials (DNS, DHCP, Cores, ProxyControl)");
 
     public string AllowEssentialsTooltipText =>
-        GetLocalizedString("Fw_AllowEssentialsTooltip", "Allow only essential system exceptions (DNS, DHCP), ProxyControl.exe, and the current active network core");
+        GetLocalizedString("Fw_AllowEssentialsTooltip", "Allow essential system exceptions (narrow DNS/DoT/DoH 53/853/443 for dnscache and cores, DHCP v4/v6), ProxyControl.exe, sing-box.exe, and xray.exe");
 
     public ICommand AllowEssentialsCommand { get; }
 
@@ -556,19 +559,44 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             {
                 await _allowEssentialsCallback();
                 await LoadActiveRulesAsync();
-                string activeCoreLabel = GetLocalizedString("Fw_ActiveCoreFallbackLabel", "active core");
+
+                var allowedTargets = new List<string>();
+                if (_allActiveRules.Any(r => r.IsEnabled && string.Equals(r.RuleId, ProxyControl.Domain.EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    allowedTargets.Add("ProxyControl.exe");
+                }
                 foreach (ActiveRuleItem rule in _allActiveRules)
                 {
+                    if (!rule.IsEnabled) continue;
                     if (ProxyControl.Domain.EssentialRuleConventions.TryGetCoreTarget(rule.RuleId, rule.Scope, isAppScope: true, out var targetCore))
                     {
-                        activeCoreLabel = ProxyControl.Domain.EssentialRuleConventions.GetCoreExecutableName(targetCore);
-                        break;
+                        string coreName = ProxyControl.Domain.EssentialRuleConventions.GetCoreExecutableName(targetCore);
+                        if (!allowedTargets.Contains(coreName, StringComparer.OrdinalIgnoreCase))
+                        {
+                            allowedTargets.Add(coreName);
+                        }
                     }
                 }
-                LastActionStatus = string.Format(
+
+                string targetSummary = allowedTargets.Count > 0
+                    ? string.Join(", ", allowedTargets)
+                    : GetLocalizedString("Fw_NoCoreBinariesLabel", "no essential binaries found");
+
+                string status = string.Format(
                     System.Globalization.CultureInfo.CurrentUICulture,
-                    GetLocalizedString("Fw_AllowedEssentialsFormat", "Allowed essentials: DNS, DHCP, ProxyControl.exe, {0}"),
-                    activeCoreLabel);
+                    GetLocalizedString("Fw_AllowedEssentialsFormat", "Allowed essentials: DNS (53/853/443), DHCP (v4/v6), {0}"),
+                    targetSummary);
+
+                IReadOnlyList<string>? missing = _missingEssentialBinariesProvider?.Invoke();
+                if (missing != null && missing.Count > 0)
+                {
+                    status += string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("Fw_MissingBinariesSuffixFormat", " (missing: {0})"),
+                        string.Join(", ", missing));
+                }
+
+                LastActionStatus = status;
             }
         }
         catch (Exception ex)

@@ -19,6 +19,8 @@ internal interface ILifecycleSystemOperations
     bool RestoreHostsBaselineFallback();
     MessageBoxResult ShowExitPrompt(string message, string title);
     void ShutdownApplication();
+    void RestartAsAdmin();
+    Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation);
 }
 
 internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperations
@@ -120,6 +122,18 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
         MessageBox.Show(message, title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
 
     public void ShutdownApplication() => Application.Current?.Shutdown();
+
+    public void RestartAsAdmin() => SystemProxyHelper.RestartAsAdmin();
+
+    public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation)
+    {
+        string serviceExe = FirewallServiceInstaller.ResolveServiceExecutablePath();
+        return FirewallServiceInstaller.EnsureRunningAsync(
+            new ProcessScRunner(),
+            serviceExe,
+            IsAdministrator,
+            allowUacElevation: allowUacElevation);
+    }
 
     private static bool IsReparsePoint(string path)
     {

@@ -408,10 +408,11 @@ public sealed class FirewallMonitorViewModelTests
     }
 
     [Fact]
-    public async Task ExecuteAllowEssentialsSafeAsync_ReportsOnlyActiveCoreInStatus()
+    public async Task ExecuteAllowEssentialsSafeAsync_ReportsAllAllowedEssentialBinariesInStatus()
     {
         var applier = new FakeRuleApplier();
         applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "essential-proxycontrol", Scope = "ProxyControl.exe", Pattern = "*", Action = "Direct", IsEnabled = true });
+        applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "essential-sing-box", Scope = "sing-box.exe", Pattern = "*", Action = "Direct", IsEnabled = true });
         applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "essential-xray", Scope = "xray.exe", Pattern = "*", Action = "Direct", IsEnabled = true });
 
         bool callbackInvoked = false;
@@ -426,7 +427,8 @@ public sealed class FirewallMonitorViewModelTests
         await vm.ExecuteAllowEssentialsSafeAsync();
 
         Assert.True(callbackInvoked);
+        Assert.Contains("ProxyControl.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("sing-box.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("xray.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("sing-box.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
     }
 }

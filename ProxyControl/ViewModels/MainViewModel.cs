@@ -2440,7 +2440,7 @@ namespace ProxyControl.ViewModels
             RulesNextVm = new RulesNextViewModel(_networkCoordinator, RefreshProxyAndDnsFastRuleIndexes);
             FirewallMonitorVm = new FirewallMonitorViewModel(
                 new CoordinatorFirewallMonitorRuleApplier(_networkCoordinator, doc => SyncFirewallRulesToConfig(doc)),
-                EnsureFirewallServiceRunningAsync,
+                EnableFirewallServiceFromUiAsync,
                 RefreshWfpBlockedEventsAsync,
                 evt => OpenFirewallRuleModal(
                     ruleId: null,
@@ -2466,7 +2466,8 @@ namespace ProxyControl.ViewModels
                         await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
                     }
                 },
-                AllowFirewallEssentialsAsync);
+                AllowFirewallEssentialsAsync,
+                () => LastMissingEssentialBinaries);
 
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
@@ -4368,44 +4369,69 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        internal Func<string, string?>? EssentialExecutableResolverForTest { get; set; }
+        internal IReadOnlyList<string> LastMissingEssentialBinaries { get; private set; } = Array.Empty<string>();
+
         internal async Task AllowFirewallEssentialsAsync()
         {
-            string proxyControlTarget = !string.IsNullOrWhiteSpace(Environment.ProcessPath)
-                ? Environment.ProcessPath!
-                : "ProxyControl.exe";
+            string? proxyControlPath = ResolveEssentialExecutablePath("ProxyControl.exe");
+            string? singBoxPath = ResolveEssentialExecutablePath("sing-box.exe");
+            string? xrayPath = ResolveEssentialExecutablePath("xray.exe");
+
+            var missingBinaries = new List<string>();
+            if (proxyControlPath == null) missingBinaries.Add("ProxyControl.exe");
+            if (singBoxPath == null) missingBinaries.Add("sing-box.exe");
+            if (xrayPath == null) missingBinaries.Add("xray.exe");
+            LastMissingEssentialBinaries = missingBinaries;
+
+            if (missingBinaries.Count > 0)
+            {
+                AppLoggerService.Instance.Warning("Firewall", $"Allow Essentials skipped missing binary/binaries: {string.Join(", ", missingBinaries)}");
+            }
 
             PolicyDocument updated;
+            PolicyApplyResponseDto applyResp;
             await _policyDraftSyncGate.WaitAsync();
             try
             {
                 PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync();
                 PolicyDocument draftDoc = DeserializePolicyDocument(currentState.DraftPolicyJson, currentState.ActivePolicyJson);
-                PolicyDocument? activeDoc = !string.IsNullOrWhiteSpace(currentState.ActivePolicyJson)
-                    ? JsonSerializer.Deserialize<PolicyDocument>(currentState.ActivePolicyJson, CoordinatorJsonOptions)
-                    : null;
-
-                // ApplyFirewallOnlyAsync preserves _activePolicy.ActiveCore, so when an active generation
-                // already exists, essentials must target the currently running core rather than an unapplied draft core.
-                CoreEngineKind effectiveActiveCore = currentState.ActiveGeneration > 0 && activeDoc != null
-                    ? activeDoc.ActiveCore
-                    : draftDoc.ActiveCore;
 
                 var rules = draftDoc.Rules.ToList();
                 rules.RemoveAll(r => EssentialRuleConventions.IsEssentialRuleId(r.RuleId));
-                rules.Add(new PolicyRule(
-                    EssentialRuleConventions.ProxyControlRuleId,
-                    RuleScopeKind.App,
-                    proxyControlTarget,
-                    DestinationMatchKind.Any,
-                    "*",
-                    new RouteDecision(RouteAction.Direct, null, false)));
-                rules.Add(new PolicyRule(
-                    EssentialRuleConventions.GetCoreRuleId(effectiveActiveCore),
-                    RuleScopeKind.App,
-                    EssentialRuleConventions.GetCoreExecutableName(effectiveActiveCore),
-                    DestinationMatchKind.Any,
-                    "*",
-                    new RouteDecision(RouteAction.Direct, null, false)));
+
+                if (proxyControlPath != null)
+                {
+                    rules.Add(new PolicyRule(
+                        EssentialRuleConventions.ProxyControlRuleId,
+                        RuleScopeKind.App,
+                        proxyControlPath,
+                        DestinationMatchKind.Any,
+                        "*",
+                        new RouteDecision(RouteAction.Direct, null, false)));
+                }
+
+                if (singBoxPath != null)
+                {
+                    rules.Add(new PolicyRule(
+                        EssentialRuleConventions.SingBoxRuleId,
+                        RuleScopeKind.App,
+                        singBoxPath,
+                        DestinationMatchKind.Any,
+                        "*",
+                        new RouteDecision(RouteAction.Direct, null, false)));
+                }
+
+                if (xrayPath != null)
+                {
+                    rules.Add(new PolicyRule(
+                        EssentialRuleConventions.XrayRuleId,
+                        RuleScopeKind.App,
+                        xrayPath,
+                        DestinationMatchKind.Any,
+                        "*",
+                        new RouteDecision(RouteAction.Direct, null, false)));
+                }
 
                 var exceptions = new HashSet<FirewallSystemException>(
                     draftDoc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>())
@@ -4422,30 +4448,133 @@ namespace ProxyControl.ViewModels
                 {
                     PolicyJson = JsonSerializer.Serialize(updated, CoordinatorJsonOptions)
                 });
-                var applyResp = await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto());
-                if (!applyResp.Success && !string.IsNullOrWhiteSpace(applyResp.ErrorMessage))
-                {
-                    throw new InvalidOperationException(applyResp.ErrorMessage);
-                }
+                applyResp = await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto());
             }
             finally
             {
                 _policyDraftSyncGate.Release();
             }
+
+            if (!applyResp.Success)
+            {
+                bool isServiceOrAdminIssue =
+                    applyResp.ErrorCode is IpcErrorCode.DependencyUnavailable or IpcErrorCode.Timeout or IpcErrorCode.Unauthorized
+                    || !_lifecycleOps.IsAdministrator;
+
+                if (isServiceOrAdminIssue)
+                {
+                    string statusText = !_lifecycleOps.IsAdministrator || applyResp.ErrorCode == IpcErrorCode.Unauthorized
+                        ? FirewallServiceInstaller.AdminRequiredStatus
+                        : GetLocalizedString("Fw_ServiceOfflineStatus", "Offline (Firewall.Service unavailable)");
+
+                    RunOnUiThreadIfAvailable(() =>
+                    {
+                        FirewallServiceStatusText = statusText;
+                        ShowConfirmation(
+                            GetLocalizedString("Fw_UacPromptTitle", "Firewall.Service / UAC Elevation Required"),
+                            GetLocalizedString("Fw_UacPromptMessage", "ProxyControl.Firewall.Service is offline or requires Administrator privileges to apply WFP rules. Start the service / restart as Administrator via UAC now?"),
+                            () => _ = StartFirewallServiceWithUacAndRetryEssentialsAsync());
+                    });
+                }
+
+                string errorDetail = !string.IsNullOrWhiteSpace(applyResp.ErrorMessage)
+                    ? applyResp.ErrorMessage!
+                    : GetLocalizedString("Fw_ServiceOfflineError", "Firewall.Service is unavailable or administrator privileges are required. Start the service via UAC to apply WFP rules.");
+                throw new InvalidOperationException(SecretSanitizer.Sanitize(errorDetail));
+            }
+
+            RunOnUiThreadIfAvailable(() => FirewallServiceStatusText = "Running");
             SyncFirewallRulesToConfig(updated);
         }
 
-        private async Task EnsureFirewallServiceRunningAsync()
+        private string? ResolveEssentialExecutablePath(string exeName)
+        {
+            if (EssentialExecutableResolverForTest != null)
+            {
+                string? testResolved = EssentialExecutableResolverForTest(exeName);
+                return !string.IsNullOrWhiteSpace(testResolved) && Path.IsPathRooted(testResolved) && File.Exists(testResolved)
+                    ? testResolved
+                    : null;
+            }
+
+            if (string.Equals(exeName, "ProxyControl.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                string? procPath = Environment.ProcessPath;
+                return !string.IsNullOrWhiteSpace(procPath) && Path.IsPathRooted(procPath) && File.Exists(procPath)
+                    ? procPath
+                    : null;
+            }
+
+            string? corePath = EssentialRuleConventions.FindCoreExecutable(exeName);
+            if (!string.IsNullOrWhiteSpace(corePath) && Path.IsPathRooted(corePath) && File.Exists(corePath))
+            {
+                return corePath;
+            }
+
+            string baseCoresCandidate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cores", exeName);
+            return File.Exists(baseCoresCandidate) ? baseCoresCandidate : null;
+        }
+
+        private void RunOnUiThreadIfAvailable(Action action)
+        {
+            var app = Application.Current;
+            if (app?.Dispatcher != null && !app.Dispatcher.CheckAccess())
+            {
+                app.Dispatcher.Invoke(action);
+            }
+            else
+            {
+                action();
+            }
+        }
+
+        private async Task StartFirewallServiceWithUacAndRetryEssentialsAsync()
         {
             try
             {
-                var serviceExe = FirewallServiceInstaller.ResolveServiceExecutablePath();
-                var isAdmin = SystemProxyHelper.IsAdministrator();
-                var status = await FirewallServiceInstaller.EnsureRunningAsync(
-                    new ProcessScRunner(),
-                    serviceExe,
-                    isAdmin).ConfigureAwait(false);
-                FirewallServiceStatusText = status;
+                if (!_lifecycleOps.IsAdministrator)
+                {
+                    await _lifecycleOps.EnsureFirewallServiceRunningAsync(allowUacElevation: true).ConfigureAwait(false);
+                    _lifecycleOps.RestartAsAdmin();
+                    _lifecycleOps.ShutdownApplication();
+                    return;
+                }
+
+                await EnsureFirewallServiceRunningAsync(allowUacElevation: true).ConfigureAwait(false);
+                if (FirewallServiceStatusText?.Contains("Running", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    await FirewallMonitorVm.ExecuteAllowEssentialsSafeAsync().ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Firewall", SecretSanitizer.Sanitize($"UAC service start failed: {ex.Message}"));
+            }
+        }
+
+        private async Task EnableFirewallServiceFromUiAsync()
+        {
+            if (!_lifecycleOps.IsAdministrator)
+            {
+                RunOnUiThreadIfAvailable(() =>
+                    ShowConfirmation(
+                        GetLocalizedString("Fw_UacPromptTitle", "Firewall.Service / UAC Elevation Required"),
+                        GetLocalizedString("Fw_UacPromptMessage", "ProxyControl.Firewall.Service is offline or requires Administrator privileges to apply WFP rules. Start the service / restart as Administrator via UAC now?"),
+                        () => _ = StartFirewallServiceWithUacAndRetryEssentialsAsync()));
+                return;
+            }
+
+            await EnsureFirewallServiceRunningAsync(allowUacElevation: true).ConfigureAwait(false);
+        }
+
+        private Task EnsureFirewallServiceRunningAsync() => EnsureFirewallServiceRunningAsync(allowUacElevation: false);
+
+        private async Task EnsureFirewallServiceRunningAsync(bool allowUacElevation)
+        {
+            try
+            {
+                var status = await _lifecycleOps.EnsureFirewallServiceRunningAsync(allowUacElevation).ConfigureAwait(false);
+                RunOnUiThreadIfAvailable(() => FirewallServiceStatusText = status);
             }
             catch (Exception ex)
             {

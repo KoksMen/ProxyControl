@@ -250,4 +250,30 @@ public static class EssentialRuleConventions
             .Where(r => !(TryGetCoreTarget(r.RuleId, r.ScopeId, r.ScopeKind == RuleScopeKind.App, out var targetCore)
                           && targetCore != activeCore))
             .ToList();
+
+    public static string? FindCoreExecutable(string exeName)
+    {
+        if (string.IsNullOrWhiteSpace(exeName)) return null;
+
+        string baseDir = AppContext.BaseDirectory;
+        string direct = Path.Combine(baseDir, "cores", exeName);
+        if (File.Exists(direct)) return direct;
+
+        string? dir = baseDir.TrimEnd(Path.DirectorySeparatorChar);
+        for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+        {
+            string? parent = Directory.GetParent(dir)?.FullName;
+            if (string.IsNullOrEmpty(parent)) break;
+
+            string sibling = Path.Combine(parent, "cores", exeName);
+            if (File.Exists(sibling)) return sibling;
+
+            string artifactsCore = Path.Combine(parent, "artifacts", "cores", exeName);
+            if (File.Exists(artifactsCore)) return artifactsCore;
+
+            dir = parent;
+        }
+
+        return null;
+    }
 }

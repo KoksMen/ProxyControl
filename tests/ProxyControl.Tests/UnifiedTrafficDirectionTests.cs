@@ -437,6 +437,8 @@ public sealed class UnifiedTrafficDirectionTests
         public bool RestoreHostsBaselineFallback() => true;
         public System.Windows.MessageBoxResult ShowExitPrompt(string message, string title) => System.Windows.MessageBoxResult.No;
         public void ShutdownApplication() { }
+        public void RestartAsAdmin() { }
+        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation) => Task.FromResult("Running");
     }
 
     [Fact]
@@ -527,11 +529,20 @@ public sealed class UnifiedTrafficDirectionTests
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12b-modal-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
+        string pipeName = $"pcn-fw-12b-{Guid.NewGuid():N}";
+        using var fwServer = new NamedPipeIpcServer(
+            pipeName,
+            (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId, JsonSerializer.Serialize(new FirewallApplyResultDto
+            {
+                Applied = true,
+                DryRunMode = true
+            }, IpcFraming.JsonOptions))));
+        fwServer.Start();
         try
         {
             using var coord = new PolicyCoordinator(
                 new PolicyStore(tempDir),
-                new NamedPipeIpcClient($"pcn-unused-{Guid.NewGuid():N}", "Test", "4.0.0"),
+                new NamedPipeIpcClient(pipeName, "Test", "4.0.0"),
                 new InMemoryDiagnosticSink(),
                 coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
             await coord.InitializeAsync();
@@ -601,6 +612,7 @@ public sealed class UnifiedTrafficDirectionTests
         }
         finally
         {
+            await fwServer.StopAsync();
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
     }

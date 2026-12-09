@@ -470,10 +470,10 @@ public sealed class DefaultDenyEnforcementTests
     [Theory]
     [InlineData(CoreEngineKind.SingBox)]
     [InlineData(CoreEngineKind.Xray)]
-    public void PolicyCoordinator_CompileFirewallPlan_IgnoresLegacyEssentialRuleForInactiveCore_AndKeepsActiveCoreNarrowForIpUpstream(
+    public void PolicyCoordinator_CompileFirewallPlan_NormalMode_AllowsExplicitEssentialCores_WhileKeepingAutoCoreNarrowForIpUpstream(
         CoreEngineKind activeCore)
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-11a-legacy-{Guid.NewGuid():N}");
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12d-essentials-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
         {
@@ -487,71 +487,59 @@ public sealed class DefaultDenyEnforcementTests
             string activeCoreExe = activeCore == CoreEngineKind.Xray ? xrayExe : singBoxExe;
             string inactiveCoreExe = activeCore == CoreEngineKind.Xray ? singBoxExe : xrayExe;
 
-            var legacyEssentialRules = new[]
-            {
-                new PolicyRule("essential-proxycontrol", RuleScopeKind.App, proxyControlExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("essential-sing-box", RuleScopeKind.App, singBoxExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("essential-xray", RuleScopeKind.App, xrayExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("essential-legacy-core", RuleScopeKind.App, inactiveCoreExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
-            };
-
-            // 1. IP/CIDR upstream: active core must stay narrow (203.0.113.10:443 only), inactive core gets ZERO allow filters
-            PolicyDocument ipPolicy = CreateNormalPolicy(legacyEssentialRules) with
+            // 1. Without explicit essential-* rules, IP/CIDR upstream keeps active core narrow (203.0.113.10:443) and does not grant wildcard '*'
+            PolicyDocument autoOnlyIpPolicy = CreateNormalPolicy() with
             {
                 ActiveCore = activeCore
             };
-
-            FirewallPlanDto ipPlan = PolicyCoordinator.CompileFirewallPlan(
-                ipPolicy,
+            FirewallPlanDto autoOnlyPlan = PolicyCoordinator.CompileFirewallPlan(
+                autoOnlyIpPolicy,
                 simulateFailure: false,
                 activeCoreExePath: activeCoreExe,
                 proxyControlExePath: proxyControlExe);
-            WfpCompiledPlan ipCompiled = WfpFilterPlanCompiler.Compile(ipPlan, fileExists: _ => true);
+            WfpCompiledPlan autoOnlyCompiled = WfpFilterPlanCompiler.Compile(autoOnlyPlan, fileExists: _ => true);
 
-            Assert.DoesNotContain(ipCompiled.Filters, f =>
-                f.Action == FirewallRuleAction.Allow
-                && string.Equals(f.AppPath, inactiveCoreExe, StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(ipCompiled.Filters, f =>
+            Assert.Contains(autoOnlyCompiled.Filters, f =>
                 f.Action == FirewallRuleAction.Allow
                 && string.Equals(f.AppPath, activeCoreExe, StringComparison.OrdinalIgnoreCase)
                 && f.RemoteAddress == "203.0.113.10"
                 && f.RemotePort == 443);
-            Assert.DoesNotContain(ipCompiled.Filters, f =>
+            Assert.DoesNotContain(autoOnlyCompiled.Filters, f =>
                 f.Action == FirewallRuleAction.Allow
                 && string.Equals(f.AppPath, activeCoreExe, StringComparison.OrdinalIgnoreCase)
-                && f.RemoteAddress == null);
+                && f.RemoteAddress == null
+                && f.RemotePort == null);
 
-            // 2. Domain upstream: active core gets outbound allow, inactive core STILL gets ZERO allow filters
-            var domainProfile = new ProxyProfile(
-                ProfileId: "p-domain",
-                Name: "DomainVless",
-                Protocol: ProfileProtocol.VLess,
-                Host: "vpn.example.invalid",
-                Port: 443,
-                Password: "11111111-1111-1111-1111-111111111111",
-                Encryption: "none");
-
-            PolicyDocument domainPolicy = CreateNormalPolicy(legacyEssentialRules) with
+            // 2. With Allow Essentials rules (ADR 0008 / 12d), Normal mode must NOT drop ProxyControl, sing-box, or Xray
+            var essentialRules = new[]
             {
-                ActiveCore = activeCore,
-                Profiles = new[] { domainProfile }
+                new PolicyRule("essential-proxycontrol", RuleScopeKind.App, proxyControlExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("essential-sing-box", RuleScopeKind.App, singBoxExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("essential-xray", RuleScopeKind.App, xrayExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
             };
 
-            FirewallPlanDto domainPlan = PolicyCoordinator.CompileFirewallPlan(
-                domainPolicy,
+            PolicyDocument essentialsPolicy = CreateNormalPolicy(essentialRules) with
+            {
+                ActiveCore = activeCore
+            };
+
+            FirewallPlanDto essentialsPlan = PolicyCoordinator.CompileFirewallPlan(
+                essentialsPolicy,
                 simulateFailure: false,
                 activeCoreExePath: activeCoreExe,
-                proxyControlExePath: proxyControlExe,
-                hostResolver: _ => Array.Empty<System.Net.IPAddress>());
-            WfpCompiledPlan domainCompiled = WfpFilterPlanCompiler.Compile(domainPlan, fileExists: _ => true);
+                proxyControlExePath: proxyControlExe);
+            WfpCompiledPlan essentialsCompiled = WfpFilterPlanCompiler.Compile(essentialsPlan, fileExists: _ => true);
 
-            Assert.DoesNotContain(domainCompiled.Filters, f =>
-                f.Action == FirewallRuleAction.Allow
-                && string.Equals(f.AppPath, inactiveCoreExe, StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(domainCompiled.Filters, f =>
+            Assert.Contains(essentialsCompiled.Filters, f =>
                 f.Action == FirewallRuleAction.Allow
                 && string.Equals(f.AppPath, activeCoreExe, StringComparison.OrdinalIgnoreCase)
-                && f.RemoteAddress == null);
+                && f.RemoteAddress == null
+                && f.RemotePort == null);
+            Assert.Contains(essentialsCompiled.Filters, f =>
+                f.Action == FirewallRuleAction.Allow
+                && string.Equals(f.AppPath, inactiveCoreExe, StringComparison.OrdinalIgnoreCase)
+                && f.RemoteAddress == null
+                && f.RemotePort == null);
         }
         finally
         {
@@ -563,11 +551,11 @@ public sealed class DefaultDenyEnforcementTests
     }
 
     [Fact]
-    public async Task PolicyCoordinator_SwitchingActiveCoreAndApplying_RevokesOldCoreWfpPermissionsCompletely()
+    public async Task PolicyCoordinator_SwitchingActiveCoreWithoutEssentialRules_UpdatesAutoCoreTarget_AndPreservesExplicitEssentials()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-11a-switch-{Guid.NewGuid():N}");
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12d-switch-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
-        string pipeName = $"ProxyControlNext.Test.11a.{Guid.NewGuid():N}";
+        string pipeName = $"ProxyControlNext.Test.12d.Switch.{Guid.NewGuid():N}";
         var capturedPlans = new List<FirewallPlanDto>();
 
         using var fwServer = new NamedPipeIpcServer(
@@ -601,12 +589,14 @@ public sealed class DefaultDenyEnforcementTests
         {
             var store = new PolicyStore(tempDir);
             var diagnostics = new InMemoryDiagnosticSink();
-            var fwClient = new NamedPipeIpcClient(pipeName, "Test11a", "4.0.0");
+            var fwClient = new NamedPipeIpcClient(pipeName, "Test12d", "4.0.0");
             int corePort = FindFreeNonEphemeralPortPair(32800);
             using var coordinator = new PolicyCoordinator(store, fwClient, diagnostics, coreInternalMixedPort: corePort);
 
             string singBoxExe = Path.Combine(tempDir, "sing-box.exe");
             string xrayExe = Path.Combine(tempDir, "xray.exe");
+            File.WriteAllText(singBoxExe, string.Empty);
+            File.WriteAllText(xrayExe, string.Empty);
 
             var domainProfile = new ProxyProfile(
                 ProfileId: "p-domain",
@@ -617,12 +607,8 @@ public sealed class DefaultDenyEnforcementTests
                 Password: "11111111-1111-1111-1111-111111111111",
                 Encryption: "none");
 
-            // 1. Start with SingBox active + legacy essential-sing-box rule
-            PolicyDocument singBoxPolicy = CreateNormalPolicy(
-                rules: new[]
-                {
-                    new PolicyRule("essential-sing-box", RuleScopeKind.App, singBoxExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
-                }) with
+            // 1. Without explicit essential-* rules, auto-essential-active-core tracks only ActiveCore
+            PolicyDocument singBoxPolicy = CreateNormalPolicy() with
             {
                 ActiveCore = CoreEngineKind.SingBox,
                 GlobalTransportMode = TransportMode.ProxyOnly,
@@ -638,30 +624,23 @@ public sealed class DefaultDenyEnforcementTests
             FirewallPlanDto plan1;
             lock (capturedPlans) { plan1 = capturedPlans.Last(); }
             WfpCompiledPlan compiled1 = WfpFilterPlanCompiler.Compile(plan1, fileExists: _ => true);
-            Assert.Contains(compiled1.Filters, f => f.Action == FirewallRuleAction.Allow && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(compiled1.Filters, f => f.Action == FirewallRuleAction.Allow && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(compiled1.Filters, f => f.Action == FirewallRuleAction.Allow && f.RemoteAddress == null && f.RemotePort == null && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(compiled1.Filters, f => f.Action == FirewallRuleAction.Allow && f.RemoteAddress == null && f.RemotePort == null && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase));
 
-            // 2. Switch ActiveCore to Xray (while stale essential-sing-box still remains in policy) and apply
-            PolicyDocument xrayPolicy = singBoxPolicy with
-            {
-                ActiveCore = CoreEngineKind.Xray
-            };
+            // 2. Switch ActiveCore to Xray -> auto-essential-active-core moves to xray.exe
+            PolicyDocument xrayPolicy = singBoxPolicy with { ActiveCore = CoreEngineKind.Xray };
             await coordinator.SaveDraftAsync(xrayPolicy, "step2-save", CancellationToken.None);
-            var (ok2, _, err2, state2) = await coordinator.ApplyAndRestartAsync("step2-apply", simulateFirewallFailure: false, CancellationToken.None);
+            var (ok2, _, err2, _) = await coordinator.ApplyAndRestartAsync("step2-apply", simulateFirewallFailure: false, CancellationToken.None);
             Assert.True(ok2, err2);
-
-            PolicyDocument activeAfterSwitch = JsonSerializer.Deserialize<PolicyDocument>(state2.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-            Assert.DoesNotContain(activeAfterSwitch.Rules, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
 
             FirewallPlanDto plan2;
             lock (capturedPlans) { plan2 = capturedPlans.Last(); }
             WfpCompiledPlan compiled2 = WfpFilterPlanCompiler.Compile(plan2, fileExists: _ => true);
-            Assert.DoesNotContain(compiled2.Filters, f => f.Action == FirewallRuleAction.Allow && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(compiled2.Filters, f => f.Action == FirewallRuleAction.Allow && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(compiled2.Filters, f => f.Action == FirewallRuleAction.Allow && f.RemoteAddress == null && f.RemotePort == null && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(compiled2.Filters, f => f.Action == FirewallRuleAction.Allow && f.RemoteAddress == null && f.RemotePort == null && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase));
 
-            // 3. Switch back to SingBox in ImmediateV350 mode with an IP upstream and stale essential-xray:
-            //    old core (xray.exe) loses all WFP permissions and sing-box.exe gets only the narrow IP rule
-            PolicyDocument immediateIpPolicy = CreateNormalPolicy(
+            // 3. When explicit Allow Essentials rules for BOTH cores are present, switching ActiveCore preserves both
+            PolicyDocument immediateBothPolicy = CreateNormalPolicy(
                 rules: new[]
                 {
                     new PolicyRule("essential-xray", RuleScopeKind.App, xrayExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
@@ -673,23 +652,16 @@ public sealed class DefaultDenyEnforcementTests
                 RuleApplicationMode = RuleApplicationMode.ImmediateV350
             };
 
-            PolicyStateEnvelopeDto state3 = await coordinator.SaveDraftAsync(immediateIpPolicy, "step3-immediate", CancellationToken.None);
+            PolicyStateEnvelopeDto state3 = await coordinator.SaveDraftAsync(immediateBothPolicy, "step3-immediate", CancellationToken.None);
             PolicyDocument activeAfterImmediate = JsonSerializer.Deserialize<PolicyDocument>(state3.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-            Assert.DoesNotContain(activeAfterImmediate.Rules, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(activeAfterImmediate.Rules, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(activeAfterImmediate.Rules, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
 
             FirewallPlanDto plan3;
             lock (capturedPlans) { plan3 = capturedPlans.Last(); }
             WfpCompiledPlan compiled3 = WfpFilterPlanCompiler.Compile(plan3, fileExists: _ => true);
-            Assert.DoesNotContain(compiled3.Filters, f => f.Action == FirewallRuleAction.Allow && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(compiled3.Filters, f =>
-                f.Action == FirewallRuleAction.Allow
-                && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase)
-                && f.RemoteAddress == "203.0.113.10"
-                && f.RemotePort == 443);
-            Assert.DoesNotContain(compiled3.Filters, f =>
-                f.Action == FirewallRuleAction.Allow
-                && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase)
-                && f.RemoteAddress == null);
+            Assert.Contains(compiled3.Filters, f => f.Action == FirewallRuleAction.Allow && f.RemoteAddress == null && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(compiled3.Filters, f => f.Action == FirewallRuleAction.Allow && f.RemoteAddress == null && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {

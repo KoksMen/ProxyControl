@@ -33,17 +33,28 @@ public sealed class FirewallModalLanOnlyTests
         public bool RestoreHostsBaselineFallback() => true;
         public System.Windows.MessageBoxResult ShowExitPrompt(string message, string title) => System.Windows.MessageBoxResult.No;
         public void ShutdownApplication() { }
+        public void RestartAsAdmin() { }
+        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation) => Task.FromResult("Running");
     }
 
     private static async Task RunWithModalHarnessAsync(Func<string, PolicyCoordinator, MainViewModel, SettingsService, Task> body)
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-modal-lanonly-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
+        string pipeName = $"pcn-fw-modal-{Guid.NewGuid():N}";
+        using var fwServer = new NamedPipeIpcServer(
+            pipeName,
+            (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId, JsonSerializer.Serialize(new FirewallApplyResultDto
+            {
+                Applied = true,
+                DryRunMode = true
+            }, IpcFraming.JsonOptions))));
+        fwServer.Start();
         try
         {
             using var coord = new PolicyCoordinator(
                 new PolicyStore(tempDir),
-                new NamedPipeIpcClient($"pcn-test-unused-{Guid.NewGuid():N}", "Test", "4.0.0"),
+                new NamedPipeIpcClient(pipeName, "Test", "4.0.0"),
                 new InMemoryDiagnosticSink(),
                 coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
             await coord.InitializeAsync();
@@ -61,6 +72,7 @@ public sealed class FirewallModalLanOnlyTests
         }
         finally
         {
+            await fwServer.StopAsync();
             try
             {
                 if (Directory.Exists(tempDir))

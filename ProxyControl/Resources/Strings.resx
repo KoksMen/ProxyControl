@@ -115,11 +115,17 @@ Cancel = Stay running</value></data>
   <data name="Sub_ServerCountFormat" xml:space="preserve"><value>{0} servers</value></data>
   <data name="Sub_RefreshAllFailed" xml:space="preserve"><value>Some subscriptions failed to refresh.</value></data>
   <data name="Sub_RemoveErrorFormat" xml:space="preserve"><value>Remove error: {0}</value></data>
-  <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, Active Core, ProxyControl)</value></data>
-  <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Allow only essential system exceptions (DNS, DHCP), ProxyControl.exe, and the current active network core</value></data>
-  <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Allowed essentials: DNS, DHCP, ProxyControl.exe, {0}</value></data>
+  <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, Cores, ProxyControl)</value></data>
+  <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Allow essential system exceptions (narrow DNS/DoT/DoH 53/853/443 for dnscache and cores, DHCP v4/v6), ProxyControl.exe, sing-box.exe, and xray.exe</value></data>
+  <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Allowed essentials: DNS (53/853/443), DHCP (v4/v6), {0}</value></data>
   <data name="Fw_ActiveCoreFallbackLabel" xml:space="preserve"><value>active core</value></data>
   <data name="Fw_AllowEssentialsFailedFormat" xml:space="preserve"><value>Failed to allow essentials: {0}</value></data>
+  <data name="Fw_NoCoreBinariesLabel" xml:space="preserve"><value>no essential binaries found</value></data>
+  <data name="Fw_MissingBinariesSuffixFormat" xml:space="preserve"><value> (missing: {0})</value></data>
+  <data name="Fw_ServiceOfflineError" xml:space="preserve"><value>Firewall.Service is unavailable or administrator privileges are required. Start the service via UAC to apply WFP rules.</value></data>
+  <data name="Fw_UacPromptTitle" xml:space="preserve"><value>Firewall.Service / UAC Elevation Required</value></data>
+  <data name="Fw_UacPromptMessage" xml:space="preserve"><value>ProxyControl.Firewall.Service is offline or requires Administrator privileges to apply WFP rules. Start the service / restart as Administrator via UAC now?</value></data>
+  <data name="Fw_ServiceOfflineStatus" xml:space="preserve"><value>Offline (Firewall.Service unavailable)</value></data>
   <data name="RulesNext_TabHeader" xml:space="preserve"><value>🧩 Groups, LAN-only, Conflicts &amp; Simulator</value></data>
   <data name="RulesNext_ApplyChangesButton" xml:space="preserve"><value>Apply changes</value></data>
   <data name="RulesNext_PendingBannerTitle" xml:space="preserve"><value>Pending rule changes (PendingRestart)</value></data>

@@ -317,8 +317,8 @@ public sealed class RealWfpEnforcer : IDisposable
 
         var flags = new List<FilterFlags>();
         if (spec.Persistent) flags.Add(FilterFlags.FWPM_FILTER_FLAG_PERSISTENT);
-        // BFE rejects FWPM_FILTER_FLAG_BOOTTIME on filters containing FWPM_CONDITION_ALE_APP_ID
-        if (spec.BootTime && string.IsNullOrWhiteSpace(spec.AppPath))
+        // BFE rejects FWPM_FILTER_FLAG_BOOTTIME on filters containing FWPM_CONDITION_ALE_APP_ID or FWPM_CONDITION_ALE_USER_ID
+        if (spec.BootTime && string.IsNullOrWhiteSpace(spec.AppPath) && string.IsNullOrWhiteSpace(spec.ServiceName))
         {
             flags.Add(FilterFlags.FWPM_FILTER_FLAG_BOOTTIME);
         }
@@ -360,6 +360,11 @@ public sealed class RealWfpEnforcer : IDisposable
             {
                 conditions.Add(new AppIdFilterCondition(appPath, false, false));
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(spec.ServiceName))
+        {
+            conditions.Add(new ServiceNameFilterCondition(spec.ServiceName!.Trim()));
         }
 
         if (!string.IsNullOrWhiteSpace(spec.RemoteAddress) && IPAddress.TryParse(spec.RemoteAddress, out IPAddress? ip))

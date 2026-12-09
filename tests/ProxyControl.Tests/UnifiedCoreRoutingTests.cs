@@ -368,11 +368,20 @@ public sealed class UnifiedCoreRoutingTests
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-fwonly-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
+        string pipeName = $"pcn-fw-mock-{Guid.NewGuid():N}";
+        using var fwServer = new NamedPipeIpcServer(
+            pipeName,
+            (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId, JsonSerializer.Serialize(new FirewallApplyResultDto
+            {
+                Applied = true,
+                DryRunMode = true
+            }, IpcFraming.JsonOptions))));
+        fwServer.Start();
         try
         {
             var store = new PolicyStore(tempDir);
             var diagnostics = new InMemoryDiagnosticSink();
-            var fwClient = new NamedPipeIpcClient("nonexistent-fw-pipe-" + Guid.NewGuid().ToString("N"), "test", "1.0");
+            var fwClient = new NamedPipeIpcClient(pipeName, "test", "1.0");
             using var coordinator = new PolicyCoordinator(store, fwClient, diagnostics, coreInternalMixedPort: 19809);
 
             var profiles = new[]
@@ -422,6 +431,7 @@ public sealed class UnifiedCoreRoutingTests
         }
         finally
         {
+            await fwServer.StopAsync();
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }
@@ -431,11 +441,20 @@ public sealed class UnifiedCoreRoutingTests
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-fwonly-preserve-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
+        string pipeName = $"pcn-fw-mock-{Guid.NewGuid():N}";
+        using var fwServer = new NamedPipeIpcServer(
+            pipeName,
+            (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId, JsonSerializer.Serialize(new FirewallApplyResultDto
+            {
+                Applied = true,
+                DryRunMode = true
+            }, IpcFraming.JsonOptions))));
+        fwServer.Start();
         try
         {
             var store = new PolicyStore(tempDir);
             var diagnostics = new InMemoryDiagnosticSink();
-            var fwClient = new NamedPipeIpcClient("nonexistent-fw-pipe-" + Guid.NewGuid().ToString("N"), "test", "1.0");
+            var fwClient = new NamedPipeIpcClient(pipeName, "test", "1.0");
             using var coordinator = new PolicyCoordinator(store, fwClient, diagnostics, coreInternalMixedPort: 19819);
 
             var profiles = new[]
@@ -516,6 +535,7 @@ public sealed class UnifiedCoreRoutingTests
         }
         finally
         {
+            await fwServer.StopAsync();
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }

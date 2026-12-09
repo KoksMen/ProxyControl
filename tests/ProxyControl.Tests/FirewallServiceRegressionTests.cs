@@ -200,25 +200,36 @@ public sealed class FirewallServiceRegressionTests
         WfpCompiledPlan normalCompiled = WfpFilterPlanCompiler.Compile(normalNoExplicit);
         Assert.Equal(4, normalCompiled.Filters.Count(f => f.Action == FirewallRuleAction.Block && f.Reason == "DefaultDeny"));
 
-        // Auto-included DHCP (UDP 67/68)
+        // Auto-included DHCP (IPv4 UDP 67/68 + IPv6 UDP 546/547)
         List<WfpFilterSpec> dhcpAllows = normalCompiled.Filters
             .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionDhcp")
             .ToList();
-        Assert.Equal(4, dhcpAllows.Count);
+        Assert.Equal(8, dhcpAllows.Count);
         Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 67);
         Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 68);
         Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == 67);
         Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == 68);
+        Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 546);
+        Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 547);
+        Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV6 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == 546);
+        Assert.Contains(dhcpAllows, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV6 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == 547);
 
-        // Auto-included DNS (UDP/TCP 53)
+        // Auto-included DNS is strictly scoped (no global port 53) to dnscache/svchost
         List<WfpFilterSpec> dnsAllows = normalCompiled.Filters
             .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionDns")
             .ToList();
-        Assert.Equal(4, dnsAllows.Count);
+        Assert.Equal(10, dnsAllows.Count);
+        Assert.All(dnsAllows, f =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(f.AppPath));
+            Assert.Equal("dnscache", f.ServiceName);
+        });
         Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 53);
         Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Tcp && f.RemotePort == 53);
         Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 53);
         Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Tcp && f.RemotePort == 53);
+        Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Tcp && f.RemotePort == 853);
+        Assert.Contains(dnsAllows, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Tcp && f.RemotePort == 443);
 
         // Auto-included Loopback (127.0.0.0/8 and ::1/128)
         List<WfpFilterSpec> loopbackAllows = normalCompiled.Filters
@@ -439,8 +450,8 @@ public sealed class FirewallServiceRegressionTests
             Assert.True(applyRes.DryRunMode);
             Assert.Equal(FirewallMode.Normal, applyRes.ActiveProtectionMode);
             Assert.Equal(0, applyRes.RejectedCoreRuleCount);
-            // 4 DefaultDeny + 4 DHCP + 4 DNS + 4 Loopback + 1 core IPv4 (Outbound) + 14 LAN IPv4 (Both) + 8 LAN IPv6 (Both) = 39 filters
-            Assert.Equal(39, applyRes.CompiledFilterCount);
+            // 4 DefaultDeny + 8 DHCP (v4+v6) + 10 narrow DNS (dnscache) + 4 Loopback + 1 core IPv4 (Outbound) + 14 LAN IPv4 (Both) + 8 LAN IPv6 (Both) = 49 filters
+            Assert.Equal(49, applyRes.CompiledFilterCount);
 
             // Verify HostsProtectionPolicy typed enum round-trip over IPC
             IpcResponse approveResp = await client.SendAsync(IpcCommands.HostsApproveBaseline);
