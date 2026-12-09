@@ -126,6 +126,9 @@ Cancel = Stay running</value></data>
   <data name="Fw_UacPromptTitle" xml:space="preserve"><value>Firewall.Service / UAC Elevation Required</value></data>
   <data name="Fw_UacPromptMessage" xml:space="preserve"><value>ProxyControl.Firewall.Service is offline or requires Administrator privileges to apply WFP rules. Start the service / restart as Administrator via UAC now?</value></data>
   <data name="Fw_ServiceOfflineStatus" xml:space="preserve"><value>Offline (Firewall.Service unavailable)</value></data>
+  <data name="Fw_ServiceRunningStatus" xml:space="preserve"><value>Running</value></data>
+  <data name="Fw_AdminRequiredStatus" xml:space="preserve"><value>WFP disabled (Administrator required)</value></data>
+  <data name="Fw_EssentialsSavedModeInactiveFormat" xml:space="preserve"><value>Essential rules saved, but Firewall mode is '{0}' — switch to Normal or AllowOutgoing to permit essential traffic in WFP.</value></data>
   <data name="RulesNext_TabHeader" xml:space="preserve"><value>🧩 Groups, LAN-only, Conflicts &amp; Simulator</value></data>
   <data name="RulesNext_ApplyChangesButton" xml:space="preserve"><value>Apply changes</value></data>
   <data name="RulesNext_PendingBannerTitle" xml:space="preserve"><value>Pending rule changes (PendingRestart)</value></data>

@@ -693,18 +693,29 @@ namespace ProxyControl.Services
             }
         }
 
-        public static void RestartAsAdmin()
+        public static void RestartAsAdmin() => TryRestartAsAdmin();
+
+        public static bool TryRestartAsAdmin()
         {
             try
             {
-                var processInfo = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName)
+                string? exePath = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
+                if (string.IsNullOrWhiteSpace(exePath))
+                {
+                    return false;
+                }
+
+                var processInfo = new ProcessStartInfo(exePath)
                 {
                     UseShellExecute = true,
                     Verb = "runas"
                 };
-                Process.Start(processInfo);
+                return Process.Start(processInfo) != null;
             }
-            catch { }
+            catch
+            {
+                return false;
+            }
         }
     }
 }

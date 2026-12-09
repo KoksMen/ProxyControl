@@ -133,7 +133,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 List<ProxyProfile> enabledProfiles = _activePolicy.Profiles.Where(p => p.IsEnabled).ToList();
                 CoreEngineKind activeCore = _activePolicy.ActiveCore;
                 string coreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
-                string? coreExe = enabledProfiles.Count > 0 ? FindCoreExecutable(coreExeName) : null;
+                string? coreExe = enabledProfiles.Count > 0 ? EssentialRuleConventions.FindCoreExecutable(coreExeName) : null;
                 if (coreExe != null)
                 {
                     try
@@ -338,7 +338,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     List<ProxyProfile> enabledProfiles = promoted.Profiles.Where(p => p.IsEnabled).ToList();
                     CoreEngineKind activeCore = promoted.ActiveCore;
                     string coreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
-                    string? coreExe = enabledProfiles.Count > 0 ? FindCoreExecutable(coreExeName) : null;
+                    string? coreExe = enabledProfiles.Count > 0 ? EssentialRuleConventions.FindCoreExecutable(coreExeName) : null;
                     if (coreExe != null)
                     {
                         try
@@ -482,7 +482,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     File.WriteAllText(stagedConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
                     // If core binary exists in sibling cores\ folder, run real CLI config validation before activation
-                    coreExe = FindCoreExecutable(coreExeName);
+                    coreExe = EssentialRuleConventions.FindCoreExecutable(coreExeName);
                     if (coreExe != null)
                     {
                         CliConfigValidationResult cliRes = await _coreManager.ValidateConfigViaCliAsync(
@@ -505,7 +505,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
 
             // Step 3: Compile WFP FirewallPlanDto (explicit narrow core rules, loopback rules, LAN-only, BlockOverlay)
-            string? resolvedCoreExe = coreExe ?? FindCoreExecutable(coreExeName);
+            string? resolvedCoreExe = coreExe ?? EssentialRuleConventions.FindCoreExecutable(coreExeName);
             FirewallPlanDto fwPlan = CompileFirewallPlan(
                 candidate,
                 simulateFirewallFailure,
@@ -658,7 +658,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
             CoreEngineKind activeCore = candidate.ActiveCore;
             string coreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
-            string? resolvedCoreExe = FindCoreExecutable(coreExeName);
+            string? resolvedCoreExe = EssentialRuleConventions.FindCoreExecutable(coreExeName);
             FirewallPlanDto fwPlan = CompileFirewallPlan(
                 candidate,
                 simulateFirewallFailure,
@@ -905,7 +905,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         string activeCoreExeName = policy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
         string coreAppPath = !string.IsNullOrWhiteSpace(activeCoreExePath)
             ? activeCoreExePath!
-            : (FindCoreExecutable(activeCoreExeName) ?? Path.Combine(AppContext.BaseDirectory, "cores", activeCoreExeName));
+            : (EssentialRuleConventions.FindCoreExecutable(activeCoreExeName) ?? Path.Combine(AppContext.BaseDirectory, "cores", activeCoreExeName));
 
         // Explicit narrow rules for the ACTIVE core to enabled proxy upstream endpoints ONLY (Section 10.6 — no hidden allow-all!)
         bool hasDomainUpstream = false;
@@ -1188,6 +1188,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             ProtectionMode = MapProtectionMode(policy.ProtectionMode),
             SimulateFailureForTest = simulateFailure,
             EnabledSystemExceptions = resolvedExceptions,
+            SvchostExePath = WfpFilterPlanCompiler.ResolveSystem32SvchostPath(),
             DnsAllowedAppPaths = dnsAllowedAppPaths,
             Rules = rules,
             BlockOverlayRules = CompileBlockOverlays(policy)
@@ -1561,7 +1562,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             return siblingFromProxyControl;
         }
 
-        string? discovered = FindCoreExecutable(expectedExeName);
+        string? discovered = EssentialRuleConventions.FindCoreExecutable(expectedExeName);
         if (discovered != null)
         {
             return discovered;
@@ -1593,9 +1594,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         return null;
     }
-
-    private static string? FindCoreExecutable(string exeName) =>
-        EssentialRuleConventions.FindCoreExecutable(exeName);
 
     #region INetworkCoordinator implementation
 

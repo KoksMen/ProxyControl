@@ -126,6 +126,9 @@
   <data name="Fw_UacPromptTitle" xml:space="preserve"><value>Требуется запуск Firewall.Service через UAC</value></data>
   <data name="Fw_UacPromptMessage" xml:space="preserve"><value>Служба ProxyControl.Firewall.Service недоступна или не хватает прав администратора для применения правил WFP. Запустить службу / перезапустить приложение от имени администратора через UAC сейчас?</value></data>
   <data name="Fw_ServiceOfflineStatus" xml:space="preserve"><value>Офлайн (служба Firewall.Service недоступна)</value></data>
+  <data name="Fw_ServiceRunningStatus" xml:space="preserve"><value>Работает</value></data>
+  <data name="Fw_AdminRequiredStatus" xml:space="preserve"><value>WFP отключён (требуются права администратора)</value></data>
+  <data name="Fw_EssentialsSavedModeInactiveFormat" xml:space="preserve"><value>Базовые правила сохранены, но текущий режим фаервола «{0}» блокирует или отключает разрешения WFP — переключите режим на Normal или AllowOutgoing.</value></data>
   <data name="RulesNext_TabHeader" xml:space="preserve"><value>🧩 Группы, LAN-only, Конфликты и Симулятор</value></data>
   <data name="RulesNext_ApplyChangesButton" xml:space="preserve"><value>Применить изменения</value></data>
   <data name="RulesNext_PendingBannerTitle" xml:space="preserve"><value>Ожидается применение изменений (PendingRestart)</value></data>

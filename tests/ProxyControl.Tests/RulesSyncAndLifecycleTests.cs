@@ -477,8 +477,8 @@ public sealed class RulesSyncAndLifecycleTests
 
         public MessageBoxResult ShowExitPrompt(string message, string title) => ExitPromptResult;
         public void ShutdownApplication() => ShutdownCalls++;
-        public void RestartAsAdmin() { }
-        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation) => Task.FromResult("Running");
+        public bool RestartAsAdmin() => true;
+        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default) => Task.FromResult("Running");
     }
 
     private sealed class StubNetworkCoordinator : INetworkCoordinator

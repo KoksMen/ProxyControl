@@ -437,8 +437,8 @@ public sealed class UnifiedTrafficDirectionTests
         public bool RestoreHostsBaselineFallback() => true;
         public System.Windows.MessageBoxResult ShowExitPrompt(string message, string title) => System.Windows.MessageBoxResult.No;
         public void ShutdownApplication() { }
-        public void RestartAsAdmin() { }
-        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation) => Task.FromResult("Running");
+        public bool RestartAsAdmin() => true;
+        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default) => Task.FromResult("Running");
     }
 
     [Fact]

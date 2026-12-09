@@ -383,7 +383,7 @@ public static class WfpFilterPlanCompiler
     {
         string svchostPath = !string.IsNullOrWhiteSpace(plan.SvchostExePath)
             ? plan.SvchostExePath!.Trim()
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "svchost.exe");
+            : ResolveSystem32SvchostPath();
 
         if (Path.IsPathRooted(svchostPath) && fileExists(svchostPath))
         {
@@ -454,6 +454,18 @@ public static class WfpFilterPlanCompiler
                 }
             }
         }
+    }
+
+    public static string ResolveSystem32SvchostPath()
+    {
+        // Under 32-bit WOW64 (e.g. AnyCPU net48 with Prefer32Bit), SpecialFolder.System returns SysWOW64;
+        // the Windows dnscache service always runs from native System32\svchost.exe.
+        string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        if (!string.IsNullOrWhiteSpace(windowsDir))
+        {
+            return Path.Combine(windowsDir, "System32", "svchost.exe");
+        }
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "svchost.exe");
     }
 
     private static void EmitDnsFiltersForTarget(

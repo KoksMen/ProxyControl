@@ -318,7 +318,9 @@ public sealed class AllowEssentialsHardeningTests
         finally
         {
             await fwServer.StopAsync();
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -357,7 +359,9 @@ public sealed class AllowEssentialsHardeningTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -442,7 +446,9 @@ public sealed class AllowEssentialsHardeningTests
         finally
         {
             await fwServer.StopAsync();
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -516,7 +522,9 @@ public sealed class AllowEssentialsHardeningTests
         finally
         {
             await fwServer.StopAsync();
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -626,7 +634,6 @@ public sealed class AllowEssentialsHardeningTests
                 Assert.DoesNotContain("Allowed essentials", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
 
                 vm.ConfirmActionCommand.Execute(null);
-                await Task.Delay(50);
                 Assert.True(lifecycle.EnsureServiceCalls >= 1);
                 Assert.Equal(0, lifecycle.RestartAsAdminCalls);
             }
@@ -637,14 +644,131 @@ public sealed class AllowEssentialsHardeningTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public void PolicyCoordinator_CompileFirewallPlan_PopulatesNativeSystem32SvchostPath()
+    {
+        FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(
+            PolicyDocument.CreateEmpty() with { ProtectionMode = FirewallProtectionMode.Normal },
+            simulateFailure: false);
+
+        Assert.False(string.IsNullOrWhiteSpace(plan.SvchostExePath));
+        Assert.EndsWith(Path.Combine("System32", "svchost.exe"), plan.SvchostExePath!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SysWOW64", plan.SvchostExePath!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task MainViewModel_AllowFirewallEssentialsAsync_WhenUacCancelled_DoesNotShutdownApp()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12d-uac-cancel-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient($"nonexistent-fw-{Guid.NewGuid():N}", "Test12d", "4.0.0"),
+                new InMemoryDiagnosticSink());
+            await coord.SaveDraftAsync(PolicyDocument.CreateEmpty() with { ProtectionMode = FirewallProtectionMode.Normal }, "init", CancellationToken.None);
+
+            var lifecycle = new FakeLifecycleOps { IsAdministrator = false, RestartAsAdminResult = false };
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, lifecycle, skipStartupSideEffects: true);
+
+            try
+            {
+                await vm.FirewallMonitorVm.ExecuteAllowEssentialsSafeAsync();
+                Assert.True(vm.IsConfirmModalVisible);
+
+                vm.ConfirmActionCommand.Execute(null);
+                Assert.Equal(1, lifecycle.RestartAsAdminCalls);
+                Assert.Equal(0, lifecycle.ShutdownCalls);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_AllowFirewallEssentialsAsync_InBlockAllMode_ReportsModeWarningInsteadOfFalseSuccess()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12d-blockall-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string pipeName = $"ProxyControlNext.Test.12d.BlockAll.{Guid.NewGuid():N}";
+        using var fwServer = new NamedPipeIpcServer(
+            pipeName,
+            (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId, JsonSerializer.Serialize(new FirewallApplyResultDto
+            {
+                Applied = true,
+                DryRunMode = true
+            }, IpcFraming.JsonOptions))));
+        fwServer.Start();
+
+        try
+        {
+            string proxyControlExe = Path.Combine(tempDir, "ProxyControl.exe");
+            string singBoxExe = Path.Combine(tempDir, "sing-box.exe");
+            File.WriteAllText(proxyControlExe, string.Empty);
+            File.WriteAllText(singBoxExe, string.Empty);
+
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient(pipeName, "Test12d", "4.0.0"),
+                new InMemoryDiagnosticSink());
+            await coord.SaveDraftAsync(PolicyDocument.CreateEmpty() with { ProtectionMode = FirewallProtectionMode.BlockAll }, "init", CancellationToken.None);
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps(), skipStartupSideEffects: true)
+            {
+                EssentialExecutableResolverForTest = exeName => exeName.ToLowerInvariant() switch
+                {
+                    "proxycontrol.exe" => proxyControlExe,
+                    "sing-box.exe" => singBoxExe,
+                    _ => null
+                }
+            };
+
+            var prevUiCulture = CultureInfo.CurrentUICulture;
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            try
+            {
+                await vm.FirewallMonitorVm.ExecuteAllowEssentialsSafeAsync();
+                Assert.Contains("BlockAll", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("Allowed essentials", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = prevUiCulture;
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            await fwServer.StopAsync();
+            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 
     private sealed class FakeLifecycleOps : ILifecycleSystemOperations
     {
         public bool IsAdministrator { get; set; } = true;
+        public bool RestartAsAdminResult { get; set; } = true;
         public int RestartAsAdminCalls { get; private set; }
+        public int ShutdownCalls { get; private set; }
         public int EnsureServiceCalls { get; private set; }
         public void DisableSafetyNet() { }
         public void RestoreSystemProxy() { }
@@ -655,9 +779,13 @@ public sealed class AllowEssentialsHardeningTests
         public Task RemoveTunAdaptersAsync() => Task.CompletedTask;
         public bool RestoreHostsBaselineFallback() => true;
         public System.Windows.MessageBoxResult ShowExitPrompt(string message, string title) => System.Windows.MessageBoxResult.No;
-        public void ShutdownApplication() { }
-        public void RestartAsAdmin() => RestartAsAdminCalls++;
-        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation)
+        public void ShutdownApplication() => ShutdownCalls++;
+        public bool RestartAsAdmin()
+        {
+            RestartAsAdminCalls++;
+            return RestartAsAdminResult;
+        }
+        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default)
         {
             EnsureServiceCalls++;
             return Task.FromResult("Stopped (start code 1060)");

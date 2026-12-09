@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 
@@ -19,8 +20,8 @@ internal interface ILifecycleSystemOperations
     bool RestoreHostsBaselineFallback();
     MessageBoxResult ShowExitPrompt(string message, string title);
     void ShutdownApplication();
-    void RestartAsAdmin();
-    Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation);
+    bool RestartAsAdmin();
+    Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default);
 }
 
 internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperations
@@ -123,10 +124,11 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
 
     public void ShutdownApplication() => Application.Current?.Shutdown();
 
-    public void RestartAsAdmin() => SystemProxyHelper.RestartAsAdmin();
+    public bool RestartAsAdmin() => SystemProxyHelper.TryRestartAsAdmin();
 
-    public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation)
+    public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         string serviceExe = FirewallServiceInstaller.ResolveServiceExecutablePath();
         return FirewallServiceInstaller.EnsureRunningAsync(
             new ProcessScRunner(),
