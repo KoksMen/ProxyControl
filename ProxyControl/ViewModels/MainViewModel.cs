@@ -4260,7 +4260,7 @@ namespace ProxyControl.ViewModels
                 }
 
                 var action = register ? "create" : "delete";
-                var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
+                var serviceExe = FirewallServiceInstaller.ResolveServiceExecutablePath();
                 var args = register
                     ? $"{action} ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand"
                     : $"{action} ProxyControl.Firewall.Service";
@@ -4363,7 +4363,7 @@ namespace ProxyControl.ViewModels
         {
             try
             {
-                var serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
+                var serviceExe = FirewallServiceInstaller.ResolveServiceExecutablePath();
                 var isAdmin = SystemProxyHelper.IsAdministrator();
                 var status = await FirewallServiceInstaller.EnsureRunningAsync(
                     new ProcessScRunner(),

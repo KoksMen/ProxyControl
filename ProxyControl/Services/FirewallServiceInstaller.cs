@@ -42,6 +42,21 @@ public static class FirewallServiceInstaller
     public const string ServiceName = "ProxyControl.Firewall.Service";
     public const string AdminRequiredStatus = "WFP disabled (Administrator required)";
 
+    public static string ResolveServiceExecutablePath(string? baseDirectory = null)
+    {
+        var baseDir = string.IsNullOrWhiteSpace(baseDirectory)
+            ? AppDomain.CurrentDomain.BaseDirectory
+            : baseDirectory;
+
+        var isolatedPath = Path.Combine(baseDir, "firewall-service", "ProxyControl.Firewall.Service.exe");
+        if (File.Exists(isolatedPath))
+        {
+            return isolatedPath;
+        }
+
+        return Path.Combine(baseDir, "ProxyControl.Firewall.Service.exe");
+    }
+
     public static string? ParseBinaryPathName(string qcOutput)
     {
         if (string.IsNullOrWhiteSpace(qcOutput))

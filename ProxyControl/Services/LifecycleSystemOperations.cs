@@ -45,7 +45,7 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
             await RunElevatedAsync("sc.exe", $"delete {svcName}").ConfigureAwait(false);
         }
 
-        string serviceExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ProxyControl.Firewall.Service.exe");
+        string serviceExe = FirewallServiceInstaller.ResolveServiceExecutablePath();
         if (File.Exists(serviceExe))
         {
             await RunElevatedAsync(serviceExe, "--cleanup-wfp").ConfigureAwait(false);

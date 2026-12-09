@@ -154,4 +154,27 @@ public class FirewallServiceInstallerTests
         var actual = FirewallServiceInstaller.ParseBinaryPathName(line);
         Assert.Equal(expected, actual);
     }
+
+    [Fact]
+    public void ResolveServiceExecutablePath_PrefersIsolatedFirewallServiceDirectory()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"pcn-fw-resolve-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var rootExe = Path.Combine(tempRoot, "ProxyControl.Firewall.Service.exe");
+            File.WriteAllText(rootExe, string.Empty);
+            Assert.Equal(rootExe, FirewallServiceInstaller.ResolveServiceExecutablePath(tempRoot));
+
+            var fwDir = Path.Combine(tempRoot, "firewall-service");
+            Directory.CreateDirectory(fwDir);
+            var isolatedExe = Path.Combine(fwDir, "ProxyControl.Firewall.Service.exe");
+            File.WriteAllText(isolatedExe, string.Empty);
+            Assert.Equal(isolatedExe, FirewallServiceInstaller.ResolveServiceExecutablePath(tempRoot));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
+        }
+    }
 }

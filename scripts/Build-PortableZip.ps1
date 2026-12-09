@@ -31,7 +31,6 @@ try {
     $FwStageDir = Join-Path $StageDir "firewall-service"
     New-Item -ItemType Directory -Path $FwStageDir -Force | Out-Null
     Copy-Item "$FwOutDir\*" $FwStageDir -Recurse -Force
-    Copy-Item "$FwOutDir\*" $StageDir -Recurse -Force
 
     Write-Host "Copying cores..."
     $CoresStageDir = Join-Path $StageDir "cores"
