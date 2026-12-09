@@ -4173,7 +4173,7 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private async Task AllowFirewallEssentialsAsync()
+        internal async Task AllowFirewallEssentialsAsync()
         {
             string baseDir = AppContext.BaseDirectory;
             string proxyControlExe = !string.IsNullOrWhiteSpace(Environment.ProcessPath)
@@ -4182,65 +4182,76 @@ namespace ProxyControl.ViewModels
 
             string? ResolveCoreExe(string fileName)
             {
-                string inCores = Path.Combine(baseDir, "cores", fileName);
-                if (File.Exists(inCores)) return inCores;
                 string inBase = Path.Combine(baseDir, fileName);
-                return File.Exists(inBase) ? inBase : null;
+                return File.Exists(inBase) ? inBase : ProxyControl.Network.Service.PolicyCoordinator.FindCoreExecutable(fileName);
             }
+
+            CoreEngineKind activeCore = ActiveCoreEngine;
+            string activeCoreRuleId = activeCore == CoreEngineKind.Xray ? "essential-xray" : "essential-sing-box";
+            string activeCoreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
 
             var essentialApps = new List<(string RuleId, string AppPath)>();
             if (File.Exists(proxyControlExe))
             {
                 essentialApps.Add(("essential-proxycontrol", proxyControlExe));
             }
-            if (ResolveCoreExe("sing-box.exe") is string singBoxExe)
+            if (ResolveCoreExe(activeCoreExeName) is string activeCoreExe)
             {
-                essentialApps.Add(("essential-sing-box", singBoxExe));
-            }
-            if (ResolveCoreExe("xray.exe") is string xrayExe)
-            {
-                essentialApps.Add(("essential-xray", xrayExe));
+                essentialApps.Add((activeCoreRuleId, activeCoreExe));
             }
 
-            PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync();
-            PolicyDocument baseDoc = !string.IsNullOrWhiteSpace(currentState.DraftPolicyJson)
-                ? JsonSerializer.Deserialize<PolicyDocument>(currentState.DraftPolicyJson, CoordinatorJsonOptions) ?? PolicyDocument.CreateEmpty()
-                : PolicyDocument.CreateEmpty();
-
-            var rules = baseDoc.Rules.ToList();
-            foreach (var (ruleId, appPath) in essentialApps)
+            PolicyDocument updated;
+            await _policyDraftSyncGate.WaitAsync();
+            try
             {
-                rules.RemoveAll(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase));
-                rules.Add(new PolicyRule(
-                    ruleId,
-                    RuleScopeKind.App,
-                    appPath,
-                    DestinationMatchKind.Any,
-                    "*",
-                    new RouteDecision(RouteAction.Direct, null, false)));
+                PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync();
+                string? rawPolicyJson = !string.IsNullOrWhiteSpace(currentState.DraftPolicyJson)
+                    ? currentState.DraftPolicyJson
+                    : currentState.ActivePolicyJson;
+                PolicyDocument baseDoc = !string.IsNullOrWhiteSpace(rawPolicyJson)
+                    ? JsonSerializer.Deserialize<PolicyDocument>(rawPolicyJson, CoordinatorJsonOptions) ?? PolicyDocument.CreateEmpty()
+                    : PolicyDocument.CreateEmpty();
+
+                var rules = baseDoc.Rules.ToList();
+                rules.RemoveAll(r => r.RuleId.StartsWith("essential-", StringComparison.OrdinalIgnoreCase));
+                foreach (var (ruleId, appPath) in essentialApps)
+                {
+                    rules.Add(new PolicyRule(
+                        ruleId,
+                        RuleScopeKind.App,
+                        appPath,
+                        DestinationMatchKind.Any,
+                        "*",
+                        new RouteDecision(RouteAction.Direct, null, false)));
+                }
+
+                var exceptions = new HashSet<FirewallSystemException>(
+                    baseDoc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>())
+                {
+                    FirewallSystemException.Dns,
+                    FirewallSystemException.Dhcp
+                };
+                updated = baseDoc with
+                {
+                    ActiveCore = activeCore,
+                    Rules = rules,
+                    EnabledSystemExceptions = exceptions.ToList()
+                };
+                await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                {
+                    PolicyJson = JsonSerializer.Serialize(updated, CoordinatorJsonOptions)
+                });
+                var applyResp = await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto());
+                if (!applyResp.Success && !string.IsNullOrWhiteSpace(applyResp.ErrorMessage))
+                {
+                    throw new InvalidOperationException(applyResp.ErrorMessage);
+                }
             }
-
-            var exceptions = new HashSet<FirewallSystemException>(
-                baseDoc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>())
+            finally
             {
-                FirewallSystemException.Dns,
-                FirewallSystemException.Dhcp
-            };
-            PolicyDocument updated = baseDoc with
-            {
-                Rules = rules,
-                EnabledSystemExceptions = exceptions.ToList()
-            };
+                _policyDraftSyncGate.Release();
+            }
             SyncFirewallRulesToConfig(updated);
-            await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
-            {
-                PolicyJson = JsonSerializer.Serialize(updated, CoordinatorJsonOptions)
-            });
-            var applyResp = await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto());
-            if (!applyResp.Success && !string.IsNullOrWhiteSpace(applyResp.ErrorMessage))
-            {
-                throw new InvalidOperationException(applyResp.ErrorMessage);
-            }
         }
 
         private async Task EnsureFirewallServiceRunningAsync()
@@ -6663,8 +6674,11 @@ namespace ProxyControl.ViewModels
             Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
         };
 
+        private readonly SemaphoreSlim _policyDraftSyncGate = new(1, 1);
+
         private async Task SyncUiPolicyToCoordinatorAsync(AppConfig runtimeConfig, List<ProxyItem> proxies)
         {
+            await _policyDraftSyncGate.WaitAsync();
             try
             {
                 PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync();
@@ -6682,6 +6696,10 @@ namespace ProxyControl.ViewModels
             catch (Exception ex)
             {
                 AppLoggerService.Instance.Warning("Coordinator", SecretSanitizer.Sanitize($"Failed to sync UI rules to coordinator: {ex.Message}"));
+            }
+            finally
+            {
+                _policyDraftSyncGate.Release();
             }
         }
 

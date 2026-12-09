@@ -205,11 +205,11 @@
                                           ItemsSource="{Binding AvailableProtectionModes}"
                                           SelectedItem="{Binding SelectedProtectionMode}" />
 
-                                <Button Content="⚡ Allow Essentials (DNS, DHCP, Cores, ProxyControl)"
+                                <Button Content="⚡ Allow Essentials (DNS, DHCP, Active Core, ProxyControl)"
                                         Style="{StaticResource ActionButtonStyle}"
                                         Command="{Binding AllowEssentialsCommand}"
                                         Margin="0,0,12,0"
-                                        ToolTip="Разрешить только базовые системные исключения (DNS, DHCP) и ядра (ProxyControl.exe, sing-box.exe, xray.exe)" />
+                                        ToolTip="Разрешить только базовые системные исключения (DNS, DHCP), ProxyControl.exe и текущее активное сетевое ядро" />
 
                                 <ToggleButton Content="Blocked Only / Только заблокированные"
                                               Style="{StaticResource FilterToggleStyle}"

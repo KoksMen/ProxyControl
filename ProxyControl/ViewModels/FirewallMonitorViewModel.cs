@@ -480,7 +480,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     public ICommand AllowLanOnlyCommand { get; }
     public ICommand AllowEssentialsCommand { get; }
 
-    private async Task ExecuteAllowEssentialsSafeAsync()
+    internal async Task ExecuteAllowEssentialsSafeAsync()
     {
         try
         {
@@ -488,7 +488,12 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             {
                 await _allowEssentialsCallback();
                 await LoadActiveRulesAsync();
-                LastActionStatus = "Allowed essentials: DNS, DHCP, ProxyControl.exe, sing-box.exe, xray.exe";
+                string activeCoreLabel = _allActiveRules.Any(r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase))
+                    ? "xray.exe"
+                    : (_allActiveRules.Any(r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase))
+                        ? "sing-box.exe"
+                        : "active core");
+                LastActionStatus = $"Allowed essentials: DNS, DHCP, ProxyControl.exe, {activeCoreLabel}";
             }
         }
         catch (Exception ex)

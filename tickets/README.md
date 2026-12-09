@@ -21,7 +21,7 @@
 | [10d](10d-coordinator-ui-sync-hosts-and-exit.md) | Координатор (`ApplyFirewallOnly`), синхронизация `RULES`/пресетов, `hosts` и безопасный `Exit` | `10a` | `done` |
 | [10e](10e-subscriptions-pin-secrets-and-parser.md) | Безопасность секретов, `Unpin` подписок, `Profile-Title` и парсер Xray JSON/`http`/`socks` | `10a` | `done` |
 | [10f](10f-fix-remaining-red-tests.md) | Исправление 2 оставшихся красных автотестов (`119/119` зелёных) | — | `done` |
-| [11a](11a-allow-essentials-active-core-only.md) | Закрытие обхода неактивного ядра в «Allow Essentials» | — | `ready-for-agent` |
+| [11a](11a-allow-essentials-active-core-only.md) | Закрытие обхода неактивного ядра в «Allow Essentials» | — | `done` |
 | [11b](11b-firewall-modal-real-lanonly.md) | Реальный режим `LanOnly` в модальном окне правил Firewall | — | `ready-for-agent` |
 | [11c](11c-sanitizer-json-arrays-and-error-urls.md) | Закрытие оставшихся утечек секретов (JSON-массивы и кастомные пути `3x-ui` в ошибках) | — | `ready-for-agent` |
 | [11d](11d-dns-shutdown-race-and-malformed-failclosed.md) | Защита остановки DNS-прокси и `fail-closed` для битых DNS-пакетов | — | `ready-for-agent` |

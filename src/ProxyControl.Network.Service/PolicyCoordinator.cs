@@ -1076,6 +1076,21 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         // User policy rules
         foreach (PolicyRule r in policy.Rules.Where(r => r.IsEnabled))
         {
+            if (TryGetEssentialCoreTarget(r, out CoreEngineKind essentialCore))
+            {
+                if (essentialCore != policy.ActiveCore)
+                {
+                    continue;
+                }
+
+                bool isWildcardAllow = r.Decision.Action != RouteAction.Block
+                    && (string.IsNullOrWhiteSpace(r.DestinationPattern) || r.DestinationPattern.Trim() == "*");
+                if (isWildcardAllow && (!hasDomainUpstream || policy.ProtectionMode == FirewallProtectionMode.Normal))
+                {
+                    continue;
+                }
+            }
+
             if (r.ScopeKind == RuleScopeKind.Group)
             {
                 if (string.IsNullOrWhiteSpace(r.ScopeId)) continue;
@@ -1098,7 +1113,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
 
             string? scopeAppPath = r.ScopeKind == RuleScopeKind.App
-                ? (ResolveEssentialAppPath(r.RuleId, resolvedProxyControlExe, activeCoreExePath)
+                ? (ResolveEssentialAppPath(r.RuleId, policy.ActiveCore, resolvedProxyControlExe, activeCoreExePath)
                     ?? ResolveRuleAppPath(r.ScopeId, policy))
                 : r.ScopeId;
 
@@ -1430,8 +1445,47 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             defaultProfileId);
     }
 
+    private static bool TryGetEssentialCoreTarget(PolicyRule rule, out CoreEngineKind targetCore)
+    {
+        if (!string.IsNullOrWhiteSpace(rule.RuleId)
+            && rule.RuleId.StartsWith("essential-", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(rule.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase))
+            {
+                targetCore = CoreEngineKind.SingBox;
+                return true;
+            }
+
+            if (string.Equals(rule.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase))
+            {
+                targetCore = CoreEngineKind.Xray;
+                return true;
+            }
+
+            if (rule.ScopeKind == RuleScopeKind.App && !string.IsNullOrWhiteSpace(rule.ScopeId))
+            {
+                string fileName = Path.GetFileName(rule.ScopeId.Trim());
+                if (string.Equals(fileName, "sing-box.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetCore = CoreEngineKind.SingBox;
+                    return true;
+                }
+
+                if (string.Equals(fileName, "xray.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetCore = CoreEngineKind.Xray;
+                    return true;
+                }
+            }
+        }
+
+        targetCore = default;
+        return false;
+    }
+
     private static string? ResolveEssentialAppPath(
         string ruleId,
+        CoreEngineKind activeCore,
         string? resolvedProxyControlExe,
         string? activeCoreExePath)
     {
@@ -1444,6 +1498,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         if (string.Equals(ruleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase))
         {
+            if (activeCore != CoreEngineKind.SingBox)
+            {
+                return null;
+            }
+
             if (!string.IsNullOrWhiteSpace(activeCoreExePath)
                 && Path.IsPathRooted(activeCoreExePath)
                 && string.Equals(Path.GetFileName(activeCoreExePath), "sing-box.exe", StringComparison.OrdinalIgnoreCase))
@@ -1456,6 +1515,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         if (string.Equals(ruleId, "essential-xray", StringComparison.OrdinalIgnoreCase))
         {
+            if (activeCore != CoreEngineKind.Xray)
+            {
+                return null;
+            }
+
             if (!string.IsNullOrWhiteSpace(activeCoreExePath)
                 && Path.IsPathRooted(activeCoreExePath)
                 && string.Equals(Path.GetFileName(activeCoreExePath), "xray.exe", StringComparison.OrdinalIgnoreCase))
@@ -1469,7 +1533,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         return null;
     }
 
-    private static string? FindCoreExecutable(string exeName)
+    public static string? FindCoreExecutable(string exeName)
     {
         string baseDir = AppContext.BaseDirectory;
         string direct = Path.Combine(baseDir, "cores", exeName);

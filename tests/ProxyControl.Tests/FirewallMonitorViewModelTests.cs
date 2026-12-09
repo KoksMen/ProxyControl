@@ -406,4 +406,27 @@ public sealed class FirewallMonitorViewModelTests
         Assert.Contains(vm.FilteredEvents, e => e.Id == "proxy-1004");
         Assert.Contains(vm.FilteredEvents, e => e.Id == "wfp-bg-1");
     }
+
+    [Fact]
+    public async Task ExecuteAllowEssentialsSafeAsync_ReportsOnlyActiveCoreInStatus()
+    {
+        var applier = new FakeRuleApplier();
+        applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "essential-proxycontrol", Scope = "ProxyControl.exe", Pattern = "*", Action = "Direct", IsEnabled = true });
+        applier.RulesToReturn.Add(new ActiveRuleItem { RuleId = "essential-xray", Scope = "xray.exe", Pattern = "*", Action = "Direct", IsEnabled = true });
+
+        bool callbackInvoked = false;
+        var vm = new FirewallMonitorViewModel(
+            applier,
+            allowEssentialsCallback: () =>
+            {
+                callbackInvoked = true;
+                return Task.CompletedTask;
+            });
+
+        await vm.ExecuteAllowEssentialsSafeAsync();
+
+        Assert.True(callbackInvoked);
+        Assert.Contains("xray.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("sing-box.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+    }
 }

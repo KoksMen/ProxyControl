@@ -707,4 +707,112 @@ public sealed class RulesSyncAndLifecycleTests
             catch (UnauthorizedAccessException) { }
         }
     }
+
+    [Fact]
+    public async Task MainViewModel_AllowFirewallEssentialsAsync_AddsOnlyActiveCore_RemovesStaleInactiveCore_AndKeepsIpUpstreamNarrow()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-essentials-ui-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var ipProfile = new ProxyProfile("p-ip", "IpServer", ProfileProtocol.VLess, "203.0.113.10", 443, IsEnabled: true);
+            var staleDoc = PolicyDocument.CreateEmpty() with
+            {
+                ProtectionMode = FirewallProtectionMode.Normal,
+                ActiveCore = CoreEngineKind.SingBox,
+                Profiles = new[] { ipProfile },
+                Rules = new[]
+                {
+                    new PolicyRule("essential-sing-box", RuleScopeKind.App, @"C:\stale\sing-box.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
+                    new PolicyRule("essential-xray", RuleScopeKind.App, @"C:\stale\xray.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
+                }
+            };
+
+            var coord = new StubNetworkCoordinator(staleDoc);
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            settingsSvc.Save(new AppSettings
+            {
+                Config = new AppConfig
+                {
+                    FirewallRules = new List<SavedFirewallRule>
+                    {
+                        new() { RuleId = "essential-sing-box", ScopeKind = "App", ScopeId = @"C:\stale\sing-box.exe", MatchKind = "Any", DestinationPattern = "*", Action = "Direct", IsEnabled = true },
+                        new() { RuleId = "essential-xray", ScopeKind = "App", ScopeId = @"C:\stale\xray.exe", MatchKind = "Any", DestinationPattern = "*", Action = "Direct", IsEnabled = true }
+                    }
+                }
+            });
+
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
+            try
+            {
+                vm.ActiveCoreEngine = CoreEngineKind.SingBox;
+                await vm.AllowFirewallEssentialsAsync();
+
+                Assert.Equal(1, coord.ApplyFirewallOnlyCalls);
+                Assert.NotNull(coord.CurrentDoc.EnabledSystemExceptions);
+                Assert.Contains(FirewallSystemException.Dns, coord.CurrentDoc.EnabledSystemExceptions!);
+                Assert.Contains(FirewallSystemException.Dhcp, coord.CurrentDoc.EnabledSystemExceptions!);
+                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, "essential-proxycontrol", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
+
+                Assert.True(vm.SaveSettingsCore());
+                var savedRules1 = settingsSvc.Load().Config.FirewallRules;
+                Assert.Contains(savedRules1, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(savedRules1, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
+
+                // Compiled WFP plan keeps sing-box narrow (203.0.113.10:443 only) and blocks xray completely
+                FirewallPlanDto plan1 = PolicyCoordinator.CompileFirewallPlan(coord.CurrentDoc, simulateFailure: false);
+                WfpCompiledPlan compiled1 = WfpFilterPlanCompiler.Compile(plan1, fileExists: _ => true);
+                Assert.DoesNotContain(compiled1.Filters, f =>
+                    f.Action == FirewallRuleAction.Allow
+                    && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(compiled1.Filters, f =>
+                    f.Action == FirewallRuleAction.Allow
+                    && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase)
+                    && f.RemoteAddress == "203.0.113.10"
+                    && f.RemotePort == 443);
+                Assert.DoesNotContain(compiled1.Filters, f =>
+                    f.Action == FirewallRuleAction.Allow
+                    && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase)
+                    && f.RemoteAddress == null);
+
+                // Switch active core to Xray and invoke Allow Essentials again
+                vm.ActiveCoreEngine = CoreEngineKind.Xray;
+                await vm.AllowFirewallEssentialsAsync();
+
+                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
+
+                Assert.True(vm.SaveSettingsCore());
+                var savedRules2 = settingsSvc.Load().Config.FirewallRules;
+                Assert.Contains(savedRules2, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(savedRules2, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
+
+                FirewallPlanDto plan2 = PolicyCoordinator.CompileFirewallPlan(coord.CurrentDoc, simulateFailure: false);
+                WfpCompiledPlan compiled2 = WfpFilterPlanCompiler.Compile(plan2, fileExists: _ => true);
+                Assert.DoesNotContain(compiled2.Filters, f =>
+                    f.Action == FirewallRuleAction.Allow
+                    && string.Equals(Path.GetFileName(f.AppPath), "sing-box.exe", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(compiled2.Filters, f =>
+                    f.Action == FirewallRuleAction.Allow
+                    && string.Equals(Path.GetFileName(f.AppPath), "xray.exe", StringComparison.OrdinalIgnoreCase)
+                    && f.RemoteAddress == "203.0.113.10"
+                    && f.RemotePort == 443);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
 }
