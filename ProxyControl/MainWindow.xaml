@@ -4470,42 +4470,128 @@
                                                 </StackPanel>
                                             </StackPanel>
 
-                                            <Grid Margin="0,0,0,10">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Margin="0,0,0,12">
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                                        <TextBlock
+                                                            Foreground="{DynamicResource ForegroundBrush}"
+                                                            Text="{DynamicResource Loc_Settings_HostsProtection}" />
+                                                        <TextBlock
+                                                            Margin="0,2,0,0"
+                                                            FontSize="10.5"
+                                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                            Text="{Binding HostsStatusText}"
+                                                            TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <WrapPanel
+                                                        Grid.Column="1"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Center"
+                                                        Orientation="Horizontal">
+                                                        <ComboBox
+                                                            Width="140"
+                                                            Margin="0,2,8,2"
+                                                            ItemsSource="{Binding HostsPolicies}"
+                                                            SelectedItem="{Binding SelectedHostsPolicy}" />
+                                                        <Button
+                                                            Margin="0,2,8,2"
+                                                            Padding="8,4"
+                                                            Command="{Binding RefreshHostsStatusCommand}"
+                                                            Content="{DynamicResource Loc_Settings_HostsRefresh}" />
+                                                        <Button
+                                                            Margin="0,2,8,2"
+                                                            Padding="8,4"
+                                                            Command="{Binding TemporaryUnlockHostsCommand}"
+                                                            Content="{DynamicResource Loc_Settings_HostsUnlock}"
+                                                            IsEnabled="{Binding CanTemporaryUnlockHosts}" />
+                                                        <Button
+                                                            Margin="0,2,8,2"
+                                                            Padding="8,4"
+                                                            Command="{Binding RelockHostsCommand}"
+                                                            Content="{DynamicResource Loc_Settings_HostsRelock}"
+                                                            IsEnabled="{Binding CanRelockHosts}" />
+                                                        <Button
+                                                            Margin="0,2,8,2"
+                                                            Padding="8,4"
+                                                            Command="{Binding ApproveHostsBaselineCommand}"
+                                                            Content="{DynamicResource Loc_Settings_HostsApprove}" />
+                                                        <Button
+                                                            Margin="0,2,0,2"
+                                                            Padding="8,4"
+                                                            Command="{Binding RestoreHostsBaselineCommand}"
+                                                            Content="{DynamicResource Loc_Settings_HostsRestore}" />
+                                                    </WrapPanel>
+                                                </Grid>
+
+                                                <Border
+                                                    Margin="0,0,0,8"
+                                                    Padding="10,6"
+                                                    Background="#451A1A"
+                                                    BorderBrush="#EF4444"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Visibility="{Binding HostsHasConflict, Converter={StaticResource BoolToVis}}">
                                                     <TextBlock
-                                                        Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="{DynamicResource Loc_Settings_HostsProtection}" />
-                                                    <TextBlock
-                                                        FontSize="10"
-                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                        Text="{Binding HostsStatusText}" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                                    <ComboBox
-                                                        Width="140"
-                                                        Margin="0,0,8,0"
-                                                        ItemsSource="{Binding HostsPolicies}"
-                                                        SelectedItem="{Binding SelectedHostsPolicy}" />
-                                                    <Button
-                                                        Margin="0,0,8,0"
-                                                        Padding="8,4"
-                                                        Command="{Binding RefreshHostsStatusCommand}"
-                                                        Content="{DynamicResource Loc_Settings_HostsRefresh}" />
-                                                    <Button
-                                                        Margin="0,0,8,0"
-                                                        Padding="8,4"
-                                                        Command="{Binding ApproveHostsBaselineCommand}"
-                                                        Content="{DynamicResource Loc_Settings_HostsApprove}" />
-                                                    <Button
-                                                        Padding="8,4"
-                                                        Command="{Binding RestoreHostsBaselineCommand}"
-                                                        Content="{DynamicResource Loc_Settings_HostsRestore}" />
-                                                </StackPanel>
-                                            </Grid>
+                                                        FontSize="11"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="#FCA5A5"
+                                                        Text="{Binding HostsConflictText}"
+                                                        TextWrapping="Wrap" />
+                                                </Border>
+
+                                                <Border
+                                                    Padding="10,8"
+                                                    Background="{DynamicResource SurfaceDarkBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Visibility="{Binding HasHostsHistory, Converter={StaticResource BoolToVis}}">
+                                                    <StackPanel>
+                                                        <TextBlock
+                                                            Margin="0,0,0,4"
+                                                            FontSize="10.5"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                            Text="{DynamicResource Loc_Settings_HostsHistory}" />
+                                                        <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                                                            <ItemsControl ItemsSource="{Binding HostsHistory}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Grid Margin="0,2">
+                                                                            <Grid.ColumnDefinitions>
+                                                                                <ColumnDefinition Width="58" />
+                                                                                <ColumnDefinition Width="125" />
+                                                                                <ColumnDefinition Width="*" />
+                                                                            </Grid.ColumnDefinitions>
+                                                                            <TextBlock
+                                                                                FontSize="10"
+                                                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                                                Text="{Binding TimeText}" />
+                                                                            <TextBlock
+                                                                                Grid.Column="1"
+                                                                                FontSize="10"
+                                                                                FontWeight="SemiBold"
+                                                                                Foreground="{DynamicResource ForegroundBrush}"
+                                                                                Text="{Binding Action}"
+                                                                                TextTrimming="CharacterEllipsis" />
+                                                                            <TextBlock
+                                                                                Grid.Column="2"
+                                                                                FontSize="10"
+                                                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                                                Text="{Binding Details}"
+                                                                                TextWrapping="Wrap" />
+                                                                        </Grid>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </ScrollViewer>
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
 
                                             <Grid Margin="0,0,0,10">
                                                 <Grid.ColumnDefinitions>

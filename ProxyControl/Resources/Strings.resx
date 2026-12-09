@@ -213,4 +213,27 @@ Cancel = Stay running</value></data>
   <data name="Fw_RuleDirectionUpdateFailedFormat" xml:space="preserve"><value>Failed to update rule direction: {0}</value></data>
   <data name="MainVm_FirewallRuleErrorTitle" xml:space="preserve"><value>Firewall Rule Error</value></data>
   <data name="Modal_LanOnlyInvalidHostMessage" xml:space="preserve"><value>LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain.</value></data>
+  <data name="Loc_Settings_HostsUnlock" xml:space="preserve"><value>Temp Unlock</value></data>
+  <data name="Loc_Settings_HostsRelock" xml:space="preserve"><value>Relock</value></data>
+  <data name="Loc_Settings_HostsHistory" xml:space="preserve"><value>Hosts Protection History</value></data>
+  <data name="Loc_Settings_HostsConflictWarning" xml:space="preserve"><value>External hosts conflict detected — check history or restore baseline.</value></data>
+  <data name="Hosts_StateLocked" xml:space="preserve"><value>Locked</value></data>
+  <data name="Hosts_StateTempUnlocked" xml:space="preserve"><value>Temporarily Unlocked</value></data>
+  <data name="Hosts_StateUnlocked" xml:space="preserve"><value>Unlocked</value></data>
+  <data name="Hosts_StateUnavailable" xml:space="preserve"><value>Unavailable (Firewall.Service stopped)</value></data>
+  <data name="Hosts_BaselineMatches" xml:space="preserve"><value>Matches baseline</value></data>
+  <data name="Hosts_BaselineModified" xml:space="preserve"><value>Modified</value></data>
+  <data name="Hosts_BaselineMissing" xml:space="preserve"><value>No baseline</value></data>
+  <data name="Hosts_ConflictTag" xml:space="preserve"><value>Conflict</value></data>
+  <data name="Hosts_ToastTitle" xml:space="preserve"><value>Hosts Protection</value></data>
+  <data name="Hosts_ToastApproved" xml:space="preserve"><value>Baseline approved and hosts locked.</value></data>
+  <data name="Hosts_ToastApprovedNotifyOnly" xml:space="preserve"><value>Baseline approved (Notify Only mode).</value></data>
+  <data name="Hosts_ToastRestored" xml:space="preserve"><value>Hosts file restored from baseline.</value></data>
+  <data name="Hosts_ToastUnlocked" xml:space="preserve"><value>Hosts temporarily unlocked for editing.</value></data>
+  <data name="Hosts_ToastRelocked" xml:space="preserve"><value>Hosts protection re-locked.</value></data>
+  <data name="Hosts_ToastPolicyFormat" xml:space="preserve"><value>Hosts protection policy: {0}</value></data>
+  <data name="Hosts_ToastExternalDetected" xml:space="preserve"><value>External modification of hosts file detected.</value></data>
+  <data name="Hosts_ToastConflict" xml:space="preserve"><value>External hosts conflict detected!</value></data>
+  <data name="Hosts_ToastAutoRestored" xml:space="preserve"><value>Unauthorized hosts change was automatically restored.</value></data>
+  <data name="Hosts_ToastErrorFormat" xml:space="preserve"><value>Hosts operation failed: {0}</value></data>
 </root>

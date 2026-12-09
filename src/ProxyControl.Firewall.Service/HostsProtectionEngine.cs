@@ -9,16 +9,19 @@ using ProxyControl.Contracts;
 namespace ProxyControl.Firewall.Service;
 
 /// <summary>
-/// PCN-090 Hosts protection engine:
+/// PCN-090 / 12e TinyWall-style Hosts protection engine:
 /// - Explicit user-approved baseline with SHA-256 hash and immutable backup.
-/// - Real FileSystemWatcher monitoring while the service runs (with Error recovery).
-/// - Selectable policy: NotifyOnly or RestoreBaseline (persisted in stateDirectory, atomic temp + File.Replace with retry).
-/// - Tracks modification history, reparse-point safety, and rapid external writer conflicts.
+/// - Hard OS-level write/delete/rename lock via FileShare.Read handle when active.
+/// - Startup SHA-256 verification and automatic baseline restore before acquiring lock.
+/// - Temporary unlock / relock lifecycle for legitimate edits and baseline re-approval.
+/// - Real FileSystemWatcher monitoring with Error recovery, reparse-point safety, and conflict tracking.
 /// </summary>
 public sealed class HostsProtectionEngine : IDisposable
 {
     private const int ReplaceMaxAttempts = 5;
     private const int ReplaceRetryDelayMs = 50;
+    private const int LockAcquireMaxAttempts = 3;
+    private const int LockAcquireRetryDelayMs = 30;
 
     private readonly string _hostsFilePath;
     private readonly string _baselineBackupPath;
@@ -26,8 +29,11 @@ public sealed class HostsProtectionEngine : IDisposable
     private readonly object _sync = new object();
     private readonly List<HostsChangeRecordDto> _history = new List<HostsChangeRecordDto>();
     private FileSystemWatcher? _watcher;
+    private FileStream? _hostsLockStream;
+    private FileStream? _baselineLockStream;
     private string _baselineSha256 = string.Empty;
     private HostsProtectionPolicy _policy = HostsProtectionPolicy.NotifyOnly;
+    private bool _isTemporarilyUnlocked;
     private bool _externalConflictDetected;
     private int _recentExternalWrites;
     private DateTimeOffset _lastExternalWriteUtc = DateTimeOffset.MinValue;
@@ -64,20 +70,27 @@ public sealed class HostsProtectionEngine : IDisposable
 
     public void StartMonitoring()
     {
-        bool created = false;
         lock (_sync)
         {
             if (_disposed) return;
+
             if (_watcher == null)
             {
                 CreateWatcherLocked();
-                created = _watcher != null;
             }
-        }
 
-        if (created)
-        {
-            CheckAndEnforce();
+            try
+            {
+                // Verify SHA-256 and restore baseline if needed BEFORE acquiring FileShare.Read lock.
+                CheckAndEnforceLocked();
+            }
+            catch (Exception ex)
+            {
+                _externalConflictDetected = true;
+                RecordHistory("Error", $"Startup hosts verification failed: {ex.Message}");
+            }
+
+            EnsureLockStateLocked();
         }
     }
 
@@ -104,23 +117,30 @@ public sealed class HostsProtectionEngine : IDisposable
     {
         lock (_sync)
         {
-            string currentSha = ComputeSha256Safe(_hostsFilePath);
-            bool hasBaseline = !string.IsNullOrEmpty(_baselineSha256) && File.Exists(_baselineBackupPath);
-            bool matches = hasBaseline && string.Equals(currentSha, _baselineSha256, StringComparison.OrdinalIgnoreCase);
-
-            return new HostsStatusDto
-            {
-                HostsFilePath = _hostsFilePath,
-                HasApprovedBaseline = hasBaseline,
-                BaselineSha256 = _baselineSha256,
-                CurrentSha256 = currentSha,
-                MatchesBaseline = matches,
-                Policy = _policy,
-                MonitoringActive = _watcher != null && _watcher.EnableRaisingEvents,
-                ExternalConflictDetected = _externalConflictDetected,
-                History = new List<HostsChangeRecordDto>(_history)
-            };
+            return GetStatusLocked();
         }
+    }
+
+    private HostsStatusDto GetStatusLocked()
+    {
+        string currentSha = ComputeSha256SafeLocked(_hostsFilePath);
+        bool hasBaseline = !string.IsNullOrEmpty(_baselineSha256) && File.Exists(_baselineBackupPath);
+        bool matches = hasBaseline && string.Equals(currentSha, _baselineSha256, StringComparison.OrdinalIgnoreCase);
+
+        return new HostsStatusDto
+        {
+            HostsFilePath = _hostsFilePath,
+            HasApprovedBaseline = hasBaseline,
+            BaselineSha256 = _baselineSha256,
+            CurrentSha256 = currentSha,
+            MatchesBaseline = matches,
+            Policy = _policy,
+            MonitoringActive = _watcher != null && _watcher.EnableRaisingEvents,
+            IsLocked = _hostsLockStream != null,
+            IsTemporarilyUnlocked = _isTemporarilyUnlocked,
+            ExternalConflictDetected = _externalConflictDetected,
+            History = new List<HostsChangeRecordDto>(_history)
+        };
     }
 
     public HostsStatusDto ApproveBaseline()
@@ -142,19 +162,27 @@ public sealed class HostsProtectionEngine : IDisposable
                 throw new InvalidOperationException("Hosts baseline backup is a reparse point / symbolic link; refusing overwrite.");
             }
 
+            ReleaseBaselineLockLocked();
+
             string tmp = _baselineBackupPath + ".tmp";
-            File.Copy(_hostsFilePath, tmp, overwrite: true);
+            CopyHostsToTempLocked(tmp);
             AtomicMoveOrReplace(tmp, _baselineBackupPath, null);
 
-            _baselineSha256 = ComputeSha256Safe(_baselineBackupPath);
+            _baselineSha256 = ComputeSha256SafeLocked(_baselineBackupPath);
             _lastObservedSha256 = _baselineSha256;
             _externalConflictDetected = false;
             _recentExternalWrites = 0;
+            _isTemporarilyUnlocked = false;
             RecordHistory("BaselineApproved", $"Approved hosts baseline (SHA-256: {_baselineSha256.Substring(0, Math.Min(12, _baselineSha256.Length))}...).");
-        }
 
-        StartMonitoring();
-        return GetStatus();
+            if (!_disposed && _watcher == null)
+            {
+                CreateWatcherLocked();
+            }
+
+            EnsureLockStateLocked();
+            return GetStatusLocked();
+        }
     }
 
     public HostsStatusDto SetPolicy(HostsProtectionPolicy policy)
@@ -164,84 +192,169 @@ public sealed class HostsProtectionEngine : IDisposable
             _policy = policy;
             SavePersistedPolicy(_policyFilePath, policy);
             RecordHistory("PolicyChanged", $"Hosts protection policy set to '{_policy}'.");
-        }
 
-        if (policy == HostsProtectionPolicy.RestoreBaseline)
-        {
-            CheckAndEnforce();
-        }
+            if (policy == HostsProtectionPolicy.RestoreBaseline)
+            {
+                _isTemporarilyUnlocked = false;
+                try
+                {
+                    CheckAndEnforceLocked();
+                }
+                catch (Exception ex)
+                {
+                    _externalConflictDetected = true;
+                    RecordHistory("Error", $"Failed to enforce baseline on policy switch: {ex.Message}");
+                    EnsureLockStateLocked();
+                    throw;
+                }
+            }
 
-        return GetStatus();
+            EnsureLockStateLocked();
+            return GetStatusLocked();
+        }
     }
 
     public HostsStatusDto RestoreBaseline()
     {
         lock (_sync)
         {
-            RestoreBaselineLocked("ManualRestore");
-        }
+            _isTemporarilyUnlocked = false;
+            try
+            {
+                RestoreBaselineLocked("ManualRestore");
+            }
+            finally
+            {
+                EnsureLockStateLocked();
+            }
 
-        return GetStatus();
+            return GetStatusLocked();
+        }
+    }
+
+    public HostsStatusDto TemporaryUnlock()
+    {
+        lock (_sync)
+        {
+            _isTemporarilyUnlocked = true;
+            ReleaseHostsLockLocked();
+            RecordHistory("TemporarilyUnlocked", "Hosts file temporarily unlocked for editing.");
+            return GetStatusLocked();
+        }
+    }
+
+    public HostsStatusDto Relock()
+    {
+        lock (_sync)
+        {
+            _isTemporarilyUnlocked = false;
+            RecordHistory("Relocked", "Hosts file protection re-locked.");
+
+            if (_policy == HostsProtectionPolicy.RestoreBaseline)
+            {
+                try
+                {
+                    CheckAndEnforceLocked();
+                }
+                catch (Exception ex)
+                {
+                    _externalConflictDetected = true;
+                    RecordHistory("Error", $"Failed to enforce baseline on relock: {ex.Message}");
+                }
+            }
+
+            EnsureLockStateLocked();
+            return GetStatusLocked();
+        }
     }
 
     public void CheckAndEnforce()
     {
         lock (_sync)
         {
-            if (DateTimeOffset.UtcNow < _suppressSelfWriteUntilUtc
-                || string.IsNullOrEmpty(_baselineSha256)
-                || !File.Exists(_baselineBackupPath))
-            {
-                return;
-            }
+            CheckAndEnforceLocked();
+        }
+    }
 
-            if (IsReparsePoint(_hostsFilePath) || IsReparsePoint(_baselineBackupPath))
+    private void CheckAndEnforceLocked()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_isTemporarilyUnlocked)
+        {
+            return;
+        }
+
+        if (DateTimeOffset.UtcNow < _suppressSelfWriteUntilUtc
+            || string.IsNullOrEmpty(_baselineSha256)
+            || !File.Exists(_baselineBackupPath))
+        {
+            EnsureLockStateLocked();
+            return;
+        }
+
+        if (IsReparsePoint(_hostsFilePath) || IsReparsePoint(_baselineBackupPath))
+        {
+            ReleaseHostsLockLocked();
+            _externalConflictDetected = true;
+            RecordHistory("SecurityBlocked", "Detected reparse point / symbolic link on hosts or baseline; refusing automated file replacement.");
+            return;
+        }
+
+        bool exists = File.Exists(_hostsFilePath);
+        string currentSha = exists ? ComputeSha256SafeLocked(_hostsFilePath) : "MISSING";
+        if (string.IsNullOrEmpty(currentSha))
+        {
+            _externalConflictDetected = true;
+            RecordHistory("ReadConflict", "Unable to read hosts file for SHA-256 verification due to an external lock.");
+            return;
+        }
+
+        if (string.Equals(currentSha, _baselineSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastObservedSha256 = _baselineSha256;
+            EnsureLockStateLocked();
+            return;
+        }
+
+        // Debounce duplicate FSW events for the same file state in NotifyOnly mode
+        if (_policy == HostsProtectionPolicy.NotifyOnly
+            && string.Equals(currentSha, _lastObservedSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        _lastObservedSha256 = currentSha;
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        if ((now - _lastExternalWriteUtc).TotalSeconds < 10)
+        {
+            _recentExternalWrites++;
+            if (_recentExternalWrites >= 3)
             {
                 _externalConflictDetected = true;
-                RecordHistory("SecurityBlocked", "Detected reparse point / symbolic link on hosts or baseline; refusing automated file replacement.");
-                return;
+                RecordHistory("ConflictDetected", "Repeated external writes detected; another hosts-manager may be active.");
             }
+        }
+        else
+        {
+            _recentExternalWrites = 1;
+        }
+        _lastExternalWriteUtc = now;
 
-            bool exists = File.Exists(_hostsFilePath);
-            string currentSha = exists ? ComputeSha256Safe(_hostsFilePath) : "MISSING";
-            if (string.IsNullOrEmpty(currentSha) || string.Equals(currentSha, _baselineSha256, StringComparison.OrdinalIgnoreCase))
-            {
-                _lastObservedSha256 = _baselineSha256;
-                return;
-            }
+        RecordHistory("Detected", exists
+            ? $"Hosts file modified externally (SHA-256 changed to {currentSha.Substring(0, Math.Min(12, currentSha.Length))}...)."
+            : "Hosts file was deleted externally.");
 
-            // Debounce duplicate FSW events for the same file state in NotifyOnly mode
-            if (_policy == HostsProtectionPolicy.NotifyOnly
-                && string.Equals(currentSha, _lastObservedSha256, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-            _lastObservedSha256 = currentSha;
-
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            if ((now - _lastExternalWriteUtc).TotalSeconds < 10)
-            {
-                _recentExternalWrites++;
-                if (_recentExternalWrites >= 3)
-                {
-                    _externalConflictDetected = true;
-                    RecordHistory("ConflictDetected", "Repeated external writes detected; another hosts-manager may be active.");
-                }
-            }
-            else
-            {
-                _recentExternalWrites = 1;
-            }
-            _lastExternalWriteUtc = now;
-
-            RecordHistory("Detected", exists
-                ? $"Hosts file modified externally (SHA-256 changed to {currentSha.Substring(0, Math.Min(12, currentSha.Length))}...)."
-                : "Hosts file was deleted externally.");
-
-            if (_policy == HostsProtectionPolicy.RestoreBaseline)
-            {
-                RestoreBaselineLocked("AutoRestore");
-            }
+        if (_policy == HostsProtectionPolicy.RestoreBaseline)
+        {
+            RestoreBaselineLocked("AutoRestore");
+        }
+        else
+        {
+            EnsureLockStateLocked();
         }
     }
 
@@ -289,9 +402,16 @@ public sealed class HostsProtectionEngine : IDisposable
             {
                 RecordHistory("Error", $"Failed to recreate hosts watcher: {ex.Message}");
             }
-        }
 
-        CheckAndEnforce();
+            try
+            {
+                CheckAndEnforceLocked();
+            }
+            catch (Exception ex)
+            {
+                RecordHistory("Error", $"Hosts enforcement after watcher recovery failed: {ex.Message}");
+            }
+        }
     }
 
     private void RestoreBaselineLocked(string trigger)
@@ -303,26 +423,27 @@ public sealed class HostsProtectionEngine : IDisposable
 
         if (IsReparsePoint(_baselineBackupPath) || IsReparsePoint(_hostsFilePath))
         {
+            ReleaseHostsLockLocked();
             _externalConflictDetected = true;
             RecordHistory("SecurityBlocked", "Refused hosts restore because hosts file or baseline is a reparse point / symbolic link.");
             throw new InvalidOperationException("Refusing hosts restore because target or baseline is a reparse point / symbolic link.");
         }
 
-        _suppressSelfWriteUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(400);
+        // Release active write-lock before replacing target hosts file, and re-acquire in finally.
+        ReleaseHostsLockLocked();
+        _suppressSelfWriteUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(500);
         try
         {
             string? dir = Path.GetDirectoryName(_hostsFilePath);
             if (string.IsNullOrWhiteSpace(dir)) return;
 
             string tmp = Path.Combine(dir!, $".hosts.pcn.{Guid.NewGuid():N}.tmp");
-            string backupTmp = Path.Combine(dir!, $".hosts.pcn.{Guid.NewGuid():N}.prev");
             try
             {
-                File.Copy(_baselineBackupPath, tmp, overwrite: true);
+                CopyFileToTemp(_baselineBackupPath, tmp, _baselineLockStream);
                 if (File.Exists(_hostsFilePath))
                 {
-                    ReplaceWithRetry(tmp, _hostsFilePath, backupTmp, ignoreMetadataErrors: true);
-                    if (File.Exists(backupTmp)) File.Delete(backupTmp);
+                    ReplaceWithRetry(tmp, _hostsFilePath, null, ignoreMetadataErrors: true);
                 }
                 else
                 {
@@ -335,12 +456,126 @@ public sealed class HostsProtectionEngine : IDisposable
             finally
             {
                 if (File.Exists(tmp)) { try { File.Delete(tmp); } catch { } }
-                if (File.Exists(backupTmp)) { try { File.Delete(backupTmp); } catch { } }
             }
         }
         finally
         {
-            _suppressSelfWriteUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(250);
+            _suppressSelfWriteUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(350);
+            EnsureLockStateLocked();
+        }
+    }
+
+    private bool ShouldHoldLockLocked() =>
+        !_disposed
+        && _policy == HostsProtectionPolicy.RestoreBaseline
+        && !_isTemporarilyUnlocked;
+
+    private void EnsureLockStateLocked()
+    {
+        if (ShouldHoldLockLocked())
+        {
+            AcquireHostsLockLocked();
+            AcquireBaselineLockLocked();
+        }
+        else
+        {
+            ReleaseHostsLockLocked();
+            ReleaseBaselineLockLocked();
+        }
+    }
+
+    private void AcquireHostsLockLocked()
+    {
+        if (_hostsLockStream != null || _disposed || !ShouldHoldLockLocked())
+        {
+            return;
+        }
+
+        if (!File.Exists(_hostsFilePath) || IsReparsePoint(_hostsFilePath))
+        {
+            return;
+        }
+
+        for (int attempt = 0; attempt < LockAcquireMaxAttempts; attempt++)
+        {
+            try
+            {
+                _hostsLockStream = new FileStream(_hostsFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < LockAcquireMaxAttempts - 1)
+                {
+                    Thread.Sleep(LockAcquireRetryDelayMs);
+                    continue;
+                }
+
+                _externalConflictDetected = true;
+                RecordHistory("LockConflict", $"Failed to acquire hosts lock: {ex.Message}");
+            }
+        }
+    }
+
+    private void ReleaseHostsLockLocked()
+    {
+        if (_hostsLockStream == null) return;
+        try { _hostsLockStream.Dispose(); }
+        catch { }
+        finally { _hostsLockStream = null; }
+    }
+
+    private void AcquireBaselineLockLocked()
+    {
+        if (_baselineLockStream != null || _disposed || !ShouldHoldLockLocked())
+        {
+            return;
+        }
+
+        if (!File.Exists(_baselineBackupPath) || IsReparsePoint(_baselineBackupPath))
+        {
+            return;
+        }
+
+        try
+        {
+            _baselineLockStream = new FileStream(_baselineBackupPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            RecordHistory("LockWarning", $"Failed to lock baseline backup: {ex.Message}");
+        }
+    }
+
+    private void ReleaseBaselineLockLocked()
+    {
+        if (_baselineLockStream == null) return;
+        try { _baselineLockStream.Dispose(); }
+        catch { }
+        finally { _baselineLockStream = null; }
+    }
+
+    private void CopyHostsToTempLocked(string tempPath)
+    {
+        CopyFileToTemp(_hostsFilePath, tempPath, _hostsLockStream);
+    }
+
+    private static void CopyFileToTemp(string sourcePath, string tempPath, FileStream? openReadStream)
+    {
+        if (openReadStream != null && openReadStream.CanRead)
+        {
+            openReadStream.Position = 0;
+            using (var dest = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                openReadStream.CopyTo(dest);
+            }
+            return;
+        }
+
+        using (var src = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var dest = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            src.CopyTo(dest);
         }
     }
 
@@ -375,6 +610,23 @@ public sealed class HostsProtectionEngine : IDisposable
         }
     }
 
+    private static void ClearReadOnlyIfPresent(string path)
+    {
+        if (!File.Exists(path)) return;
+        try
+        {
+            FileAttributes attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.ReadOnly) != 0)
+            {
+                File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort clear before replacement attempt
+        }
+    }
+
     private static void ReplaceWithRetry(
         string sourceFileName,
         string destinationFileName,
@@ -385,12 +637,24 @@ public sealed class HostsProtectionEngine : IDisposable
         {
             try
             {
+                ClearReadOnlyIfPresent(destinationFileName);
                 File.Replace(sourceFileName, destinationFileName, destinationBackupFileName, ignoreMetadataErrors);
                 return;
             }
-            catch (IOException) when (attempt < ReplaceMaxAttempts - 1)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Thread.Sleep(ReplaceRetryDelayMs);
+                if (attempt < ReplaceMaxAttempts - 1)
+                {
+                    Thread.Sleep(ReplaceRetryDelayMs);
+                    continue;
+                }
+
+                // Final attempt fallback: when File.Replace cannot rename/delete destination
+                // (e.g., an external reader holds FileShare.ReadWrite without FileShare.Delete),
+                // overwrite contents directly via File.Copy.
+                ClearReadOnlyIfPresent(destinationFileName);
+                File.Copy(sourceFileName, destinationFileName, overwrite: true);
+                return;
             }
         }
     }
@@ -446,23 +710,54 @@ public sealed class HostsProtectionEngine : IDisposable
         }
     }
 
+    private string ComputeSha256SafeLocked(string path)
+    {
+        if (string.Equals(path, _hostsFilePath, StringComparison.OrdinalIgnoreCase)
+            && _hostsLockStream != null
+            && _hostsLockStream.CanRead)
+        {
+            return ComputeSha256FromStream(_hostsLockStream);
+        }
+
+        if (string.Equals(path, _baselineBackupPath, StringComparison.OrdinalIgnoreCase)
+            && _baselineLockStream != null
+            && _baselineLockStream.CanRead)
+        {
+            return ComputeSha256FromStream(_baselineLockStream);
+        }
+
+        return ComputeSha256Safe(path);
+    }
+
+    private static string ComputeSha256FromStream(Stream stream)
+    {
+        stream.Position = 0;
+        using (var sha = SHA256.Create())
+        {
+            byte[] hash = sha.ComputeHash(stream);
+            return BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
+        }
+    }
+
     private static string ComputeSha256Safe(string path)
     {
         if (!File.Exists(path)) return string.Empty;
-        for (int attempt = 0; attempt < 3; attempt++)
+        for (int attempt = 0; attempt < 5; attempt++)
         {
             try
             {
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var sha = SHA256.Create())
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 {
-                    byte[] hash = sha.ComputeHash(fs);
-                    return BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
+                    return ComputeSha256FromStream(fs);
                 }
             }
-            catch (IOException)
+            catch (IOException) when (attempt < 4)
             {
                 Thread.Sleep(30);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return string.Empty;
             }
         }
         return string.Empty;
@@ -480,6 +775,8 @@ public sealed class HostsProtectionEngine : IDisposable
                 _watcher.Dispose();
                 _watcher = null;
             }
+            ReleaseHostsLockLocked();
+            ReleaseBaselineLockLocked();
         }
     }
 }

@@ -213,4 +213,27 @@
   <data name="Fw_RuleDirectionUpdateFailedFormat" xml:space="preserve"><value>Не удалось изменить направление правила: {0}</value></data>
   <data name="MainVm_FirewallRuleErrorTitle" xml:space="preserve"><value>Ошибка правила фаервола</value></data>
   <data name="Modal_LanOnlyInvalidHostMessage" xml:space="preserve"><value>Правило LAN-only не может указывать на публичный IP или слишком широкую подсеть. Укажите '*', локальный IP/CIDR или локальный домен.</value></data>
+  <data name="Loc_Settings_HostsUnlock" xml:space="preserve"><value>Разблокировать</value></data>
+  <data name="Loc_Settings_HostsRelock" xml:space="preserve"><value>Заблокировать</value></data>
+  <data name="Loc_Settings_HostsHistory" xml:space="preserve"><value>История защиты hosts</value></data>
+  <data name="Loc_Settings_HostsConflictWarning" xml:space="preserve"><value>Обнаружен внешний конфликт файла hosts — проверьте историю или откатите эталон.</value></data>
+  <data name="Hosts_StateLocked" xml:space="preserve"><value>Заблокирован</value></data>
+  <data name="Hosts_StateTempUnlocked" xml:space="preserve"><value>Временно разблокирован</value></data>
+  <data name="Hosts_StateUnlocked" xml:space="preserve"><value>Разблокирован</value></data>
+  <data name="Hosts_StateUnavailable" xml:space="preserve"><value>Недоступно (Firewall.Service не запущен)</value></data>
+  <data name="Hosts_BaselineMatches" xml:space="preserve"><value>Совпадает с эталоном</value></data>
+  <data name="Hosts_BaselineModified" xml:space="preserve"><value>Изменён</value></data>
+  <data name="Hosts_BaselineMissing" xml:space="preserve"><value>Эталон не утверждён</value></data>
+  <data name="Hosts_ConflictTag" xml:space="preserve"><value>Конфликт</value></data>
+  <data name="Hosts_ToastTitle" xml:space="preserve"><value>Защита hosts</value></data>
+  <data name="Hosts_ToastApproved" xml:space="preserve"><value>Эталон утверждён, файл hosts заблокирован.</value></data>
+  <data name="Hosts_ToastApprovedNotifyOnly" xml:space="preserve"><value>Эталон утверждён (режим «Только уведомлять»).</value></data>
+  <data name="Hosts_ToastRestored" xml:space="preserve"><value>Файл hosts восстановлен из эталона.</value></data>
+  <data name="Hosts_ToastUnlocked" xml:space="preserve"><value>Файл hosts временно разблокирован для редактирования.</value></data>
+  <data name="Hosts_ToastRelocked" xml:space="preserve"><value>Защита файла hosts снова заблокирована.</value></data>
+  <data name="Hosts_ToastPolicyFormat" xml:space="preserve"><value>Политика защиты hosts: {0}</value></data>
+  <data name="Hosts_ToastExternalDetected" xml:space="preserve"><value>Обнаружено внешнее изменение файла hosts.</value></data>
+  <data name="Hosts_ToastConflict" xml:space="preserve"><value>Обнаружен внешний конфликт файла hosts!</value></data>
+  <data name="Hosts_ToastAutoRestored" xml:space="preserve"><value>Несанкционированное изменение hosts автоматически откачено.</value></data>
+  <data name="Hosts_ToastErrorFormat" xml:space="preserve"><value>Ошибка операции hosts: {0}</value></data>
 </root>

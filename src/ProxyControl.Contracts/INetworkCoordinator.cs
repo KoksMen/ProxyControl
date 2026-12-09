@@ -80,4 +80,6 @@ public interface INetworkCoordinator : IDisposable
     Task<HostsStatusDto?> ApproveHostsBaselineAsync(CancellationToken cancellationToken = default);
     Task<HostsStatusDto?> SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken = default);
     Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default);
+    Task<HostsStatusDto?> TemporaryUnlockHostsAsync(CancellationToken cancellationToken = default);
+    Task<HostsStatusDto?> RelockHostsAsync(CancellationToken cancellationToken = default);
 }

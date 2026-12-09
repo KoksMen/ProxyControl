@@ -386,6 +386,8 @@ public sealed class RulesNextViewModelTests
         public Task<HostsStatusDto?> ApproveHostsBaselineAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<HostsStatusDto?> SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<HostsStatusDto?> TemporaryUnlockHostsAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<HostsStatusDto?> RelockHostsAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
         public void Dispose() { }
     }
 }

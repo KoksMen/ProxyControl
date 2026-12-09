@@ -108,6 +108,12 @@ public sealed class FirewallServiceHost : IDisposable
                 case IpcCommands.HostsRestoreBaseline:
                     response = IpcResponse.Ok(corrId, JsonSerializer.Serialize(_hostsEngine.RestoreBaseline(), IpcFraming.JsonOptions));
                     break;
+                case IpcCommands.HostsTemporaryUnlock:
+                    response = IpcResponse.Ok(corrId, JsonSerializer.Serialize(_hostsEngine.TemporaryUnlock(), IpcFraming.JsonOptions));
+                    break;
+                case IpcCommands.HostsRelock:
+                    response = IpcResponse.Ok(corrId, JsonSerializer.Serialize(_hostsEngine.Relock(), IpcFraming.JsonOptions));
+                    break;
                 default:
                     response = IpcResponse.Fail(corrId, IpcErrorCode.UnknownCommand, $"Unknown firewall command '{request.Command}'.");
                     break;

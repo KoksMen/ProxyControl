@@ -73,10 +73,23 @@ namespace ProxyControl
                 {
                     Dispatcher.Invoke(() =>
                     {
-                        vm.LatestVersion = tag;
-                        var toast = new Views.UpdateToast();
-                        toast.DataContext = vm;
-                        TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 8000);
+                        bool isAppUpdate = size > 0 ||
+                            (!string.IsNullOrWhiteSpace(url) &&
+                             (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                              url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)));
+
+                        if (isAppUpdate)
+                        {
+                            vm.LatestVersion = tag;
+                            var toast = new Views.UpdateToast();
+                            toast.DataContext = vm;
+                            TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 8000);
+                        }
+                        else
+                        {
+                            var toast = new Views.StatusToast(tag, url);
+                            TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 5000);
+                        }
                     });
                 };
             }

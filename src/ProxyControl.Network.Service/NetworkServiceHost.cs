@@ -142,7 +142,9 @@ public sealed class NetworkServiceHost : IDisposable
                 IpcCommands.HostsGetStatus or
                 IpcCommands.HostsApproveBaseline or
                 IpcCommands.HostsSetPolicy or
-                IpcCommands.HostsRestoreBaseline => await ForwardToFirewallAsync(request.Command, request.PayloadJson, corrId, cancellationToken).ConfigureAwait(false),
+                IpcCommands.HostsRestoreBaseline or
+                IpcCommands.HostsTemporaryUnlock or
+                IpcCommands.HostsRelock => await ForwardToFirewallAsync(request.Command, request.PayloadJson, corrId, cancellationToken).ConfigureAwait(false),
 
                 _ => IpcResponse.Fail(corrId, IpcErrorCode.UnknownCommand, $"Unknown command '{request.Command}'.")
             };

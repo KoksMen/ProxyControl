@@ -57,7 +57,7 @@ public class FirewallServiceInstallerTests
         Assert.Equal("Running", status);
         Assert.Equal(3, sc.Commands.Count);
         Assert.Equal("query ProxyControl.Firewall.Service", sc.Commands[0]);
-        Assert.Equal($"create ProxyControl.Firewall.Service binPath= \"\\\"{exe}\\\" --enable-wfp\" start= demand", sc.Commands[1]);
+        Assert.Equal($"create ProxyControl.Firewall.Service binPath= \"\\\"{exe}\\\" --enable-wfp\" start= auto", sc.Commands[1]);
         Assert.Equal("start ProxyControl.Firewall.Service", sc.Commands[2]);
     }
 
@@ -75,7 +75,7 @@ public class FirewallServiceInstallerTests
 
         Assert.Equal("Running", status);
         Assert.Equal(4, sc.Commands.Count);
-        Assert.Equal($"config ProxyControl.Firewall.Service binPath= \"\\\"{exe}\\\" --enable-wfp\" start= demand", sc.Commands[2]);
+        Assert.Equal($"config ProxyControl.Firewall.Service binPath= \"\\\"{exe}\\\" --enable-wfp\" start= auto", sc.Commands[2]);
         Assert.Equal("start ProxyControl.Firewall.Service", sc.Commands[3]);
     }
 
@@ -95,7 +95,7 @@ public class FirewallServiceInstallerTests
 
         Assert.Equal("Running", status);
         Assert.Contains("stop ProxyControl.Firewall.Service", sc.Commands);
-        Assert.Contains($"config ProxyControl.Firewall.Service binPath= \"\\\"{releaseExe}\\\" --enable-wfp\" start= demand", sc.Commands);
+        Assert.Contains($"config ProxyControl.Firewall.Service binPath= \"\\\"{releaseExe}\\\" --enable-wfp\" start= auto", sc.Commands);
         Assert.Contains("start ProxyControl.Firewall.Service", sc.Commands);
     }
 
@@ -171,6 +171,48 @@ public class FirewallServiceInstallerTests
             var isolatedExe = Path.Combine(fwDir, "ProxyControl.Firewall.Service.exe");
             File.WriteAllText(isolatedExe, string.Empty);
             Assert.Equal(isolatedExe, FirewallServiceInstaller.ResolveServiceExecutablePath(tempRoot));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task EnsureRunningAsync_WhenInstalledWithDemandStart_ReconfiguresToAutoStart()
+    {
+        var sc = new FakeScRunner();
+        var exe = @"D:\App\Release\ProxyControl.Firewall.Service.exe";
+        sc.Enqueue(0, "STATE              : 4  RUNNING"); // query
+        sc.Enqueue(0,
+            $"        START_TYPE         : 3   DEMAND_START\r\n" +
+            $"        BINARY_PATH_NAME   : \"{exe}\" --enable-wfp"); // qc
+        sc.Enqueue(0, ""); // stop
+        sc.Enqueue(0, "STATE              : 1  STOPPED"); // query after stop
+        sc.Enqueue(0, ""); // config
+        sc.Enqueue(0, ""); // start
+
+        var status = await FirewallServiceInstaller.EnsureRunningAsync(sc, exe, isAdmin: true, _ => true);
+
+        Assert.Equal("Running", status);
+        Assert.Contains($"config ProxyControl.Firewall.Service binPath= \"\\\"{exe}\\\" --enable-wfp\" start= auto", sc.Commands);
+    }
+
+    [Fact]
+    public void ResolveServiceExecutablePath_NormalizesRelativeAndTrailingSeparators()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"pcn-fw-norm-{Guid.NewGuid():N}");
+        var subDir = Path.Combine(tempRoot, "sub");
+        Directory.CreateDirectory(subDir);
+        try
+        {
+            var fwDir = Path.Combine(tempRoot, "firewall-service");
+            Directory.CreateDirectory(fwDir);
+            var isolatedExe = Path.Combine(fwDir, "ProxyControl.Firewall.Service.exe");
+            File.WriteAllText(isolatedExe, string.Empty);
+
+            var unnormalizedBase = Path.Combine(subDir, "..") + Path.DirectorySeparatorChar;
+            Assert.Equal(Path.GetFullPath(isolatedExe), FirewallServiceInstaller.ResolveServiceExecutablePath(unnormalizedBase));
         }
         finally
         {

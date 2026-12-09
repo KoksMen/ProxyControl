@@ -90,6 +90,12 @@ public sealed class RulePipelineBugDiagnosisTests
         public Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<HostsStatusDto?>(new HostsStatusDto());
 
+        public Task<HostsStatusDto?> TemporaryUnlockHostsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<HostsStatusDto?>(new HostsStatusDto());
+
+        public Task<HostsStatusDto?> RelockHostsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<HostsStatusDto?>(new HostsStatusDto());
+
         public void Dispose() { }
 
         private PolicyStateEnvelopeDto BuildEnvelope() => new()

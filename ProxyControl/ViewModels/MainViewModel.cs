@@ -2390,6 +2390,8 @@ namespace ProxyControl.ViewModels
         public ICommand RefreshHostsStatusCommand { get; }
         public ICommand ApproveHostsBaselineCommand { get; }
         public ICommand RestoreHostsBaselineCommand { get; }
+        public ICommand TemporaryUnlockHostsCommand { get; }
+        public ICommand RelockHostsCommand { get; }
         public ICommand FullFirewallCleanupCommand { get; }
         public ICommand ClearMonitorFiltersCommand { get; }
         public ICommand OpenRuleModalCommand { get; }
@@ -2671,6 +2673,8 @@ namespace ProxyControl.ViewModels
             RefreshHostsStatusCommand = new RelayCommand(_ => _ = RefreshHostsStatusAsync());
             ApproveHostsBaselineCommand = new RelayCommand(_ => _ = ApproveHostsBaselineAsync());
             RestoreHostsBaselineCommand = new RelayCommand(_ => _ = RestoreHostsBaselineAsync());
+            TemporaryUnlockHostsCommand = new RelayCommand(_ => _ = TemporaryUnlockHostsAsync());
+            RelockHostsCommand = new RelayCommand(_ => _ = RelockHostsAsync());
             FullFirewallCleanupCommand = new RelayCommand(_ => _ = FullFirewallCleanupAsync());
             ClearMonitorFiltersCommand = new RelayCommand(_ => ClearMonitorFilters());
 
@@ -2827,6 +2831,8 @@ namespace ProxyControl.ViewModels
                     AppLoggerService.Instance.Warning("Updater", SecretSanitizer.Sanitize($"Startup update check failed: {ex.Message}"));
                 }
             });
+
+            StartHostsStatusPolling();
         }
 
         // ... Остальные методы без изменений (или скопируйте из предыдущего ответа, если нужно полное тело) ...
@@ -3650,6 +3656,7 @@ namespace ProxyControl.ViewModels
             try
             {
                 await EnsureFirewallServiceRunningAsync();
+                await InitializeHostsProtectionOnStartupAsync().ConfigureAwait(false);
                 await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
                 var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
                 await Application.Current.Dispatcher.InvokeAsync(() =>
@@ -4246,6 +4253,73 @@ namespace ProxyControl.ViewModels
             set { _hostsStatusText = value; OnPropertyChanged(); }
         }
 
+        private bool _isHostsLocked;
+        public bool IsHostsLocked
+        {
+            get => _isHostsLocked;
+            private set
+            {
+                if (_isHostsLocked == value) return;
+                _isHostsLocked = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CanTemporaryUnlockHosts));
+                OnPropertyChanged(nameof(CanRelockHosts));
+            }
+        }
+
+        private bool _isHostsTemporarilyUnlocked;
+        public bool IsHostsTemporarilyUnlocked
+        {
+            get => _isHostsTemporarilyUnlocked;
+            private set
+            {
+                if (_isHostsTemporarilyUnlocked == value) return;
+                _isHostsTemporarilyUnlocked = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CanTemporaryUnlockHosts));
+                OnPropertyChanged(nameof(CanRelockHosts));
+            }
+        }
+
+        private bool _hostsMatchesBaseline;
+        public bool HostsMatchesBaseline
+        {
+            get => _hostsMatchesBaseline;
+            private set { if (_hostsMatchesBaseline != value) { _hostsMatchesBaseline = value; OnPropertyChanged(); } }
+        }
+
+        private bool _hostsHasApprovedBaseline;
+        public bool HostsHasApprovedBaseline
+        {
+            get => _hostsHasApprovedBaseline;
+            private set { if (_hostsHasApprovedBaseline != value) { _hostsHasApprovedBaseline = value; OnPropertyChanged(); } }
+        }
+
+        private bool _hostsHasConflict;
+        public bool HostsHasConflict
+        {
+            get => _hostsHasConflict;
+            private set { if (_hostsHasConflict != value) { _hostsHasConflict = value; OnPropertyChanged(); } }
+        }
+
+        public string HostsConflictText => GetLocalizedString(
+            "Loc_Settings_HostsConflictWarning",
+            "External hosts conflict detected — check history or restore baseline.");
+
+        public bool CanTemporaryUnlockHosts =>
+            !_isHostsTemporarilyUnlocked && (_isHostsLocked || _selectedHostsPolicy == HostsProtectionPolicy.RestoreBaseline);
+
+        public bool CanRelockHosts =>
+            _isHostsTemporarilyUnlocked || (!_isHostsLocked && _selectedHostsPolicy == HostsProtectionPolicy.RestoreBaseline);
+
+        public ObservableCollection<HostsHistoryEntryViewModel> HostsHistory { get; } = new();
+
+        public bool HasHostsHistory => HostsHistory.Count > 0;
+
+        private readonly HashSet<string> _seenHostsHistoryKeys = new(StringComparer.Ordinal);
+        private bool _hostsHistorySeeded;
+        private CancellationTokenSource? _hostsPollCts;
+
         private string _firewallServiceStatusText = "Not checked";
         public string FirewallServiceStatusText
         {
@@ -4327,47 +4401,24 @@ namespace ProxyControl.ViewModels
         {
             if (register)
             {
-                await EnsureFirewallServiceRunningAsync().ConfigureAwait(false);
+                await EnableFirewallServiceFromUiAsync().ConfigureAwait(false);
                 return;
             }
 
             try
             {
-                if (!register)
-                {
-                    await RunScAsync("stop ProxyControl.Firewall.Service").ConfigureAwait(false);
-                }
-
-                var action = register ? "create" : "delete";
-                var serviceExe = FirewallServiceInstaller.ResolveServiceExecutablePath();
-                var args = register
-                    ? $"{action} ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand"
-                    : $"{action} ProxyControl.Firewall.Service";
-
-                var exitCode = await RunScAsync(args).ConfigureAwait(false);
-                if (register && (exitCode == 0 || exitCode == 1073))
-                {
-                    if (exitCode == 1073)
-                    {
-                        await RunScAsync($"config ProxyControl.Firewall.Service binPath= \"{serviceExe}\" start= demand").ConfigureAwait(false);
-                    }
-                    var startCode = await RunScAsync("start ProxyControl.Firewall.Service").ConfigureAwait(false);
-                    FirewallServiceStatusText = startCode == 0 || startCode == 1056
-                        ? "Running"
-                        : $"Registered (start code {startCode})";
-                }
-                else
-                {
-                    FirewallServiceStatusText = exitCode == 0
-                        ? (register ? "Registered" : "Removed")
-                        : $"Exit code {exitCode}";
-                }
+                await RunScAsync($"stop {FirewallServiceInstaller.ServiceName}").ConfigureAwait(false);
+                var exitCode = await RunScAsync($"delete {FirewallServiceInstaller.ServiceName}").ConfigureAwait(false);
+                var removedStatus = exitCode == 0
+                    ? GetLocalizedString("Loc_Cleanup_RemovedStatus", "Removed")
+                    : $"Exit code {exitCode}";
+                await RunOnUiThreadAsync(() => FirewallServiceStatusText = removedStatus).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
-                FirewallServiceStatusText = sanitized;
-                AppLoggerService.Instance.Warning("Firewall", $"Service {(register ? "registration" : "removal")} failed: {sanitized}");
+                await RunOnUiThreadAsync(() => FirewallServiceStatusText = sanitized).ConfigureAwait(false);
+                AppLoggerService.Instance.Warning("Firewall", $"Service removal failed: {sanitized}");
             }
         }
 
@@ -4606,82 +4657,381 @@ namespace ProxyControl.ViewModels
             return proc.ExitCode;
         }
 
-        private async Task RefreshHostsStatusAsync()
+        private void StartHostsStatusPolling()
+        {
+            _hostsPollCts?.Cancel();
+            _hostsPollCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _hostsPollCts = cts;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    while (!cts.Token.IsCancellationRequested)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(10), cts.Token).ConfigureAwait(false);
+                        var status = await _networkCoordinator.GetHostsStatusAsync(cts.Token).ConfigureAwait(false);
+                        if (status != null)
+                        {
+                            await RunOnUiThreadAsync(() => ApplyHostsStatus(status, emitStartupAlerts: false, emitNewHistoryToasts: true)).ConfigureAwait(false);
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("Hosts", SecretSanitizer.Sanitize($"Hosts background status poll stopped: {ex.Message}"));
+                }
+            }, cts.Token);
+        }
+
+        internal async Task InitializeHostsProtectionOnStartupAsync()
         {
             try
             {
                 var status = await _networkCoordinator.GetHostsStatusAsync().ConfigureAwait(false);
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                if (status == null)
                 {
-                    if (status == null)
+                    await RunOnUiThreadAsync(() => ApplyHostsStatus(null, emitStartupAlerts: false, emitNewHistoryToasts: false)).ConfigureAwait(false);
+                    return;
+                }
+
+                if (!status.HasApprovedBaseline && !_config.HostsProtectionInitialized)
+                {
+                    var approved = await _networkCoordinator.ApproveHostsBaselineAsync().ConfigureAwait(false);
+                    var protectedStatus = await _networkCoordinator.SetHostsPolicyAsync(new SetHostsPolicyRequestDto
                     {
-                        HostsStatusText = "Unavailable";
-                        return;
-                    }
-                    HostsStatusText = $"Policy: {status.Policy}";
-                    _selectedHostsPolicy = status.Policy;
-                    OnPropertyChanged(nameof(SelectedHostsPolicy));
-                });
+                        Policy = HostsProtectionPolicy.RestoreBaseline
+                    }).ConfigureAwait(false);
+                    status = protectedStatus ?? approved ?? status;
+                    await RunOnUiThreadAsync(() =>
+                    {
+                        _config.HostsProtectionInitialized = true;
+                        RequestSaveSettings();
+                    }).ConfigureAwait(false);
+                }
+                else if (status.HasApprovedBaseline && !_config.HostsProtectionInitialized)
+                {
+                    await RunOnUiThreadAsync(() =>
+                    {
+                        _config.HostsProtectionInitialized = true;
+                        RequestSaveSettings();
+                    }).ConfigureAwait(false);
+                }
+
+                await RunOnUiThreadAsync(() => ApplyHostsStatus(status, emitStartupAlerts: true, emitNewHistoryToasts: false)).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Hosts", $"Startup hosts status check failed: {sanitized}");
+            }
+        }
+
+        internal async Task RefreshHostsStatusAsync()
+        {
+            try
+            {
+                var status = await _networkCoordinator.GetHostsStatusAsync().ConfigureAwait(false);
+                await RunOnUiThreadAsync(() => ApplyHostsStatus(status, emitStartupAlerts: false, emitNewHistoryToasts: true)).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Hosts", $"Failed to get hosts status: {sanitized}");
+                await RunOnUiThreadAsync(() => ApplyHostsStatus(null, emitStartupAlerts: false, emitNewHistoryToasts: false)).ConfigureAwait(false);
             }
         }
 
-        private async Task SetHostsPolicyAsync(HostsProtectionPolicy policy)
+        internal async Task SetHostsPolicyAsync(HostsProtectionPolicy policy)
         {
             try
             {
                 var status = await _networkCoordinator.SetHostsPolicyAsync(new SetHostsPolicyRequestDto { Policy = policy }).ConfigureAwait(false);
-                if (status != null)
+                await RunOnUiThreadAsync(() =>
                 {
-                    await Application.Current.Dispatcher.InvokeAsync(() =>
-                        HostsStatusText = $"Policy: {status.Policy}");
-                }
+                    if (status != null)
+                    {
+                        ApplyHostsStatus(status, emitStartupAlerts: false, emitNewHistoryToasts: false);
+                        string policyLabel = GetLocalizedHostsPolicyLabel(status.Policy);
+                        string msg = string.Format(
+                            System.Globalization.CultureInfo.CurrentUICulture,
+                            GetLocalizedString("Hosts_ToastPolicyFormat", "Hosts protection policy: {0}"),
+                            policyLabel);
+                        RequestShowNotification?.Invoke(GetLocalizedString("Hosts_ToastTitle", "Hosts Protection"), msg, 0);
+                    }
+                    else
+                    {
+                        ApplyHostsStatus(null, emitStartupAlerts: false, emitNewHistoryToasts: false);
+                    }
+                }).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Hosts", $"Failed to set hosts policy: {sanitized}");
+                await RunOnUiThreadAsync(() => ShowHostsErrorToast(sanitized)).ConfigureAwait(false);
             }
         }
 
-        private async Task ApproveHostsBaselineAsync()
+        internal async Task ApproveHostsBaselineAsync()
         {
             try
             {
                 var status = await _networkCoordinator.ApproveHostsBaselineAsync().ConfigureAwait(false);
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                await RunOnUiThreadAsync(() =>
                 {
-                    HostsStatusText = status != null ? $"Baseline approved ({status.Policy})" : "Baseline approved";
-                    RequestShowNotification?.Invoke("Hosts", "Baseline approved", 0);
-                });
+                    if (status != null)
+                    {
+                        _config.HostsProtectionInitialized = true;
+                        ApplyHostsStatus(status, emitStartupAlerts: false, emitNewHistoryToasts: false);
+                        string message = status.IsLocked
+                            ? GetLocalizedString("Hosts_ToastApproved", "Baseline approved and hosts locked.")
+                            : GetLocalizedString("Hosts_ToastApprovedNotifyOnly", "Baseline approved (Notify Only mode).");
+                        RequestShowNotification?.Invoke(GetLocalizedString("Hosts_ToastTitle", "Hosts Protection"), message, 0);
+                    }
+                    else
+                    {
+                        HostsStatusText = GetLocalizedString("Hosts_StateUnavailable", "Unavailable (Firewall.Service stopped)");
+                    }
+                }).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Hosts", $"Failed to approve hosts baseline: {sanitized}");
+                await RunOnUiThreadAsync(() => ShowHostsErrorToast(sanitized)).ConfigureAwait(false);
             }
         }
 
-        private async Task RestoreHostsBaselineAsync()
+        internal async Task RestoreHostsBaselineAsync()
         {
             try
             {
                 var status = await _networkCoordinator.RestoreHostsBaselineAsync().ConfigureAwait(false);
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                await RunOnUiThreadAsync(() =>
                 {
-                    HostsStatusText = status != null ? $"Restored ({status.Policy})" : "Restored";
-                    RequestShowNotification?.Invoke("Hosts", "Baseline restored", 0);
-                });
+                    if (status != null)
+                    {
+                        ApplyHostsStatus(status, emitStartupAlerts: false, emitNewHistoryToasts: false);
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("Hosts_ToastTitle", "Hosts Protection"),
+                            GetLocalizedString("Hosts_ToastRestored", "Hosts file restored from baseline."),
+                            0);
+                    }
+                    else
+                    {
+                        HostsStatusText = GetLocalizedString("Hosts_StateUnavailable", "Unavailable (Firewall.Service stopped)");
+                    }
+                }).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Hosts", $"Failed to restore hosts baseline: {sanitized}");
+                await RunOnUiThreadAsync(() => ShowHostsErrorToast(sanitized)).ConfigureAwait(false);
             }
+        }
+
+        internal async Task TemporaryUnlockHostsAsync()
+        {
+            try
+            {
+                var status = await _networkCoordinator.TemporaryUnlockHostsAsync().ConfigureAwait(false);
+                await RunOnUiThreadAsync(() =>
+                {
+                    if (status != null)
+                    {
+                        ApplyHostsStatus(status, emitStartupAlerts: false, emitNewHistoryToasts: false);
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("Hosts_ToastTitle", "Hosts Protection"),
+                            GetLocalizedString("Hosts_ToastUnlocked", "Hosts temporarily unlocked for editing."),
+                            0);
+                    }
+                    else
+                    {
+                        HostsStatusText = GetLocalizedString("Hosts_StateUnavailable", "Unavailable (Firewall.Service stopped)");
+                    }
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Hosts", $"Failed to temporarily unlock hosts: {sanitized}");
+                await RunOnUiThreadAsync(() => ShowHostsErrorToast(sanitized)).ConfigureAwait(false);
+            }
+        }
+
+        internal async Task RelockHostsAsync()
+        {
+            try
+            {
+                var status = await _networkCoordinator.RelockHostsAsync().ConfigureAwait(false);
+                await RunOnUiThreadAsync(() =>
+                {
+                    if (status != null)
+                    {
+                        ApplyHostsStatus(status, emitStartupAlerts: false, emitNewHistoryToasts: false);
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("Hosts_ToastTitle", "Hosts Protection"),
+                            GetLocalizedString("Hosts_ToastRelocked", "Hosts protection re-locked."),
+                            0);
+                    }
+                    else
+                    {
+                        HostsStatusText = GetLocalizedString("Hosts_StateUnavailable", "Unavailable (Firewall.Service stopped)");
+                    }
+                }).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Hosts", $"Failed to relock hosts: {sanitized}");
+                await RunOnUiThreadAsync(() => ShowHostsErrorToast(sanitized)).ConfigureAwait(false);
+            }
+        }
+
+        private void ApplyHostsStatus(HostsStatusDto? status, bool emitStartupAlerts, bool emitNewHistoryToasts)
+        {
+            if (status == null)
+            {
+                IsHostsLocked = false;
+                IsHostsTemporarilyUnlocked = false;
+                HostsMatchesBaseline = false;
+                HostsHasApprovedBaseline = false;
+                HostsHasConflict = false;
+                HostsStatusText = GetLocalizedString("Hosts_StateUnavailable", "Unavailable (Firewall.Service stopped)");
+                OnPropertyChanged(nameof(CanTemporaryUnlockHosts));
+                OnPropertyChanged(nameof(CanRelockHosts));
+                return;
+            }
+
+            _selectedHostsPolicy = status.Policy;
+            OnPropertyChanged(nameof(SelectedHostsPolicy));
+
+            IsHostsLocked = status.IsLocked;
+            IsHostsTemporarilyUnlocked = status.IsTemporarilyUnlocked;
+            HostsMatchesBaseline = status.MatchesBaseline;
+            HostsHasApprovedBaseline = status.HasApprovedBaseline;
+            HostsHasConflict = status.ExternalConflictDetected;
+
+            string lockPart = status.IsTemporarilyUnlocked
+                ? GetLocalizedString("Hosts_StateTempUnlocked", "Temporarily Unlocked")
+                : (status.IsLocked
+                    ? GetLocalizedString("Hosts_StateLocked", "Locked")
+                    : GetLocalizedString("Hosts_StateUnlocked", "Unlocked"));
+
+            string baselinePart = !status.HasApprovedBaseline
+                ? GetLocalizedString("Hosts_BaselineMissing", "No baseline")
+                : (status.MatchesBaseline
+                    ? GetLocalizedString("Hosts_BaselineMatches", "Matches baseline")
+                    : GetLocalizedString("Hosts_BaselineModified", "Modified"));
+
+            string policyPart = GetLocalizedHostsPolicyLabel(status.Policy);
+            string summary = $"{lockPart} • {baselinePart} • {policyPart}";
+            if (status.ExternalConflictDetected)
+            {
+                summary += $" • {GetLocalizedString("Hosts_ConflictTag", "Conflict")}";
+            }
+
+            HostsStatusText = summary;
+            OnPropertyChanged(nameof(CanTemporaryUnlockHosts));
+            OnPropertyChanged(nameof(CanRelockHosts));
+
+            var historyItems = status.History ?? new List<HostsChangeRecordDto>();
+            HostsHistory.Clear();
+            foreach (var rec in historyItems.AsEnumerable().Reverse().Take(50))
+            {
+                HostsHistory.Add(new HostsHistoryEntryViewModel
+                {
+                    TimeText = rec.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"),
+                    Action = rec.Action,
+                    Details = rec.Details
+                });
+            }
+            OnPropertyChanged(nameof(HasHostsHistory));
+
+            var newEntries = new List<HostsChangeRecordDto>();
+            foreach (var rec in historyItems)
+            {
+                string key = $"{rec.TimestampUtc.ToUnixTimeMilliseconds()}|{rec.Action}|{rec.Details}";
+                if (_seenHostsHistoryKeys.Add(key))
+                {
+                    newEntries.Add(rec);
+                }
+            }
+
+            if (!_hostsHistorySeeded)
+            {
+                _hostsHistorySeeded = true;
+                if (emitStartupAlerts)
+                {
+                    string title = GetLocalizedString("Hosts_ToastTitle", "Hosts Protection");
+                    if (status.ExternalConflictDetected)
+                    {
+                        RequestShowNotification?.Invoke(title, GetLocalizedString("Hosts_ToastConflict", "External hosts conflict detected!"), 0);
+                    }
+                    else if (newEntries.Any(e => string.Equals(e.Action, "Restored", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        RequestShowNotification?.Invoke(title, GetLocalizedString("Hosts_ToastAutoRestored", "Unauthorized hosts change was automatically restored."), 0);
+                    }
+                    else if (status.HasApprovedBaseline && !status.MatchesBaseline && !status.IsTemporarilyUnlocked)
+                    {
+                        RequestShowNotification?.Invoke(title, GetLocalizedString("Hosts_ToastExternalDetected", "External modification of hosts file detected."), 0);
+                    }
+                }
+                return;
+            }
+
+            if (emitNewHistoryToasts && newEntries.Count > 0)
+            {
+                EmitHostsHistoryToast(newEntries);
+            }
+        }
+
+        private void EmitHostsHistoryToast(IEnumerable<HostsChangeRecordDto> newEntries)
+        {
+            string title = GetLocalizedString("Hosts_ToastTitle", "Hosts Protection");
+            foreach (var entry in newEntries)
+            {
+                string? msg = entry.Action switch
+                {
+                    "ConflictDetected" or "LockConflict" or "ReadConflict" or "SecurityBlocked" =>
+                        GetLocalizedString("Hosts_ToastConflict", "External hosts conflict detected!"),
+                    "Restored" =>
+                        GetLocalizedString("Hosts_ToastAutoRestored", "Unauthorized hosts change was automatically restored."),
+                    "Detected" =>
+                        GetLocalizedString("Hosts_ToastExternalDetected", "External modification of hosts file detected."),
+                    "Error" =>
+                        string.Format(
+                            System.Globalization.CultureInfo.CurrentUICulture,
+                            GetLocalizedString("Hosts_ToastErrorFormat", "Hosts operation failed: {0}"),
+                            SecretSanitizer.Sanitize(entry.Details)),
+                    _ => null
+                };
+
+                if (!string.IsNullOrWhiteSpace(msg))
+                {
+                    RequestShowNotification?.Invoke(title, msg!, 0);
+                }
+            }
+        }
+
+        private string GetLocalizedHostsPolicyLabel(HostsProtectionPolicy policy) => policy switch
+        {
+            HostsProtectionPolicy.RestoreBaseline => GetLocalizedString("HostsPolicyRestoreBaseline", "Restore Baseline"),
+            _ => GetLocalizedString("HostsPolicyNotifyOnly", "Notify Only")
+        };
+
+        private void ShowHostsErrorToast(string errorMessage)
+        {
+            string msg = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Hosts_ToastErrorFormat", "Hosts operation failed: {0}"),
+                errorMessage);
+            RequestShowNotification?.Invoke(GetLocalizedString("Hosts_ToastTitle", "Hosts Protection"), msg, 0);
         }
 
         private async Task RunOnUiThreadAsync(Action action)
@@ -7454,6 +7804,9 @@ namespace ProxyControl.ViewModels
                 _monitorPeriodCts?.Cancel();
                 _monitorPeriodCts?.Dispose();
                 _monitorPeriodCts = null;
+                _hostsPollCts?.Cancel();
+                _hostsPollCts?.Dispose();
+                _hostsPollCts = null;
                 _connectionLogTimer.Stop();
                 _networkCoordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
                 _proxyService.AttachCoordinator(null);
@@ -7477,6 +7830,13 @@ namespace ProxyControl.ViewModels
                 AppLoggerService.Instance.Warning("Cleanup", SecretSanitizer.Sanitize($"Cleanup warning: {ex.Message}"));
             }
         }
+    }
+
+    public sealed class HostsHistoryEntryViewModel
+    {
+        public string TimeText { get; init; } = string.Empty;
+        public string Action { get; init; } = string.Empty;
+        public string Details { get; init; } = string.Empty;
     }
 
     public class RelayCommand : ICommand { private Action<object> e; public RelayCommand(Action<object> e) => this.e = e; public event EventHandler? CanExecuteChanged; public bool CanExecute(object? p) => true; public void Execute(object? p) => e(p!); }

@@ -569,6 +569,9 @@ public sealed class RulesSyncAndLifecycleTests
             return Task.FromResult<HostsStatusDto?>(ReturnNullOnRestoreHosts ? null : new HostsStatusDto());
         }
 
+        public Task<HostsStatusDto?> TemporaryUnlockHostsAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> RelockHostsAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+
         public void Dispose() { }
     }
 

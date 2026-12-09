@@ -1852,6 +1852,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     async Task<HostsStatusDto?> INetworkCoordinator.RestoreHostsBaselineAsync(CancellationToken cancellationToken) =>
         await SendHostsCommandAsync(IpcCommands.HostsRestoreBaseline, null, cancellationToken).ConfigureAwait(false);
 
+    async Task<HostsStatusDto?> INetworkCoordinator.TemporaryUnlockHostsAsync(CancellationToken cancellationToken) =>
+        await SendHostsCommandAsync(IpcCommands.HostsTemporaryUnlock, null, cancellationToken).ConfigureAwait(false);
+
+    async Task<HostsStatusDto?> INetworkCoordinator.RelockHostsAsync(CancellationToken cancellationToken) =>
+        await SendHostsCommandAsync(IpcCommands.HostsRelock, null, cancellationToken).ConfigureAwait(false);
+
     private async Task<HostsStatusDto?> SendHostsCommandAsync(string command, object? payload, CancellationToken cancellationToken)
     {
         string corrId = EnsureCorrelationId(null);

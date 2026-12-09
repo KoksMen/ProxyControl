@@ -1,0 +1,100 @@
+<UserControl
+    x:Class="ProxyControl.Views.StatusToast"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Width="340"
+    MinHeight="84"
+    Background="Transparent"
+    BorderThickness="0"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <Style x:Key="DismissBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#71717A" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontSize="14"
+                                Text="✕" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="White" />
+                    <Setter Property="Background" Value="#27272A" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Border
+        Padding="14"
+        Background="#1F1F23"
+        BorderBrush="#3F3F46"
+        BorderThickness="1"
+        CornerRadius="12">
+        <Border.Effect>
+            <DropShadowEffect
+                BlurRadius="15"
+                Opacity="0.4"
+                ShadowDepth="2" />
+        </Border.Effect>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border
+                Width="36"
+                Height="36"
+                VerticalAlignment="Center"
+                Background="#1E3A8A"
+                CornerRadius="18">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    FontSize="17"
+                    Text="🛡️" />
+            </Border>
+
+            <StackPanel
+                Grid.Column="1"
+                Margin="12,0,8,0"
+                VerticalAlignment="Center">
+                <TextBlock
+                    x:Name="TitleText"
+                    FontSize="13"
+                    FontWeight="Bold"
+                    Foreground="White"
+                    TextTrimming="CharacterEllipsis" />
+                <TextBlock
+                    x:Name="MessageText"
+                    Margin="0,3,0,0"
+                    FontSize="11.5"
+                    Foreground="#CBD5E1"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Button
+                Grid.Column="2"
+                Width="24"
+                Height="24"
+                VerticalAlignment="Top"
+                Click="OnDismissClick"
+                Style="{StaticResource DismissBtn}" />
+        </Grid>
+    </Border>
+</UserControl>

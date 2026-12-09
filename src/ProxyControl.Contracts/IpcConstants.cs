@@ -63,4 +63,6 @@ public static class IpcCommands
     public const string HostsApproveBaseline = "firewall.hosts.approveBaseline";
     public const string HostsSetPolicy = "firewall.hosts.setPolicy";
     public const string HostsRestoreBaseline = "firewall.hosts.restore";
+    public const string HostsTemporaryUnlock = "firewall.hosts.temporaryUnlock";
+    public const string HostsRelock = "firewall.hosts.relock";
 }

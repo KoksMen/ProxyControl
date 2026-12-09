@@ -57,6 +57,7 @@ namespace ProxyControl.Models
         public bool UseImmediateRuleReapplyV350 { get; set; } = false;
         public bool KeepWfpOnExit { get; set; } = false;
         public bool AskWfpOnExit { get; set; } = true;
+        public bool HostsProtectionInitialized { get; set; } = false;
         // Null indicates a settings file created before explicit routing modes.
         public ProxyRoutingMode? RoutingMode { get; set; }
         public bool UseAdvancedLogFilters { get; set; } = false;

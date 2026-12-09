@@ -73,6 +73,8 @@ public sealed class HostsStatusDto
     public bool MatchesBaseline { get; set; }
     public HostsProtectionPolicy Policy { get; set; } = HostsProtectionPolicy.NotifyOnly;
     public bool MonitoringActive { get; set; }
+    public bool IsLocked { get; set; }
+    public bool IsTemporarilyUnlocked { get; set; }
     public bool ExternalConflictDetected { get; set; }
     public List<HostsChangeRecordDto> History { get; set; } = new List<HostsChangeRecordDto>();
 }

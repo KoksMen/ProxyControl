@@ -44,17 +44,43 @@ public static class FirewallServiceInstaller
 
     public static string ResolveServiceExecutablePath(string? baseDirectory = null)
     {
-        var baseDir = string.IsNullOrWhiteSpace(baseDirectory)
+        var rawBaseDir = string.IsNullOrWhiteSpace(baseDirectory)
             ? AppDomain.CurrentDomain.BaseDirectory
             : baseDirectory;
 
-        var isolatedPath = Path.Combine(baseDir, "firewall-service", "ProxyControl.Firewall.Service.exe");
+        var baseDir = Path.GetFullPath(rawBaseDir);
+        var isolatedPath = Path.GetFullPath(Path.Combine(baseDir, "firewall-service", "ProxyControl.Firewall.Service.exe"));
         if (File.Exists(isolatedPath))
         {
             return isolatedPath;
         }
 
-        return Path.Combine(baseDir, "ProxyControl.Firewall.Service.exe");
+        var rootPath = Path.GetFullPath(Path.Combine(baseDir, "ProxyControl.Firewall.Service.exe"));
+        if (File.Exists(rootPath))
+        {
+            return rootPath;
+        }
+
+        if (string.IsNullOrWhiteSpace(baseDirectory) && !string.IsNullOrWhiteSpace(Environment.ProcessPath))
+        {
+            var processDir = Path.GetDirectoryName(Environment.ProcessPath);
+            if (!string.IsNullOrWhiteSpace(processDir))
+            {
+                var procIsolated = Path.GetFullPath(Path.Combine(processDir, "firewall-service", "ProxyControl.Firewall.Service.exe"));
+                if (File.Exists(procIsolated))
+                {
+                    return procIsolated;
+                }
+
+                var procRoot = Path.GetFullPath(Path.Combine(processDir, "ProxyControl.Firewall.Service.exe"));
+                if (File.Exists(procRoot))
+                {
+                    return procRoot;
+                }
+            }
+        }
+
+        return rootPath;
     }
 
     public static string? ParseBinaryPathName(string qcOutput)
@@ -143,7 +169,7 @@ public static class FirewallServiceInstaller
                 return "Service EXE not found";
             }
 
-            var create = await sc.RunAsync($"create {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+            var create = await sc.RunAsync($"create {ServiceName} binPath= \"{binPath}\" start= auto").ConfigureAwait(false);
             if (create.ExitCode == 1073)
             {
                 var configError = await UpdateServiceConfigAsync(sc, binPath).ConfigureAwait(false);
@@ -166,7 +192,9 @@ public static class FirewallServiceInstaller
         var qc = await sc.RunAsync($"qc {ServiceName}").ConfigureAwait(false);
         var registeredPath = ParseBinaryPathName(qc.Output);
         var hasEnableWfp = qc.Output.Contains("--enable-wfp", StringComparison.OrdinalIgnoreCase);
-        if (registeredPath == null || !PathsEqual(registeredPath, serviceExePath) || !hasEnableWfp)
+        var hasNonAutoStart = qc.Output.Contains("START_TYPE", StringComparison.OrdinalIgnoreCase)
+            && !qc.Output.Contains("AUTO_START", StringComparison.OrdinalIgnoreCase);
+        if (registeredPath == null || !PathsEqual(registeredPath, serviceExePath) || !hasEnableWfp || hasNonAutoStart)
         {
             if (!fileExists(serviceExePath))
             {
@@ -216,7 +244,7 @@ public static class FirewallServiceInstaller
 
     private static async Task<string?> UpdateServiceConfigAsync(IScRunner sc, string binPath)
     {
-        var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= demand").ConfigureAwait(false);
+        var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= auto").ConfigureAwait(false);
         return config.ExitCode != 0
             ? $"Config update failed (code {config.ExitCode})"
             : null;

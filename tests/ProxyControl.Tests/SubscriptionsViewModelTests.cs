@@ -145,6 +145,12 @@ public sealed class SubscriptionsViewModelTests
         public Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<HostsStatusDto?>(null);
 
+        public Task<HostsStatusDto?> TemporaryUnlockHostsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<HostsStatusDto?>(null);
+
+        public Task<HostsStatusDto?> RelockHostsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<HostsStatusDto?>(null);
+
         public void Dispose() { }
     }
 
