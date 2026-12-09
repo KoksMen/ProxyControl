@@ -1,6 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using ProxyControl.Contracts;
 using ProxyControl.Diagnostics;
@@ -31,54 +35,24 @@ public sealed class FirewallModalLanOnlyTests
         public void ShutdownApplication() { }
     }
 
-    private static PolicyCoordinator CreateCoordinator(string tempDir) =>
-        new(
-            new PolicyStore(tempDir),
-            new NamedPipeIpcClient($"pcn-test-unused-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
-
-    [Fact]
-    public async Task ModalLanOnly_SavesPolicyRuleWithLanOnlyTrue_AndPreservesAcrossConfigSync()
+    private static async Task RunWithModalHarnessAsync(Func<string, PolicyCoordinator, MainViewModel, SettingsService, Task> body)
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-modal-lanonly-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
         {
-            using PolicyCoordinator coord = CreateCoordinator(tempDir);
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient($"pcn-test-unused-{Guid.NewGuid():N}", "Test", "4.0.0"),
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
             await coord.InitializeAsync();
+
             var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
             var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps(), skipStartupSideEffects: true);
-
             try
             {
-                vm.OpenRuleModalCommand.Execute(null);
-                vm.ModalSaveAsFirewallOnly = true;
-                vm.ModalProcessName = @"C:\Apps\lanapp.exe";
-                vm.ModalHost = "*";
-                vm.ModalFirewallAction = "LanOnly";
-
-                await vm.SaveRuleFromModalAsync();
-
-                var state = await ((INetworkCoordinator)coord).GetPolicyStateAsync();
-                var doc = System.Text.Json.JsonSerializer.Deserialize<PolicyDocument>(
-                    state.ActivePolicyJson!,
-                    PolicyStore.JsonOptions)!;
-
-                PolicyRule savedRule = Assert.Single(doc.Rules, r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase));
-                Assert.Equal(RouteAction.Direct, savedRule.Decision.Action);
-                Assert.True(savedRule.Decision.LanOnly, "Modal LanOnly must set Decision.LanOnly = true.");
-                Assert.Equal(RuleScopeKind.App, savedRule.ScopeKind);
-                Assert.Equal(@"C:\Apps\lanapp.exe", savedRule.ScopeId);
-
-                Assert.True(vm.SaveSettingsCore());
-                var persisted = Assert.Single(settingsSvc.Load().Config.FirewallRules, r => r.RuleId == savedRule.RuleId);
-                Assert.True(persisted.LanOnly, "SavedFirewallRule.LanOnly must persist as true.");
-
-                // Re-syncing UI policy to coordinator (e.g. after editing unrelated UI rules or restart) must preserve LanOnly = true
-                PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), settingsSvc.Load().Config, vm.Proxies.ToList());
-                PolicyRule rebuiltRule = Assert.Single(rebuilt.Rules, r => r.RuleId == savedRule.RuleId);
-                Assert.True(rebuiltRule.Decision.LanOnly, "BuildPolicyDocumentFromUi must preserve LanOnly = true from config.");
+                await body(tempDir, coord, vm, settingsSvc);
             }
             finally
             {
@@ -87,170 +61,238 @@ public sealed class FirewallModalLanOnlyTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+            catch (IOException)
+            {
+                // Best-effort temp directory cleanup in test teardown.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Best-effort temp directory cleanup in test teardown.
+            }
         }
+    }
+
+    private static async Task<string> SendRawProxyRequestAsync(int proxyPort, string request)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, proxyPort);
+        client.ReceiveTimeout = 5000;
+        using NetworkStream stream = client.GetStream();
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(request));
+
+        using var ms = new MemoryStream();
+        var buffer = new byte[4096];
+        using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            int read;
+            while ((read = await stream.ReadAsync(buffer, readCts.Token)) > 0)
+            {
+                ms.Write(buffer, 0, read);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Stop waiting once drain window elapses.
+        }
+        catch (IOException)
+        {
+            // Peer closed or reset connection after sending error response.
+        }
+
+        return Encoding.UTF8.GetString(ms.ToArray());
     }
 
     [Fact]
-    public async Task ReopeningLanOnlyRuleFromMonitor_PreselectsLanOnly_AndResetsOnNewModal()
-    {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-modal-edit-lanonly-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        try
+    public Task ModalLanOnly_SavesPolicyRuleWithLanOnlyTrue_WithoutNotesHack_AndPreservesAcrossConfigSync() =>
+        RunWithModalHarnessAsync(async (_, coord, vm, settingsSvc) =>
         {
-            using PolicyCoordinator coord = CreateCoordinator(tempDir);
-            await coord.InitializeAsync();
-            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
-            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps(), skipStartupSideEffects: true);
+            vm.OpenRuleModalCommand.Execute(null);
+            vm.ModalSaveAsFirewallOnly = true;
+            vm.ModalProcessName = @"C:\Apps\lanapp.exe";
+            vm.ModalHost = "*";
+            vm.ModalFirewallAction = "LanOnly";
 
-            try
-            {
-                vm.OpenRuleModalCommand.Execute(null);
-                vm.ModalSaveAsFirewallOnly = true;
-                vm.ModalProcessName = @"C:\Apps\lanapp.exe";
-                vm.ModalHost = "*";
-                vm.ModalFirewallAction = "LanOnly";
-                await vm.SaveRuleFromModalAsync();
+            await vm.SaveRuleFromModalAsync();
 
-                await vm.FirewallMonitorVm.LoadActiveRulesAsync();
-                ActiveRuleItem activeRule = Assert.Single(vm.FirewallMonitorVm.ActiveRules, r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase));
-                Assert.Equal("LanOnly", activeRule.ActionDisplay);
+            var state = await ((INetworkCoordinator)coord).GetPolicyStateAsync();
+            var doc = JsonSerializer.Deserialize<PolicyDocument>(
+                state.ActivePolicyJson!,
+                PolicyStore.JsonOptions)!;
 
-                // Reopen from monitor active rules list
-                vm.FirewallMonitorVm.EditRuleCommand.Execute(activeRule);
+            PolicyRule savedRule = Assert.Single(doc.Rules, r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(RouteAction.Direct, savedRule.Decision.Action);
+            Assert.True(savedRule.Decision.LanOnly, "Modal LanOnly must set Decision.LanOnly = true.");
+            Assert.Null(savedRule.Notes);
+            Assert.Equal(RuleScopeKind.App, savedRule.ScopeKind);
+            Assert.Equal(@"C:\Apps\lanapp.exe", savedRule.ScopeId);
 
-                Assert.True(vm.IsModalVisible);
-                Assert.True(vm.ModalSaveAsFirewallOnly);
-                Assert.Equal("LanOnly", vm.ModalFirewallAction);
-                Assert.Equal(@"C:\Apps\lanapp.exe", vm.ModalProcessName);
-                Assert.Equal("*", vm.ModalHost);
+            Assert.True(vm.SaveSettingsCore());
+            var persisted = Assert.Single(settingsSvc.Load().Config.FirewallRules, r => r.RuleId == savedRule.RuleId);
+            Assert.True(persisted.LanOnly, "SavedFirewallRule.LanOnly must persist as true.");
+            Assert.Null(persisted.Notes);
 
-                // Opening a fresh new-rule modal must reset ModalFirewallAction back to Allow
-                vm.OpenRuleModalCommand.Execute(null);
-                Assert.Equal("Allow", vm.ModalFirewallAction);
-                Assert.False(vm.ModalSaveAsFirewallOnly);
-
-                // Reopen LanOnly rule and switch it to Allow -> clears LanOnly on save and next reopen
-                vm.FirewallMonitorVm.EditRuleCommand.Execute(activeRule);
-                Assert.Equal("LanOnly", vm.ModalFirewallAction);
-                vm.ModalFirewallAction = "Allow";
-                await vm.SaveRuleFromModalAsync();
-
-                await vm.FirewallMonitorVm.LoadActiveRulesAsync();
-                ActiveRuleItem updatedItem = Assert.Single(vm.FirewallMonitorVm.ActiveRules, r => r.RuleId == activeRule.RuleId);
-                Assert.Equal("Allow", updatedItem.ActionDisplay);
-
-                vm.FirewallMonitorVm.EditRuleCommand.Execute(updatedItem);
-                Assert.Equal("Allow", vm.ModalFirewallAction);
-            }
-            finally
-            {
-                vm.Cleanup();
-            }
-        }
-        finally
-        {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
-        }
-    }
+            // Re-syncing UI policy to coordinator (e.g. after editing unrelated UI rules or restart) must preserve LanOnly = true
+            PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), settingsSvc.Load().Config, vm.Proxies.ToList());
+            PolicyRule rebuiltRule = Assert.Single(rebuilt.Rules, r => r.RuleId == savedRule.RuleId);
+            Assert.True(rebuiltRule.Decision.LanOnly, "BuildPolicyDocumentFromUi must preserve LanOnly = true from config.");
+        });
 
     [Fact]
-    public async Task ModalLanOnly_EndToEnd_BlocksInternetInPolicyAndLocalProxy_AndCompilesLanOnlyWfpFilters()
-    {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-modal-e2e-lanonly-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        try
+    public Task ReopeningLanOnlyRuleFromMonitor_PreselectsLanOnly_AndResetsOnNewModal() =>
+        RunWithModalHarnessAsync(async (_, _, vm, _) =>
         {
-            using PolicyCoordinator coord = CreateCoordinator(tempDir);
-            await coord.InitializeAsync();
-            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
-            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps(), skipStartupSideEffects: true);
+            vm.OpenRuleModalCommand.Execute(null);
+            vm.ModalSaveAsFirewallOnly = true;
+            vm.ModalProcessName = @"C:\Apps\lanapp.exe";
+            vm.ModalHost = "*";
+            vm.ModalFirewallAction = "LanOnly";
+            await vm.SaveRuleFromModalAsync();
 
+            await vm.FirewallMonitorVm.LoadActiveRulesAsync();
+            ActiveRuleItem activeRule = Assert.Single(vm.FirewallMonitorVm.ActiveRules, r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase));
+            Assert.True(activeRule.LanOnly);
+            Assert.Equal("LanOnly", activeRule.ActionDisplay);
+
+            // Reopen from monitor active rules list
+            vm.FirewallMonitorVm.EditRuleCommand.Execute(activeRule);
+
+            Assert.True(vm.IsModalVisible);
+            Assert.True(vm.ModalSaveAsFirewallOnly);
+            Assert.Equal("LanOnly", vm.ModalFirewallAction);
+            Assert.Equal(@"C:\Apps\lanapp.exe", vm.ModalProcessName);
+            Assert.Equal("*", vm.ModalHost);
+
+            // Opening a fresh new-rule modal must reset ModalFirewallAction back to Allow
+            vm.OpenRuleModalCommand.Execute(null);
+            Assert.Equal("Allow", vm.ModalFirewallAction);
+            Assert.False(vm.ModalSaveAsFirewallOnly);
+
+            // Reopen LanOnly rule and switch it to Allow -> clears LanOnly on save and next reopen
+            vm.FirewallMonitorVm.EditRuleCommand.Execute(activeRule);
+            Assert.Equal("LanOnly", vm.ModalFirewallAction);
+            vm.ModalFirewallAction = "Allow";
+            await vm.SaveRuleFromModalAsync();
+
+            await vm.FirewallMonitorVm.LoadActiveRulesAsync();
+            ActiveRuleItem updatedItem = Assert.Single(vm.FirewallMonitorVm.ActiveRules, r => r.RuleId == activeRule.RuleId);
+            Assert.False(updatedItem.LanOnly);
+            Assert.Equal("Allow", updatedItem.ActionDisplay);
+
+            vm.FirewallMonitorVm.EditRuleCommand.Execute(updatedItem);
+            Assert.Equal("Allow", vm.ModalFirewallAction);
+        });
+
+    [Fact]
+    public Task ModalLanOnly_FromMonitorEvent_EndToEnd_BlocksInternetInPolicyAndLocalProxy_AndCompilesLanOnlyWfpFilters() =>
+        RunWithModalHarnessAsync(async (tempDir, coord, vm, _) =>
+        {
+            // Open modal via ConfigureRuleCommand on a blocked Internet event (pre-filled with Destination = "1.1.1.1")
+            vm.FirewallMonitorVm.ConfigureRuleCommand.Execute(new FirewallMonitorEvent
+            {
+                ProcessName = @"C:\Apps\lanonly-client.exe",
+                ProcessPath = @"C:\Apps\lanonly-client.exe",
+                Destination = "1.1.1.1",
+                Port = 443,
+                Transport = MonitorTransport.Wfp,
+                Decision = MonitorDecision.BlockedWfp
+            });
+            Assert.True(vm.IsModalVisible);
+            Assert.True(vm.ModalSaveAsFirewallOnly);
+
+            vm.ModalFirewallAction = "LanOnly";
+            await vm.SaveRuleFromModalAsync();
+
+            INetworkCoordinator iface = coord;
+
+            // 1. Internet destination (both direct and via local proxy endpoint) must be blocked
+            CoordinatorSimulationResultDto internetDirect = iface.EvaluateConnection(new PolicySimulateRequestDto
+            {
+                AppId = @"C:\Apps\lanonly-client.exe",
+                Destination = "1.1.1.1",
+                Zone = "Internet",
+                ViaLocalProxyEndpoint = false
+            });
+            Assert.Equal("Block", internetDirect.Action);
+            Assert.Equal("LanOnlyInternetBlocked", internetDirect.ReasonCode);
+            Assert.True(internetDirect.IsLanOnly);
+
+            // 2. Real TcpProxyService attached to coordinator must enforce 403 Forbidden for Internet traffic
+            var trafficMonitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+            var localProxy = new TcpProxyService(trafficMonitor)
+            {
+                BindAddress = IPAddress.Loopback,
+                LocalPort = 0,
+                EnableSystemProxyManagement = false,
+                AllowHeaderAppOverride = true
+            };
+            localProxy.AttachCoordinator(iface);
+            localProxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new System.Collections.Generic.List<ProxyItem>());
+            localProxy.Start();
             try
             {
-                // Open modal via FirewallMonitor AddFirewallRuleCommand (real UI entry point)
-                vm.FirewallMonitorVm.AddFirewallRuleCommand.Execute(null);
-                Assert.True(vm.IsModalVisible);
-                Assert.True(vm.ModalSaveAsFirewallOnly);
-
-                vm.ModalProcessName = @"C:\Apps\lanonly-client.exe";
-                vm.ModalHost = "*";
-                vm.ModalFirewallAction = "LanOnly";
-
-                await vm.SaveRuleFromModalAsync();
-
-                INetworkCoordinator iface = coord;
-
-                // 1. Internet destination (both direct and via local proxy endpoint) must be blocked
-                CoordinatorSimulationResultDto internetDirect = iface.EvaluateConnection(new PolicySimulateRequestDto
-                {
-                    AppId = @"C:\Apps\lanonly-client.exe",
-                    Destination = "1.1.1.1",
-                    Zone = "Internet",
-                    ViaLocalProxyEndpoint = false
-                });
-                Assert.Equal("Block", internetDirect.Action);
-                Assert.Equal("LanOnlyInternetBlocked", internetDirect.ReasonCode);
-                Assert.True(internetDirect.IsLanOnly);
-
-                CoordinatorSimulationResultDto internetViaLocalProxy = iface.EvaluateConnection(new PolicySimulateRequestDto
-                {
-                    AppId = @"C:\Apps\lanonly-client.exe",
-                    Destination = "example.com",
-                    Zone = "Internet",
-                    ViaLocalProxyEndpoint = true
-                });
-                Assert.Equal("Block", internetViaLocalProxy.Action);
-                Assert.Equal("LanOnlyInternetBlocked", internetViaLocalProxy.ReasonCode);
-                Assert.True(internetViaLocalProxy.IsLanOnly);
-
-                // 2. LAN destination must be allowed Direct
-                CoordinatorSimulationResultDto lanDirect = iface.EvaluateConnection(new PolicySimulateRequestDto
-                {
-                    AppId = @"C:\Apps\lanonly-client.exe",
-                    Destination = "192.168.1.50",
-                    Zone = "Lan",
-                    ViaLocalProxyEndpoint = false
-                });
-                Assert.Equal("Direct", lanDirect.Action);
-                Assert.True(lanDirect.IsLanOnly);
-
-                // 3. WFP plan must map rule to FirewallNetworkZone.Lan and compile ONLY local subnet Allow filters
-                var state = await iface.GetPolicyStateAsync();
-                var activeDoc = System.Text.Json.JsonSerializer.Deserialize<PolicyDocument>(
-                    state.ActivePolicyJson!,
-                    PolicyStore.JsonOptions)!;
-
-                FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(
-                    activeDoc,
-                    simulateFailure: false,
-                    activeCoreExePath: @"C:\app\cores\sing-box.exe");
-
-                FirewallRuleEntryDto fwEntry = Assert.Single(
-                    plan.Rules,
-                    r => string.Equals(r.AppPathOrId, @"C:\Apps\lanonly-client.exe", StringComparison.OrdinalIgnoreCase));
-                Assert.Equal(FirewallRuleAction.Allow, fwEntry.Action);
-                Assert.Equal(FirewallNetworkZone.Lan, fwEntry.NetworkZone);
-
-                WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, fileExists: _ => true);
-                var appAllowFilters = compiled.Filters
-                    .Where(f => f.Action == FirewallRuleAction.Allow
-                        && string.Equals(f.AppPath, @"C:\Apps\lanonly-client.exe", StringComparison.OrdinalIgnoreCase))
-                    .ToList();
-
-                Assert.NotEmpty(appAllowFilters);
-                Assert.All(appAllowFilters, f => Assert.False(string.IsNullOrWhiteSpace(f.RemoteAddress)));
-                Assert.Contains(appAllowFilters, f => f.RemoteAddress == "192.168.0.0" && f.RemotePrefixLength == 16);
-                Assert.Contains(appAllowFilters, f => f.RemoteAddress == "fc00::" && f.RemotePrefixLength == 7);
+                string proxyResp = await SendRawProxyRequestAsync(
+                    localProxy.ListeningPort,
+                    "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\nX-ProxyControl-App: lanonly-client.exe\r\n\r\n");
+                Assert.Contains("403 Forbidden", proxyResp);
+                Assert.Contains("LanOnlyInternetBlocked", proxyResp);
             }
             finally
             {
-                vm.Cleanup();
+                localProxy.Stop();
             }
-        }
-        finally
-        {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
-        }
-    }
+
+            // 3. LAN destination must be allowed Direct (host normalized to '*' for LanOnly rule)
+            CoordinatorSimulationResultDto lanDirect = iface.EvaluateConnection(new PolicySimulateRequestDto
+            {
+                AppId = @"C:\Apps\lanonly-client.exe",
+                Destination = "192.168.1.50",
+                Zone = "Lan",
+                ViaLocalProxyEndpoint = false
+            });
+            Assert.Equal("Direct", lanDirect.Action);
+            Assert.True(lanDirect.IsLanOnly);
+
+            // 4. WFP plan must map rule to FirewallNetworkZone.Lan with '*' and compile ONLY local subnet Allow filters
+            var state = await iface.GetPolicyStateAsync();
+            var activeDoc = JsonSerializer.Deserialize<PolicyDocument>(
+                state.ActivePolicyJson!,
+                PolicyStore.JsonOptions)!;
+
+            PolicyRule activeRule = Assert.Single(
+                activeDoc.Rules,
+                r => string.Equals(r.ScopeId, @"C:\Apps\lanonly-client.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(DestinationMatchKind.Any, activeRule.MatchKind);
+            Assert.Equal("*", activeRule.DestinationPattern);
+            Assert.True(activeRule.Decision.LanOnly);
+
+            FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(
+                activeDoc,
+                simulateFailure: false,
+                activeCoreExePath: @"C:\app\cores\sing-box.exe");
+
+            FirewallRuleEntryDto fwEntry = Assert.Single(
+                plan.Rules,
+                r => string.Equals(r.AppPathOrId, @"C:\Apps\lanonly-client.exe", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(FirewallRuleAction.Allow, fwEntry.Action);
+            Assert.Equal(FirewallNetworkZone.Lan, fwEntry.NetworkZone);
+
+            WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, fileExists: _ => true);
+            var appAllowFilters = compiled.Filters
+                .Where(f => f.Action == FirewallRuleAction.Allow
+                    && string.Equals(f.AppPath, @"C:\Apps\lanonly-client.exe", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            Assert.NotEmpty(appAllowFilters);
+            Assert.All(appAllowFilters, f => Assert.False(string.IsNullOrWhiteSpace(f.RemoteAddress)));
+            Assert.Contains(appAllowFilters, f => f.RemoteAddress == "192.168.0.0" && f.RemotePrefixLength == 16);
+            Assert.Contains(appAllowFilters, f => f.RemoteAddress == "fc00::" && f.RemotePrefixLength == 7);
+        });
 }

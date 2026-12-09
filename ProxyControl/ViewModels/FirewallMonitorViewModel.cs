@@ -96,6 +96,17 @@ public sealed class ActiveRuleItem
     public string ActionDisplay => (LanOnly || string.Equals(Notes, "LanOnly", StringComparison.OrdinalIgnoreCase))
         ? "LanOnly"
         : (!IsProxySynced && string.Equals(Action, "Direct", StringComparison.OrdinalIgnoreCase) ? "Allow" : Action);
+
+    public string ToModalFirewallAction()
+    {
+        if (string.Equals(Action, "Block", StringComparison.OrdinalIgnoreCase))
+            return "Block";
+
+        if (LanOnly || string.Equals(Notes, "LanOnly", StringComparison.OrdinalIgnoreCase))
+            return "LanOnly";
+
+        return "Allow";
+    }
 }
 
 public interface IFirewallMonitorRuleApplier
@@ -252,7 +263,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             Scope = r.ScopeKind == ProxyControl.Domain.RuleScopeKind.App ? (r.ScopeId ?? "App") : "Global",
             Pattern = r.DestinationPattern,
             Action = r.Decision.Action.ToString(),
-            Notes = r.Decision.LanOnly ? "LanOnly" : r.Notes,
+            Notes = r.Notes,
             LanOnly = r.Decision.LanOnly,
             IsEnabled = r.IsEnabled
         }).ToList();
