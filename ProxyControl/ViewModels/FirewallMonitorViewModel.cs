@@ -89,10 +89,11 @@ public sealed class ActiveRuleItem
     public string Pattern { get; init; } = string.Empty;
     public string Action { get; init; } = string.Empty;
     public string? Notes { get; init; }
+    public bool LanOnly { get; init; }
     public bool IsEnabled { get; init; }
     public bool IsProxySynced => RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase);
     public string SourceBadge => IsProxySynced ? "Proxy" : "Firewall";
-    public string ActionDisplay => string.Equals(Notes, "LanOnly", StringComparison.OrdinalIgnoreCase)
+    public string ActionDisplay => (LanOnly || string.Equals(Notes, "LanOnly", StringComparison.OrdinalIgnoreCase))
         ? "LanOnly"
         : (!IsProxySynced && string.Equals(Action, "Direct", StringComparison.OrdinalIgnoreCase) ? "Allow" : Action);
 }
@@ -252,6 +253,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             Pattern = r.DestinationPattern,
             Action = r.Decision.Action.ToString(),
             Notes = r.Decision.LanOnly ? "LanOnly" : r.Notes,
+            LanOnly = r.Decision.LanOnly,
             IsEnabled = r.IsEnabled
         }).ToList();
     }

@@ -2339,7 +2339,7 @@ namespace ProxyControl.ViewModels
                     host: rule.Pattern,
                     action: Enum.TryParse<RuleAction>(rule.Action, true, out var parsed) ? parsed : RuleAction.Proxy,
                     firewallOnly: !rule.IsProxySynced,
-                    firewallAction: rule.Action == "Block" ? "Block" : "Allow"),
+                    firewallAction: ResolveModalFirewallAction(rule)),
                 async mode =>
                 {
                     if (Enum.TryParse<FirewallMode>(mode, true, out var fwMode))
@@ -3195,6 +3195,21 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        internal static string ResolveModalFirewallAction(ActiveRuleItem rule)
+        {
+            if (string.Equals(rule.Action, "Block", StringComparison.OrdinalIgnoreCase))
+                return "Block";
+
+            if (rule.LanOnly
+                || string.Equals(rule.Notes, "LanOnly", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(rule.ActionDisplay, "LanOnly", StringComparison.OrdinalIgnoreCase))
+            {
+                return "LanOnly";
+            }
+
+            return "Allow";
+        }
+
         private void OpenFirewallRuleModal(string? ruleId, string? processName, string? host, RuleAction action, bool firewallOnly, string firewallAction = "Allow")
         {
             OpenRuleModal(new ConnectionLog
@@ -3212,6 +3227,7 @@ namespace ProxyControl.ViewModels
         {
             _editingFirewallRuleId = null;
             ModalSaveAsFirewallOnly = false;
+            ModalFirewallAction = "Allow";
             _isBatchEditMode = false;
             _editingRule = null;
             _modalTitle = null;
@@ -3346,7 +3362,9 @@ namespace ProxyControl.ViewModels
             IsModalVisible = true;
         }
 
-        private void SaveRuleFromModal()
+        private void SaveRuleFromModal() => _ = SaveRuleFromModalAsync();
+
+        internal async Task SaveRuleFromModalAsync()
         {
             if (!IsRenameGroupMode && ModalIsScheduleEnabled)
             {
@@ -3361,14 +3379,13 @@ namespace ProxyControl.ViewModels
             {
                 var editingId = _editingFirewallRuleId;
                 _editingFirewallRuleId = null;
-                var fwAction = ModalFirewallAction switch
-                {
-                    "Block" => RuleAction.Block,
-                    _ => RuleAction.Direct
-                };
-                var notes = ModalFirewallAction == "LanOnly" ? "LanOnly" : null;
-                _ = SaveFirewallOnlyRuleFromModalAsync(editingId, ModalProcessName, ModalHost, fwAction, null, notes);
+                var isLanOnly = string.Equals(ModalFirewallAction, "LanOnly", StringComparison.OrdinalIgnoreCase);
+                var fwAction = string.Equals(ModalFirewallAction, "Block", StringComparison.OrdinalIgnoreCase)
+                    ? RuleAction.Block
+                    : RuleAction.Direct;
+                var notes = isLanOnly ? "LanOnly" : null;
                 IsModalVisible = false;
+                await SaveFirewallOnlyRuleFromModalAsync(editingId, ModalProcessName, ModalHost, fwAction, null, notes, isLanOnly).ConfigureAwait(false);
                 return;
             }
 
@@ -3575,7 +3592,8 @@ namespace ProxyControl.ViewModels
             string hostPattern,
             RuleAction action,
             string? proxyId,
-            string? notes = null)
+            string? notes = null,
+            bool lanOnly = false)
         {
             try
             {
@@ -3613,6 +3631,12 @@ namespace ProxyControl.ViewModels
                                 ? DestinationMatchKind.ExactIp
                                 : DestinationMatchKind.ExactDomain;
 
+                var effectiveLanOnly = action != RuleAction.Block
+                    && (lanOnly || string.Equals(notes?.Trim(), "LanOnly", StringComparison.OrdinalIgnoreCase));
+                var effectiveNotes = effectiveLanOnly && string.IsNullOrWhiteSpace(notes)
+                    ? "LanOnly"
+                    : notes;
+
                 var ruleId = !string.IsNullOrWhiteSpace(editingRuleId) ? editingRuleId : $"fw-{Guid.NewGuid():N}";
                 var newRule = new PolicyRule(
                     RuleId: ruleId,
@@ -3620,9 +3644,9 @@ namespace ProxyControl.ViewModels
                     ScopeId: hasApp ? cleanProcess : null,
                     MatchKind: matchKind,
                     DestinationPattern: cleanHost,
-                    Decision: new RouteDecision(routeAction, routeAction == RouteAction.Proxy ? proxyId : null),
+                    Decision: new RouteDecision(routeAction, routeAction == RouteAction.Proxy ? proxyId : null, effectiveLanOnly),
                     IsEnabled: true,
-                    Notes: notes);
+                    Notes: effectiveNotes);
 
                 var updatedRules = doc.Rules.Where(r => !string.Equals(r.RuleId, ruleId, StringComparison.Ordinal)).ToList();
                 updatedRules.Add(newRule);
@@ -3673,37 +3697,44 @@ namespace ProxyControl.ViewModels
 
         private async void RefreshActiveProcesses()
         {
-            var processes = await Task.Run(() =>
+            try
             {
-                var result = new Dictionary<string, ActiveProcessInfo>(StringComparer.OrdinalIgnoreCase);
-                foreach (var process in Process.GetProcesses())
+                var processes = await Task.Run(() =>
                 {
-                    try
+                    var result = new Dictionary<string, ActiveProcessInfo>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var process in Process.GetProcesses())
                     {
-                        string name = process.ProcessName + ".exe";
-                        string path = "";
-                        try { path = process.MainModule?.FileName ?? ""; } catch { }
-                        string key = name + "|" + path;
-                        if (!result.ContainsKey(key))
+                        try
                         {
-                            result[key] = new ActiveProcessInfo { ProcessName = name, FilePath = path };
+                            string name = process.ProcessName + ".exe";
+                            string path = "";
+                            try { path = process.MainModule?.FileName ?? ""; } catch { }
+                            string key = name + "|" + path;
+                            if (!result.ContainsKey(key))
+                            {
+                                result[key] = new ActiveProcessInfo { ProcessName = name, FilePath = path };
+                            }
                         }
+                        catch { }
+                        finally { process.Dispose(); }
                     }
-                    catch { }
-                    finally { process.Dispose(); }
-                }
-                return result.Values
-                    .OrderBy(p => p.ProcessName, StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(p => p.FilePath, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-            });
+                    return result.Values
+                        .OrderBy(p => p.ProcessName, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(p => p.FilePath, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                });
 
-            await Application.Current.Dispatcher.InvokeAsync(() =>
+                await RunOnUiThreadAsync(() =>
+                {
+                    ActiveProcesses.Clear();
+                    foreach (var process in processes) ActiveProcesses.Add(process);
+                    ActiveProcessesView.Refresh();
+                });
+            }
+            catch (Exception ex)
             {
-                ActiveProcesses.Clear();
-                foreach (var process in processes) ActiveProcesses.Add(process);
-                ActiveProcessesView.Refresh();
-            });
+                AppLoggerService.Instance.Debug("Processes", SecretSanitizer.Sanitize($"Refresh active processes warning: {ex.Message}"));
+            }
         }
 
         private void BrowseExeFile()
@@ -4887,13 +4918,14 @@ namespace ProxyControl.ViewModels
             {
                 await Task.Delay(500, token);
                 AppSettings data;
-                if (Application.Current.Dispatcher.CheckAccess())
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.CheckAccess())
                 {
                     data = CreateSettingsSnapshot();
                 }
                 else
                 {
-                    data = await Application.Current.Dispatcher.InvokeAsync(CreateSettingsSnapshot);
+                    data = await dispatcher.InvokeAsync(CreateSettingsSnapshot);
                 }
 
                 await _settingsService.SaveAsync(data, token);
@@ -6858,6 +6890,8 @@ namespace ProxyControl.ViewModels
                     var scopeKind = Enum.TryParse<RuleScopeKind>(saved.ScopeKind, true, out var sk) ? sk : RuleScopeKind.App;
                     var matchKind = Enum.TryParse<DestinationMatchKind>(saved.MatchKind, true, out var mk) ? mk : DestinationMatchKind.ExactDomain;
                     var routeAction = Enum.TryParse<RouteAction>(saved.Action, true, out var ra) ? ra : RouteAction.Direct;
+                    bool lanOnly = saved.LanOnly
+                        || (routeAction != RouteAction.Block && string.Equals(saved.Notes?.Trim(), "LanOnly", StringComparison.OrdinalIgnoreCase));
 
                     mappedRules.Add(new PolicyRule(
                         RuleId: saved.RuleId,
@@ -6865,7 +6899,7 @@ namespace ProxyControl.ViewModels
                         ScopeId: saved.ScopeId,
                         MatchKind: matchKind,
                         DestinationPattern: saved.DestinationPattern,
-                        Decision: new RouteDecision(routeAction, saved.ProxyId, saved.LanOnly),
+                        Decision: new RouteDecision(routeAction, saved.ProxyId, lanOnly),
                         IsEnabled: saved.IsEnabled,
                         Notes: saved.Notes));
                 }
