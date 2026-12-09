@@ -422,18 +422,19 @@ namespace ProxyControl.Services
             }, token);
         }
 
+        private readonly record struct ProcessIdentity(int Pid, string Name, string Path);
+
         private void EnforceActiveConnectionPolicies(string reason)
         {
             foreach (var kvp in _activeClients)
             {
                 var ctx = kvp.Value;
-                string appForPolicy = !string.IsNullOrWhiteSpace(ctx.AppId) ? ctx.AppId : ctx.AppName;
-                if (string.IsNullOrEmpty(appForPolicy) || string.IsNullOrEmpty(ctx.Host)) continue;
+                if (!TryGetActiveConnectionPolicyTarget(ctx, out string appForPolicy, out string host)) continue;
 
-                var decision = ResolveAction(appForPolicy, ctx.Host, ctx.Pid);
+                var decision = ResolveAction(appForPolicy, host, ctx.Pid);
                 if (!ShouldTerminateConnection(ctx, decision)) continue;
 
-                _logger.Debug("Schedule", $"Terminating active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
+                _logger.Debug("Schedule", $"Terminating active connection {ctx.AppName} -> {host} due to {reason}.");
                 ctx.Cts?.Cancel();
                 ForceClose(ctx.Client);
                 ForceClose(ctx.Remote);
@@ -445,17 +446,23 @@ namespace ProxyControl.Services
             foreach (var kvp in _activeClients)
             {
                 var ctx = kvp.Value;
-                string appForPolicy = !string.IsNullOrWhiteSpace(ctx.AppId) ? ctx.AppId : ctx.AppName;
-                if (string.IsNullOrEmpty(appForPolicy) || string.IsNullOrEmpty(ctx.Host)) continue;
+                if (!TryGetActiveConnectionPolicyTarget(ctx, out string appForPolicy, out string host)) continue;
 
-                var decision = ResolveAction(appForPolicy, ctx.Host, ctx.Pid);
+                var decision = ResolveAction(appForPolicy, host, ctx.Pid);
                 if (decision.Action != RuleAction.Block) continue;
 
-                _logger.Debug("Schedule", $"Terminating blocked active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
+                _logger.Debug("Schedule", $"Terminating blocked active connection {ctx.AppName} -> {host} due to {reason}.");
                 ctx.Cts?.Cancel();
                 ForceClose(ctx.Client);
                 ForceClose(ctx.Remote);
             }
+        }
+
+        private static bool TryGetActiveConnectionPolicyTarget(ClientContext ctx, out string appForPolicy, out string host)
+        {
+            appForPolicy = !string.IsNullOrWhiteSpace(ctx.AppId) ? ctx.AppId : ctx.AppName;
+            host = ctx.Host;
+            return !string.IsNullOrEmpty(appForPolicy) && !string.IsNullOrEmpty(host);
         }
 
         private static bool ShouldTerminateConnection(ClientContext ctx, (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir) decision)
@@ -788,7 +795,7 @@ namespace ProxyControl.Services
                 if (bytesRead > 0 && buffer[0] == 0x05)
                 {
                     // SOCKS5 detected (from TUN/sing-box or local SOCKS5 client)
-                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, processName, processPath, pid, ctx, ctx.Cts.Token);
+                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, new ProcessIdentity(pid, processName, processPath), ctx, ctx.Cts.Token);
                     return;
                 }
 
@@ -1889,7 +1896,7 @@ namespace ProxyControl.Services
 
         // --- SOCKS5 Server Logic ---
 
-        private async Task HandleSocks5ServerAsync(NetworkStream stream, byte[] initialBuffer, int initialLength, TcpClient client, string processName, string processPath, int pid, ClientContext ctx, CancellationToken token)
+        private async Task HandleSocks5ServerAsync(NetworkStream stream, byte[] initialBuffer, int initialLength, TcpClient client, ProcessIdentity processIdentity, ClientContext ctx, CancellationToken token)
         {
             if (initialLength <= 0) return;
 
@@ -2019,11 +2026,11 @@ namespace ProxyControl.Services
 
             if (cmd == 0x01) // CONNECT
             {
-                await HandleSocks5Connect(stream, targetHost, targetPort, processName, processPath, pid, client, ctx, token);
+                await HandleSocks5Connect(stream, targetHost, targetPort, processIdentity, client, ctx, token);
             }
             else if (cmd == 0x03) // UDP ASSOCIATE
             {
-                await HandleSocks5UdpAssociate(stream, processName, processPath, pid, token);
+                await HandleSocks5UdpAssociate(stream, processIdentity, token);
             }
             else
             {
@@ -2084,8 +2091,11 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, string processName, string processPath, int pid, TcpClient client, ClientContext ctx, CancellationToken token)
+        private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, ProcessIdentity processIdentity, TcpClient client, ClientContext ctx, CancellationToken token)
         {
+            int pid = processIdentity.Pid;
+            string processName = processIdentity.Name;
+            string processPath = processIdentity.Path;
             bool isStrictDefaultDeny = _coordinator != null
                 && _coordinator.HasActivePolicy
                 && _coordinator.ActiveProtectionMode is FirewallMode.Normal or FirewallMode.BlockAll;
@@ -2265,8 +2275,11 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task HandleSocks5UdpAssociate(NetworkStream stream, string processName, string processPath, int pid, CancellationToken token)
+        private async Task HandleSocks5UdpAssociate(NetworkStream stream, ProcessIdentity processIdentity, CancellationToken token)
         {
+            int pid = processIdentity.Pid;
+            string processName = processIdentity.Name;
+            string processPath = processIdentity.Path;
             TcpClient? proxyControlClient = null;
             UdpClient? proxyUdpClient = null;
             IPEndPoint? proxyUdpEndpoint = null;

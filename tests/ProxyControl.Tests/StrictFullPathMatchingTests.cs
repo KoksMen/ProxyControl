@@ -187,6 +187,27 @@ public sealed class StrictFullPathMatchingTests
         Assert.Equal("r2", win.WinningRuleId);
     }
 
+    [Theory]
+    [InlineData(@"C:chrome.exe")]
+    [InlineData(@"\Apps\chrome.exe")]
+    public void PolicyEvaluator_NonFullyQualifiedPaths_AreNotTreatedAsFullPaths(string nonQualifiedPath)
+    {
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            Rules = new[]
+            {
+                new PolicyRule("r-full", RuleScopeKind.App, @"C:\Apps\chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct))
+            }
+        };
+
+        var evaluator = new PolicyEvaluator(policy);
+        PolicyEvaluationResult result = evaluator.Evaluate(new ConnectionQuery(nonQualifiedPath, "example.com"));
+        Assert.Equal(RouteAction.Block, result.Action);
+        Assert.Equal(PriorityLevel.DefaultDeny, result.WinningLevel);
+    }
+
     [Fact]
     public void ProcessMonitorService_GetProcessPath_ReturnsFullPath_AndEmptyForInvalidPid()
     {
@@ -194,7 +215,7 @@ public sealed class StrictFullPathMatchingTests
 
         string currentPath = monitor.GetProcessPath(Environment.ProcessId);
         Assert.False(string.IsNullOrWhiteSpace(currentPath));
-        Assert.True(Path.IsPathRooted(currentPath));
+        Assert.True(Path.IsPathFullyQualified(currentPath));
         Assert.Equal(
             Path.GetFullPath(Environment.ProcessPath!),
             Path.GetFullPath(currentPath),
@@ -207,35 +228,6 @@ public sealed class StrictFullPathMatchingTests
     [Fact]
     public async Task TcpProxyService_PassesRealProcessFullPath_ToCoordinator_AndRejectsOtherFolderRule()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12a-tcp-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-
-        using var backend = new TcpListener(IPAddress.Loopback, 0);
-        backend.Start();
-        int backendPort = ((IPEndPoint)backend.LocalEndpoint).Port;
-        using var backendCts = new CancellationTokenSource();
-        Task backendTask = Task.Run(async () =>
-        {
-            while (!backendCts.Token.IsCancellationRequested)
-            {
-                try
-                {
-                    using TcpClient c = await backend.AcceptTcpClientAsync(backendCts.Token);
-                    using NetworkStream s = c.GetStream();
-                    byte[] reqBuf = new byte[1024];
-                    _ = await s.ReadAsync(reqBuf, backendCts.Token);
-                    byte[] body = Encoding.UTF8.GetBytes("OK_FULL_PATH");
-                    byte[] resp = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
-                    await s.WriteAsync(resp, backendCts.Token);
-                    await s.WriteAsync(body, backendCts.Token);
-                }
-                catch
-                {
-                    break;
-                }
-            }
-        });
-
         string realExePath = Path.GetFullPath(Environment.ProcessPath!);
         string exeFileName = Path.GetFileName(realExePath);
         string otherFolderPath = Path.Combine(@"D:\DifferentFolder", exeFileName);
@@ -251,114 +243,62 @@ public sealed class StrictFullPathMatchingTests
             }
         };
 
-        var store = new PolicyStore(tempDir);
-        store.SaveEffective(otherFolderOnlyPolicy);
-
-        using INetworkCoordinator coordinator = new PolicyCoordinator(
-            store,
-            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
-        await coordinator.InitializeAsync();
-
-        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
-        var proxy = new TcpProxyService(monitor)
-        {
-            BindAddress = IPAddress.Loopback,
-            LocalPort = 0,
-            EnableSystemProxyManagement = false,
-            AllowHeaderAppOverride = false,
-            PidLookupOverride = _ => Task.FromResult(Environment.ProcessId)
-        };
-        proxy.AttachCoordinator(coordinator);
-        proxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new List<ProxyItem>());
-        proxy.Start();
-
-        try
-        {
-            // 1. Rule bound to D:\DifferentFolder\<exe> MUST NOT allow current process running from realExePath
-            string deniedResp = await SendRawHttpAsync(
-                proxy.ListeningPort,
-                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
-            Assert.Contains("403 Forbidden", deniedResp);
-
-            // 2. Updating policy with rule bound to realExePath allows HTTP and SOCKS5 CONNECT
-            var realPathPolicy = otherFolderOnlyPolicy with
+        await RunTcpProxyHarnessAsync(
+            otherFolderOnlyPolicy,
+            "OK_FULL_PATH",
+            proxy =>
             {
-                Rules = new[]
+                proxy.AllowHeaderAppOverride = false;
+                proxy.PidLookupOverride = _ => Task.FromResult(Environment.ProcessId);
+            },
+            async (proxy, coordinator, backendPort) =>
+            {
+                // 1. Rule bound to D:\DifferentFolder\<exe> MUST NOT allow current process running from realExePath
+                string deniedResp = await SendRawHttpAsync(
+                    proxy.ListeningPort,
+                    $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
+                Assert.Contains("403 Forbidden", deniedResp);
+
+                // 2. Updating policy with rule bound to realExePath allows HTTP and SOCKS5 CONNECT
+                var realPathPolicy = otherFolderOnlyPolicy with
                 {
-                    new PolicyRule("r-real-dir", RuleScopeKind.App, realExePath, DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
-                }
-            };
-            await coordinator.SaveDraftAsync(new PolicySaveRequestDto
-            {
-                PolicyJson = System.Text.Json.JsonSerializer.Serialize(realPathPolicy, PolicyStore.JsonOptions)
+                    Rules = new[]
+                    {
+                        new PolicyRule("r-real-dir", RuleScopeKind.App, realExePath, DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
+                    }
+                };
+                await coordinator.SaveDraftAsync(new PolicySaveRequestDto
+                {
+                    PolicyJson = System.Text.Json.JsonSerializer.Serialize(realPathPolicy, PolicyStore.JsonOptions)
+                });
+
+                string okResp = await SendRawHttpAsync(
+                    proxy.ListeningPort,
+                    $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
+                Assert.Contains("200 OK", okResp);
+                Assert.Contains("OK_FULL_PATH", okResp);
+
+                // SOCKS5 CONNECT also uses full path
+                using var socksClient = new TcpClient();
+                await socksClient.ConnectAsync(IPAddress.Loopback, proxy.ListeningPort);
+                using NetworkStream ss = socksClient.GetStream();
+                await ss.WriteAsync(new byte[] { 0x05, 0x01, 0x00 });
+                byte[] greeting = new byte[2];
+                Assert.Equal(2, await ss.ReadAsync(greeting));
+                Assert.Equal(0x00, greeting[1]);
+
+                byte portHi = (byte)(backendPort >> 8);
+                byte portLo = (byte)(backendPort & 0xFF);
+                await ss.WriteAsync(new byte[] { 0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, portHi, portLo });
+                byte[] reply = new byte[10];
+                Assert.Equal(10, await ss.ReadAsync(reply));
+                Assert.Equal(0x00, reply[1]);
             });
-
-            string okResp = await SendRawHttpAsync(
-                proxy.ListeningPort,
-                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
-            Assert.Contains("200 OK", okResp);
-            Assert.Contains("OK_FULL_PATH", okResp);
-
-            // SOCKS5 CONNECT also uses full path
-            using var socksClient = new TcpClient();
-            await socksClient.ConnectAsync(IPAddress.Loopback, proxy.ListeningPort);
-            using NetworkStream ss = socksClient.GetStream();
-            await ss.WriteAsync(new byte[] { 0x05, 0x01, 0x00 });
-            byte[] greeting = new byte[2];
-            Assert.Equal(2, await ss.ReadAsync(greeting));
-            Assert.Equal(0x00, greeting[1]);
-
-            byte portHi = (byte)(backendPort >> 8);
-            byte portLo = (byte)(backendPort & 0xFF);
-            await ss.WriteAsync(new byte[] { 0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, portHi, portLo });
-            byte[] reply = new byte[10];
-            Assert.Equal(10, await ss.ReadAsync(reply));
-            Assert.Equal(0x00, reply[1]);
-        }
-        finally
-        {
-            proxy.Stop();
-            backendCts.Cancel();
-            backend.Stop();
-            try { await backendTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
-        }
     }
 
     [Fact]
     public async Task TcpProxyService_FallsBackToProcessName_OnlyWhenFullPathUnavailable()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12a-fb-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-
-        using var backend = new TcpListener(IPAddress.Loopback, 0);
-        backend.Start();
-        int backendPort = ((IPEndPoint)backend.LocalEndpoint).Port;
-        using var backendCts = new CancellationTokenSource();
-        Task backendTask = Task.Run(async () =>
-        {
-            while (!backendCts.Token.IsCancellationRequested)
-            {
-                try
-                {
-                    using TcpClient c = await backend.AcceptTcpClientAsync(backendCts.Token);
-                    using NetworkStream s = c.GetStream();
-                    byte[] reqBuf = new byte[1024];
-                    _ = await s.ReadAsync(reqBuf, backendCts.Token);
-                    byte[] body = Encoding.UTF8.GetBytes("OK_LEGACY_FALLBACK");
-                    byte[] resp = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
-                    await s.WriteAsync(resp, backendCts.Token);
-                    await s.WriteAsync(body, backendCts.Token);
-                }
-                catch
-                {
-                    break;
-                }
-            }
-        });
-
         // Policy has a rooted rule for C:\Apps\fallback.exe -> MUST NOT match when full path is unavailable
         var policy = PolicyDocument.CreateEmpty() with
         {
@@ -371,64 +311,41 @@ public sealed class StrictFullPathMatchingTests
             }
         };
 
-        var store = new PolicyStore(tempDir);
-        store.SaveEffective(policy);
-
-        using INetworkCoordinator coordinator = new PolicyCoordinator(
-            store,
-            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
-            new InMemoryDiagnosticSink(),
-            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
-        await coordinator.InitializeAsync();
-
-        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
-        var proxy = new TcpProxyService(monitor)
-        {
-            BindAddress = IPAddress.Loopback,
-            LocalPort = 0,
-            EnableSystemProxyManagement = false,
-            PidLookupOverride = _ => Task.FromResult(4242),
-            ProcessIdentityOverride = _ => ("fallback.exe", string.Empty)
-        };
-        proxy.AttachCoordinator(coordinator);
-        proxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new List<ProxyItem>());
-        proxy.Start();
-
-        try
-        {
-            // Full path unavailable -> falls back to "fallback.exe", which MUST NOT match rooted C:\Apps\fallback.exe rule
-            string blockedResp = await SendRawHttpAsync(
-                proxy.ListeningPort,
-                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
-            Assert.Contains("403 Forbidden", blockedResp);
-
-            // Adding a legacy rule without path allows the fallback process name
-            var legacyPolicy = policy with
+        await RunTcpProxyHarnessAsync(
+            policy,
+            "OK_LEGACY_FALLBACK",
+            proxy =>
             {
-                Rules = new[]
+                proxy.PidLookupOverride = _ => Task.FromResult(4242);
+                proxy.ProcessIdentityOverride = _ => ("fallback.exe", string.Empty);
+            },
+            async (proxy, coordinator, backendPort) =>
+            {
+                // Full path unavailable -> falls back to "fallback.exe", which MUST NOT match rooted C:\Apps\fallback.exe rule
+                string blockedResp = await SendRawHttpAsync(
+                    proxy.ListeningPort,
+                    $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
+                Assert.Contains("403 Forbidden", blockedResp);
+
+                // Adding a legacy rule without path allows the fallback process name
+                var legacyPolicy = policy with
                 {
-                    new PolicyRule("r-legacy", RuleScopeKind.App, "fallback.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
-                }
-            };
-            await coordinator.SaveDraftAsync(new PolicySaveRequestDto
-            {
-                PolicyJson = System.Text.Json.JsonSerializer.Serialize(legacyPolicy, PolicyStore.JsonOptions)
-            });
+                    Rules = new[]
+                    {
+                        new PolicyRule("r-legacy", RuleScopeKind.App, "fallback.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
+                    }
+                };
+                await coordinator.SaveDraftAsync(new PolicySaveRequestDto
+                {
+                    PolicyJson = System.Text.Json.JsonSerializer.Serialize(legacyPolicy, PolicyStore.JsonOptions)
+                });
 
-            string allowedResp = await SendRawHttpAsync(
-                proxy.ListeningPort,
-                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
-            Assert.Contains("200 OK", allowedResp);
-            Assert.Contains("OK_LEGACY_FALLBACK", allowedResp);
-        }
-        finally
-        {
-            proxy.Stop();
-            backendCts.Cancel();
-            backend.Stop();
-            try { await backendTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
-        }
+                string allowedResp = await SendRawHttpAsync(
+                    proxy.ListeningPort,
+                    $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
+                Assert.Contains("200 OK", allowedResp);
+                Assert.Contains("OK_LEGACY_FALLBACK", allowedResp);
+            });
     }
 
     [Fact]
@@ -471,6 +388,92 @@ public sealed class StrictFullPathMatchingTests
         Assert.False(RoutingMatchHelper.AppMatches(@"D:\Spoof\browser.exe", @"C:\Apps\Browser\browser.exe"));
         Assert.False(RoutingMatchHelper.AppMatches("browser.exe", @"C:\Apps\Browser\browser.exe"));
         Assert.True(RoutingMatchHelper.AppMatches(@"D:\Anywhere\legacy.exe", "legacy.exe"));
+    }
+
+    private static async Task RunTcpProxyHarnessAsync(
+        PolicyDocument initialPolicy,
+        string backendResponseBody,
+        Action<TcpProxyService> configureProxy,
+        Func<TcpProxyService, INetworkCoordinator, int, Task> runAssertions)
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12a-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        using var backend = new TcpListener(IPAddress.Loopback, 0);
+        backend.Start();
+        int backendPort = ((IPEndPoint)backend.LocalEndpoint).Port;
+        using var backendCts = new CancellationTokenSource();
+        Task backendTask = Task.Run(async () =>
+        {
+            while (!backendCts.Token.IsCancellationRequested)
+            {
+                try
+                {
+                    using TcpClient c = await backend.AcceptTcpClientAsync(backendCts.Token);
+                    using NetworkStream s = c.GetStream();
+                    byte[] reqBuf = new byte[1024];
+                    _ = await s.ReadAsync(reqBuf, backendCts.Token);
+                    byte[] body = Encoding.UTF8.GetBytes(backendResponseBody);
+                    byte[] resp = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+                    await s.WriteAsync(resp, backendCts.Token);
+                    await s.WriteAsync(body, backendCts.Token);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException or IOException)
+                {
+                    break;
+                }
+            }
+        });
+
+        var store = new PolicyStore(tempDir);
+        store.SaveEffective(initialPolicy);
+
+        using INetworkCoordinator coordinator = new PolicyCoordinator(
+            store,
+            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
+        await coordinator.InitializeAsync();
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false
+        };
+        configureProxy(proxy);
+        proxy.AttachCoordinator(coordinator);
+        proxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new List<ProxyItem>());
+        proxy.Start();
+
+        try
+        {
+            await runAssertions(proxy, coordinator, backendPort);
+        }
+        finally
+        {
+            proxy.Stop();
+            backendCts.Cancel();
+            backend.Stop();
+            try
+            {
+                await backendTask;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or SocketException or IOException)
+            {
+                // Expected on test teardown.
+            }
+
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort temp cleanup.
+            }
+        }
     }
 
     private static async Task<string> SendRawHttpAsync(int port, string rawRequest)

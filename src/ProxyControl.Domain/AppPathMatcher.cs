@@ -8,7 +8,7 @@ namespace ProxyControl.Domain;
 public static class AppPathMatcher
 {
     public static bool IsRootedPath(string? value) =>
-        !string.IsNullOrWhiteSpace(value) && Path.IsPathRooted(value.Trim());
+        !string.IsNullOrWhiteSpace(value) && Path.IsPathFullyQualified(value.Trim());
 
     public static string NormalizeFullPath(string appPath)
     {
@@ -28,7 +28,7 @@ public static class AppPathMatcher
         {
             return Path.TrimEndingDirectorySeparator(Path.GetFullPath(trimmed));
         }
-        catch
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException)
         {
             return trimmed.Replace('/', '\\');
         }

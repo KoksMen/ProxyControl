@@ -1,4 +1,5 @@
 ﻿using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -29,8 +30,15 @@ namespace ProxyControl.Services
         {
             if (pid <= 0) return ("Unknown", string.Empty);
 
-            try { return ResolveProcessIdentity(pid); }
-            catch { return ("Unknown", string.Empty); }
+            try
+            {
+                return ResolveProcessIdentity(pid);
+            }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException or NotSupportedException)
+            {
+                AppLoggerService.Instance.Debug("ProcessMonitor", $"Failed to resolve identity for PID {pid}: {ex.Message}");
+                return ("Unknown", string.Empty);
+            }
         }
 
         private static (string Name, string FullPath) ResolveProcessIdentity(int pid)
@@ -67,15 +75,16 @@ namespace ProxyControl.Services
                         }
                     }
                 }
-                catch
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
                 {
-                    // MainModule can throw AccessDenied for protected/elevated processes; keep process name fallback.
+                    AppLoggerService.Instance.Debug("ProcessMonitor", $"MainModule unavailable for PID {pid}: {ex.Message}");
                 }
 
                 return (fallbackName, modulePath);
             }
-            catch
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
             {
+                AppLoggerService.Instance.Debug("ProcessMonitor", $"Process lookup failed for PID {pid}: {ex.Message}");
                 return ("Unknown", string.Empty);
             }
         }

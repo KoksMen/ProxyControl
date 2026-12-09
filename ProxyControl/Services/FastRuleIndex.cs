@@ -335,12 +335,8 @@ namespace ProxyControl.Services
             }
         }
 
-        private static string ExtractNormalizedAppName(string app)
-        {
-            if (string.IsNullOrWhiteSpace(app)) return string.Empty;
-            string trimmed = app.Trim();
-            return Path.GetFileNameWithoutExtension(trimmed).ToLowerInvariant();
-        }
+        private static string ExtractNormalizedAppName(string app) =>
+            AppPathMatcher.NormalizeLegacyName(app);
 
         private static string CleanHost(string host)
         {
@@ -414,7 +410,7 @@ namespace ProxyControl.Services
                         }
                         else
                         {
-                            string norm = Path.GetFileNameWithoutExtension(appName).ToLowerInvariant();
+                            string norm = AppPathMatcher.NormalizeLegacyName(appName);
                             if (!string.IsNullOrEmpty(norm))
                             {
                                 legacySet ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
