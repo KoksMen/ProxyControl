@@ -795,8 +795,9 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         SubscriptionFetchResult fetched = await SubscriptionFetcher.FetchAsync(url, httpHandler, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!fetched.Success || string.IsNullOrWhiteSpace(fetched.Payload))
         {
-            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fetched.SanitizedError ?? "Subscription fetch failed.");
-            return (false, fetched.SanitizedError ?? "Subscription fetch failed.", GetStateEnvelope());
+            string safeFetchError = SecretSanitizer.Sanitize(fetched.SanitizedError ?? "Subscription fetch failed.", new[] { url });
+            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, safeFetchError);
+            return (false, safeFetchError, GetStateEnvelope());
         }
 
         string subName = !string.IsNullOrWhiteSpace(name)
@@ -813,7 +814,9 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         SubscriptionImportResult importRes = SubscriptionImporter.ApplySubscriptionPayload(_draftPolicy, subId, fetched.Payload!);
         if (!importRes.Success)
         {
-            return (false, importRes.Error ?? "Failed to parse subscription servers.", GetStateEnvelope());
+            string safeImportError = SecretSanitizer.Sanitize(importRes.Error ?? "Failed to parse subscription servers.", new[] { url });
+            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, safeImportError);
+            return (false, safeImportError, GetStateEnvelope());
         }
 
         var updatedSource = new SubscriptionSource(
@@ -846,7 +849,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         {
             var (ok, err, _) = await AddAndFetchSubscriptionUrlAsync(sub.Name, sub.Url, correlationId, httpHandler, cancellationToken).ConfigureAwait(false);
             if (ok) updated++;
-            else errors.Add($"{sub.Name}: {err}");
+            else errors.Add(SecretSanitizer.Sanitize($"{sub.Name}: {err}", new[] { sub.Url }));
         }
 
         return (updated, errors, GetStateEnvelope());

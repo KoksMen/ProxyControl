@@ -431,4 +431,59 @@ public sealed class SubscriptionsViewModelTests
         bool succeeded = await vm.RefreshSubscriptionAsync(vm.Subscriptions[0]);
         Assert.True(succeeded);
     }
+
+    [Fact]
+    public async Task SubscriptionsViewModel_Masks_Custom3xUiUrls_WithoutSubOrQuery_InUiErrors_And_LastError()
+    {
+        const string customUrl = "https://panel.example.com:2096/custom3xui/my-secret-token";
+        var sub = new SubscriptionSource(
+            "sub-1",
+            "CustomPanel",
+            customUrl,
+            LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow,
+            LastError: $"GET {customUrl} timed out");
+        var coord = new FakeCoordinator
+        {
+            Draft = PolicyDocument.CreateEmpty() with { Subscriptions = new[] { sub } }
+        };
+
+        var vm = new SubscriptionsViewModel(coord);
+        await vm.ReloadAsync();
+
+        // 1. ApplyState LastError must mask custom 3x-ui URL
+        Assert.DoesNotContain("custom3xui", vm.Subscriptions[0].LastError ?? string.Empty);
+        Assert.DoesNotContain("my-secret-token", vm.Subscriptions[0].LastError ?? string.Empty);
+        Assert.Contains("https://panel.example.com:2096/***REDACTED***", vm.Subscriptions[0].LastError ?? string.Empty);
+
+        // 2. AddSubscriptionAsync error must mask custom 3x-ui URL
+        coord.OnAddUrl = _ => new CoordinatorActionResultDto
+        {
+            Success = false,
+            ErrorMessage = $"Failed to fetch {customUrl}"
+        };
+        vm.SubscriptionUrlInput = customUrl;
+        bool added = await vm.AddSubscriptionAsync();
+        Assert.False(added);
+        Assert.DoesNotContain("custom3xui", vm.StatusMessage ?? string.Empty);
+        Assert.DoesNotContain("my-secret-token", vm.StatusMessage ?? string.Empty);
+        Assert.Contains("https://panel.example.com:2096/***REDACTED***", vm.StatusMessage ?? string.Empty);
+
+        // 3. RefreshSubscriptionAsync error must mask custom 3x-ui URL
+        bool refreshed = await vm.RefreshSubscriptionAsync(vm.Subscriptions[0]);
+        Assert.False(refreshed);
+        Assert.DoesNotContain("custom3xui", vm.StatusMessage ?? string.Empty);
+        Assert.DoesNotContain("my-secret-token", vm.StatusMessage ?? string.Empty);
+        Assert.Contains("https://panel.example.com:2096/***REDACTED***", vm.StatusMessage ?? string.Empty);
+
+        // 4. RefreshAllAsync error must mask custom 3x-ui URL
+        coord.OnRefreshAll = () => new CoordinatorActionResultDto
+        {
+            Success = false,
+            ErrorMessage = $"CustomPanel: Connection failed for {customUrl}"
+        };
+        await vm.RefreshAllAsync();
+        Assert.DoesNotContain("custom3xui", vm.StatusMessage ?? string.Empty);
+        Assert.DoesNotContain("my-secret-token", vm.StatusMessage ?? string.Empty);
+        Assert.Contains("https://panel.example.com:2096/***REDACTED***", vm.StatusMessage ?? string.Empty);
+    }
 }

@@ -333,4 +333,89 @@ public sealed class PolicyAndDiagnosticsTests
             catch (UnauthorizedAccessException) { }
         }
     }
+
+    [Fact]
+    public void SecretSanitizer_And_DiagnosticsExport_Redact_JsonSecretArrays_WithoutBreaking_Domains_Or_InternalIds()
+    {
+        string raw = """
+            {
+              "PolicyId": "policy-001",
+              "CorrelationId": "corr-998877",
+              "RuleId": "fw-allow-1",
+              "ProfileId": "sub-12345678",
+              "ConflictingRuleIds": ["r-alpha", "r-beta"],
+              "CheckUrl": "https://www.google.com/generate_204",
+              "realitySettings": {
+                "serverNames": ["sni.example.com", "cdn.example.org"],
+                "fingerprint": "chrome",
+                "publicKey": "REALITY_PUB_KEY_XYZ",
+                "shortIds": [
+                  "01020304",
+                  "aecd76b30e2c"
+                ],
+                "short_ids": ["ff00aa11"],
+                "publicKeys": ["PUB_ARR_1", "PUB_ARR_2"],
+                "privateKeys": ["PRIV_ARR_1"],
+                "passwords": ["pw-arr-1", "pw-arr-2"],
+                "tokens": ["tok-arr-1"],
+                "secrets": ["sec-arr-1"],
+                "apiKeys": ["api-arr-1"],
+                "subscriptionUrls": ["https://panel.example.com/custom3xui/arr-secret"]
+              }
+            }
+            """;
+
+        string clean = SecretSanitizer.Sanitize(raw);
+
+        // Secret array values must be masked
+        Assert.DoesNotContain("01020304", clean);
+        Assert.DoesNotContain("aecd76b30e2c", clean);
+        Assert.DoesNotContain("ff00aa11", clean);
+        Assert.DoesNotContain("PUB_ARR_1", clean);
+        Assert.DoesNotContain("PUB_ARR_2", clean);
+        Assert.DoesNotContain("PRIV_ARR_1", clean);
+        Assert.DoesNotContain("pw-arr-1", clean);
+        Assert.DoesNotContain("pw-arr-2", clean);
+        Assert.DoesNotContain("tok-arr-1", clean);
+        Assert.DoesNotContain("sec-arr-1", clean);
+        Assert.DoesNotContain("api-arr-1", clean);
+        Assert.DoesNotContain("arr-secret", clean);
+        Assert.DoesNotContain("REALITY_PUB_KEY_XYZ", clean);
+
+        // Normal domains, tokenless paths, and internal policy/correlation IDs must remain intact
+        Assert.Contains("sni.example.com", clean);
+        Assert.Contains("cdn.example.org", clean);
+        Assert.Contains("https://www.google.com/generate_204", clean);
+        Assert.Contains("policy-001", clean);
+        Assert.Contains("corr-998877", clean);
+        Assert.Contains("fw-allow-1", clean);
+        Assert.Contains("sub-12345678", clean);
+        Assert.Contains("r-alpha", clean);
+        Assert.Contains("r-beta", clean);
+
+        // Diagnostics sink and export must also mask shortIds
+        var sink = new InMemoryDiagnosticSink();
+        sink.Record("Warning", "XrayValidator", "corr-998877", """{"realitySettings":{"shortIds":["deadbeef1234","cafebabe5678"],"serverNames":["example.com"]}}""");
+        string exported = sink.ExportSanitizedText("corr-998877");
+        Assert.DoesNotContain("deadbeef1234", exported);
+        Assert.DoesNotContain("cafebabe5678", exported);
+        Assert.Contains("example.com", exported);
+        Assert.Contains("corr-998877", exported);
+
+        // Escaped JSON, truncated arrays, and unquoted key=value arrays must also be masked without eating adjacent fields
+        string escapedAndTruncated = """
+            {\"password\":\"escSecret\",\"shortIds\":[\"0102esc\",\"abcdesc\"],\"host\":\"keep.example.com\"}
+            shortIds=[kv0102, kvabcd]
+            "shortIds": ["trunc1", "trunc2
+            """;
+        string cleanEscaped = SecretSanitizer.Sanitize(escapedAndTruncated);
+        Assert.DoesNotContain("escSecret", cleanEscaped);
+        Assert.DoesNotContain("0102esc", cleanEscaped);
+        Assert.DoesNotContain("abcdesc", cleanEscaped);
+        Assert.DoesNotContain("kv0102", cleanEscaped);
+        Assert.DoesNotContain("kvabcd", cleanEscaped);
+        Assert.DoesNotContain("trunc1", cleanEscaped);
+        Assert.DoesNotContain("trunc2", cleanEscaped);
+        Assert.Contains("keep.example.com", cleanEscaped);
+    }
 }

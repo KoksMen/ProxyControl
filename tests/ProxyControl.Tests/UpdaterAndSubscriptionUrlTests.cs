@@ -281,4 +281,84 @@ public sealed class UpdaterAndSubscriptionUrlTests
         Assert.Equal(enKeys, ruKeys);
         Assert.True(enKeys.Count >= 40);
     }
+
+    [Fact]
+    public async Task SubscriptionFetcher_And_Coordinator_Mask_Custom3xUiUrl_WithoutSubOrQuery_InNetworkErrors_And_Diagnostics()
+    {
+        const string customUrl = "https://panel.example.invalid:2096/custom3xui/my-secret-token";
+        const string redirectUrl = "https://cdn.example.invalid/xui-redir-secret/tok987";
+
+        // 1. Direct network failure quoting the custom 3x-ui URL (no /sub/, no query params)
+        var directErrHandler = new StubHttpHandler(_ => throw new HttpRequestException(
+            $"Connection failed for {customUrl}",
+            new InvalidOperationException($"Inner GET /custom3xui/my-secret-token failed on panel.example.invalid:2096")));
+
+        SubscriptionFetchResult directFail = await SubscriptionFetcher.FetchAsync(customUrl, directErrHandler);
+        Assert.False(directFail.Success);
+        Assert.DoesNotContain("custom3xui", directFail.SanitizedError ?? string.Empty);
+        Assert.DoesNotContain("my-secret-token", directFail.SanitizedError ?? string.Empty);
+        Assert.Contains("https://panel.example.invalid:2096/***REDACTED***", directFail.SanitizedError ?? string.Empty);
+
+        // 2. Redirect to another custom path that then throws a network error
+        var redirErrHandler = new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.Host == "panel.example.invalid")
+            {
+                var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                resp.Headers.Location = new Uri(redirectUrl);
+                return resp;
+            }
+            throw new HttpRequestException($"Upstream timeout for {redirectUrl}");
+        });
+
+        SubscriptionFetchResult redirFail = await SubscriptionFetcher.FetchAsync(customUrl, redirErrHandler);
+        Assert.False(redirFail.Success);
+        Assert.DoesNotContain("xui-redir-secret", redirFail.SanitizedError ?? string.Empty);
+        Assert.DoesNotContain("tok987", redirFail.SanitizedError ?? string.Empty);
+        Assert.Contains("https://cdn.example.invalid/***REDACTED***", redirFail.SanitizedError ?? string.Empty);
+
+        // 3. Through PolicyCoordinator -> InMemoryDiagnosticSink & AppLoggerService
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-sub-err-{Guid.NewGuid():N}");
+        string logDir = Path.Combine(Path.GetTempPath(), $"pcn-sub-log-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        Directory.CreateDirectory(logDir);
+        try
+        {
+            var store = new PolicyStore(tempDir);
+            var diagnostics = new InMemoryDiagnosticSink();
+            var fwClient = new NamedPipeIpcClient("unused-sub-err-" + Guid.NewGuid().ToString("N"), "Test", "4.0.0");
+            using var coordinator = new PolicyCoordinator(store, fwClient, diagnostics, coreInternalMixedPort: 19836);
+
+            var (ok, err, _) = await coordinator.AddAndFetchSubscriptionUrlAsync("", customUrl, "corr-sub-err-1", directErrHandler);
+            Assert.False(ok);
+            Assert.DoesNotContain("custom3xui", err ?? string.Empty);
+            Assert.DoesNotContain("my-secret-token", err ?? string.Empty);
+            Assert.Contains("https://panel.example.invalid:2096/***REDACTED***", err ?? string.Empty);
+
+            string exportedDiag = diagnostics.ExportSanitizedText("corr-sub-err-1");
+            Assert.DoesNotContain("custom3xui", exportedDiag);
+            Assert.DoesNotContain("my-secret-token", exportedDiag);
+            Assert.Contains("corr-sub-err-1", exportedDiag);
+            Assert.Contains("https://panel.example.invalid:2096/***REDACTED***", exportedDiag);
+
+            var logger = new ProxyControl.Services.AppLoggerService(logDir, emitStartupEntry: false);
+            logger.Warning("Subscriptions", err ?? string.Empty);
+            await logger.StopAndFlushAsync();
+            string logFile = Directory.GetFiles(logDir, "app_*.log").Single();
+            string diskLog = await File.ReadAllTextAsync(logFile);
+            Assert.DoesNotContain("custom3xui", diskLog);
+            Assert.DoesNotContain("my-secret-token", diskLog);
+            Assert.Contains("https://panel.example.invalid:2096/***REDACTED***", diskLog);
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+                if (Directory.Exists(logDir)) Directory.Delete(logDir, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
 }

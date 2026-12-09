@@ -34,6 +34,8 @@ public static class SubscriptionFetcher
             return new(false, null, "Subscription URL must be a valid http:// or https:// address.");
         }
 
+        var trackedUrls = new List<string> { subscriptionUrl, initialUri.AbsoluteUri };
+
         try
         {
             using var client = messageHandler == null
@@ -90,6 +92,11 @@ public static class SubscriptionFetcher
                     Uri? nextUri = location.IsAbsoluteUri
                         ? location
                         : (Uri.TryCreate(currentUri, location, out Uri? resolved) ? resolved : null);
+
+                    if (nextUri != null)
+                    {
+                        trackedUrls.Add(nextUri.AbsoluteUri);
+                    }
 
                     if (nextUri == null
                         || (nextUri.Scheme != Uri.UriSchemeHttp && nextUri.Scheme != Uri.UriSchemeHttps))
@@ -153,9 +160,43 @@ public static class SubscriptionFetcher
         }
         catch (Exception ex)
         {
-            string detail = ex.InnerException != null ? $"{ex.Message} ({ex.InnerException.Message})" : ex.Message;
-            return new(false, null, SecretSanitizer.Sanitize($"Failed to fetch subscription: {detail}"));
+            string detail = FormatExceptionDetail(ex);
+            return new(false, null, SecretSanitizer.Sanitize($"Failed to fetch subscription: {detail}", trackedUrls));
         }
+    }
+
+    private static string FormatExceptionDetail(Exception ex)
+    {
+        var messages = new List<string>();
+        Exception? current = ex;
+        while (current != null)
+        {
+            if (current is AggregateException agg)
+            {
+                foreach (Exception inner in agg.Flatten().InnerExceptions)
+                {
+                    if (!string.IsNullOrWhiteSpace(inner.Message) && !messages.Contains(inner.Message, StringComparer.Ordinal))
+                    {
+                        messages.Add(inner.Message);
+                    }
+                }
+                break;
+            }
+
+            if (!string.IsNullOrWhiteSpace(current.Message) && !messages.Contains(current.Message, StringComparer.Ordinal))
+            {
+                messages.Add(current.Message);
+            }
+
+            current = current.InnerException;
+        }
+
+        return messages.Count switch
+        {
+            0 => ex.GetType().Name,
+            1 => messages[0],
+            _ => $"{messages[0]} ({string.Join(" -> ", messages.Skip(1))})"
+        };
     }
 
     private static bool IsRedirectStatus(HttpStatusCode statusCode) => statusCode switch

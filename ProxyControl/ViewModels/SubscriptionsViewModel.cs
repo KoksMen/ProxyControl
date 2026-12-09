@@ -138,7 +138,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 LastUpdatedText = sub.LastSuccessfulUpdateUtc.HasValue
                     ? $"Updated {sub.LastSuccessfulUpdateUtc.Value.ToLocalTime():HH:mm}"
                     : "Not yet updated",
-                LastError = string.IsNullOrWhiteSpace(sub.LastError) ? null : SecretSanitizer.Sanitize(sub.LastError)
+                LastError = string.IsNullOrWhiteSpace(sub.LastError) ? null : SecretSanitizer.Sanitize(sub.LastError, new[] { sub.Url })
             };
 
             foreach (ProxyProfile p in profiles.Where(p => string.Equals(p.SubscriptionId, sub.SubscriptionId, StringComparison.OrdinalIgnoreCase)))
@@ -201,7 +201,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             if (!res.Success)
             {
-                StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_FetchFailed", "Failed to fetch subscription."));
+                StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_FetchFailed", "Failed to fetch subscription."), new[] { rawUrl });
                 return false;
             }
 
@@ -223,7 +223,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_ErrorFormat", "Subscription error: {0}", ex.Message));
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_ErrorFormat", "Subscription error: {0}", ex.Message), new[] { rawUrl });
             return false;
         }
         finally
@@ -244,7 +244,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             if (!res.Success)
             {
-                StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_RefreshFailedPreserve", "Refresh failed; existing servers preserved."));
+                StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_RefreshFailedPreserve", "Refresh failed; existing servers preserved."), new[] { item.Url });
                 return false;
             }
 
@@ -259,7 +259,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_RefreshErrorFormat", "Refresh error: {0}", ex.Message));
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_RefreshErrorFormat", "Refresh error: {0}", ex.Message), new[] { item.Url });
             return false;
         }
         finally
@@ -273,6 +273,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         if (IsBusy) return;
         IsBusy = true;
         StatusMessage = "Refreshing all subscriptions...";
+        string[] knownUrls = Subscriptions.Select(s => s.Url).ToArray();
         try
         {
             CoordinatorActionResultDto res = await _coordinator.RefreshAllSubscriptionsAsync();
@@ -284,11 +285,11 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             StatusMessage = res.Success
                 ? "All subscriptions refreshed."
-                : SecretSanitizer.Sanitize(res.ErrorMessage ?? "Some subscriptions failed to refresh.");
+                : SecretSanitizer.Sanitize(res.ErrorMessage ?? "Some subscriptions failed to refresh.", knownUrls.Concat(Subscriptions.Select(s => s.Url)));
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize($"Refresh error: {ex.Message}");
+            StatusMessage = SecretSanitizer.Sanitize($"Refresh error: {ex.Message}", knownUrls);
         }
         finally
         {
@@ -325,7 +326,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize($"Remove error: {ex.Message}");
+            StatusMessage = SecretSanitizer.Sanitize($"Remove error: {ex.Message}", new[] { item.Url });
         }
         finally
         {
