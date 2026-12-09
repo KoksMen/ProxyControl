@@ -50,10 +50,12 @@ public sealed class FirewallServiceRegressionTests
                 && !f.Reason.StartsWith("SystemException", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Equal(2, v6Allows.Count);
+        Assert.Equal(4, v6Allows.Count);
         Assert.DoesNotContain(v6Allows, f => string.IsNullOrWhiteSpace(f.RemoteAddress) || !f.RemotePrefixLength.HasValue);
         Assert.Contains(v6Allows, f => f.RemoteAddress == "fe80::" && f.RemotePrefixLength == 10 && f.AppPath == @"C:\Apps\lanapp.exe");
         Assert.Contains(v6Allows, f => f.RemoteAddress == "fc00::" && f.RemotePrefixLength == 7 && f.AppPath == @"C:\Apps\lanapp.exe");
+        Assert.Contains(v6Allows, f => f.RemoteAddress == "::1" && f.RemotePrefixLength == 128 && f.AppPath == @"C:\Apps\lanapp.exe");
+        Assert.Contains(v6Allows, f => f.RemoteAddress == "ff02::" && f.RemotePrefixLength == 16 && f.AppPath == @"C:\Apps\lanapp.exe");
 
         List<WfpFilterSpec> v4Allows = compiled.Filters
             .Where(f => f.Layer == WfpLayerKind.AleAuthConnectV4
@@ -61,12 +63,15 @@ public sealed class FirewallServiceRegressionTests
                 && !f.Reason.StartsWith("SystemException", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Equal(4, v4Allows.Count);
+        Assert.Equal(7, v4Allows.Count);
         Assert.DoesNotContain(v4Allows, f => string.IsNullOrWhiteSpace(f.RemoteAddress));
         Assert.Contains(v4Allows, f => f.RemoteAddress == "10.0.0.0" && f.RemotePrefixLength == 8);
         Assert.Contains(v4Allows, f => f.RemoteAddress == "172.16.0.0" && f.RemotePrefixLength == 12);
         Assert.Contains(v4Allows, f => f.RemoteAddress == "192.168.0.0" && f.RemotePrefixLength == 16);
         Assert.Contains(v4Allows, f => f.RemoteAddress == "169.254.0.0" && f.RemotePrefixLength == 16);
+        Assert.Contains(v4Allows, f => f.RemoteAddress == "127.0.0.0" && f.RemotePrefixLength == 8);
+        Assert.Contains(v4Allows, f => f.RemoteAddress == "224.0.0.0" && f.RemotePrefixLength == 4);
+        Assert.Contains(v4Allows, f => f.RemoteAddress == "255.255.255.255" && f.RemotePrefixLength == 32);
         Assert.Contains(compiled.Diagnostics, d => d.Code == "LanOnlyNonLanDestinationRejected");
     }
 
@@ -434,8 +439,8 @@ public sealed class FirewallServiceRegressionTests
             Assert.True(applyRes.DryRunMode);
             Assert.Equal(FirewallMode.Normal, applyRes.ActiveProtectionMode);
             Assert.Equal(0, applyRes.RejectedCoreRuleCount);
-            // 4 DefaultDeny + 4 DHCP + 4 DNS + 4 Loopback + 1 core IPv4 (Outbound) + 8 LAN IPv4 (Both) + 4 LAN IPv6 (Both) = 29 filters
-            Assert.Equal(29, applyRes.CompiledFilterCount);
+            // 4 DefaultDeny + 4 DHCP + 4 DNS + 4 Loopback + 1 core IPv4 (Outbound) + 14 LAN IPv4 (Both) + 8 LAN IPv6 (Both) = 39 filters
+            Assert.Equal(39, applyRes.CompiledFilterCount);
 
             // Verify HostsProtectionPolicy typed enum round-trip over IPC
             IpcResponse approveResp = await client.SendAsync(IpcCommands.HostsApproveBaseline);

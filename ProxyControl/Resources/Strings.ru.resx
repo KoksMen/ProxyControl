@@ -202,4 +202,6 @@
   <data name="Modal_TrafficDirectionTooltip" xml:space="preserve"><value>Направление трафика: Both (оба), Outbound (исходящие) или Inbound (входящие)</value></data>
   <data name="Fw_ActiveRulesDirectionHeader" xml:space="preserve"><value>Направление</value></data>
   <data name="Fw_RuleDirectionUpdateFailedFormat" xml:space="preserve"><value>Не удалось изменить направление правила: {0}</value></data>
+  <data name="MainVm_FirewallRuleErrorTitle" xml:space="preserve"><value>Ошибка правила фаервола</value></data>
+  <data name="Modal_LanOnlyInvalidHostMessage" xml:space="preserve"><value>Правило LAN-only не может указывать на публичный IP или слишком широкую подсеть. Укажите '*', локальный IP/CIDR или локальный домен.</value></data>
 </root>

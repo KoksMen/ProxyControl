@@ -631,8 +631,11 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
                 if (!string.Equals(a.AppId, appVm.AppId, StringComparison.OrdinalIgnoreCase))
                     return a;
 
-                var currentRoute = a.DefaultRoute ?? new RouteDecision(RouteAction.Block);
-                return a with { DefaultRoute = currentRoute with { LanOnly = newLanOnly } };
+                var currentRoute = a.DefaultRoute ?? new RouteDecision(RouteAction.Direct);
+                var updatedRoute = newLanOnly
+                    ? new RouteDecision(RouteAction.Direct, ProfileId: null, LanOnly: true)
+                    : currentRoute with { LanOnly = false };
+                return a with { DefaultRoute = updatedRoute };
             }).ToList();
 
             await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);

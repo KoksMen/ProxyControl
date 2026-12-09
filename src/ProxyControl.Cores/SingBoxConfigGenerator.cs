@@ -191,7 +191,8 @@ public static class SingBoxConfigGenerator
 
         bool isBlockAll = policy?.ProtectionMode == FirewallProtectionMode.BlockAll;
 
-        // Compile explicit policy BlockOverlay & Rules if PolicyDocument is provided
+        // Compile explicit policy BlockOverlay & LanOnly rules BEFORE mixed-in auth_user rules
+        // so LanOnly blocking and Direct routing are never shadowed by general auth_user rules.
         if (policy != null)
         {
             foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
@@ -205,9 +206,11 @@ public static class SingBoxConfigGenerator
                     rules.Add(rule);
                 }
             }
+
+            AppendPolicyRules(rules, policy, profileTagMap, isBlockAll, lanOnlyOnly: true);
         }
 
-        // Per-profile auth_user routing for LocalPolicyProxyServer / TcpProxyService -> sing-box forwarding (after BlockOverlays!)
+        // Per-profile auth_user routing for LocalPolicyProxyServer / TcpProxyService -> sing-box forwarding (after BlockOverlays and LanOnly!)
         // Always emitted for >= 1 profile (unless BlockAll) so Normal (Default Deny) per-app Proxy traffic doesn't fall into final="block".
         if (!isBlockAll && validProfiles.Count >= 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
@@ -224,31 +227,7 @@ public static class SingBoxConfigGenerator
 
         if (policy != null)
         {
-            foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
-            {
-                if (pRule.Direction == TrafficDirection.Inbound)
-                {
-                    continue;
-                }
-                if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
-                {
-                    continue;
-                }
-
-                string outboundTag = pRule.Decision.Action switch
-                {
-                    RouteAction.Direct => "direct",
-                    RouteAction.Proxy => !string.IsNullOrWhiteSpace(pRule.Decision.ProfileId)
-                        && profileTagMap.TryGetValue(pRule.Decision.ProfileId!, out string? mappedTag)
-                            ? mappedTag
-                            : "proxy",
-                    _ => "block"
-                };
-                foreach (JsonObject rule in BuildRouteRules(pRule.ScopeKind, pRule.ScopeId, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly, policy))
-                {
-                    rules.Add(rule);
-                }
-            }
+            AppendPolicyRules(rules, policy, profileTagMap, isBlockAll, lanOnlyOnly: false);
         }
 
         string finalOutbound = policy == null
@@ -293,6 +272,42 @@ public static class SingBoxConfigGenerator
         };
 
         return root.ToJsonString(PrettyOptions);
+    }
+
+    private static void AppendPolicyRules(
+        JsonArray rules,
+        PolicyDocument policy,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        bool isBlockAll,
+        bool lanOnlyOnly)
+    {
+        foreach (PolicyRule pRule in policy.Rules
+            .Where(r => r.IsEnabled && r.Decision.LanOnly == lanOnlyOnly)
+            .OrderBy(GetRulePriorityRank))
+        {
+            if (pRule.Direction == TrafficDirection.Inbound)
+            {
+                continue;
+            }
+            if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
+            {
+                continue;
+            }
+
+            string outboundTag = pRule.Decision.Action == RouteAction.Block
+                ? "block"
+                : pRule.Decision.LanOnly || pRule.Decision.Action == RouteAction.Direct
+                    ? "direct"
+                    : !string.IsNullOrWhiteSpace(pRule.Decision.ProfileId)
+                        && profileTagMap.TryGetValue(pRule.Decision.ProfileId!, out string? mappedTag)
+                            ? mappedTag
+                            : "proxy";
+
+            foreach (JsonObject rule in BuildRouteRules(pRule.ScopeKind, pRule.ScopeId, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly, policy))
+            {
+                rules.Add(rule);
+            }
+        }
     }
 
     private static IEnumerable<JsonObject> BuildRouteRules(

@@ -1413,7 +1413,25 @@ namespace ProxyControl.ViewModels
         public string ModalFirewallAction
         {
             get => _modalFirewallAction;
-            set { _modalFirewallAction = value ?? "Allow"; OnPropertyChanged(); }
+            set
+            {
+                string next = value ?? "Allow";
+                bool transitioningToLanOnly = !string.Equals(_modalFirewallAction, "LanOnly", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(next, "LanOnly", StringComparison.OrdinalIgnoreCase);
+                _modalFirewallAction = next;
+                OnPropertyChanged();
+
+                if (transitioningToLanOnly && !string.IsNullOrWhiteSpace(ModalHost))
+                {
+                    string trimmedHost = ModalHost.Trim();
+                    if (trimmedHost != "*"
+                        && ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(trimmedHost, out System.Net.IPAddress? parsedIp, out byte? prefix, out _)
+                        && !ProxyControl.Contracts.WfpFilterPlanCompiler.IsLanRange(parsedIp!, prefix))
+                    {
+                        ModalHost = "*";
+                    }
+                }
+            }
         }
 
         private string _modalProcessName;
@@ -3479,12 +3497,21 @@ namespace ProxyControl.ViewModels
 
             if (!IsRenameGroupMode && (ModalSaveAsFirewallOnly || !string.IsNullOrEmpty(_editingFirewallRuleId)))
             {
-                var editingId = _editingFirewallRuleId;
-                _editingFirewallRuleId = null;
                 var isLanOnly = string.Equals(ModalFirewallAction, "LanOnly", StringComparison.OrdinalIgnoreCase);
                 var fwAction = string.Equals(ModalFirewallAction, "Block", StringComparison.OrdinalIgnoreCase)
                     ? RuleAction.Block
                     : RuleAction.Direct;
+                if (isLanOnly && fwAction != RuleAction.Block && !IsValidLanOnlyHostPattern(ModalHost))
+                {
+                    RequestShowNotification?.Invoke(
+                        GetLocalizedString("MainVm_FirewallRuleErrorTitle", "Firewall Rule Error"),
+                        GetLocalizedString("Modal_LanOnlyInvalidHostMessage", "LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain."),
+                        4000);
+                    return;
+                }
+
+                var editingId = _editingFirewallRuleId;
+                _editingFirewallRuleId = null;
                 IsModalVisible = false;
                 await SaveFirewallOnlyRuleFromModalAsync(editingId, ModalProcessName, ModalHost, fwAction, null, null, isLanOnly, ToTrafficDirection(ModalBlockDirection)).ConfigureAwait(false);
                 return;
@@ -3764,7 +3791,16 @@ namespace ProxyControl.ViewModels
                     cleanProcess = FirewallMonitorViewModel.ResolveProcessPath(cleanProcess, null) ?? cleanProcess;
                 }
                 var effectiveLanOnly = action != RuleAction.Block && lanOnly;
-                var cleanHost = effectiveLanOnly || string.IsNullOrWhiteSpace(hostPattern) ? "*" : hostPattern.Trim();
+                var cleanHost = string.IsNullOrWhiteSpace(hostPattern) ? "*" : hostPattern.Trim();
+                if (effectiveLanOnly && !IsValidLanOnlyHostPattern(cleanHost))
+                {
+                    RequestShowNotification?.Invoke(
+                        GetLocalizedString("MainVm_FirewallRuleErrorTitle", "Firewall Rule Error"),
+                        GetLocalizedString("Modal_LanOnlyInvalidHostMessage", "LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain."),
+                        4000);
+                    return;
+                }
+
                 var hasApp = !string.IsNullOrEmpty(cleanProcess) && cleanProcess != "*" && !string.Equals(cleanProcess, "System", StringComparison.OrdinalIgnoreCase);
 
                 var routeAction = action switch
@@ -3778,11 +3814,9 @@ namespace ProxyControl.ViewModels
                     ? DestinationMatchKind.Any
                     : cleanHost.StartsWith("*.", StringComparison.Ordinal)
                         ? DestinationMatchKind.WildcardDomain
-                        : cleanHost.Contains('/')
-                            ? DestinationMatchKind.Cidr
-                            : System.Net.IPAddress.TryParse(cleanHost, out _)
-                                ? DestinationMatchKind.ExactIp
-                                : DestinationMatchKind.ExactDomain;
+                        : ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(cleanHost, out _, out byte? cidrPrefix, out _)
+                            ? (cidrPrefix.HasValue ? DestinationMatchKind.Cidr : DestinationMatchKind.ExactIp)
+                            : DestinationMatchKind.ExactDomain;
 
                 var ruleId = !string.IsNullOrWhiteSpace(editingRuleId) ? editingRuleId : $"fw-{Guid.NewGuid():N}";
                 var newRule = new PolicyRule(
@@ -7180,6 +7214,27 @@ namespace ProxyControl.ViewModels
                 Profiles = mergedProfiles,
                 Rules = mappedRules
             };
+        }
+
+        private static bool IsValidLanOnlyHostPattern(string? hostPattern)
+        {
+            if (string.IsNullOrWhiteSpace(hostPattern))
+            {
+                return true;
+            }
+
+            string trimmed = hostPattern.Trim();
+            if (trimmed == "*")
+            {
+                return true;
+            }
+
+            if (ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(trimmed, out System.Net.IPAddress? parsedIp, out byte? prefix, out _))
+            {
+                return ProxyControl.Contracts.WfpFilterPlanCompiler.IsLanRange(parsedIp!, prefix);
+            }
+
+            return true;
         }
 
         private static TrafficDirection ToTrafficDirection(BlockDirection dir) => dir switch

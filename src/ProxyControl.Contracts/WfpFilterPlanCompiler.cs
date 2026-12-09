@@ -111,13 +111,18 @@ public static class WfpFilterPlanCompiler
         ("10.0.0.0", 8),
         ("172.16.0.0", 12),
         ("192.168.0.0", 16),
-        ("169.254.0.0", 16)
+        ("169.254.0.0", 16),
+        ("127.0.0.0", 8),
+        ("224.0.0.0", 4),
+        ("255.255.255.255", 32)
     };
 
     private static readonly (string Address, byte Prefix)[] LanV6Subnets =
     {
         ("fe80::", 10),
-        ("fc00::", 7)
+        ("fc00::", 7),
+        ("::1", 128),
+        ("ff02::", 16)
     };
 
     public static WfpCompiledPlan Compile(
@@ -464,7 +469,7 @@ public static class WfpFilterPlanCompiler
                 continue;
             }
 
-            if (isLanZone && parsedIp != null && action == FirewallRuleAction.Allow && !IsLanAddress(parsedIp))
+            if (isLanZone && parsedIp != null && action == FirewallRuleAction.Allow && !IsLanRange(parsedIp, cidrPrefix))
             {
                 compiled.Diagnostics.Add(new WfpRuleDiagnostic
                 {
@@ -618,28 +623,51 @@ public static class WfpFilterPlanCompiler
         return false;
     }
 
-    public static bool IsLanAddress(IPAddress ip)
+    public static bool IsLanAddress(IPAddress ip) => IsLanRange(ip, null);
+
+    public static bool IsLanRange(IPAddress ip, byte? prefixLength)
     {
+        if (ip == null) return false;
+
         if (ip.IsIPv4MappedToIPv6)
         {
+            if (prefixLength.HasValue)
+            {
+                if (prefixLength.Value < 96) return false;
+                prefixLength = (byte)(prefixLength.Value - 96);
+            }
             ip = ip.MapToIPv4();
         }
 
         byte[] bytes = ip.GetAddressBytes();
         if (ip.AddressFamily == AddressFamily.InterNetwork && bytes.Length == 4)
         {
-            return bytes[0] == 10
-                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
-                || (bytes[0] == 192 && bytes[1] == 168)
-                || (bytes[0] == 169 && bytes[1] == 254);
+            byte prefix = prefixLength ?? 32;
+            if (prefix > 32) return false;
+
+            if (bytes[0] == 10) return prefix >= 8;
+            if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) return prefix >= 12;
+            if (bytes[0] == 192 && bytes[1] == 168) return prefix >= 16;
+            if (bytes[0] == 169 && bytes[1] == 254) return prefix >= 16;
+            if (bytes[0] == 127) return prefix >= 8;
+            if ((bytes[0] & 0xF0) == 0xE0) return prefix >= 4;
+            if (bytes[0] == 255 && bytes[1] == 255 && bytes[2] == 255 && bytes[3] == 255) return prefix == 32;
+            return false;
         }
 
         if (ip.AddressFamily == AddressFamily.InterNetworkV6 && bytes.Length == 16)
         {
-            // fe80::/10 (link-local) or fc00::/7 (ULA: fc00:: - fdff::)
+            byte prefix = prefixLength ?? 128;
+            if (prefix > 128) return false;
+
+            if (IPAddress.IsLoopback(ip)) return prefix == 128;
             bool isLinkLocal = bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80;
+            if (isLinkLocal) return prefix >= 10;
             bool isUla = (bytes[0] & 0xFE) == 0xFC;
-            return isLinkLocal || isUla;
+            if (isUla) return prefix >= 7;
+            bool isLinkLocalMulticast = bytes[0] == 0xFF && bytes[1] == 0x02;
+            if (isLinkLocalMulticast) return prefix >= 16;
+            return false;
         }
 
         return false;

@@ -504,8 +504,13 @@ public sealed class PolicyEvaluator
         AppPolicyEntry? app,
         bool hasPendingRestart)
     {
-        // LAN-only invariant: loopback proxy endpoint or Any MUST NOT grant Internet access
-        if (decision.LanOnly && (query.Zone == NetworkZone.Internet || query.Zone == NetworkZone.Any || (query.Zone == NetworkZone.Loopback && query.ViaLocalProxyEndpoint)))
+        if (decision.LanOnly && decision.Action == RouteAction.Proxy)
+        {
+            decision = decision with { Action = RouteAction.Direct, ProfileId = null };
+        }
+
+        // LAN-only invariant: Internet or Any MUST NOT grant Internet access (even via local proxy endpoint)
+        if (decision.LanOnly && query.Zone is NetworkZone.Internet or NetworkZone.Any)
         {
             string extra = query.ViaLocalProxyEndpoint
                 ? " Loopback proxy endpoint does not bypass LAN-only restriction."
@@ -1140,7 +1145,7 @@ public sealed class PolicyEvaluator
 
         // 3. Missing or disabled profile references (Rules, App.DefaultRoute, Group.DefaultRoute)
         string? defaultProfileId = ResolveDefaultProxyProfileId(policy);
-        foreach (PolicyRule rule in policy.Rules.Where(r => r.IsEnabled && r.Decision.Action == RouteAction.Proxy))
+        foreach (PolicyRule rule in policy.Rules.Where(r => r.IsEnabled && r.Decision.Action == RouteAction.Proxy && !r.Decision.LanOnly))
         {
             CheckProxyProfileConflict(
                 conflicts,
@@ -1155,7 +1160,7 @@ public sealed class PolicyEvaluator
                 conflictingRuleIds: new[] { rule.RuleId });
         }
 
-        foreach (AppPolicyEntry app in policy.Apps.Where(a => a.DefaultRoute?.Action == RouteAction.Proxy))
+        foreach (AppPolicyEntry app in policy.Apps.Where(a => a.DefaultRoute is { Action: RouteAction.Proxy, LanOnly: false }))
         {
             CheckProxyProfileConflict(
                 conflicts,
@@ -1170,7 +1175,7 @@ public sealed class PolicyEvaluator
                 conflictingRuleIds: new[] { $"app:{app.AppId}:default" });
         }
 
-        foreach (PolicyGroup group in policy.Groups.Where(g => g.DefaultRoute?.Action == RouteAction.Proxy))
+        foreach (PolicyGroup group in policy.Groups.Where(g => g.DefaultRoute is { Action: RouteAction.Proxy, LanOnly: false }))
         {
             CheckProxyProfileConflict(
                 conflicts,

@@ -202,4 +202,6 @@ Cancel = Stay running</value></data>
   <data name="Modal_TrafficDirectionTooltip" xml:space="preserve"><value>Traffic direction: Both, Outbound, or Inbound</value></data>
   <data name="Fw_ActiveRulesDirectionHeader" xml:space="preserve"><value>Direction</value></data>
   <data name="Fw_RuleDirectionUpdateFailedFormat" xml:space="preserve"><value>Failed to update rule direction: {0}</value></data>
+  <data name="MainVm_FirewallRuleErrorTitle" xml:space="preserve"><value>Firewall Rule Error</value></data>
+  <data name="Modal_LanOnlyInvalidHostMessage" xml:space="preserve"><value>LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain.</value></data>
 </root>
