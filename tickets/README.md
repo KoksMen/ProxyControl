@@ -27,7 +27,7 @@
 | [11d](11d-dns-shutdown-race-and-malformed-failclosed.md) | Защита остановки DNS-прокси и `fail-closed` для битых DNS-пакетов | — | `done` |
 | [11e](11e-rules-next-l10n-and-mainvm-error-handling.md) | `RU`/`EN`-локализация вкладки `RULES (NEXT)` и устранение `async void` / пустых `catch` в `MainViewModel` | — | `done` |
 | [12a](12a-strict-full-path-matching.md) | Строгое сопоставление приложений по полному пути (Proxy + PolicyEvaluator) | — | `done` |
-| [12b](12b-unified-traffic-direction-wfp.md) | Единые направления трафика (`Both` / `Outbound` / `Inbound`) в правилах и WFP | — | `ready-for-agent` |
+| [12b](12b-unified-traffic-direction-wfp.md) | Единые направления трафика (`Both` / `Outbound` / `Inbound`) в правилах и WFP | — | `done` |
 | [12c](12c-lanonly-domains-multicast-direct.md) | Полноценный `LanOnly` (локальные домены, multicast/broadcast, направления и `Direct`) | `12a`, `12b` | `ready-for-agent` |
 | [12d](12d-allow-essentials-both-cores-narrow-dns.md) | Кнопка «Allow Essentials» (оба ядра, точечный DNS `53`/`853`/`443`, DHCP v4/v6 и честный статус) | — | `ready-for-agent` |
 | [12e](12e-hard-hosts-lock-tinywall-style.md) | Жёсткая защита системного файла `hosts` (модель TinyWall) | — | `ready-for-agent` |
