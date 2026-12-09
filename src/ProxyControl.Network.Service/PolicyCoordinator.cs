@@ -196,10 +196,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         if (string.IsNullOrWhiteSpace(domain)) return RouteAction.Direct;
 
         // DNS proxy operates without per-app attribution, so only explicit Global Block / Global BlockOverlay
-        // rules should synthesize NXDOMAIN; app-scoped rules still need DNS resolution to succeed.
+        // rules that apply to outbound traffic should synthesize NXDOMAIN; app-scoped or Inbound-only rules
+        // still need outbound DNS resolution to succeed.
         foreach (BlockOverlayEntry overlay in _activePolicy.BlockOverlays)
         {
-            if (overlay.ScopeKind == RuleScopeKind.Global &&
+            if (overlay.Direction != TrafficDirection.Inbound &&
+                overlay.ScopeKind == RuleScopeKind.Global &&
                 DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, domain))
             {
                 return RouteAction.Block;
@@ -209,6 +211,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         foreach (PolicyRule rule in _activePolicy.Rules)
         {
             if (rule.IsEnabled &&
+                rule.Direction != TrafficDirection.Inbound &&
                 rule.ScopeKind == RuleScopeKind.Global &&
                 rule.Decision.Action == RouteAction.Block &&
                 DestinationMatcher.Matches(rule.MatchKind, rule.DestinationPattern, domain))

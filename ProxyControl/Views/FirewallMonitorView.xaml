@@ -626,7 +626,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Direction" Width="120">
+                            <DataGridTemplateColumn Header="{DynamicResource Fw_ActiveRulesDirectionHeader}" Width="120">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{Binding DataContext.AvailableDirections, RelativeSource={RelativeSource AncestorType=DataGrid}}"

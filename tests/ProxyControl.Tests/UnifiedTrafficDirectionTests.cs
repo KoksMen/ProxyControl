@@ -604,4 +604,171 @@ public sealed class UnifiedTrafficDirectionTests
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void PolicyEvaluator_CrossDirectionBlockAndDirect_FollowsWfpBlockPrecedence_AndAllowOutgoingDeniesInbound()
+    {
+        PolicyDocument doc = PolicyDocument.CreateEmpty() with
+        {
+            ProtectionMode = FirewallProtectionMode.AllowOutgoing,
+            Apps = new[] { new AppPolicyEntry(@"C:\Apps\dual.exe", "dual.exe", Array.Empty<string>()) },
+            Rules = new[]
+            {
+                new PolicyRule("r-block-both", RuleScopeKind.App, @"C:\Apps\dual.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Both),
+                new PolicyRule("r-allow-out", RuleScopeKind.App, @"C:\Apps\dual.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound)
+            }
+        };
+
+        var evaluator = new PolicyEvaluator(doc);
+
+        PolicyEvaluationResult dualOut = evaluator.Evaluate(new ConnectionQuery(@"C:\Apps\dual.exe", "example.com", NetworkZone.Internet, Direction: TrafficDirection.Outbound));
+        PolicyEvaluationResult dualIn = evaluator.Evaluate(new ConnectionQuery(@"C:\Apps\dual.exe", "example.com", NetworkZone.Internet, Direction: TrafficDirection.Inbound));
+        Assert.Equal(RouteAction.Block, dualOut.Action);
+        Assert.Equal("r-block-both", dualOut.WinningRuleId);
+        Assert.NotEqual(PriorityLevel.ConflictBlock, dualOut.WinningLevel);
+        Assert.Equal(RouteAction.Block, dualIn.Action);
+
+        // AllowOutgoing permits unmatched outbound, denies unmatched inbound (matching WFP DefaultDenyInbound)
+        PolicyEvaluationResult unmatchedOut = evaluator.Evaluate(new ConnectionQuery(@"C:\Apps\other.exe", "example.com", NetworkZone.Internet, Direction: TrafficDirection.Outbound));
+        PolicyEvaluationResult unmatchedIn = evaluator.Evaluate(new ConnectionQuery(@"C:\Apps\other.exe", "example.com", NetworkZone.Internet, Direction: TrafficDirection.Inbound));
+        Assert.Equal(RouteAction.Direct, unmatchedOut.Action);
+        Assert.Equal(RouteAction.Block, unmatchedIn.Action);
+    }
+
+    [Fact]
+    public async Task PolicyCoordinator_EvaluateDomainAction_IgnoresGlobalInboundOnlyBlockRuleAndOverlay()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12b-dnsdir-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var doc = PolicyDocument.CreateEmpty() with
+            {
+                Generation = 1,
+                Rules = new[]
+                {
+                    new PolicyRule("g-in", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "inbound-only.test", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Inbound),
+                    new PolicyRule("g-out", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "outbound-blocked.test", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Outbound)
+                },
+                BlockOverlays = new[]
+                {
+                    new BlockOverlayEntry("ov-in", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "overlay-in.test", DateTimeOffset.UtcNow, Direction: TrafficDirection.Inbound),
+                    new BlockOverlayEntry("ov-both", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "overlay-both.test", DateTimeOffset.UtcNow, Direction: TrafficDirection.Both)
+                }
+            };
+            var store = new PolicyStore(tempDir);
+            store.SaveEffective(doc);
+
+            using var coord = new PolicyCoordinator(
+                store,
+                new NamedPipeIpcClient($"pcn-unused-{Guid.NewGuid():N}", "Test", "4.0.0"),
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
+            await coord.InitializeAsync();
+
+            Assert.Equal(RouteAction.Direct, coord.EvaluateDomainAction("inbound-only.test"));
+            Assert.Equal(RouteAction.Direct, coord.EvaluateDomainAction("overlay-in.test"));
+            Assert.Equal(RouteAction.Block, coord.EvaluateDomainAction("outbound-blocked.test"));
+            Assert.Equal(RouteAction.Block, coord.EvaluateDomainAction("overlay-both.test"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SyncFirewallRulesToConfig_PreservesDirectionForMultiTargetUiRule()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12b-multidir-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient($"pcn-unused-{Guid.NewGuid():N}", "Test", "4.0.0"),
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
+            await coord.InitializeAsync();
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var multiRule = new TrafficRule
+            {
+                Id = "multi-rule-1",
+                IsEnabled = true,
+                Action = RuleAction.Direct,
+                BlockDirection = BlockDirection.Both,
+                TargetApps = new List<string> { @"C:\Apps\multi.exe" },
+                TargetHosts = new List<string> { "alpha.example", "beta.example" }
+            };
+            settingsSvc.Save(new AppSettings
+            {
+                Config = new AppConfig
+                {
+                    CurrentMode = RuleMode.BlackList,
+                    BlackListRules = new List<TrafficRule> { multiRule }
+                }
+            });
+
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps(), skipStartupSideEffects: true);
+            try
+            {
+                var config = settingsSvc.Load().Config;
+                PolicyDocument doc = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), config, new List<ProxyItem>());
+                await ((INetworkCoordinator)coord).SaveDraftAsync(new PolicySaveRequestDto
+                {
+                    PolicyJson = JsonSerializer.Serialize(doc, PolicyStore.JsonOptions)
+                });
+                vm.FirewallMonitorVm.ShowProxySyncedRules = true;
+                await vm.FirewallMonitorVm.LoadActiveRulesAsync();
+
+                ActiveRuleItem multiItem = vm.FirewallMonitorVm.ActiveRules.First(r =>
+                    r.RuleId.StartsWith("ui-BlackList-multi-rule-1-", StringComparison.OrdinalIgnoreCase));
+                await vm.FirewallMonitorVm.UpdateRuleDirectionAsync(multiItem, "Inbound");
+
+                Assert.True(vm.SaveSettingsCore());
+                TrafficRule persistedRule = Assert.Single(settingsSvc.Load().Config.BlackListRules, r => r.Id == "multi-rule-1");
+                Assert.Equal(BlockDirection.Inbound, persistedRule.BlockDirection);
+
+                PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), settingsSvc.Load().Config, new List<ProxyItem>());
+                Assert.Contains(rebuilt.Rules, r => r.RuleId.StartsWith("ui-BlackList-multi-rule-1-", StringComparison.OrdinalIgnoreCase) && r.Direction == TrafficDirection.Inbound);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private sealed class FailingDirectionApplier : IFirewallMonitorRuleApplier
+    {
+        public string PersistedDirection { get; set; } = "Outbound";
+        public Task ApplyRuleAsync(FirewallMonitorRuleRequest request, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ActiveRuleItem>>(new[]
+            {
+                new ActiveRuleItem { RuleId = "fw-1", Scope = @"C:\Apps\app.exe", Pattern = "*", Action = "Direct", Direction = PersistedDirection, IsEnabled = true }
+            });
+        public Task UpdateRuleDirectionAsync(string ruleId, string direction, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("WFP apply failed");
+    }
+
+    [Fact]
+    public async Task FirewallMonitorViewModel_UpdateRuleDirectionFailure_SetsErrorAndRevertsActiveRules()
+    {
+        var applier = new FailingDirectionApplier { PersistedDirection = "Outbound" };
+        var monitorVm = new FirewallMonitorViewModel(applier);
+        await monitorVm.LoadActiveRulesAsync();
+        ActiveRuleItem item = Assert.Single(monitorVm.ActiveRules);
+
+        await monitorVm.UpdateRuleDirectionAsync(item, "Inbound");
+
+        Assert.Contains("WFP apply failed", monitorVm.LastActionStatus, StringComparison.Ordinal);
+        ActiveRuleItem reverted = Assert.Single(monitorVm.ActiveRules);
+        Assert.Equal("Outbound", reverted.Direction);
+    }
 }

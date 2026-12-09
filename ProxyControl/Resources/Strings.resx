@@ -200,4 +200,6 @@ Cancel = Stay running</value></data>
   <data name="MainVm_ExportedMessage" xml:space="preserve"><value>Exported!</value></data>
   <data name="Modal_TrafficDirection" xml:space="preserve"><value>TRAFFIC DIRECTION</value></data>
   <data name="Modal_TrafficDirectionTooltip" xml:space="preserve"><value>Traffic direction: Both, Outbound, or Inbound</value></data>
+  <data name="Fw_ActiveRulesDirectionHeader" xml:space="preserve"><value>Direction</value></data>
+  <data name="Fw_RuleDirectionUpdateFailedFormat" xml:space="preserve"><value>Failed to update rule direction: {0}</value></data>
 </root>

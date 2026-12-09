@@ -302,8 +302,10 @@ public sealed class PolicyEvaluator
             return FinalizeDecision(_policy.GlobalDefaultRoute, transport, PriorityLevel.GlobalDefault, "global:default", "GlobalDefaultRoute", query, app, hasPendingRestart);
         }
 
-        // AllowOutgoing / Disabled firewall mode permits unmatched outgoing connections Direct
-        if (_policy.ProtectionMode is FirewallProtectionMode.AllowOutgoing or FirewallProtectionMode.Disabled)
+        // AllowOutgoing permits unmatched outgoing connections Direct (inbound still falls through to DefaultDeny);
+        // Disabled mode permits all unmatched connections Direct.
+        if (_policy.ProtectionMode == FirewallProtectionMode.Disabled ||
+            (_policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing && query.Direction != TrafficDirection.Inbound))
         {
             string modeReason = _policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing
                 ? "ProtectionModeAllowOutgoing"
@@ -702,15 +704,6 @@ public sealed class PolicyEvaluator
                 && DestinationMatcher.Matches(r.MatchKind, r.DestinationPattern, destination))
             .ToList();
 
-        if (matches.Count > 1 && queryDirection != TrafficDirection.Both)
-        {
-            var exactDirectionMatches = matches.Where(m => m.Direction == queryDirection).ToList();
-            if (exactDirectionMatches.Count > 0)
-            {
-                matches = exactDirectionMatches;
-            }
-        }
-
         if (matches.Count == 0)
         {
             return (null, null);
@@ -725,7 +718,38 @@ public sealed class PolicyEvaluator
         RouteDecision firstDecision = matches[0].Decision;
         if (matches.All(m => m.Decision == firstDecision))
         {
-            return (matches[0], null);
+            PolicyRule preferred = queryDirection != TrafficDirection.Both
+                ? matches.FirstOrDefault(m => m.Direction == queryDirection) ?? matches[0]
+                : matches[0];
+            return (preferred, null);
+        }
+
+        // Cross-direction matches with no internal conflict within any single direction:
+        // mirror WFP filter weights (Block beats Allow/Direct/Proxy regardless of Both vs exact direction;
+        // otherwise exact direction overrides Both).
+        bool hasSameDirectionConflict = matches
+            .GroupBy(m => m.Direction)
+            .Any(g => g.Select(r => r.Decision).Distinct().Count() > 1);
+        if (!hasSameDirectionConflict && matches.Select(m => m.Direction).Distinct().Count() > 1)
+        {
+            var blockMatches = matches.Where(m => m.Decision.Action == RouteAction.Block).ToList();
+            if (blockMatches.Count > 0)
+            {
+                PolicyRule preferredBlock = queryDirection != TrafficDirection.Both
+                    ? blockMatches.FirstOrDefault(m => m.Direction == queryDirection) ?? blockMatches[0]
+                    : blockMatches[0];
+                return (preferredBlock, null);
+            }
+
+            if (queryDirection != TrafficDirection.Both)
+            {
+                var exactMatches = matches.Where(m => m.Direction == queryDirection).ToList();
+                if (exactMatches.Count == 1 ||
+                    (exactMatches.Count > 1 && exactMatches.All(m => m.Decision == exactMatches[0].Decision)))
+                {
+                    return (exactMatches[0], null);
+                }
+            }
         }
 
         // Check if the user manually selected a winner for this conflict key

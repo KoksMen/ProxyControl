@@ -11,7 +11,7 @@ public partial class FirewallMonitorView : UserControl
         InitializeComponent();
     }
 
-    private void ActiveRuleDirection_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void ActiveRuleDirection_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (e.RemovedItems.Count == 0 || e.AddedItems.Count == 0 || sender is not ComboBox combo || !combo.IsLoaded)
             return;
@@ -21,7 +21,16 @@ public partial class FirewallMonitorView : UserControl
             e.AddedItems[0] is string newDirection &&
             !string.Equals(newDirection, rule.Direction, StringComparison.OrdinalIgnoreCase))
         {
-            _ = vm.UpdateRuleDirectionAsync(rule, newDirection);
+            try
+            {
+                await vm.UpdateRuleDirectionAsync(rule, newDirection);
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning(
+                    "FirewallMonitor",
+                    $"Failed to update rule direction ({rule.RuleId}): {ex.Message}");
+            }
         }
     }
 }

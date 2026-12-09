@@ -735,9 +735,30 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     {
         if (rule == null || string.IsNullOrWhiteSpace(direction)) return;
 
-        await _ruleApplier.UpdateRuleDirectionAsync(rule.RuleId, direction, cancellationToken).ConfigureAwait(false);
-        LastActionStatus = $"{rule.Pattern}: {direction}";
-        await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _ruleApplier.UpdateRuleDirectionAsync(rule.RuleId, direction, cancellationToken);
+            LastActionStatus = $"{rule.Pattern}: {direction}";
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Warning(
+                "FirewallMonitor",
+                $"Failed to update rule direction ({rule.RuleId}): {ex.Message}");
+            string format = GetLocalizedString(
+                "Fw_RuleDirectionUpdateFailedFormat",
+                "Failed to update rule direction: {0}");
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                format,
+                ex.Message);
+        }
+
+        await LoadActiveRulesAsync(CancellationToken.None);
     }
 
     private void RefreshActiveRulesFilter()

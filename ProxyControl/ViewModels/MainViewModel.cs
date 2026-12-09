@@ -3679,15 +3679,10 @@ namespace ProxyControl.ViewModels
                 _suppressSave = true;
                 try
                 {
-                    foreach (PolicyRule pr in doc.Rules)
-                    {
-                        if (!pr.RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase)) continue;
-                        BlockDirection targetDir = ToBlockDirection(pr.Direction);
-                        SyncUiRuleDirection(_config.BlackListRules, "ui-BlackList-", pr.RuleId, targetDir);
-                        SyncUiRuleDirection(_config.WhiteListRules, "ui-WhiteList-", pr.RuleId, targetDir);
-                        SyncUiRuleDirection(_temporaryBlackListRules, "ui-BlackList-", pr.RuleId, targetDir);
-                        SyncUiRuleDirection(_temporaryWhiteListRules, "ui-WhiteList-", pr.RuleId, targetDir);
-                    }
+                    SyncUiRuleCollectionDirection(_config.BlackListRules, "ui-BlackList-", doc.Rules);
+                    SyncUiRuleCollectionDirection(_config.WhiteListRules, "ui-WhiteList-", doc.Rules);
+                    SyncUiRuleCollectionDirection(_temporaryBlackListRules, "ui-BlackList-", doc.Rules);
+                    SyncUiRuleCollectionDirection(_temporaryWhiteListRules, "ui-WhiteList-", doc.Rules);
                 }
                 finally
                 {
@@ -3707,15 +3702,37 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private static void SyncUiRuleDirection(List<TrafficRule> rules, string prefix, string policyRuleId, BlockDirection direction)
+        private static void SyncUiRuleCollectionDirection(List<TrafficRule> rules, string prefix, IReadOnlyList<PolicyRule> policyRules)
         {
-            if (!policyRuleId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return;
-            string suffix = policyRuleId.Substring(prefix.Length);
             foreach (TrafficRule rule in rules)
             {
-                if (string.Equals(rule.Id, suffix, StringComparison.OrdinalIgnoreCase) && rule.BlockDirection != direction)
+                if (string.IsNullOrEmpty(rule.Id)) continue;
+                BlockDirection? firstMatched = null;
+                BlockDirection? changedDirection = null;
+                foreach (PolicyRule pr in policyRules)
                 {
-                    rule.BlockDirection = direction;
+                    if (!pr.RuleId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    string suffix = pr.RuleId.Substring(prefix.Length);
+                    bool isMatch = string.Equals(suffix, rule.Id, StringComparison.OrdinalIgnoreCase)
+                        || suffix.StartsWith(rule.Id + "-", StringComparison.OrdinalIgnoreCase);
+                    if (!isMatch) continue;
+
+                    BlockDirection dir = ToBlockDirection(pr.Direction);
+                    firstMatched ??= dir;
+                    if (dir != rule.BlockDirection)
+                    {
+                        changedDirection = dir;
+                        break;
+                    }
+                }
+
+                if (changedDirection.HasValue)
+                {
+                    rule.BlockDirection = changedDirection.Value;
+                }
+                else if (firstMatched.HasValue)
+                {
+                    rule.BlockDirection = firstMatched.Value;
                 }
             }
         }
@@ -6298,6 +6315,7 @@ namespace ProxyControl.ViewModels
                 else
                 {
                     ModalAction = RuleAction.Proxy;
+                    ModalBlockDirection = BlockDirection.Both;
                     ModalSelectedProxy = Proxies.FirstOrDefault();
 
                     ModalIsScheduleEnabled = false;
