@@ -8,7 +8,7 @@
 
 **Audit findings covered:** `R-02`, `R-03`, `R-06`, `R-07`, `P-02`, часть `S-01` (в `PolicyEvaluator`), модель/оценка расписаний для `R-05`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Согласованные требования
 
@@ -37,6 +37,6 @@
 - `tests/ProxyControl.Tests/PolicyAndDiagnosticsTests.cs` (и/или новый тестовый файл для регрессий `10a`)
 
 ## Критерии приёмки
-- [ ] Регрессионные unit-тесты покрывают все 7 пунктов (приоритет `BlockOverlay`, изоляция глобального конфликта, дубликаты `ProfileId`, `Exact > Wildcard` на L6/L8, нормализация `.exe`, `ActiveCore` diff, `Unpin` → `Conflict (Block)`, активное/неактивное расписание и истёкший `ExpiresAtUtc`).
-- [ ] `dotnet build ProxyControl.Next.sln -c Release` проходит с `0` ошибок.
-- [ ] Все тесты в `PolicyAndDiagnosticsTests`, `CoordinatorAndListModeTests`, `AuditRegressionTests` зелёные.
+- [x] Регрессионные unit-тесты покрывают все 7 пунктов (приоритет `BlockOverlay`, изоляция глобального конфликта, дубликаты `ProfileId`, `Exact > Wildcard` на L6/L8, нормализация `.exe`, `ActiveCore` diff, `Unpin` → `Conflict (Block)`, активное/неактивное расписание и истёкший `ExpiresAtUtc`).
+- [x] `dotnet build ProxyControl.Next.sln -c Release` проходит с `0` ошибок.
+- [x] Все тесты в `PolicyAndDiagnosticsTests`, `CoordinatorAndListModeTests`, `AuditRegressionTests` зелёные.

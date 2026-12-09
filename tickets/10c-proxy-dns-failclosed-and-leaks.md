@@ -8,7 +8,7 @@
 
 **Audit findings covered:** `P-03`, `P-05`, `P-07`, `P-09`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Согласованные требования
 
@@ -37,5 +37,5 @@
 - `tests/ProxyControl.Tests/RealTrafficProxyTests.cs`, `RealProductionFeaturesTests.cs`, `DefaultDenyEnforcementTests.cs`
 
 ## Критерии приёмки
-- [ ] Новые тесты проверяют: SOCKS5 с неизвестным PID блокируется в `Normal` режиме; WebRTC STUN/TURN не обходит `Default Deny`; SOCKS5 UDP Associate не делает `Direct` fallback при отсутствии UDP relay; `DnsProxyService` не уходит в `Direct` при отказе прокси; завершение TCP control stream в SOCKS5 UDP Associate корректно завершает UDP-цикл без зависания.
-- [ ] `dotnet build ProxyControl.Next.sln -c Release` и все прокси/DNS тесты проходят без ошибок.
+- [x] Новые тесты проверяют: SOCKS5 с неизвестным PID блокируется в `Normal` режиме; WebRTC STUN/TURN не обходит `Default Deny`; SOCKS5 UDP Associate не делает `Direct` fallback при отсутствии UDP relay; `DnsProxyService` не уходит в `Direct` при отказе прокси; завершение TCP control stream в SOCKS5 UDP Associate корректно завершает UDP-цикл без зависания.
+- [x] `dotnet build ProxyControl.Next.sln -c Release` и все прокси/DNS тесты проходят без ошибок.

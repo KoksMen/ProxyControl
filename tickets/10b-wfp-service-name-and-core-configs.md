@@ -8,7 +8,7 @@
 
 **Audit findings covered:** `F-01`, `F-02`, `F-03`, `F-06`, `F-07`, `F-08`, `P-01`, `P-06`.
 
-**Status:** ready-for-agent
+**Status:** done (остаточный обход через кнопку «Allow Essentials» вынесен в [11a](11a-allow-essentials-active-core-only.md))
 
 ## Согласованные требования
 
@@ -46,7 +46,7 @@
 - `tests/ProxyControl.Tests/FirewallServiceRegressionTests.cs`, `FirewallServiceInstallerTests.cs`, `UnifiedCoreRoutingTests.cs`, `DefaultDenyEnforcementTests.cs`
 
 ## Критерии приёмки
-- [ ] Служба везде называется `ProxyControl.Firewall.Service`, а `Cleanup-All.ps1` удаляет и `ProxyControl.Firewall.Service`, и `ProxyControlNextFirewallService`.
-- [ ] Тесты подтверждают: 1 профиль в `Normal (Default Deny)` корректно маршрутизирует `Proxy`-трафик в обоих ядрах (`sing-box --check` и `xray -test` зелёные); неактивное ядро не получает WFP-разрешений; внутренний порт ядра требует auth и закрыт от чужих процессов; `BlockAll` не эмитит allow-правил; `LanOnly` покрывает IPv4 и IPv6.
-- [ ] `RealWfpEnforcer.cs` собирается с `0` предупреждений компилятора (`CS8600`/`CS8602`).
-- [ ] `dotnet build ProxyControl.Next.sln -c Release` и затронутые тесты проходят без ошибок.
+- [x] Служба везде называется `ProxyControl.Firewall.Service`, а `Cleanup-All.ps1` удаляет и `ProxyControl.Firewall.Service`, и `ProxyControlNextFirewallService`.
+- [x] Тесты подтверждают: 1 профиль в `Normal (Default Deny)` корректно маршрутизирует `Proxy`-трафик в обоих ядрах (`sing-box --check` и `xray -test` зелёные); неактивное ядро не получает авто-разрешений; внутренний порт ядра требует auth и закрыт от чужих процессов; `BlockAll` не эмитит allow-правил; `LanOnly` покрывает IPv4 и IPv6. *(Примечание: ручная кнопка «Allow Essentials» по-прежнему добавляет оба ядра — см. тикет `11a`.)*
+- [x] `RealWfpEnforcer.cs` собирается с `0` предупреждений компилятора (`CS8600`/`CS8602`).
+- [x] `dotnet build ProxyControl.Next.sln -c Release` и затронутые тесты проходят без ошибок.

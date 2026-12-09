@@ -8,7 +8,7 @@
 
 **Audit findings covered:** 2 актуальных красных теста из раздела 3 `docs/audit-report-09.md`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Согласованные требования
 
@@ -24,5 +24,5 @@
 - `tests/ProxyControl.Tests/EndToEndProductTests.cs` (и при выборе `[Collection]` — `UnifiedCoreRoutingTests.cs`, `CoordinatorAndListModeTests.cs`)
 
 ## Критерии приёмки
-- [ ] Полный прогон `dotnet test ProxyControl.Next.sln -c Release --no-build` проходит на **100%** (0 упавших тестов) минимум 2 раза подряд.
-- [ ] Не ослабляется ни одна реальная проверка `Default Deny` / `fail-closed` в продакшн-коде.
+- [x] Полный прогон `dotnet test ProxyControl.Next.sln -c Release --no-build` проходит на **100%** (0 упавших тестов) минимум 2 раза подряд.
+- [x] Не ослабляется ни одна реальная проверка `Default Deny` / `fail-closed` в продакшн-коде.

@@ -8,7 +8,7 @@
 
 **Audit findings covered:** `F-04`, `F-05`, `R-01`, `R-04`, `R-05`, `R-08`, `R-09`, `R-10` (модалка), `P-04`, `P-08`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Согласованные требования
 
@@ -44,5 +44,5 @@
 - `tests/ProxyControl.Tests/RulesNextViewModelTests.cs`, `CoordinatorAndListModeTests.cs`, `FirewallServiceRegressionTests.cs`, `UnifiedCoreRoutingTests.cs`
 
 ## Критерии приёмки
-- [ ] Тесты подтверждают: `Exit` с `KeepWfpPolicy = false` сохраняет все профили/правила на диске; `ApplyFirewallOnlyAsync` не сбрасывает `PendingRestart` при наличии отложенных изменений ядра; `RulesNextViewModel.LoadAsync()` успешно десериализует JSON от `PolicyStore`; `HostsProtectionEngine` восстанавливает `Policy` после перезапуска и проверяет `hosts` на старте; `BuildPolicyDocumentFromUi` сохраняет `ExactDomain`, стабильные `RuleId`, `Group`-правила и расписание.
-- [ ] `dotnet build ProxyControl.Next.sln -c Release` и затронутые тесты проходят без ошибок.
+- [x] Тесты подтверждают: `Exit` с `KeepWfpPolicy = false` сохраняет все профили/правила на диске; `ApplyFirewallOnlyAsync` не сбрасывает `PendingRestart` при наличии отложенных изменений ядра; `RulesNextViewModel.LoadAsync()` успешно десериализует JSON от `PolicyStore`; `HostsProtectionEngine` восстанавливает `Policy` после перезапуска и проверяет `hosts` на старте; `BuildPolicyDocumentFromUi` сохраняет `ExactDomain`, стабильные `RuleId`, `Group`-правила и расписание.
+- [x] `dotnet build ProxyControl.Next.sln -c Release` и затронутые тесты проходят без ошибок.

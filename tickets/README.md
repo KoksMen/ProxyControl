@@ -15,11 +15,16 @@
 | [07](07-firewall-ui-hosts-lifecycle-l10n.md) | Интеграция с `Firewall.Service`, журнал WFP-блокировок, защита `hosts`, жизненный цикл и `RU`/`EN` | `02`, `03`, `05` | `ready-for-agent` |
 | [08](08-portable-zip-vm-acceptance.md) | Сборка portable ZIP и живая приёмка в изолированной Windows 11 VM | `04`, `05`, `06`, `07` | `ready-for-agent` |
 | [09](09-code-audit-firewall-rules-proxy-subscriptions.md) | Аудит кода и тестов (`Firewall`, `Правила`, `Прокси`, `Подписки`) | — | `done` |
-| [10a](10a-policy-evaluator-adr0002-and-schedules.md) | Исправления `PolicyEvaluator` (`ADR 0002`, `ActiveCore`, `Unpin`, расписания) | — | `ready-for-agent` |
-| [10b](10b-wfp-service-name-and-core-configs.md) | Единое имя службы `ProxyControl.Firewall.Service`, WFP-правила ядра и конфиги `sing-box`/`Xray` | — | `ready-for-agent` |
-| [10c](10c-proxy-dns-failclosed-and-leaks.md) | Строгий `fail-closed` в `TcpProxyService`/`DnsProxyService` и устранение утечек ресурсов | — | `ready-for-agent` |
-| [10d](10d-coordinator-ui-sync-hosts-and-exit.md) | Координатор (`ApplyFirewallOnly`), синхронизация `RULES`/пресетов, `hosts` и безопасный `Exit` | `10a` | `ready-for-agent` |
-| [10e](10e-subscriptions-pin-secrets-and-parser.md) | Безопасность секретов, `Unpin` подписок, `Profile-Title` и парсер Xray JSON/`http`/`socks` | `10a` | `ready-for-agent` |
-| [10f](10f-fix-remaining-red-tests.md) | Исправление 2 оставшихся красных автотестов (`119/119` зелёных) | — | `ready-for-agent` |
+| [10a](10a-policy-evaluator-adr0002-and-schedules.md) | Исправления `PolicyEvaluator` (`ADR 0002`, `ActiveCore`, `Unpin`, расписания) | — | `done` |
+| [10b](10b-wfp-service-name-and-core-configs.md) | Единое имя службы `ProxyControl.Firewall.Service`, WFP-правила ядра и конфиги `sing-box`/`Xray` | — | `done` *(см. `11a`)* |
+| [10c](10c-proxy-dns-failclosed-and-leaks.md) | Строгий `fail-closed` в `TcpProxyService`/`DnsProxyService` и устранение утечек ресурсов | — | `done` |
+| [10d](10d-coordinator-ui-sync-hosts-and-exit.md) | Координатор (`ApplyFirewallOnly`), синхронизация `RULES`/пресетов, `hosts` и безопасный `Exit` | `10a` | `done` |
+| [10e](10e-subscriptions-pin-secrets-and-parser.md) | Безопасность секретов, `Unpin` подписок, `Profile-Title` и парсер Xray JSON/`http`/`socks` | `10a` | `done` |
+| [10f](10f-fix-remaining-red-tests.md) | Исправление 2 оставшихся красных автотестов (`119/119` зелёных) | — | `done` |
+| [11a](11a-allow-essentials-active-core-only.md) | Закрытие обхода неактивного ядра в «Allow Essentials» | — | `ready-for-agent` |
+| [11b](11b-firewall-modal-real-lanonly.md) | Реальный режим `LanOnly` в модальном окне правил Firewall | — | `ready-for-agent` |
+| [11c](11c-sanitizer-json-arrays-and-error-urls.md) | Закрытие оставшихся утечек секретов (JSON-массивы и кастомные пути `3x-ui` в ошибках) | — | `ready-for-agent` |
+| [11d](11d-dns-shutdown-race-and-malformed-failclosed.md) | Защита остановки DNS-прокси и `fail-closed` для битых DNS-пакетов | — | `ready-for-agent` |
+| [11e](11e-rules-next-l10n-and-mainvm-error-handling.md) | `RU`/`EN`-локализация вкладки `RULES (NEXT)` и устранение `async void` / пустых `catch` в `MainViewModel` | — | `ready-for-agent` |
 
-*(Старые черновые тикеты `PCN-000.md`–`PCN-040.md` сохранены в этой папке для истории и заменены актуальной очередью `01`–`10f` по `ADR 0005`–`0007` и итогам аудита [docs/audit-report-09.md](../docs/audit-report-09.md).)*
+*(Старые черновые тикеты `PCN-000.md`–`PCN-040.md` сохранены в этой папке для истории и заменены актуальной очередью `01`–`11e` по `ADR 0005`–`0007` и итогам аудита [docs/audit-report-09.md](../docs/audit-report-09.md).)*

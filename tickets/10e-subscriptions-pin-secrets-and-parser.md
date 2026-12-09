@@ -8,7 +8,7 @@
 
 **Audit findings covered:** `S-01` (UI/синхронизация), `S-02`, `S-03`, `S-04`, `S-05`, `S-06`.
 
-**Status:** ready-for-agent
+**Status:** done
 
 ## Согласованные требования
 
@@ -42,5 +42,5 @@
 - `tests/ProxyControl.Tests/SubscriptionsViewModelTests.cs`, `SubscriptionImporterTests.cs`, `UpdaterAndSubscriptionUrlTests.cs`, `ShareLinkAndCoreConfigTests.cs`
 
 ## Критерии приёмки
-- [ ] Тесты подтверждают: `AppLoggerService` маскирует секреты; `SecretSanitizer.MaskSubscriptionUrl` скрывает кастомные пути `3x-ui`; UUID и поля REALITY маскируются; `SubscriptionFetcher` блокирует downgrade `https -> http` и редирект на `127.0.0.1`; `Profile-Title` извлекается; парсер понимает `http`/`socks5` и Xray `vnext[]`/`servers[]`; `Unpin` переводит `PolicyRule` в `Conflict (Block)` с уведомлением.
-- [ ] `dotnet build ProxyControl.Next.sln -c Release` и все тесты подписок/диагностики проходят без ошибок.
+- [x] Тесты подтверждают: `AppLoggerService` маскирует секреты; `SecretSanitizer.MaskSubscriptionUrl` скрывает кастомные пути `3x-ui`; UUID и поля REALITY маскируются; `SubscriptionFetcher` блокирует downgrade `https -> http` и редирект на `127.0.0.1`; `Profile-Title` извлекается; парсер понимает `http`/`socks5` и Xray `vnext[]`/`servers[]`; `Unpin` переводит `PolicyRule` в `Conflict (Block)` с уведомлением.
+- [x] `dotnet build ProxyControl.Next.sln -c Release` и все тесты подписок/диагностики проходят без ошибок.
