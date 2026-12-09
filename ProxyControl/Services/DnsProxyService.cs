@@ -36,7 +36,22 @@ namespace ProxyControl.Services
             set => RemoteDnsPort = value is >= 1 and <= 65535 ? value : 53;
         }
 
-        public int ListeningPort => (_udpListener?.Client?.LocalEndPoint as IPEndPoint)?.Port ?? _localDnsPort;
+        public int ListeningPort
+        {
+            get
+            {
+                var listener = Volatile.Read(ref _udpListener);
+                if (listener == null) return _localDnsPort;
+                try
+                {
+                    return (listener.Client?.LocalEndPoint as IPEndPoint)?.Port ?? _localDnsPort;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return _localDnsPort;
+                }
+            }
+        }
         public bool EnableSystemDnsConfiguration { get; set; } = true;
 
         public void AttachCoordinator(INetworkCoordinator? coordinator)
@@ -58,9 +73,108 @@ namespace ProxyControl.Services
             _dnsCache.Clear();
         }
 
+        private readonly object _lifecycleLock = new object();
         private UdpClient? _udpListener;
-        private bool _isRunning;
-        private CancellationTokenSource? _cts;
+        private volatile bool _isRunning;
+        private ShutdownTokenScope? _ctsScope;
+
+        private sealed class ShutdownTokenScope
+        {
+            private readonly CancellationTokenSource _cts = new CancellationTokenSource();
+            private int _refCount = 1;
+            private int _canceled;
+
+            public CancellationToken Token => _cts.Token;
+
+            public Lease? TryAcquireLease()
+            {
+                while (true)
+                {
+                    if (Volatile.Read(ref _canceled) != 0)
+                    {
+                        return null;
+                    }
+
+                    int current = Volatile.Read(ref _refCount);
+                    if (current <= 0)
+                    {
+                        return null;
+                    }
+
+                    if (Interlocked.CompareExchange(ref _refCount, current + 1, current) == current)
+                    {
+                        return new Lease(this);
+                    }
+                }
+            }
+
+            public void CancelAndRelease()
+            {
+                if (Interlocked.Exchange(ref _canceled, 1) == 0)
+                {
+                    try
+                    {
+                        _cts.Cancel();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // Already disposed
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLoggerService.Instance.Debug("DNS", $"DNS CTS cancel failed: {ex.Message}");
+                    }
+
+                    Release();
+                }
+            }
+
+            private void Release()
+            {
+                if (Interlocked.Decrement(ref _refCount) == 0)
+                {
+                    try
+                    {
+                        _cts.Dispose();
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLoggerService.Instance.Debug("DNS", $"DNS CTS dispose failed: {ex.Message}");
+                    }
+                }
+            }
+
+            public sealed class Lease : IDisposable
+            {
+                private ShutdownTokenScope? _scope;
+
+                public Lease(ShutdownTokenScope scope)
+                {
+                    _scope = scope;
+                }
+
+                public CancellationToken Token => _scope?.Token ?? new CancellationToken(canceled: true);
+
+                public void Dispose()
+                {
+                    Interlocked.Exchange(ref _scope, null)?.Release();
+                }
+            }
+        }
+
+        private ShutdownTokenScope.Lease? TryAcquireShutdownLease(out CancellationToken shutdownToken)
+        {
+            var scope = Volatile.Read(ref _ctsScope);
+            var lease = scope?.TryAcquireLease();
+            if (lease != null)
+            {
+                shutdownToken = lease.Token;
+                return lease;
+            }
+
+            shutdownToken = new CancellationToken(canceled: true);
+            return null;
+        }
 
         private List<ProxyItem> _localProxies = new List<ProxyItem>();
         private List<TrafficRule> _localBlackList = new List<TrafficRule>();
@@ -283,71 +397,86 @@ namespace ProxyControl.Services
 
         public void Start()
         {
-            if (_isRunning) return;
-
-            try
+            lock (_lifecycleLock)
             {
-                // ИСПРАВЛЕНО: Вернул Loopback (127.0.0.1). 
-                // Any (0.0.0.0) часто блокируется фаерволом Windows для пользовательских приложений.
-                _udpListener = new UdpClient(new IPEndPoint(IPAddress.Loopback, _localDnsPort));
-                _isRunning = true;
-                _cts = new CancellationTokenSource();
-                var token = _cts.Token;
+                if (_isRunning) return;
 
-                if (EnableSystemDnsConfiguration)
+                try
                 {
-                    ApplySystemDnsIfNeeded(force: true);
-                }
+                    // ИСПРАВЛЕНО: Вернул Loopback (127.0.0.1). 
+                    // Any (0.0.0.0) часто блокируется фаерволом Windows для пользовательских приложений.
+                    var listener = new UdpClient(new IPEndPoint(IPAddress.Loopback, _localDnsPort));
+                    var ctsScope = new ShutdownTokenScope();
+                    _udpListener = listener;
+                    _ctsScope = ctsScope;
+                    _isRunning = true;
 
-                Task.Run(ListenLoop, token);
-
-                Task.Run(async () =>
-                {
-                    while (_isRunning && !token.IsCancellationRequested)
+                    if (EnableSystemDnsConfiguration)
                     {
-                        try
-                        {
-                            await Task.Delay(TimeSpan.FromSeconds(30), token);
-                            CleanupStaleConnections();
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            break;
-                        }
-                        catch (Exception ex)
-                        {
-                            AppLoggerService.Instance.Warning("DNS", $"Stale DNS connection cleanup error: {ex.Message}");
-                        }
+                        ApplySystemDnsIfNeeded(force: true);
                     }
-                }, token);
-            }
-            catch (Exception ex)
-            {
-                AppLoggerService.Instance.Error("DNS", $"Failed to bind DNS listener on port {_localDnsPort}: {ex.Message}");
-                Stop();
+
+                    var listenLease = ctsScope.TryAcquireLease();
+                    if (listenLease != null)
+                    {
+                        _ = Task.Run(() => ListenLoopAsync(listenLease));
+                    }
+
+                    var cleanupLease = ctsScope.TryAcquireLease();
+                    if (cleanupLease != null)
+                    {
+                        _ = Task.Run(() => CleanupLoopAsync(cleanupLease));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Error("DNS", $"Failed to bind DNS listener on port {_localDnsPort}: {ex.Message}");
+                    Stop();
+                }
             }
         }
 
         public void Stop()
         {
-            _isRunning = false;
-            var cts = Interlocked.Exchange(ref _cts, null);
-            if (cts != null)
+            lock (_lifecycleLock)
             {
-                try { cts.Cancel(); }
-                catch (ObjectDisposedException) { /* Already disposed */ }
-                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"DNS CTS cancel failed: {ex.Message}"); }
+                _isRunning = false;
+                var ctsScope = Interlocked.Exchange(ref _ctsScope, null);
+                ctsScope?.CancelAndRelease();
 
-                try { cts.Dispose(); }
-                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"DNS CTS dispose failed: {ex.Message}"); }
+                var listener = Interlocked.Exchange(ref _udpListener, null);
+                try { listener?.Close(); }
+                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", $"DNS listener close failed: {ex.Message}"); }
+
+                ClearConnectionPool();
+                if (EnableSystemDnsConfiguration)
+                {
+                    SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+                }
             }
-            try { _udpListener?.Close(); } catch { }
-            _udpListener = null;
+        }
 
-            ClearConnectionPool();
-            if (EnableSystemDnsConfiguration)
+        private async Task CleanupLoopAsync(ShutdownTokenScope.Lease lease)
+        {
+            CancellationToken token = lease.Token;
+            using (lease)
             {
-                SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+                while (_isRunning && !token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(30), token).ConfigureAwait(false);
+                        CleanupStaleConnections();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLoggerService.Instance.Warning("DNS", $"Stale DNS connection cleanup error: {ex.Message}");
+                    }
+                }
             }
         }
 
@@ -391,29 +520,105 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task ListenLoop()
+        private async Task ListenLoopAsync(ShutdownTokenScope.Lease lease)
         {
-            while (_isRunning && _udpListener != null)
+            CancellationToken token = lease.Token;
+            using (lease)
             {
-                try
+                while (_isRunning && !token.IsCancellationRequested)
                 {
-                    var result = await _udpListener.ReceiveAsync();
-                    _ = HandleDnsQueryAsync(result.Buffer, result.RemoteEndPoint);
+                    var listener = Volatile.Read(ref _udpListener);
+                    if (listener == null) break;
+
+                    try
+                    {
+                        var result = await listener.ReceiveAsync(token).ConfigureAwait(false);
+                        _ = HandleDnsQueryAsync(result.Buffer, result.RemoteEndPoint);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (ObjectDisposedException) when (!_isRunning || token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (SocketException) when (!_isRunning || token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!_isRunning || token.IsCancellationRequested) break;
+                        AppLoggerService.Instance.Warning("DNS", $"DNS listener receive error: {ex.Message}");
+                    }
                 }
-                catch
-                {
-                    if (!_isRunning) break;
-                }
+            }
+        }
+
+        private async Task<bool> TrySendUdpResponseAsync(byte[] data, IPEndPoint clientEndpoint, CancellationToken cancellationToken)
+        {
+            if (!_isRunning || cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            var listener = Volatile.Read(ref _udpListener);
+            if (listener == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                await listener.SendAsync(data, data.Length, clientEndpoint).ConfigureAwait(false);
+                return true;
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
+            catch (SocketException) when (!_isRunning || cancellationToken.IsCancellationRequested)
+            {
+                return false;
             }
         }
 
         private async Task HandleDnsQueryAsync(byte[] dnsQuery, IPEndPoint clientEndpoint)
         {
+            using var shutdownLease = TryAcquireShutdownLease(out CancellationToken shutdownToken);
+            if (shutdownToken.IsCancellationRequested)
+            {
+                return;
+            }
+
             try
             {
                 if (!TryParseQuestion(dnsQuery, out string domain, out ushort qtype, out int questionEndOffset))
                 {
-                    await ForwardDnsDirectly(dnsQuery, clientEndpoint, cacheKey: null);
+                    if (IsStrictDefaultDenyMode())
+                    {
+                        AppLoggerService.Instance.Warning("DNS", $"Blocked malformed/unrecognized DNS packet ({dnsQuery?.Length ?? 0} bytes) in Default Deny mode (fail-closed).");
+                        _trafficMonitor.CreateConnectionItem("DNS System", null, "(malformed)", "BLOCKED (Malformed DNS)", "Fail-Closed", null, "#FF5555");
+                        OnConnectionLog?.Invoke(new ConnectionLog
+                        {
+                            Time = DateTime.Now.ToString("HH:mm:ss"),
+                            ProcessName = "DNS System",
+                            Host = "(malformed)",
+                            Result = "BLOCKED (Malformed DNS)",
+                            Color = "#FF5555",
+                            Type = TrafficType.DNS
+                        });
+
+                        if (dnsQuery is { Length: >= 12 })
+                        {
+                            byte[] servfail = BuildEmptyDnsResponse(dnsQuery, questionEndOffset: 0, rcode: 2);
+                            await TrySendUdpResponseAsync(servfail, clientEndpoint, shutdownToken).ConfigureAwait(false);
+                        }
+                        return;
+                    }
+
+                    await ForwardDnsDirectly(dnsQuery, clientEndpoint, shutdownToken, cacheKey: null).ConfigureAwait(false);
                     return;
                 }
 
@@ -421,10 +626,7 @@ namespace ProxyControl.Services
                 if (_coordinator != null && _coordinator.HasActivePolicy && string.Equals(_coordinator.EvaluateDomainAction(domain), "Block", StringComparison.OrdinalIgnoreCase))
                 {
                     byte[] nxdomain = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: 3);
-                    if (_udpListener != null)
-                    {
-                        await _udpListener.SendAsync(nxdomain, nxdomain.Length, clientEndpoint).ConfigureAwait(false);
-                    }
+                    await TrySendUdpResponseAsync(nxdomain, clientEndpoint, shutdownToken).ConfigureAwait(false);
                     _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "BLOCKED (Policy)", "NXDOMAIN", null, "#FF5555");
                     OnConnectionLog?.Invoke(new ConnectionLog
                     {
@@ -442,10 +644,7 @@ namespace ProxyControl.Services
                 if (_config.DisableIpv6Dns && qtype == 28)
                 {
                     byte[] aaaaDrop = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: 0);
-                    if (_udpListener != null)
-                    {
-                        await _udpListener.SendAsync(aaaaDrop, aaaaDrop.Length, clientEndpoint);
-                    }
+                    await TrySendUdpResponseAsync(aaaaDrop, clientEndpoint, shutdownToken).ConfigureAwait(false);
                     _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "IPv6 Drop (AAAA)", "Fast Drop", null, "#888888");
                     OnConnectionLog?.Invoke(new ConnectionLog
                     {
@@ -479,7 +678,7 @@ namespace ProxyControl.Services
 
                 // 1.1 Local TTL DNS Cache
                 string cacheKey = $"{qtype}:{domain.TrimEnd('.').ToLowerInvariant()}";
-                if (TryServeFromDnsCache(cacheKey, dnsQuery, clientEndpoint, domain))
+                if (TryServeFromDnsCache(cacheKey, dnsQuery, clientEndpoint, domain, shutdownToken))
                 {
                     return;
                 }
@@ -503,30 +702,32 @@ namespace ProxyControl.Services
                     {
                         logResult = $"Proxy: {decision.Proxy.Name}";
                         logColor = "#55FF55";
-                        success = await TunnelDnsOverProxy(dnsQuery, clientEndpoint, decision.Proxy, cacheKey);
+                        success = await TunnelDnsOverProxy(dnsQuery, clientEndpoint, decision.Proxy, cacheKey, shutdownToken).ConfigureAwait(false);
                     }
 
-                    if (!success)
+                    if (!success && !shutdownToken.IsCancellationRequested)
                     {
                         // Fail-closed: NEVER fall back to direct DoH or ForwardDnsDirectly when Proxy fails.
                         logResult = "SERVFAIL (Proxy Failed)";
                         logColor = "#FF5555";
                         byte[] servfail = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: 2);
-                        if (_udpListener != null)
-                        {
-                            await _udpListener.SendAsync(servfail, servfail.Length, clientEndpoint).ConfigureAwait(false);
-                        }
+                        await TrySendUdpResponseAsync(servfail, clientEndpoint, shutdownToken).ConfigureAwait(false);
                     }
                 }
 
-                if (!success && decision.Action == RuleAction.Direct && _config.EnableDoh)
+                if (!success && decision.Action == RuleAction.Direct && _config.EnableDoh && !shutdownToken.IsCancellationRequested)
                 {
-                    success = await ForwardDnsOverHttpsAsync(dnsQuery, clientEndpoint, _cts?.Token ?? CancellationToken.None, cacheKey);
+                    success = await ForwardDnsOverHttpsAsync(dnsQuery, clientEndpoint, shutdownToken, cacheKey).ConfigureAwait(false);
                     if (success)
                     {
                         logResult = "DoH";
                         logColor = "#55CCFF";
                     }
+                }
+
+                if (shutdownToken.IsCancellationRequested)
+                {
+                    return;
                 }
 
                 // Log to Traffic Monitor
@@ -542,19 +743,25 @@ namespace ProxyControl.Services
                 });
 
                 // Only Direct decisions may forward directly when DoH was disabled or failed
-                if (!success && decision.Action == RuleAction.Direct)
+                if (!success && decision.Action == RuleAction.Direct && !shutdownToken.IsCancellationRequested)
                 {
-                    await ForwardDnsDirectly(dnsQuery, clientEndpoint, cacheKey);
+                    await ForwardDnsDirectly(dnsQuery, clientEndpoint, shutdownToken, cacheKey).ConfigureAwait(false);
                 }
+            }
+            catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+            {
+                // Clean shutdown cancellation
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"DNS Handle Error: {ex.Message}");
+                AppLoggerService.Instance.Warning("DNS", $"DNS query handling error: {ex.Message}");
             }
         }
 
         private async Task<bool> ForwardDnsOverHttpsAsync(byte[] dnsQuery, IPEndPoint clientEndpoint, CancellationToken token, string? cacheKey)
         {
+            if (token.IsCancellationRequested) return false;
+
             var endpoints = new List<string>(2);
             if (DnsOverHttpsClient.TryGetEndpoint(_config, out var primary, out _)) endpoints.Add(primary);
             if (_config.EnableDohFallback &&
@@ -566,12 +773,13 @@ namespace ProxyControl.Services
 
             foreach (var endpoint in endpoints)
             {
+                if (token.IsCancellationRequested) return false;
+
                 try
                 {
-                    var response = await DnsOverHttpsClient.QueryAsync(dnsQuery, endpoint, token);
-                    if (response is { Length: > 0 } && _udpListener != null)
+                    var response = await DnsOverHttpsClient.QueryAsync(dnsQuery, endpoint, token).ConfigureAwait(false);
+                    if (response is { Length: > 0 } && await TrySendUdpResponseAsync(response, clientEndpoint, token).ConfigureAwait(false))
                     {
-                        await _udpListener.SendAsync(response, response.Length, clientEndpoint);
                         if (cacheKey != null) CacheDnsResponse(cacheKey, response);
                         return true;
                     }
@@ -580,7 +788,10 @@ namespace ProxyControl.Services
                 {
                     return false;
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("DNS", $"DoH query failed for {endpoint}: {ex.Message}");
+                }
             }
 
             return false;
@@ -611,8 +822,9 @@ namespace ProxyControl.Services
             return false;
         }
 
-        private async Task<PooledTcpClient> GetConnectionAsync(ProxyItem proxy, string dnsHost)
+        private async Task<PooledTcpClient> GetConnectionAsync(ProxyItem proxy, string dnsHost, CancellationToken shutdownToken)
         {
+            shutdownToken.ThrowIfCancellationRequested();
             var poolKey = $"{proxy.Id}:{dnsHost}";
             var pool = _connectionPool.GetOrAdd(poolKey, _ => new ConcurrentBag<PooledTcpClient>());
 
@@ -626,46 +838,52 @@ namespace ProxyControl.Services
             }
 
             var tcpClient = new TcpClient();
-            // Таймаут подключения 3 сек, чтобы не висеть долго
-            var connectTask = tcpClient.ConnectAsync(proxy.IpAddress, proxy.Port);
-            if (await Task.WhenAny(connectTask, Task.Delay(3000)) != connectTask)
+            try
+            {
+                using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+                connectCts.CancelAfter(3000);
+                await tcpClient.ConnectAsync(proxy.IpAddress, proxy.Port, connectCts.Token).ConfigureAwait(false);
+
+                Stream stream = tcpClient.GetStream();
+                if (proxy.UseTls || proxy.UseSsl)
+                {
+                    var sslStream = new SslStream(stream, false, ProxyTlsValidator.Validate);
+                    await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = proxy.IpAddress
+                    }, connectCts.Token).ConfigureAwait(false);
+                    stream = sslStream;
+                }
+
+                string auth = "";
+                if (!string.IsNullOrEmpty(proxy.Username))
+                {
+                    string creds = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{proxy.Username}:{proxy.Password}"));
+                    auth = $"Proxy-Authorization: Basic {creds}\r\n";
+                }
+
+                string connectReq = $"CONNECT {dnsHost}:{RemoteDnsPort} HTTP/1.1\r\nHost: {dnsHost}:{RemoteDnsPort}\r\n{auth}\r\n";
+                byte[] reqBytes = Encoding.ASCII.GetBytes(connectReq);
+                await stream.WriteAsync(reqBytes, 0, reqBytes.Length, connectCts.Token).ConfigureAwait(false);
+                await stream.FlushAsync(connectCts.Token).ConfigureAwait(false);
+
+                byte[] buffer = new byte[4096];
+                int read = await stream.ReadAsync(buffer, 0, buffer.Length, connectCts.Token).ConfigureAwait(false);
+                string response = Encoding.ASCII.GetString(buffer, 0, read);
+
+                if (!response.Contains("200"))
+                {
+                    tcpClient.Close();
+                    throw new Exception("Proxy CONNECT failed");
+                }
+
+                return new PooledTcpClient(tcpClient, stream);
+            }
+            catch
             {
                 tcpClient.Close();
-                throw new TimeoutException("Proxy connect timeout");
+                throw;
             }
-            await connectTask;
-
-            Stream stream = tcpClient.GetStream();
-            if (proxy.UseTls || proxy.UseSsl)
-            {
-                var sslStream = new SslStream(stream, false, ProxyTlsValidator.Validate);
-                await sslStream.AuthenticateAsClientAsync(proxy.IpAddress);
-                stream = sslStream;
-            }
-
-            string auth = "";
-            if (!string.IsNullOrEmpty(proxy.Username))
-            {
-                string creds = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{proxy.Username}:{proxy.Password}"));
-                auth = $"Proxy-Authorization: Basic {creds}\r\n";
-            }
-
-            string connectReq = $"CONNECT {dnsHost}:{RemoteDnsPort} HTTP/1.1\r\nHost: {dnsHost}:{RemoteDnsPort}\r\n{auth}\r\n";
-            byte[] reqBytes = Encoding.ASCII.GetBytes(connectReq);
-            await stream.WriteAsync(reqBytes, 0, reqBytes.Length);
-            await stream.FlushAsync();
-
-            byte[] buffer = new byte[4096];
-            int read = await stream.ReadAsync(buffer, 0, buffer.Length);
-            string response = Encoding.ASCII.GetString(buffer, 0, read);
-
-            if (!response.Contains("200"))
-            {
-                tcpClient.Close();
-                throw new Exception("Proxy CONNECT failed");
-            }
-
-            return new PooledTcpClient(tcpClient, stream);
         }
 
         private void ReturnConnection(ProxyItem proxy, string dnsHost, PooledTcpClient conn)
@@ -684,19 +902,21 @@ namespace ProxyControl.Services
         }
 
         // Возвращает true, если успешно
-        private async Task<bool> TunnelDnsOverProxy(byte[] dnsQuery, IPEndPoint clientEndpoint, ProxyItem proxy, string cacheKey)
+        private async Task<bool> TunnelDnsOverProxy(byte[] dnsQuery, IPEndPoint clientEndpoint, ProxyItem proxy, string cacheKey, CancellationToken shutdownToken)
         {
             foreach (var dnsHost in GetConfiguredDnsHosts())
             {
+                if (shutdownToken.IsCancellationRequested) return false;
+
                 if (proxy.Type == ProxyType.Socks5)
                 {
                     // Для SOCKS5 используем UDP Associate (лучше для DNS)
-                    if (await TunnelDnsSocks5Udp(dnsQuery, clientEndpoint, proxy, dnsHost, cacheKey))
+                    if (await TunnelDnsSocks5Udp(dnsQuery, clientEndpoint, proxy, dnsHost, cacheKey, shutdownToken).ConfigureAwait(false))
                     {
                         return true;
                     }
                 }
-                else if (await TunnelDnsHttpTcp(dnsQuery, clientEndpoint, proxy, dnsHost, cacheKey))
+                else if (await TunnelDnsHttpTcp(dnsQuery, clientEndpoint, proxy, dnsHost, cacheKey, shutdownToken).ConfigureAwait(false))
                 {
                     return true;
                 }
@@ -705,10 +925,12 @@ namespace ProxyControl.Services
             return false;
         }
 
-        private async Task<bool> TunnelDnsSocks5Udp(byte[] dnsQuery, IPEndPoint clientEndpoint, ProxyItem proxy, string dnsHost, string cacheKey)
+        private async Task<bool> TunnelDnsSocks5Udp(byte[] dnsQuery, IPEndPoint clientEndpoint, ProxyItem proxy, string dnsHost, string cacheKey, CancellationToken shutdownToken)
         {
             for (int attempt = 0; attempt < 2; attempt++)
             {
+                if (shutdownToken.IsCancellationRequested) return false;
+
                 Socks5UdpSession? session = null;
                 bool refAcquired = false;
 
@@ -729,8 +951,9 @@ namespace ProxyControl.Services
                 {
                     try
                     {
-                        using var cts = new CancellationTokenSource(3000);
-                        var (controlClient, relayEp) = await Socks5Client.UdpAssociateAsync(proxy, cts.Token);
+                        using var cts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+                        cts.CancelAfter(3000);
+                        var (controlClient, relayEp) = await Socks5Client.UdpAssociateAsync(proxy, cts.Token).ConfigureAwait(false);
                         var udpClient = new UdpClient();
                         udpClient.Client.ReceiveTimeout = 2000;
                         udpClient.Client.SendTimeout = 2000;
@@ -752,9 +975,13 @@ namespace ProxyControl.Services
                         session = created;
                         refAcquired = true;
                     }
+                    catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+                    {
+                        return false;
+                    }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"SOCKS5 UDP Associate creation failed: {ex.Message}");
+                        AppLoggerService.Instance.Debug("DNS", $"SOCKS5 UDP Associate creation failed: {ex.Message}");
                         return false;
                     }
                 }
@@ -762,7 +989,7 @@ namespace ProxyControl.Services
                 bool lockAcquired = false;
                 try
                 {
-                    lockAcquired = await session.Lock.WaitAsync(2000);
+                    lockAcquired = await session.Lock.WaitAsync(2000, shutdownToken).ConfigureAwait(false);
                     if (!lockAcquired)
                     {
                         continue;
@@ -775,31 +1002,32 @@ namespace ProxyControl.Services
                     }
 
                     byte[] packed = Socks5Client.PackUdp(dnsQuery, dnsHost, RemoteDnsPort);
-                    await session.UdpClient.SendAsync(packed, packed.Length, session.RelayEp);
+                    await session.UdpClient.SendAsync(packed, packed.Length, session.RelayEp).ConfigureAwait(false);
 
-                    var recvTask = session.UdpClient.ReceiveAsync();
-                    if (await Task.WhenAny(recvTask, Task.Delay(2000)) == recvTask)
-                    {
-                        var result = await recvTask;
-                        byte[] unpacked = Socks5Client.UnpackUdp(result.Buffer);
+                    using var recvCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+                    recvCts.CancelAfter(2000);
+                    var result = await session.UdpClient.ReceiveAsync(recvCts.Token).ConfigureAwait(false);
+                    byte[] unpacked = Socks5Client.UnpackUdp(result.Buffer);
 
-                        if (unpacked.Length > 0 && _udpListener != null)
-                        {
-                            await _udpListener.SendAsync(unpacked, unpacked.Length, clientEndpoint);
-                            CacheDnsResponse(cacheKey, unpacked);
-                            session.LastUsed = DateTime.UtcNow;
-                            return true;
-                        }
-                    }
-                    else
+                    if (unpacked.Length > 0 && await TrySendUdpResponseAsync(unpacked, clientEndpoint, shutdownToken).ConfigureAwait(false))
                     {
-                        // Relay timeout, drop session to recreate on retry
-                        EvictSocks5UdpSession(proxy.Id, session);
+                        CacheDnsResponse(cacheKey, unpacked);
+                        session.LastUsed = DateTime.UtcNow;
+                        return true;
                     }
+                }
+                catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Relay timeout, drop session to recreate on retry
+                    EvictSocks5UdpSession(proxy.Id, session);
                 }
                 catch (Exception ex)
                 {
-                    System.Diagnostics.Debug.WriteLine($"SOCKS5 UDP DNS Error: {ex.Message}");
+                    AppLoggerService.Instance.Debug("DNS", $"SOCKS5 UDP DNS error: {ex.Message}");
                     EvictSocks5UdpSession(proxy.Id, session);
                 }
                 finally
@@ -818,86 +1046,103 @@ namespace ProxyControl.Services
             return false;
         }
 
-        private async Task<bool> TunnelDnsHttpTcp(byte[] dnsQuery, IPEndPoint clientEndpoint, ProxyItem proxy, string dnsHost, string cacheKey)
+        private async Task<bool> TunnelDnsHttpTcp(byte[] dnsQuery, IPEndPoint clientEndpoint, ProxyItem proxy, string dnsHost, string cacheKey, CancellationToken shutdownToken)
         {
+            if (shutdownToken.IsCancellationRequested) return false;
+
             PooledTcpClient? conn = null;
             bool retry = false;
 
             try
             {
-                conn = await GetConnectionAsync(proxy, dnsHost);
-                var resp = await PerformDnsTransaction(conn, dnsQuery, clientEndpoint);
+                conn = await GetConnectionAsync(proxy, dnsHost, shutdownToken).ConfigureAwait(false);
+                var resp = await PerformDnsTransaction(conn, dnsQuery, clientEndpoint, shutdownToken).ConfigureAwait(false);
                 ReturnConnection(proxy, dnsHost, conn);
                 if (resp != null) CacheDnsResponse(cacheKey, resp);
                 return true;
             }
-            catch
+            catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
             {
+                conn?.Dispose();
+                return false;
+            }
+            catch (Exception ex) when (ex is not ObjectDisposedException)
+            {
+                AppLoggerService.Instance.Debug("DNS", $"HTTP/TCP DNS tunnel attempt failed: {ex.Message}");
                 conn?.Dispose();
                 retry = true;
             }
 
-            if (retry)
+            if (retry && !shutdownToken.IsCancellationRequested)
             {
                 try
                 {
-                    conn = await GetConnectionAsync(proxy, dnsHost);
-                    var resp = await PerformDnsTransaction(conn, dnsQuery, clientEndpoint);
+                    conn = await GetConnectionAsync(proxy, dnsHost, shutdownToken).ConfigureAwait(false);
+                    var resp = await PerformDnsTransaction(conn, dnsQuery, clientEndpoint, shutdownToken).ConfigureAwait(false);
                     ReturnConnection(proxy, dnsHost, conn);
                     if (resp != null) CacheDnsResponse(cacheKey, resp);
                     return true;
                 }
-                catch
+                catch (OperationCanceledException) when (shutdownToken.IsCancellationRequested)
                 {
                     conn?.Dispose();
-                    return false; // Fail -> caller will fallback to direct
+                    return false;
+                }
+                catch (Exception ex) when (ex is not ObjectDisposedException)
+                {
+                    AppLoggerService.Instance.Debug("DNS", $"HTTP/TCP DNS tunnel retry failed: {ex.Message}");
+                    conn?.Dispose();
+                    return false;
                 }
             }
             return false;
         }
 
-        private async Task<byte[]?> PerformDnsTransaction(PooledTcpClient conn, byte[] dnsQuery, IPEndPoint clientEndpoint)
+        private async Task<byte[]?> PerformDnsTransaction(PooledTcpClient conn, byte[] dnsQuery, IPEndPoint clientEndpoint, CancellationToken shutdownToken)
         {
             var stream = conn.Stream;
 
             byte[] lengthPrefix = BitConverter.GetBytes((ushort)dnsQuery.Length);
             if (BitConverter.IsLittleEndian) Array.Reverse(lengthPrefix);
 
-            await stream.WriteAsync(lengthPrefix, 0, lengthPrefix.Length);
-            await stream.WriteAsync(dnsQuery, 0, dnsQuery.Length);
-            await stream.FlushAsync();
+            await stream.WriteAsync(lengthPrefix, 0, lengthPrefix.Length, shutdownToken).ConfigureAwait(false);
+            await stream.WriteAsync(dnsQuery, 0, dnsQuery.Length, shutdownToken).ConfigureAwait(false);
+            await stream.FlushAsync(shutdownToken).ConfigureAwait(false);
 
             byte[] lenBuf = new byte[2];
-            int lenRead = await ReadExactAsync(stream, lenBuf, 2);
+            int lenRead = await ReadExactAsync(stream, lenBuf, 2, shutdownToken).ConfigureAwait(false);
             if (lenRead != 2) throw new Exception("Incomplete DNS length");
 
             if (BitConverter.IsLittleEndian) Array.Reverse(lenBuf);
             ushort responseLength = BitConverter.ToUInt16(lenBuf, 0);
 
             byte[] responseData = new byte[responseLength];
-            int dataRead = await ReadExactAsync(stream, responseData, responseLength);
+            int dataRead = await ReadExactAsync(stream, responseData, responseLength, shutdownToken).ConfigureAwait(false);
 
-            if (dataRead == responseLength && _udpListener != null)
+            if (dataRead == responseLength && await TrySendUdpResponseAsync(responseData, clientEndpoint, shutdownToken).ConfigureAwait(false))
             {
-                await _udpListener.SendAsync(responseData, responseData.Length, clientEndpoint);
                 return responseData;
             }
             return null;
         }
 
-        private async Task ForwardDnsDirectly(byte[] dnsQuery, IPEndPoint clientEndpoint, string? cacheKey = null)
+        private async Task ForwardDnsDirectly(byte[] dnsQuery, IPEndPoint clientEndpoint, CancellationToken shutdownToken, string? cacheKey = null)
         {
+            if (shutdownToken.IsCancellationRequested) return;
+
             if (_config.PreferPrimaryDns)
             {
                 foreach (var server in GetConfiguredDnsHosts().Distinct(StringComparer.OrdinalIgnoreCase))
                 {
-                    using var serverTimeout = CancellationTokenSource.CreateLinkedTokenSource(_cts?.Token ?? CancellationToken.None);
+                    if (shutdownToken.IsCancellationRequested) return;
+
+                    using var serverTimeout = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
                     serverTimeout.CancelAfter(TimeSpan.FromSeconds(2));
-                    var response = await QueryDnsDirectAsync(dnsQuery, server, serverTimeout.Token);
-                    if (IsUsableDnsResponse(response) && _udpListener != null)
+                    var response = await QueryDnsDirectAsync(dnsQuery, server, serverTimeout.Token).ConfigureAwait(false);
+                    if (IsUsableDnsResponse(response))
                     {
                         if (cacheKey != null) CacheDnsResponse(cacheKey, response!);
-                        await _udpListener.SendAsync(response!, response!.Length, clientEndpoint).ConfigureAwait(false);
+                        await TrySendUdpResponseAsync(response!, clientEndpoint, shutdownToken).ConfigureAwait(false);
                         return;
                     }
                 }
@@ -905,24 +1150,41 @@ namespace ProxyControl.Services
                 return;
             }
 
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(_cts?.Token ?? CancellationToken.None);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(2));
             var pending = GetConfiguredDnsHosts()
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(server => QueryDnsDirectAsync(dnsQuery, server, timeoutCts.Token))
                 .ToList();
 
-            while (pending.Count > 0)
+            try
             {
-                var completed = await Task.WhenAny(pending);
-                pending.Remove(completed);
-                var response = await completed;
-                if (IsUsableDnsResponse(response) && _udpListener != null)
+                while (pending.Count > 0)
                 {
-                    timeoutCts.Cancel();
-                    if (cacheKey != null) CacheDnsResponse(cacheKey, response!);
-                    await _udpListener.SendAsync(response!, response!.Length, clientEndpoint).ConfigureAwait(false);
-                    return;
+                    var completed = await Task.WhenAny(pending).ConfigureAwait(false);
+                    pending.Remove(completed);
+                    var response = await completed.ConfigureAwait(false);
+                    if (IsUsableDnsResponse(response))
+                    {
+                        timeoutCts.Cancel();
+                        if (cacheKey != null) CacheDnsResponse(cacheKey, response!);
+                        await TrySendUdpResponseAsync(response!, clientEndpoint, shutdownToken).ConfigureAwait(false);
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                if (pending.Count > 0)
+                {
+                    try
+                    {
+                        await Task.WhenAll(pending).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // Remaining upstream queries canceled after first usable response or shutdown.
+                    }
                 }
             }
         }
@@ -951,7 +1213,15 @@ namespace ProxyControl.Services
                 var result = await udpForwarder.ReceiveAsync(token).ConfigureAwait(false);
                 return result.Buffer;
             }
-            catch { return null; }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception ex) when (ex is not ObjectDisposedException)
+            {
+                AppLoggerService.Instance.Debug("DNS", $"Direct DNS query to {dnsServer} failed: {ex.Message}");
+                return null;
+            }
         }
 
         private IEnumerable<string> GetConfiguredDnsHosts()
@@ -1076,6 +1346,13 @@ namespace ProxyControl.Services
             }
         }
 
+        private bool IsStrictDefaultDenyMode()
+        {
+            return _coordinator != null
+                && _coordinator.HasActivePolicy
+                && _coordinator.ActiveProtectionMode is FirewallMode.Normal or FirewallMode.BlockAll;
+        }
+
         private static bool TryParseQuestion(byte[] data, out string domain, out ushort qtype, out int questionEndOffset)
         {
             domain = string.Empty;
@@ -1083,12 +1360,17 @@ namespace ProxyControl.Services
             questionEndOffset = 0;
 
             if (data == null || data.Length < 12) return false;
+            if ((data[2] & 0x80) != 0) return false; // Must be a DNS query (QR=0)
+
+            int qdCount = (data[4] << 8) | data[5];
+            if (qdCount < 1) return false;
 
             try
             {
                 int offset = 12;
-                domain = ParseName(data, ref offset);
-                if (string.IsNullOrEmpty(domain) || offset + 4 > data.Length)
+                if (!TryParseQuestionName(data, ref offset, out domain) ||
+                    string.IsNullOrEmpty(domain) ||
+                    offset + 4 > data.Length)
                 {
                     return false;
                 }
@@ -1103,9 +1385,77 @@ namespace ProxyControl.Services
             }
         }
 
+        private static bool TryParseQuestionName(byte[] data, ref int offset, out string domain)
+        {
+            domain = string.Empty;
+            var sb = new StringBuilder();
+            int jumpOffset = -1;
+            int steps = 0;
+            HashSet<int>? visitedOffsets = null;
+
+            while (true)
+            {
+                if (steps++ > 128 || offset < 0 || offset >= data.Length)
+                {
+                    return false;
+                }
+
+                byte len = data[offset];
+                if (len == 0)
+                {
+                    offset++;
+                    break;
+                }
+
+                int labelType = len & 0xC0;
+                if (labelType == 0xC0)
+                {
+                    if (offset + 1 >= data.Length) return false;
+
+                    int pointer = ((len & 0x3F) << 8) | data[offset + 1];
+                    if (pointer < 12 || pointer >= data.Length) return false;
+
+                    visitedOffsets ??= new HashSet<int>();
+                    if (!visitedOffsets.Add(offset) || !visitedOffsets.Add(pointer))
+                    {
+                        return false;
+                    }
+
+                    if (jumpOffset == -1) jumpOffset = offset + 2;
+                    offset = pointer;
+                    continue;
+                }
+
+                if (labelType != 0)
+                {
+                    return false;
+                }
+
+                offset++;
+                if (offset + len > data.Length)
+                {
+                    return false;
+                }
+
+                if (sb.Length > 0) sb.Append('.');
+                sb.Append(Encoding.ASCII.GetString(data, offset, len));
+                if (sb.Length > 255)
+                {
+                    return false;
+                }
+
+                offset += len;
+            }
+
+            if (jumpOffset != -1) offset = jumpOffset;
+            domain = sb.ToString();
+            return true;
+        }
+
         private static byte[] BuildEmptyDnsResponse(byte[] query, int questionEndOffset, int rcode = 0)
         {
-            int length = Math.Min(questionEndOffset, query.Length);
+            bool includeQuestion = questionEndOffset >= 12 && questionEndOffset <= query.Length;
+            int length = includeQuestion ? questionEndOffset : 12;
             byte[] resp = new byte[length];
             Buffer.BlockCopy(query, 0, resp, 0, length);
 
@@ -1113,8 +1463,8 @@ namespace ProxyControl.Services
             resp[2] = (byte)(0x80 | rd);        // QR=1 (Response), Opcode=0, RD preserved
             resp[3] = (byte)(0x80 | (rcode & 0x0F)); // RA=1 (Recursion Available), Z=0, RCODE
 
-            // QDCOUNT = 1, ANCOUNT = 0, NSCOUNT = 0, ARCOUNT = 0
-            resp[4] = 0x00; resp[5] = 0x01;
+            // QDCOUNT = 1 (when question preserved) or 0, ANCOUNT = 0, NSCOUNT = 0, ARCOUNT = 0
+            resp[4] = 0x00; resp[5] = includeQuestion ? (byte)0x01 : (byte)0x00;
             resp[6] = 0x00; resp[7] = 0x00;
             resp[8] = 0x00; resp[9] = 0x00;
             resp[10] = 0x00; resp[11] = 0x00;
@@ -1167,7 +1517,7 @@ namespace ProxyControl.Services
             _dnsCache[cacheKey] = new DnsCacheEntry(response, DateTime.UtcNow.AddSeconds(ttl));
         }
 
-        private bool TryServeFromDnsCache(string cacheKey, byte[] dnsQuery, IPEndPoint clientEndpoint, string domain)
+        private bool TryServeFromDnsCache(string cacheKey, byte[] dnsQuery, IPEndPoint clientEndpoint, string domain, CancellationToken shutdownToken)
         {
             if (_dnsCache.TryGetValue(cacheKey, out var entry))
             {
@@ -1176,14 +1526,7 @@ namespace ProxyControl.Services
                     byte[] resp = (byte[])entry.ResponseData.Clone();
                     resp[0] = dnsQuery[0];
                     resp[1] = dnsQuery[1];
-                    if (_udpListener != null)
-                    {
-                        try
-                        {
-                            _ = _udpListener.SendAsync(resp, resp.Length, clientEndpoint);
-                        }
-                        catch { }
-                    }
+                    _ = TrySendUdpResponseAsync(resp, clientEndpoint, shutdownToken);
 
                     _trafficMonitor.CreateConnectionItem("DNS System", null, domain, "Cache", "Memory (TTL)", null, "#33CC99");
                     OnConnectionLog?.Invoke(new ConnectionLog
@@ -1249,12 +1592,12 @@ namespace ProxyControl.Services
             return sb.ToString();
         }
 
-        private async Task<int> ReadExactAsync(Stream stream, byte[] buffer, int length)
+        private async Task<int> ReadExactAsync(Stream stream, byte[] buffer, int length, CancellationToken cancellationToken)
         {
             int totalRead = 0;
             while (totalRead < length)
             {
-                int read = await stream.ReadAsync(buffer, totalRead, length - totalRead);
+                int read = await stream.ReadAsync(buffer, totalRead, length - totalRead, cancellationToken).ConfigureAwait(false);
                 if (read == 0) break;
                 totalRead += read;
             }
