@@ -7,6 +7,7 @@ public sealed class FirewallRuleEntryDto
 {
     public string RuleId { get; set; } = string.Empty;
     public FirewallRuleAction Action { get; set; } = FirewallRuleAction.Block;
+    public TrafficDirection Direction { get; set; } = TrafficDirection.Both;
     public FirewallRuleScopeKind ScopeKind { get; set; } = FirewallRuleScopeKind.Global;
     public string? AppPathOrId { get; set; }
     public string DestinationPattern { get; set; } = "*";
@@ -112,6 +113,7 @@ public sealed class PolicySimulateRequestDto
     public string Destination { get; set; } = string.Empty;
     public string Zone { get; set; } = "Internet";
     public bool ViaLocalProxyEndpoint { get; set; }
+    public string Direction { get; set; } = "Outbound";
 }
 
 public sealed class ImportUriRequestDto

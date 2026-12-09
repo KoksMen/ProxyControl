@@ -89,7 +89,8 @@ public sealed record PolicyRule(
     TimeSpan? ScheduleStart = null,
     TimeSpan? ScheduleEnd = null,
     IReadOnlyList<DayOfWeek>? ScheduleDays = null,
-    DateTimeOffset? ExpiresAtUtc = null);
+    DateTimeOffset? ExpiresAtUtc = null,
+    TrafficDirection Direction = TrafficDirection.Both);
 
 public sealed record BlockOverlayEntry(
     string OverlayId,
@@ -98,7 +99,8 @@ public sealed record BlockOverlayEntry(
     DestinationMatchKind MatchKind,
     string DestinationPattern,
     DateTimeOffset AppliedAtUtc,
-    string Reason = "ImmediateBlockOverlay");
+    string Reason = "ImmediateBlockOverlay",
+    TrafficDirection Direction = TrafficDirection.Both);
 
 public sealed record PolicyConflict(
     string ConflictId,
@@ -164,7 +166,8 @@ public sealed record ConnectionQuery(
     string AppId,
     string Destination,
     NetworkZone Zone = NetworkZone.Internet,
-    bool ViaLocalProxyEndpoint = false);
+    bool ViaLocalProxyEndpoint = false,
+    TrafficDirection Direction = TrafficDirection.Outbound);
 
 public sealed record PolicyEvaluationResult(
     RouteAction Action,

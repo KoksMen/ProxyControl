@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ProxyControl.Contracts;
 using ProxyControl.Domain;
 
 namespace ProxyControl.Cores;
@@ -195,6 +196,10 @@ public static class SingBoxConfigGenerator
         {
             foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
             {
+                if (overlay.Direction == TrafficDirection.Inbound)
+                {
+                    continue;
+                }
                 foreach (JsonObject rule in BuildRouteRules(overlay.ScopeKind, overlay.ScopeId, overlay.MatchKind, overlay.DestinationPattern, "block", lanOnly: false, policy))
                 {
                     rules.Add(rule);
@@ -221,6 +226,10 @@ public static class SingBoxConfigGenerator
         {
             foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
             {
+                if (pRule.Direction == TrafficDirection.Inbound)
+                {
+                    continue;
+                }
                 if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
                 {
                     continue;

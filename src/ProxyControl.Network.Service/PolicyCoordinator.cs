@@ -921,6 +921,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 {
                     RuleId = $"core-upstream-{profile.ProfileId}",
                     Action = FirewallRuleAction.Allow,
+                    Direction = TrafficDirection.Outbound,
                     ScopeKind = FirewallRuleScopeKind.App,
                     AppPathOrId = coreAppPath,
                     DestinationPattern = destination,
@@ -942,6 +943,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         {
                             RuleId = i == 0 ? $"core-upstream-{profile.ProfileId}" : $"core-upstream-{profile.ProfileId}-{i}",
                             Action = FirewallRuleAction.Allow,
+                            Direction = TrafficDirection.Outbound,
                             ScopeKind = FirewallRuleScopeKind.App,
                             AppPathOrId = coreAppPath,
                             DestinationPattern = ipDest,
@@ -962,6 +964,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         {
             RuleId = "loopback-local-proxy",
             Action = FirewallRuleAction.Allow,
+            Direction = TrafficDirection.Outbound,
             ScopeKind = FirewallRuleScopeKind.Global,
             DestinationPattern = $"127.0.0.1:{localProxyPort}",
             NetworkZone = FirewallNetworkZone.Loopback,
@@ -972,6 +975,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         {
             RuleId = "loopback-local-dns",
             Action = FirewallRuleAction.Allow,
+            Direction = TrafficDirection.Outbound,
             ScopeKind = FirewallRuleScopeKind.Global,
             DestinationPattern = $"127.0.0.1:{DefaultLocalDnsPort}",
             NetworkZone = FirewallNetworkZone.Loopback,
@@ -1006,6 +1010,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 {
                     RuleId = "auto-essential-active-core",
                     Action = FirewallRuleAction.Allow,
+                    Direction = TrafficDirection.Outbound,
                     ScopeKind = FirewallRuleScopeKind.App,
                     AppPathOrId = coreAppPath,
                     DestinationPattern = "*",
@@ -1032,6 +1037,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 {
                     RuleId = $"loopback-core-block-v4{portSuffix}",
                     Action = FirewallRuleAction.Block,
+                    Direction = TrafficDirection.Outbound,
                     ScopeKind = FirewallRuleScopeKind.Global,
                     DestinationPattern = $"127.0.0.1:{corePort}",
                     NetworkZone = FirewallNetworkZone.Loopback,
@@ -1042,6 +1048,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 {
                     RuleId = $"loopback-core-block-v6{portSuffix}",
                     Action = FirewallRuleAction.Block,
+                    Direction = TrafficDirection.Outbound,
                     ScopeKind = FirewallRuleScopeKind.Global,
                     DestinationPattern = $"[::1]:{corePort}",
                     NetworkZone = FirewallNetworkZone.Loopback,
@@ -1056,6 +1063,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     {
                         RuleId = $"loopback-core-mixed{portSuffix}",
                         Action = FirewallRuleAction.Allow,
+                        Direction = TrafficDirection.Outbound,
                         ScopeKind = FirewallRuleScopeKind.App,
                         AppPathOrId = resolvedProxyControlExe,
                         DestinationPattern = $"127.0.0.1:{corePort}",
@@ -1067,6 +1075,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     {
                         RuleId = $"loopback-core-mixed-v6{portSuffix}",
                         Action = FirewallRuleAction.Allow,
+                        Direction = TrafficDirection.Outbound,
                         ScopeKind = FirewallRuleScopeKind.App,
                         AppPathOrId = resolvedProxyControlExe,
                         DestinationPattern = $"[::1]:{corePort}",
@@ -1107,6 +1116,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     {
                         RuleId = $"{r.RuleId}@{app.AppId}",
                         Action = r.Decision.Action == RouteAction.Block ? FirewallRuleAction.Block : FirewallRuleAction.Allow,
+                        Direction = r.Direction,
                         ScopeKind = FirewallRuleScopeKind.App,
                         AppPathOrId = appTarget,
                         DestinationPattern = r.DestinationPattern,
@@ -1126,6 +1136,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             {
                 RuleId = r.RuleId,
                 Action = r.Decision.Action == RouteAction.Block ? FirewallRuleAction.Block : FirewallRuleAction.Allow,
+                Direction = r.Direction,
                 ScopeKind = MapScopeKind(r.ScopeKind),
                 AppPathOrId = scopeAppPath,
                 DestinationPattern = r.DestinationPattern,
@@ -1388,6 +1399,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     {
                         RuleId = $"{o.OverlayId}@{app.AppId}",
                         Action = FirewallRuleAction.Block,
+                        Direction = o.Direction,
                         ScopeKind = FirewallRuleScopeKind.App,
                         AppPathOrId = appTarget,
                         DestinationPattern = o.DestinationPattern,
@@ -1407,6 +1419,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             {
                 RuleId = o.OverlayId,
                 Action = FirewallRuleAction.Block,
+                Direction = o.Direction,
                 ScopeKind = MapScopeKind(o.ScopeKind),
                 AppPathOrId = resolvedApp,
                 DestinationPattern = o.DestinationPattern,
@@ -1572,12 +1585,17 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         NetworkZone zone = Enum.TryParse<NetworkZone>(request.Zone, ignoreCase: true, out NetworkZone parsedZone)
             ? parsedZone
             : NetworkZone.Internet;
+        TrafficDirection direction = !string.IsNullOrWhiteSpace(request.Direction)
+            && Enum.TryParse<TrafficDirection>(request.Direction, ignoreCase: true, out TrafficDirection parsedDirection)
+            ? parsedDirection
+            : TrafficDirection.Outbound;
 
         PolicyEvaluationResult result = Simulate(new ConnectionQuery(
             request.AppId ?? string.Empty,
             request.Destination ?? string.Empty,
             zone,
-            request.ViaLocalProxyEndpoint));
+            request.ViaLocalProxyEndpoint,
+            direction));
 
         return new CoordinatorSimulationResultDto
         {

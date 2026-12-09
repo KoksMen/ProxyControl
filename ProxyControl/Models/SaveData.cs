@@ -96,6 +96,7 @@ namespace ProxyControl.Models
         public string MatchKind { get; set; } = "ExactDomain";
         public string DestinationPattern { get; set; } = "*";
         public string Action { get; set; } = "Direct";
+        public string Direction { get; set; } = "Both";
         public string? ProxyId { get; set; }
         public bool LanOnly { get; set; }
         public bool IsEnabled { get; set; } = true;

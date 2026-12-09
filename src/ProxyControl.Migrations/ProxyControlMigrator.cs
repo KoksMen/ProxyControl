@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ProxyControl.Contracts;
 using ProxyControl.Domain;
 using ProxyControl.Policy;
 
@@ -215,7 +216,8 @@ public static class ProxyControlMigrator
                         DestinationPattern: trimmedHost,
                         Decision: new RouteDecision(action, resolvedProxyId),
                         IsEnabled: r.IsEnabled,
-                        Notes: r.GroupName));
+                        Notes: r.GroupName,
+                        Direction: TrafficDirection.Both));
                 }
             }
         }
@@ -224,7 +226,7 @@ public static class ProxyControlMigrator
         var orderConflicts = new List<OrderConflictPreview>();
         var grouped = migratedRules
             .Where(r => r.IsEnabled)
-            .GroupBy(r => (r.ScopeKind, ScopeId: (r.ScopeId ?? string.Empty).ToLowerInvariant(), r.MatchKind, Pattern: r.DestinationPattern.ToLowerInvariant()));
+            .GroupBy(r => (r.ScopeKind, ScopeId: (r.ScopeId ?? string.Empty).ToLowerInvariant(), r.MatchKind, Pattern: r.DestinationPattern.ToLowerInvariant(), r.Direction));
 
         foreach (var grp in grouped)
         {

@@ -1,3 +1,4 @@
+using ProxyControl.Contracts;
 using ProxyControl.Domain;
 
 namespace ProxyControl.Policy;
@@ -104,7 +105,8 @@ public sealed class PolicyEvaluator
             query.AppId,
             query.Destination,
             r => r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
-            effectiveNow);
+            effectiveNow,
+            query.Direction);
         if (appExact.Conflict != null)
         {
             return BlockConflict(transport, appExact.Conflict.Code, appExact.Conflict.Description, hasPendingRestart, appExact.Conflict.ConflictId);
@@ -120,7 +122,8 @@ public sealed class PolicyEvaluator
             query.AppId,
             query.Destination,
             r => r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
-            effectiveNow);
+            effectiveNow,
+            query.Direction);
         if (appWildcard.Conflict != null)
         {
             return BlockConflict(transport, appWildcard.Conflict.Code, appWildcard.Conflict.Description, hasPendingRestart, appWildcard.Conflict.ConflictId);
@@ -149,7 +152,8 @@ public sealed class PolicyEvaluator
             query.Destination,
             r => r.Decision.Action == RouteAction.Block,
             includeAny: true,
-            effectiveNow);
+            effectiveNow,
+            query.Direction);
         if (globalBlock.Conflict != null)
         {
             return BlockConflict(transport, globalBlock.Conflict.Code, globalBlock.Conflict.Description, hasPendingRestart, globalBlock.Conflict.ConflictId);
@@ -173,7 +177,8 @@ public sealed class PolicyEvaluator
             query.AppId,
             query.Destination,
             r => r.MatchKind == DestinationMatchKind.Any,
-            effectiveNow);
+            effectiveNow,
+            query.Direction);
         if (appAny.Conflict != null)
         {
             return BlockConflict(transport, appAny.Conflict.Code, appAny.Conflict.Description, hasPendingRestart, appAny.Conflict.ConflictId);
@@ -207,7 +212,8 @@ public sealed class PolicyEvaluator
                 query.Destination,
                 _ => true,
                 includeAny: false,
-                effectiveNow);
+                effectiveNow,
+                query.Direction);
             if (groupDest.Conflict != null)
             {
                 return BlockConflict(transport, groupDest.Conflict.Code, groupDest.Conflict.Description, hasPendingRestart, groupDest.Conflict.ConflictId);
@@ -226,7 +232,8 @@ public sealed class PolicyEvaluator
                 group.GroupId,
                 query.Destination,
                 r => r.MatchKind == DestinationMatchKind.Any,
-                effectiveNow);
+                effectiveNow,
+                query.Direction);
             if (groupAny.Conflict != null)
             {
                 return BlockConflict(transport, groupAny.Conflict.Code, groupAny.Conflict.Description, hasPendingRestart, groupAny.Conflict.ConflictId);
@@ -249,7 +256,8 @@ public sealed class PolicyEvaluator
             query.Destination,
             r => r.Decision.Action != RouteAction.Block,
             includeAny: true,
-            effectiveNow);
+            effectiveNow,
+            query.Direction);
         if (globalAllow.Conflict != null)
         {
             return BlockConflict(transport, globalAllow.Conflict.Code, globalAllow.Conflict.Description, hasPendingRestart, globalAllow.Conflict.ConflictId);
@@ -403,7 +411,8 @@ public sealed class PolicyEvaluator
                     rule.MatchKind,
                     rule.DestinationPattern,
                     DateTimeOffset.UtcNow,
-                    $"ImmediateBlock:{rule.RuleId}"));
+                    $"ImmediateBlock:{rule.RuleId}",
+                    rule.Direction));
             }
             else
             {
@@ -466,6 +475,7 @@ public sealed class PolicyEvaluator
         && a.MatchKind == b.MatchKind
         && string.Equals(a.DestinationPattern, b.DestinationPattern, StringComparison.Ordinal)
         && a.Decision == b.Decision
+        && a.Direction == b.Direction
         && a.IsEnabled == b.IsEnabled
         && string.Equals(a.Notes, b.Notes, StringComparison.Ordinal)
         && a.IsScheduleEnabled == b.IsScheduleEnabled
@@ -632,14 +642,16 @@ public sealed class PolicyEvaluator
         string destination,
         Func<PolicyRule, bool> actionFilter,
         bool includeAny,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        TrafficDirection queryDirection)
     {
         var exact = FindWinningRule(
             scopeKind,
             scopeId,
             destination,
             r => actionFilter(r) && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
-            now);
+            now,
+            queryDirection);
         if (exact.Conflict != null || exact.Rule != null)
         {
             return exact;
@@ -650,7 +662,8 @@ public sealed class PolicyEvaluator
             scopeId,
             destination,
             r => actionFilter(r) && r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
-            now);
+            now,
+            queryDirection);
         if (wildcardOrCidr.Conflict != null || wildcardOrCidr.Rule != null)
         {
             return wildcardOrCidr;
@@ -663,7 +676,8 @@ public sealed class PolicyEvaluator
                 scopeId,
                 destination,
                 r => actionFilter(r) && r.MatchKind == DestinationMatchKind.Any,
-                now);
+                now,
+                queryDirection);
         }
 
         return (null, null);
@@ -674,7 +688,8 @@ public sealed class PolicyEvaluator
         string? scopeId,
         string destination,
         Func<PolicyRule, bool> filter,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        TrafficDirection queryDirection)
     {
         var matches = _policy.Rules
             .Where(r => IsRuleActiveAt(r, now)
@@ -682,9 +697,19 @@ public sealed class PolicyEvaluator
                 && (scopeKind == RuleScopeKind.Global
                     || (scopeKind == RuleScopeKind.Group && string.Equals(r.ScopeId?.Trim(), scopeId?.Trim(), StringComparison.OrdinalIgnoreCase))
                     || (scopeKind == RuleScopeKind.App && AppIdMatches(r.ScopeId, scopeId)))
+                && DirectionMatches(r.Direction, queryDirection)
                 && filter(r)
                 && DestinationMatcher.Matches(r.MatchKind, r.DestinationPattern, destination))
             .ToList();
+
+        if (matches.Count > 1 && queryDirection != TrafficDirection.Both)
+        {
+            var exactDirectionMatches = matches.Where(m => m.Direction == queryDirection).ToList();
+            if (exactDirectionMatches.Count > 0)
+            {
+                matches = exactDirectionMatches;
+            }
+        }
 
         if (matches.Count == 0)
         {
@@ -862,6 +887,7 @@ public sealed class PolicyEvaluator
         {
             if (overlay.ScopeKind == RuleScopeKind.Group
                 && string.Equals(overlay.ScopeId, groupId, StringComparison.OrdinalIgnoreCase)
+                && DirectionMatches(overlay.Direction, query.Direction)
                 && DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, query.Destination))
             {
                 return new PolicyEvaluationResult(
@@ -922,8 +948,15 @@ public sealed class PolicyEvaluator
             _ => false
         };
 
-        return scopeMatches && DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, query.Destination);
+        return scopeMatches
+            && DirectionMatches(overlay.Direction, query.Direction)
+            && DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, query.Destination);
     }
+
+    private static bool DirectionMatches(TrafficDirection ruleDirection, TrafficDirection queryDirection) =>
+        ruleDirection == TrafficDirection.Both
+        || queryDirection == TrafficDirection.Both
+        || ruleDirection == queryDirection;
 
     private static bool IsRuleActiveAt(PolicyRule rule, DateTimeOffset now)
     {
@@ -1055,7 +1088,8 @@ public sealed class PolicyEvaluator
                 r.ScopeKind,
                 ScopeId: r.ScopeKind == RuleScopeKind.Global ? string.Empty : NormalizeScopeIdForKey(r.ScopeKind, r.ScopeId),
                 r.MatchKind,
-                Pattern: r.DestinationPattern.Trim().ToLowerInvariant()));
+                Pattern: r.DestinationPattern.Trim().ToLowerInvariant(),
+                r.Direction));
 
         foreach (var grp in groups)
         {

@@ -32,7 +32,9 @@ public sealed class RealWfpEnforcer : IDisposable
     private static readonly (Guid LayerKey, Guid SublayerKey, string Name)[] OverlayLayers =
     {
         (LayerKeys.FWPM_LAYER_ALE_AUTH_CONNECT_V4, WfpNextIds.SublayerBlockOverlayV4, "BLOCK_OVERLAY_V4"),
-        (LayerKeys.FWPM_LAYER_ALE_AUTH_CONNECT_V6, WfpNextIds.SublayerBlockOverlayV6, "BLOCK_OVERLAY_V6")
+        (LayerKeys.FWPM_LAYER_ALE_AUTH_CONNECT_V6, WfpNextIds.SublayerBlockOverlayV6, "BLOCK_OVERLAY_V6"),
+        (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, WfpNextIds.SublayerBlockOverlayInboundV4, "BLOCK_OVERLAY_INBOUND_V4"),
+        (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, WfpNextIds.SublayerBlockOverlayInboundV6, "BLOCK_OVERLAY_INBOUND_V6")
     };
 
     // Idempotent WFP error codes (fwpstypes.h / winerror.h)
@@ -404,6 +406,10 @@ public sealed class RealWfpEnforcer : IDisposable
                 return (LayerKeys.FWPM_LAYER_ALE_AUTH_CONNECT_V4, WfpNextIds.SublayerBlockOverlayV4);
             case WfpLayerKind.BlockOverlayV6:
                 return (LayerKeys.FWPM_LAYER_ALE_AUTH_CONNECT_V6, WfpNextIds.SublayerBlockOverlayV6);
+            case WfpLayerKind.BlockOverlayInboundV4:
+                return (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, WfpNextIds.SublayerBlockOverlayInboundV4);
+            case WfpLayerKind.BlockOverlayInboundV6:
+                return (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, WfpNextIds.SublayerBlockOverlayInboundV6);
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported WFP layer kind.");
         }

@@ -118,7 +118,7 @@ namespace ProxyControl.Models
         [System.Text.Json.Serialization.JsonIgnore]
         public string ActionLabel => Action == RuleAction.Block
             ? $"Block · {BlockDirection}"
-            : Action.ToString();
+            : (BlockDirection == BlockDirection.Both ? Action.ToString() : $"{Action} · {BlockDirection}");
 
         public string? ProxyId
         {

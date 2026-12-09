@@ -80,10 +80,30 @@ public static class WfpFilterPlanCompiler
         WfpLayerKind.AleAuthConnectV6
     };
 
+    private static readonly WfpLayerKind[] InboundCoreLayers =
+    {
+        WfpLayerKind.AleAuthRecvAcceptV4,
+        WfpLayerKind.AleAuthRecvAcceptV6
+    };
+
     private static readonly WfpLayerKind[] OverlayLayers =
     {
         WfpLayerKind.BlockOverlayV4,
+        WfpLayerKind.BlockOverlayV6,
+        WfpLayerKind.BlockOverlayInboundV4,
+        WfpLayerKind.BlockOverlayInboundV6
+    };
+
+    private static readonly WfpLayerKind[] OutboundOverlayLayers =
+    {
+        WfpLayerKind.BlockOverlayV4,
         WfpLayerKind.BlockOverlayV6
+    };
+
+    private static readonly WfpLayerKind[] InboundOverlayLayers =
+    {
+        WfpLayerKind.BlockOverlayInboundV4,
+        WfpLayerKind.BlockOverlayInboundV6
     };
 
     private static readonly (string Address, byte Prefix)[] LanV4Subnets =
@@ -405,11 +425,12 @@ public static class WfpFilterPlanCompiler
         }
 
         bool isLanZone = rule.NetworkZone == FirewallNetworkZone.Lan;
-        WfpLayerKind[] targetLayers = isOverlay ? OverlayLayers : OutboundCoreLayers;
+        TrafficDirection effectiveDirection = rule.IsCoreBootstrapRule ? TrafficDirection.Outbound : rule.Direction;
+        WfpLayerKind[] targetLayers = GetTargetLayers(effectiveDirection, isOverlay);
 
         foreach (WfpLayerKind layer in targetLayers)
         {
-            bool isV6Layer = layer == WfpLayerKind.AleAuthConnectV6 || layer == WfpLayerKind.BlockOverlayV6;
+            bool isV6Layer = IsV6Layer(layer);
 
             if (parsedIp != null && (parsedIp.AddressFamily == AddressFamily.InterNetworkV6) != isV6Layer)
             {
@@ -481,6 +502,23 @@ public static class WfpFilterPlanCompiler
             });
         }
     }
+
+    private static WfpLayerKind[] GetTargetLayers(TrafficDirection direction, bool isOverlay) =>
+        (direction, isOverlay) switch
+        {
+            (TrafficDirection.Outbound, true) => OutboundOverlayLayers,
+            (TrafficDirection.Inbound, true) => InboundOverlayLayers,
+            (_, true) => OverlayLayers,
+            (TrafficDirection.Outbound, false) => OutboundCoreLayers,
+            (TrafficDirection.Inbound, false) => InboundCoreLayers,
+            _ => CoreLayers
+        };
+
+    private static bool IsV6Layer(WfpLayerKind layer) => layer is
+        WfpLayerKind.AleAuthConnectV6 or
+        WfpLayerKind.AleAuthRecvAcceptV6 or
+        WfpLayerKind.BlockOverlayV6 or
+        WfpLayerKind.BlockOverlayInboundV6;
 
     public static bool TryParseEndpointOrCidr(string dest, out IPAddress? ip, out byte? prefix, out ushort? port)
     {

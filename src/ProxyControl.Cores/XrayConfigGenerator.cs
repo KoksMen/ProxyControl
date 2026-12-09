@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ProxyControl.Contracts;
 using ProxyControl.Domain;
 
 namespace ProxyControl.Cores;
@@ -194,6 +195,10 @@ public static class XrayConfigGenerator
         {
             foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
             {
+                if (overlay.Direction == TrafficDirection.Inbound)
+                {
+                    continue;
+                }
                 JsonObject? rule = BuildXrayRouteRule(overlay.ScopeKind, overlay.MatchKind, overlay.DestinationPattern, "block", lanOnly: false);
                 if (rule != null) routingRules.Add(rule);
             }
@@ -217,6 +222,10 @@ public static class XrayConfigGenerator
         {
             foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
             {
+                if (pRule.Direction == TrafficDirection.Inbound)
+                {
+                    continue;
+                }
                 if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
                 {
                     continue;

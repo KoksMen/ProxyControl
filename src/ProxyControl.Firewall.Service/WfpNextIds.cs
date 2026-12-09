@@ -21,4 +21,6 @@ public static class WfpNextIds
     public static readonly Guid SublayerAleResourceAssignmentV6 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E06");
     public static readonly Guid SublayerBlockOverlayV4 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E07");
     public static readonly Guid SublayerBlockOverlayV6 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E08");
+    public static readonly Guid SublayerBlockOverlayInboundV4 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E09");
+    public static readonly Guid SublayerBlockOverlayInboundV6 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E0A");
 }

@@ -198,4 +198,6 @@ Cancel = Stay running</value></data>
   <data name="MainVm_DnsServiceUpdateFailedFormat" xml:space="preserve"><value>Failed to update DNS service state: {0}</value></data>
   <data name="MainVm_ImportedMessage" xml:space="preserve"><value>Imported!</value></data>
   <data name="MainVm_ExportedMessage" xml:space="preserve"><value>Exported!</value></data>
+  <data name="Modal_TrafficDirection" xml:space="preserve"><value>TRAFFIC DIRECTION</value></data>
+  <data name="Modal_TrafficDirectionTooltip" xml:space="preserve"><value>Traffic direction: Both, Outbound, or Inbound</value></data>
 </root>

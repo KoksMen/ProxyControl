@@ -2443,7 +2443,8 @@ namespace ProxyControl.ViewModels
                     host: rule.Pattern,
                     action: Enum.TryParse<RuleAction>(rule.Action, true, out var parsed) ? parsed : RuleAction.Proxy,
                     firewallOnly: !rule.IsProxySynced,
-                    firewallAction: rule.ToModalFirewallAction()),
+                    firewallAction: rule.ToModalFirewallAction(),
+                    direction: Enum.TryParse<TrafficDirection>(rule.Direction, true, out var parsedDir) ? parsedDir : TrafficDirection.Both),
                 async mode =>
                 {
                     if (Enum.TryParse<FirewallMode>(mode, true, out var fwMode))
@@ -3310,7 +3311,7 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private void OpenFirewallRuleModal(string? ruleId, string? processName, string? host, RuleAction action, bool firewallOnly, string firewallAction = "Allow")
+        private void OpenFirewallRuleModal(string? ruleId, string? processName, string? host, RuleAction action, bool firewallOnly, string firewallAction = "Allow", TrafficDirection direction = TrafficDirection.Both)
         {
             OpenRuleModal(new ConnectionLog
             {
@@ -3320,6 +3321,7 @@ namespace ProxyControl.ViewModels
             _editingFirewallRuleId = ruleId;
             ModalAction = action;
             ModalFirewallAction = firewallAction;
+            ModalBlockDirection = ToBlockDirection(direction);
             ModalSaveAsFirewallOnly = firewallOnly;
         }
 
@@ -3484,7 +3486,7 @@ namespace ProxyControl.ViewModels
                     ? RuleAction.Block
                     : RuleAction.Direct;
                 IsModalVisible = false;
-                await SaveFirewallOnlyRuleFromModalAsync(editingId, ModalProcessName, ModalHost, fwAction, null, null, isLanOnly).ConfigureAwait(false);
+                await SaveFirewallOnlyRuleFromModalAsync(editingId, ModalProcessName, ModalHost, fwAction, null, null, isLanOnly, ToTrafficDirection(ModalBlockDirection)).ConfigureAwait(false);
                 return;
             }
 
@@ -3662,6 +3664,7 @@ namespace ProxyControl.ViewModels
                     MatchKind = r.MatchKind.ToString(),
                     DestinationPattern = r.DestinationPattern,
                     Action = r.Decision.Action.ToString(),
+                    Direction = r.Direction.ToString(),
                     ProxyId = r.Decision.ProfileId,
                     LanOnly = r.Decision.LanOnly,
                     IsEnabled = r.IsEnabled,
@@ -3669,19 +3672,51 @@ namespace ProxyControl.ViewModels
                 })
                 .ToList();
 
+            void ApplyToConfig()
+            {
+                _config.FirewallRules = savedList;
+                bool prevSuppress = _suppressSave;
+                _suppressSave = true;
+                try
+                {
+                    foreach (PolicyRule pr in doc.Rules)
+                    {
+                        if (!pr.RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase)) continue;
+                        BlockDirection targetDir = ToBlockDirection(pr.Direction);
+                        SyncUiRuleDirection(_config.BlackListRules, "ui-BlackList-", pr.RuleId, targetDir);
+                        SyncUiRuleDirection(_config.WhiteListRules, "ui-WhiteList-", pr.RuleId, targetDir);
+                        SyncUiRuleDirection(_temporaryBlackListRules, "ui-BlackList-", pr.RuleId, targetDir);
+                        SyncUiRuleDirection(_temporaryWhiteListRules, "ui-WhiteList-", pr.RuleId, targetDir);
+                    }
+                }
+                finally
+                {
+                    _suppressSave = prevSuppress;
+                }
+                RequestSaveSettings();
+            }
+
             var app = Application.Current;
             if (app?.Dispatcher != null && !app.Dispatcher.CheckAccess())
             {
-                app.Dispatcher.Invoke(() =>
-                {
-                    _config.FirewallRules = savedList;
-                    RequestSaveSettings();
-                });
+                app.Dispatcher.Invoke(ApplyToConfig);
             }
             else
             {
-                _config.FirewallRules = savedList;
-                RequestSaveSettings();
+                ApplyToConfig();
+            }
+        }
+
+        private static void SyncUiRuleDirection(List<TrafficRule> rules, string prefix, string policyRuleId, BlockDirection direction)
+        {
+            if (!policyRuleId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return;
+            string suffix = policyRuleId.Substring(prefix.Length);
+            foreach (TrafficRule rule in rules)
+            {
+                if (string.Equals(rule.Id, suffix, StringComparison.OrdinalIgnoreCase) && rule.BlockDirection != direction)
+                {
+                    rule.BlockDirection = direction;
+                }
             }
         }
 
@@ -3692,7 +3727,8 @@ namespace ProxyControl.ViewModels
             RuleAction action,
             string? proxyId,
             string? notes = null,
-            bool lanOnly = false)
+            bool lanOnly = false,
+            TrafficDirection direction = TrafficDirection.Both)
         {
             try
             {
@@ -3740,7 +3776,8 @@ namespace ProxyControl.ViewModels
                     DestinationPattern: cleanHost,
                     Decision: new RouteDecision(routeAction, routeAction == RouteAction.Proxy ? proxyId : null, effectiveLanOnly),
                     IsEnabled: true,
-                    Notes: notes);
+                    Notes: notes,
+                    Direction: direction);
 
                 var updatedRules = doc.Rules.Where(r => !string.Equals(r.RuleId, ruleId, StringComparison.Ordinal)).ToList();
                 updatedRules.Add(newRule);
@@ -7051,7 +7088,8 @@ namespace ProxyControl.ViewModels
                             ScheduleStart: scheduleStart,
                             ScheduleEnd: scheduleEnd,
                             ScheduleDays: scheduleDays,
-                            ExpiresAtUtc: r.ExpiresAt));
+                            ExpiresAtUtc: r.ExpiresAt,
+                            Direction: ToTrafficDirection(r.BlockDirection)));
                     }
                 }
             }
@@ -7084,6 +7122,7 @@ namespace ProxyControl.ViewModels
                     var scopeKind = Enum.TryParse<RuleScopeKind>(saved.ScopeKind, true, out var sk) ? sk : RuleScopeKind.App;
                     var matchKind = Enum.TryParse<DestinationMatchKind>(saved.MatchKind, true, out var mk) ? mk : DestinationMatchKind.ExactDomain;
                     var routeAction = Enum.TryParse<RouteAction>(saved.Action, true, out var ra) ? ra : RouteAction.Direct;
+                    var direction = Enum.TryParse<TrafficDirection>(saved.Direction, true, out var dir) ? dir : TrafficDirection.Both;
 
                     mappedRules.Add(new PolicyRule(
                         RuleId: saved.RuleId,
@@ -7093,7 +7132,8 @@ namespace ProxyControl.ViewModels
                         DestinationPattern: saved.DestinationPattern,
                         Decision: new RouteDecision(routeAction, saved.ProxyId, saved.LanOnly),
                         IsEnabled: saved.IsEnabled,
-                        Notes: saved.Notes));
+                        Notes: saved.Notes,
+                        Direction: direction));
                 }
             }
 
@@ -7123,6 +7163,20 @@ namespace ProxyControl.ViewModels
                 Rules = mappedRules
             };
         }
+
+        private static TrafficDirection ToTrafficDirection(BlockDirection dir) => dir switch
+        {
+            BlockDirection.Inbound => TrafficDirection.Inbound,
+            BlockDirection.Outbound => TrafficDirection.Outbound,
+            _ => TrafficDirection.Both
+        };
+
+        private static BlockDirection ToBlockDirection(TrafficDirection dir) => dir switch
+        {
+            TrafficDirection.Inbound => BlockDirection.Inbound,
+            TrafficDirection.Outbound => BlockDirection.Outbound,
+            _ => BlockDirection.Both
+        };
 
         private static string NormalizeUiHostPattern(string? rawHost)
         {

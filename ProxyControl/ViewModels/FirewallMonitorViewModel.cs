@@ -88,6 +88,7 @@ public sealed class ActiveRuleItem
     public string Scope { get; init; } = string.Empty;
     public string Pattern { get; init; } = string.Empty;
     public string Action { get; init; } = string.Empty;
+    public string Direction { get; init; } = "Both";
     public string? Notes { get; init; }
     public bool LanOnly { get; init; }
     public bool IsEnabled { get; init; }
@@ -115,6 +116,8 @@ public interface IFirewallMonitorRuleApplier
     Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<ActiveRuleItem>>(Array.Empty<ActiveRuleItem>());
     Task DeleteRuleAsync(string ruleId, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+    Task UpdateRuleDirectionAsync(string ruleId, string direction, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
     Task DeleteAllFirewallRulesAsync(CancellationToken cancellationToken = default)
         => Task.CompletedTask;
@@ -263,10 +266,49 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             Scope = r.ScopeKind == ProxyControl.Domain.RuleScopeKind.App ? (r.ScopeId ?? "App") : "Global",
             Pattern = r.DestinationPattern,
             Action = r.Decision.Action.ToString(),
+            Direction = r.Direction.ToString(),
             Notes = r.Notes,
             LanOnly = r.Decision.LanOnly,
             IsEnabled = r.IsEnabled
         }).ToList();
+    }
+
+    public async Task UpdateRuleDirectionAsync(string ruleId, string direction, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(ruleId)) return;
+
+        var parsedDir = Enum.TryParse<ProxyControl.Contracts.TrafficDirection>(direction, true, out var dir)
+            ? dir
+            : ProxyControl.Contracts.TrafficDirection.Both;
+
+        var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
+        bool changed = false;
+        var updatedRules = doc.Rules.Select(r =>
+        {
+            if (!string.Equals(r.RuleId, ruleId, StringComparison.Ordinal))
+                return r;
+
+            changed = r.Direction != parsedDir;
+            return r with { Direction = parsedDir };
+        }).ToList();
+
+        if (!changed) return;
+
+        var updatedDoc = doc with { Rules = updatedRules };
+        _onPolicySaved?.Invoke(updatedDoc);
+        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
+
+        await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (ruleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
+            || ruleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
+            || ProxyControl.Domain.EssentialRuleConventions.IsEssentialRuleId(ruleId))
+        {
+            var applyResp = await _coordinator.ApplyFirewallOnlyAsync(new ProxyControl.Contracts.PolicyApplyRestartRequestDto(), cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (!applyResp.Success && !string.IsNullOrWhiteSpace(applyResp.ErrorMessage))
+            {
+                throw new InvalidOperationException(applyResp.ErrorMessage);
+            }
+        }
     }
 
     public async Task DeleteRuleAsync(string ruleId, CancellationToken cancellationToken = default)
@@ -473,6 +515,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     }
 
     public IReadOnlyList<string> AvailableFirewallActionFilters { get; } = new[] { "All", "Allow", "LanOnly", "Block" };
+    public IReadOnlyList<string> AvailableDirections { get; } = new[] { "Both", "Outbound", "Inbound" };
 
     public string SelectedFirewallActionFilter
     {
@@ -685,6 +728,18 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         }
     }
 
+    public async Task UpdateRuleDirectionAsync(
+        ActiveRuleItem? rule,
+        string? direction,
+        CancellationToken cancellationToken = default)
+    {
+        if (rule == null || string.IsNullOrWhiteSpace(direction)) return;
+
+        await _ruleApplier.UpdateRuleDirectionAsync(rule.RuleId, direction, cancellationToken).ConfigureAwait(false);
+        LastActionStatus = $"{rule.Pattern}: {direction}";
+        await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private void RefreshActiveRulesFilter()
     {
         var q = _rulesSearchText.Trim();
@@ -696,7 +751,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             .Where(r => string.IsNullOrEmpty(q)
                 || r.Scope.Contains(q, StringComparison.OrdinalIgnoreCase)
                 || r.Pattern.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || r.ActionDisplay.Contains(q, StringComparison.OrdinalIgnoreCase))
+                || r.ActionDisplay.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || r.Direction.Contains(q, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         ActiveRules.Clear();

@@ -198,4 +198,6 @@
   <data name="MainVm_DnsServiceUpdateFailedFormat" xml:space="preserve"><value>Не удалось обновить состояние DNS-сервиса: {0}</value></data>
   <data name="MainVm_ImportedMessage" xml:space="preserve"><value>Импортировано!</value></data>
   <data name="MainVm_ExportedMessage" xml:space="preserve"><value>Экспортировано!</value></data>
+  <data name="Modal_TrafficDirection" xml:space="preserve"><value>НАПРАВЛЕНИЕ ТРАФИКА</value></data>
+  <data name="Modal_TrafficDirectionTooltip" xml:space="preserve"><value>Направление трафика: Both (оба), Outbound (исходящие) или Inbound (входящие)</value></data>
 </root>

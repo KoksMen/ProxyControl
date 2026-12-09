@@ -626,6 +626,22 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Direction" Width="120">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding DataContext.AvailableDirections, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                  SelectedItem="{Binding Direction, Mode=OneWay}"
+                                                  SelectionChanged="ActiveRuleDirection_SelectionChanged"
+                                                  Background="#0F172A"
+                                                  Foreground="#E2E8F0"
+                                                  BorderBrush="#334155"
+                                                  Padding="6,2"
+                                                  Margin="4,0"
+                                                  VerticalAlignment="Center"
+                                                  FontSize="11" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Actions" Width="150">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>

@@ -26,6 +26,13 @@ public enum FirewallRuleAction
     Allow = 1
 }
 
+public enum TrafficDirection
+{
+    Both = 0,
+    Outbound = 1,
+    Inbound = 2
+}
+
 public enum FirewallRuleScopeKind
 {
     Global = 0,
@@ -48,7 +55,9 @@ public enum WfpLayerKind
     AleAuthRecvAcceptV4 = 2,
     AleAuthRecvAcceptV6 = 3,
     BlockOverlayV4 = 4,
-    BlockOverlayV6 = 5
+    BlockOverlayV6 = 5,
+    BlockOverlayInboundV4 = 6,
+    BlockOverlayInboundV6 = 7
 }
 
 public enum WfpIpProtocol

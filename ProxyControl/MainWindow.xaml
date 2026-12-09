@@ -3345,8 +3345,9 @@
                                                                     <ColumnDefinition Width="Auto" />
                                                                     <ColumnDefinition Width="Auto" />
                                                                     <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="100" />
-                                                                    <ColumnDefinition Width="150" />
+                                                                    <ColumnDefinition Width="95" />
+                                                                    <ColumnDefinition Width="130" />
+                                                                    <ColumnDefinition Width="105" />
                                                                 </Grid.ColumnDefinitions>
                                                                 <CheckBox
                                                                     Margin="0,0,10,0"
@@ -3420,6 +3421,7 @@
 
                                                                 <ComboBox
                                                                     Grid.Column="4"
+                                                                    Margin="0,0,6,0"
                                                                     VerticalAlignment="Center"
                                                                     DisplayMemberPath="Name"
                                                                     ItemsSource="{Binding DataContext.AvailableRuleProxies, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -3429,12 +3431,11 @@
                                                                     Visibility="{Binding Action, Converter={StaticResource ActionToProxyVisConverter}}" />
 
                                                                 <ComboBox
-                                                                    Grid.Column="4"
+                                                                    Grid.Column="5"
                                                                     VerticalAlignment="Center"
                                                                     ItemsSource="{Binding DataContext.BlockDirectionTypes, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     SelectedItem="{Binding BlockDirection, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                    ToolTip="Change blocking direction"
-                                                                    Visibility="{Binding Action, Converter={StaticResource ActionToBlockVisConverter}}" />
+                                                                    ToolTip="{DynamicResource Modal_TrafficDirectionTooltip}" />
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>
@@ -6289,21 +6290,20 @@
                             </StackPanel>
                         </Grid>
 
-                        <!--  Block Direction  -->
+                        <!--  Traffic Direction (Allow and Block)  -->
                         <StackPanel Margin="0,0,0,16" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
-                            <StackPanel Visibility="{Binding ModalAction, Converter={StaticResource ActionToBlockVisConverter}}">
-                                <TextBlock
-                                    Margin="0,0,0,8"
-                                    FontSize="12"
-                                    FontWeight="Medium"
-                                    Foreground="#A1A1AA"
-                                    Text="BLOCK DIRECTION" />
-                                <ComboBox
-                                    MinHeight="40"
-                                    Padding="12,10"
-                                    ItemsSource="{Binding BlockDirectionTypes}"
-                                    SelectedItem="{Binding ModalBlockDirection}" />
-                            </StackPanel>
+                            <TextBlock
+                                Margin="0,0,0,8"
+                                FontSize="12"
+                                FontWeight="Medium"
+                                Foreground="#A1A1AA"
+                                Text="{DynamicResource Modal_TrafficDirection}" />
+                            <ComboBox
+                                MinHeight="40"
+                                Padding="12,10"
+                                ItemsSource="{Binding BlockDirectionTypes}"
+                                SelectedItem="{Binding ModalBlockDirection}"
+                                ToolTip="{DynamicResource Modal_TrafficDirectionTooltip}" />
                         </StackPanel>
 
 

@@ -434,8 +434,8 @@ public sealed class FirewallServiceRegressionTests
             Assert.True(applyRes.DryRunMode);
             Assert.Equal(FirewallMode.Normal, applyRes.ActiveProtectionMode);
             Assert.Equal(0, applyRes.RejectedCoreRuleCount);
-            // 4 DefaultDeny + 4 DHCP + 1 core IPv4 + 4 LAN IPv4 + 2 LAN IPv6 = 15 filters
-            Assert.Equal(23, applyRes.CompiledFilterCount);
+            // 4 DefaultDeny + 4 DHCP + 4 DNS + 4 Loopback + 1 core IPv4 (Outbound) + 8 LAN IPv4 (Both) + 4 LAN IPv6 (Both) = 29 filters
+            Assert.Equal(29, applyRes.CompiledFilterCount);
 
             // Verify HostsProtectionPolicy typed enum round-trip over IPC
             IpcResponse approveResp = await client.SendAsync(IpcCommands.HostsApproveBaseline);
