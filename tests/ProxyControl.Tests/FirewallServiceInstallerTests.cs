@@ -219,4 +219,25 @@ public class FirewallServiceInstallerTests
             try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
         }
     }
+
+    [Fact]
+    public async Task EnsureRunningAsync_WhenInstalledUnderNonLocalSystem_ReconfiguresToLocalSystem()
+    {
+        var sc = new FakeScRunner();
+        var exe = @"D:\App\Release\ProxyControl.Firewall.Service.exe";
+        sc.Enqueue(0, "STATE              : 4  RUNNING");
+        sc.Enqueue(0,
+            $"        START_TYPE         : 2   AUTO_START\r\n" +
+            $"        BINARY_PATH_NAME   : \"{exe}\" --enable-wfp\r\n" +
+            $"        SERVICE_START_NAME : NT AUTHORITY\\NetworkService");
+        sc.Enqueue(0, "");
+        sc.Enqueue(0, "STATE              : 1  STOPPED");
+        sc.Enqueue(0, "");
+        sc.Enqueue(0, "");
+
+        var status = await FirewallServiceInstaller.EnsureRunningAsync(sc, exe, isAdmin: true, _ => true);
+
+        Assert.Equal("Running", status);
+        Assert.Contains($"config ProxyControl.Firewall.Service binPath= \"\\\"{exe}\\\" --enable-wfp\" start= auto obj= LocalSystem", sc.Commands);
+    }
 }

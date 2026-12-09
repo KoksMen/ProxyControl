@@ -49,38 +49,41 @@ public static class FirewallServiceInstaller
             : baseDirectory;
 
         var baseDir = Path.GetFullPath(rawBaseDir);
-        var isolatedPath = Path.GetFullPath(Path.Combine(baseDir, "firewall-service", "ProxyControl.Firewall.Service.exe"));
-        if (File.Exists(isolatedPath))
+        if (TryResolveServiceExeInDirectory(baseDir, out var resolved))
         {
-            return isolatedPath;
-        }
-
-        var rootPath = Path.GetFullPath(Path.Combine(baseDir, "ProxyControl.Firewall.Service.exe"));
-        if (File.Exists(rootPath))
-        {
-            return rootPath;
+            return resolved;
         }
 
         if (string.IsNullOrWhiteSpace(baseDirectory) && !string.IsNullOrWhiteSpace(Environment.ProcessPath))
         {
             var processDir = Path.GetDirectoryName(Environment.ProcessPath);
-            if (!string.IsNullOrWhiteSpace(processDir))
+            if (!string.IsNullOrWhiteSpace(processDir) && TryResolveServiceExeInDirectory(Path.GetFullPath(processDir), out var procResolved))
             {
-                var procIsolated = Path.GetFullPath(Path.Combine(processDir, "firewall-service", "ProxyControl.Firewall.Service.exe"));
-                if (File.Exists(procIsolated))
-                {
-                    return procIsolated;
-                }
-
-                var procRoot = Path.GetFullPath(Path.Combine(processDir, "ProxyControl.Firewall.Service.exe"));
-                if (File.Exists(procRoot))
-                {
-                    return procRoot;
-                }
+                return procResolved;
             }
         }
 
-        return rootPath;
+        return Path.GetFullPath(Path.Combine(baseDir, "ProxyControl.Firewall.Service.exe"));
+    }
+
+    private static bool TryResolveServiceExeInDirectory(string directory, out string resolvedPath)
+    {
+        var isolatedPath = Path.GetFullPath(Path.Combine(directory, "firewall-service", "ProxyControl.Firewall.Service.exe"));
+        if (File.Exists(isolatedPath))
+        {
+            resolvedPath = isolatedPath;
+            return true;
+        }
+
+        var rootPath = Path.GetFullPath(Path.Combine(directory, "ProxyControl.Firewall.Service.exe"));
+        if (File.Exists(rootPath))
+        {
+            resolvedPath = rootPath;
+            return true;
+        }
+
+        resolvedPath = string.Empty;
+        return false;
     }
 
     public static string? ParseBinaryPathName(string qcOutput)
@@ -194,7 +197,9 @@ public static class FirewallServiceInstaller
         var hasEnableWfp = qc.Output.Contains("--enable-wfp", StringComparison.OrdinalIgnoreCase);
         var hasNonAutoStart = qc.Output.Contains("START_TYPE", StringComparison.OrdinalIgnoreCase)
             && !qc.Output.Contains("AUTO_START", StringComparison.OrdinalIgnoreCase);
-        if (registeredPath == null || !PathsEqual(registeredPath, serviceExePath) || !hasEnableWfp || hasNonAutoStart)
+        var hasNonLocalSystem = qc.Output.Contains("SERVICE_START_NAME", StringComparison.OrdinalIgnoreCase)
+            && !qc.Output.Contains("LocalSystem", StringComparison.OrdinalIgnoreCase);
+        if (registeredPath == null || !PathsEqual(registeredPath, serviceExePath) || !hasEnableWfp || hasNonAutoStart || hasNonLocalSystem)
         {
             if (!fileExists(serviceExePath))
             {
@@ -215,7 +220,7 @@ public static class FirewallServiceInstaller
                 }
             }
 
-            var configError = await UpdateServiceConfigAsync(sc, binPath).ConfigureAwait(false);
+            var configError = await UpdateServiceConfigAsync(sc, binPath, enforceLocalSystem: hasNonLocalSystem).ConfigureAwait(false);
             if (configError != null)
             {
                 return configError;
@@ -242,9 +247,10 @@ public static class FirewallServiceInstaller
         return "Unknown";
     }
 
-    private static async Task<string?> UpdateServiceConfigAsync(IScRunner sc, string binPath)
+    private static async Task<string?> UpdateServiceConfigAsync(IScRunner sc, string binPath, bool enforceLocalSystem = false)
     {
-        var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= auto").ConfigureAwait(false);
+        var objArg = enforceLocalSystem ? " obj= LocalSystem" : string.Empty;
+        var config = await sc.RunAsync($"config {ServiceName} binPath= \"{binPath}\" start= auto{objArg}").ConfigureAwait(false);
         return config.ExitCode != 0
             ? $"Config update failed (code {config.ExitCode})"
             : null;

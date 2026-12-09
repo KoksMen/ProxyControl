@@ -52,16 +52,51 @@ public sealed class HostsHardLockTests
                     return process!;
                 }
             }
-            catch
+            catch (Exception ex) when (ex is IOException or TimeoutException)
             {
-                // Wait for service pipe startup
+                Debug.WriteLine($"Waiting for Firewall.Service pipe: {ex.Message}");
             }
             await Task.Delay(120);
         }
 
-        try { if (!process!.HasExited) process.Kill(entireProcessTree: true); } catch { }
+        KillProcessBestEffort(process);
         process?.Dispose();
         throw new TimeoutException("Firewall.Service did not become healthy in time.");
+    }
+
+    private static void KillProcessBestEffort(Process? proc)
+    {
+        if (proc == null) return;
+        try
+        {
+            if (!proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            Debug.WriteLine($"Process cleanup warning: {ex.Message}");
+        }
+        finally
+        {
+            proc.Dispose();
+        }
+    }
+
+    private static void DeleteTempDirBestEffort(string tempDir)
+    {
+        try
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine($"Temp dir cleanup warning for '{tempDir}': {ex.Message}");
+        }
     }
 
     private static HostsStatusDto DeserializeStatus(IpcResponse resp)
@@ -125,9 +160,8 @@ public sealed class HostsHardLockTests
         }
         finally
         {
-            try { if (proc != null && !proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-            proc?.Dispose();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            KillProcessBestEffort(proc);
+            DeleteTempDirBestEffort(tempDir);
         }
     }
 
@@ -198,13 +232,10 @@ public sealed class HostsHardLockTests
         }
         finally
         {
-            try { if (proc1 != null && !proc1.HasExited) proc1.Kill(entireProcessTree: true); } catch { }
-            try { if (proc2 != null && !proc2.HasExited) proc2.Kill(entireProcessTree: true); } catch { }
-            try { if (proc3 != null && !proc3.HasExited) proc3.Kill(entireProcessTree: true); } catch { }
-            proc1?.Dispose();
-            proc2?.Dispose();
-            proc3?.Dispose();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            KillProcessBestEffort(proc1);
+            KillProcessBestEffort(proc2);
+            KillProcessBestEffort(proc3);
+            DeleteTempDirBestEffort(tempDir);
         }
     }
 
@@ -273,9 +304,8 @@ public sealed class HostsHardLockTests
         }
         finally
         {
-            try { if (proc != null && !proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-            proc?.Dispose();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            KillProcessBestEffort(proc);
+            DeleteTempDirBestEffort(tempDir);
         }
     }
 
@@ -326,10 +356,12 @@ public sealed class HostsHardLockTests
                     File.SetAttributes(fakeHosts, FileAttributes.Normal);
                 }
             }
-            catch { }
-            try { if (proc != null && !proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-            proc?.Dispose();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Debug.WriteLine($"Restore attributes cleanup warning: {ex.Message}");
+            }
+            KillProcessBestEffort(proc);
+            DeleteTempDirBestEffort(tempDir);
         }
     }
 
@@ -424,9 +456,8 @@ public sealed class HostsHardLockTests
         }
         finally
         {
-            try { if (proc != null && !proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-            proc?.Dispose();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            KillProcessBestEffort(proc);
+            DeleteTempDirBestEffort(tempDir);
         }
     }
 
@@ -497,9 +528,48 @@ public sealed class HostsHardLockTests
         }
         finally
         {
-            try { if (proc != null && !proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-            proc?.Dispose();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            KillProcessBestEffort(proc);
+            DeleteTempDirBestEffort(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_WhenFirewallServiceOffline_DisablesUnlockRelockButtons_AndDoesNotLatchInitializedFlag()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-vm-offline-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient($"ProxyControlNext.Missing.{Guid.NewGuid():N}", "HostsVmOfflineTest", "4.0.0"),
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
+            await ((INetworkCoordinator)coord).InitializeAsync();
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new StubHostsLifecycleOps(), skipStartupSideEffects: true);
+            try
+            {
+                await vm.InitializeHostsProtectionOnStartupAsync();
+
+                Assert.False(vm.IsHostsLocked);
+                Assert.False(vm.IsHostsTemporarilyUnlocked);
+                Assert.False(vm.CanTemporaryUnlockHosts);
+                Assert.False(vm.CanRelockHosts);
+                Assert.Contains("Firewall.Service", vm.HostsStatusText, StringComparison.OrdinalIgnoreCase);
+
+                var saved = settingsSvc.Load();
+                Assert.False(saved.Config.HostsProtectionInitialized);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            DeleteTempDirBestEffort(tempDir);
         }
     }
 }

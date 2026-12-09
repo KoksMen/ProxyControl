@@ -455,7 +455,14 @@ public sealed class HostsProtectionEngine : IDisposable
             }
             finally
             {
-                if (File.Exists(tmp)) { try { File.Delete(tmp); } catch { } }
+                if (File.Exists(tmp))
+                {
+                    try { File.Delete(tmp); }
+                    catch (Exception delEx) when (delEx is IOException or UnauthorizedAccessException)
+                    {
+                        RecordHistory("TempCleanupWarning", $"Failed to clean up temporary hosts file: {delEx.Message}");
+                    }
+                }
             }
         }
         finally
@@ -468,7 +475,9 @@ public sealed class HostsProtectionEngine : IDisposable
     private bool ShouldHoldLockLocked() =>
         !_disposed
         && _policy == HostsProtectionPolicy.RestoreBaseline
-        && !_isTemporarilyUnlocked;
+        && !_isTemporarilyUnlocked
+        && !string.IsNullOrEmpty(_baselineSha256)
+        && File.Exists(_baselineBackupPath);
 
     private void EnsureLockStateLocked()
     {
@@ -517,13 +526,8 @@ public sealed class HostsProtectionEngine : IDisposable
         }
     }
 
-    private void ReleaseHostsLockLocked()
-    {
-        if (_hostsLockStream == null) return;
-        try { _hostsLockStream.Dispose(); }
-        catch { }
-        finally { _hostsLockStream = null; }
-    }
+    private void ReleaseHostsLockLocked() =>
+        ReleaseLockStreamLocked(ref _hostsLockStream, "hosts");
 
     private void AcquireBaselineLockLocked()
     {
@@ -547,12 +551,24 @@ public sealed class HostsProtectionEngine : IDisposable
         }
     }
 
-    private void ReleaseBaselineLockLocked()
+    private void ReleaseBaselineLockLocked() =>
+        ReleaseLockStreamLocked(ref _baselineLockStream, "baseline");
+
+    private void ReleaseLockStreamLocked(ref FileStream? stream, string label)
     {
-        if (_baselineLockStream == null) return;
-        try { _baselineLockStream.Dispose(); }
-        catch { }
-        finally { _baselineLockStream = null; }
+        if (stream == null) return;
+        try
+        {
+            stream.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            RecordHistory("LockWarning", $"Warning disposing {label} lock stream: {ex.Message}");
+        }
+        finally
+        {
+            stream = null;
+        }
     }
 
     private void CopyHostsToTempLocked(string tempPath)
@@ -623,7 +639,7 @@ public sealed class HostsProtectionEngine : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Best-effort clear before replacement attempt
+            System.Diagnostics.Trace.TraceWarning($"ClearReadOnlyIfPresent skipped for '{path}': {ex.Message}");
         }
     }
 
