@@ -93,26 +93,6 @@ public sealed class PerAppQuotaRingBuffer<T>
         return false;
     }
 
-    public int RemoveWhere(Func<T, bool> predicate)
-    {
-        if (predicate == null) throw new ArgumentNullException(nameof(predicate));
-
-        int removed = 0;
-        var current = _chronological.First;
-        while (current != null)
-        {
-            var next = current.Next;
-            if (predicate(current.Value.Value))
-            {
-                RemoveChronologicalNode(current);
-                removed++;
-            }
-            current = next;
-        }
-
-        return removed;
-    }
-
     public void Clear()
     {
         _chronological.Clear();
@@ -178,26 +158,5 @@ public sealed class PerAppQuotaRingBuffer<T>
         }
 
         return true;
-    }
-
-    private void RemoveChronologicalNode(LinkedListNode<Entry> chronoNode)
-    {
-        string appKey = chronoNode.Value.AppKey;
-        _chronological.Remove(chronoNode);
-        if (_byApp.TryGetValue(appKey, out var appNodes))
-        {
-            for (var n = appNodes.First; n != null; n = n.Next)
-            {
-                if (ReferenceEquals(n.Value, chronoNode))
-                {
-                    appNodes.Remove(n);
-                    break;
-                }
-            }
-            if (appNodes.Count == 0)
-            {
-                _byApp.Remove(appKey);
-            }
-        }
     }
 }

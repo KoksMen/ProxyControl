@@ -669,4 +669,107 @@ public sealed class AntiFlood12gTests
             Assert.Contains($"name=\"{key}\"", ruResx, StringComparison.Ordinal);
         }
     }
+
+    private sealed class FakeWfpEventsCoordinator : INetworkCoordinator
+    {
+        private readonly IReadOnlyList<BlockedConnectionEventDto> _events;
+        public FakeWfpEventsCoordinator(IReadOnlyList<BlockedConnectionEventDto> events) => _events = events;
+
+        public event Action? PolicyChanged { add { } remove { } }
+        public int LocalProxyPort { get; set; } = 8000;
+        public int LocalDnsPort => 5353;
+        public RuleApplicationMode RuleApplicationMode { get; set; }
+        public bool HasActivePolicy => false;
+        public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
+        public int? GetActiveCoreSocksPort() => null;
+        public string? GetActiveCoreAuthPassword() => null;
+        public Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default) => Task.FromResult(new PolicyStateEnvelopeDto());
+        public Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default) => Task.FromResult(new PolicyStateEnvelopeDto());
+        public Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new PolicyStateEnvelopeDto());
+        public Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new PolicyApplyResponseDto { Success = true });
+        public Task<PolicyApplyResponseDto> ApplyFirewallOnlyAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new PolicyApplyResponseDto { Success = true });
+        public CoordinatorSimulationResultDto EvaluateConnection(PolicySimulateRequestDto request) => new();
+        public string EvaluateDomainAction(string domain) => "Block";
+        public Task<CoordinatorActionResultDto> ImportShareUriAsync(ImportUriRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new CoordinatorActionResultDto());
+        public Task<CoordinatorActionResultDto> ImportSubscriptionAsync(ImportSubscriptionRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new CoordinatorActionResultDto());
+        public Task<CoordinatorActionResultDto> AddAndFetchSubscriptionUrlAsync(AddSubscriptionUrlRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new CoordinatorActionResultDto());
+        public Task<CoordinatorActionResultDto> RefreshAllSubscriptionsAsync(string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new CoordinatorActionResultDto());
+        public Task<PolicyStateEnvelopeDto> StopProtectionAsync(ProtectionStopRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new PolicyStateEnvelopeDto());
+        public Task<NetworkServiceStatusDto> GetStatusAsync(string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new NetworkServiceStatusDto());
+        public Task<IReadOnlyList<BlockedConnectionEventDto>> GetBlockedEventsAsync(CancellationToken cancellationToken = default) => Task.FromResult(_events);
+        public Task RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<HostsStatusDto?> GetHostsStatusAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> ApproveHostsBaselineAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> TemporaryUnlockHostsAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> RelockHostsAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task MainViewModel_RefreshWfpBlockedEvents_PreservesLatestTimestampAndChronologicalOrder()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12g-wfp-ts-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var oldestWfp = new DateTimeOffset(2026, 12, 10, 8, 0, 0, TimeSpan.Zero);
+            var latestWfp = new DateTimeOffset(2026, 12, 10, 8, 5, 30, TimeSpan.Zero);
+            var newerProxy = new DateTimeOffset(2026, 12, 10, 8, 10, 0, TimeSpan.Zero);
+
+            var coord = new FakeWfpEventsCoordinator(new[]
+            {
+                new BlockedConnectionEventDto
+                {
+                    TimestampUtc = oldestWfp,
+                    AppId = "curl.exe",
+                    Destination = "1.1.1.1",
+                    Port = 443,
+                    ReasonCode = "DefaultDeny"
+                },
+                new BlockedConnectionEventDto
+                {
+                    TimestampUtc = latestWfp,
+                    AppId = "curl.exe",
+                    Destination = "1.1.1.1",
+                    Port = 443,
+                    ReasonCode = "DefaultDeny"
+                }
+            });
+
+            var vm = new MainViewModel(coord, new SettingsService(Path.Combine(tempDir, "settings.json")), new MinimalLifecycleOps(), skipStartupSideEffects: true);
+            try
+            {
+                vm.OnLogReceived(new ConnectionLog
+                {
+                    TimestampUtc = newerProxy,
+                    Time = newerProxy.ToLocalTime().ToString("HH:mm:ss"),
+                    ProcessName = "chrome.exe",
+                    Host = "github.com:443",
+                    Result = "Proxied",
+                    Type = TrafficType.HTTPS
+                });
+
+                await vm.RefreshWfpBlockedEventsAsync();
+                vm.FlushPendingBatch();
+
+                Assert.Equal(2, vm.Logs.Count);
+                Assert.Equal("chrome.exe", vm.Logs[0].ProcessName); // Newer proxy log must be above older WFP log
+                var wfpLog = vm.Logs[1];
+                Assert.Equal("curl.exe", wfpLog.ProcessName);
+                Assert.Equal(2, wfpLog.RepeatCount);
+                Assert.Equal(latestWfp, wfpLog.TimestampUtc);
+                Assert.Equal(latestWfp.ToLocalTime().ToString("HH:mm:ss"), wfpLog.Time);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            CleanupTempDir(tempDir);
+        }
+    }
 }

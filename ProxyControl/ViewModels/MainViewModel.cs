@@ -66,11 +66,15 @@ namespace ProxyControl.ViewModels
         private int _pendingConnectionLogCount;
         private readonly DispatcherTimer _uiBatchTimer;
         private const int DefaultUiBatchIntervalMs = 275;
-        private const int MaxPendingConnectionLogs = 25000;
+        private const int MaxPendingConnectionLogs = 10000;
         private const int MaxVisibleConnectionLogs = 2500;
-        private readonly PerAppQuotaRingBuffer<ConnectionLog> _rawLogsBuffer = new(MaxVisibleConnectionLogs);
-        private readonly PerAppQuotaRingBuffer<ConnectionLog> _aggregatedLogsBuffer = new(MaxVisibleConnectionLogs);
-        private readonly Dictionary<LogDuplicateKey, ConnectionLog> _aggregatedLogsIndex = new(LogDuplicateKeyComparer.Instance);
+        private readonly DeduplicatingEventBuffer<ConnectionLog, LogDuplicateKey> _logsBuffer = new(
+            MaxVisibleConnectionLogs,
+            l => l.ProcessName,
+            LogDuplicateKey.From,
+            LogDuplicateKeyComparer.Instance,
+            l => l.CloneForAggregation(),
+            MergeConnectionLogs);
         private IReadOnlyList<ConnectionLog> _latestWfpLogsSnapshot = Array.Empty<ConnectionLog>();
         private readonly HashSet<string> _hiddenProcessSet = new(StringComparer.OrdinalIgnoreCase);
         private bool _isHiddenLogsPopupOpen;
@@ -99,21 +103,28 @@ namespace ProxyControl.ViewModels
             string Host,
             Action<ImageSource?> Assign);
 
+        private enum LogTransportKind
+        {
+            Proxy,
+            Tun,
+            Wfp
+        }
+
         private readonly record struct LogDuplicateKey(
             string ProcessName,
             string Host,
-            string TransportCategory,
+            LogTransportKind TransportKind,
             TrafficType Type,
             string Result)
         {
             public static LogDuplicateKey From(ConnectionLog log)
             {
                 string result = (log.Result ?? string.Empty).Trim();
-                string transport = log.IsWfpBlocked
-                    ? "WFP"
+                LogTransportKind transport = log.IsWfpBlocked
+                    ? LogTransportKind.Wfp
                     : result.Contains("TUN", StringComparison.OrdinalIgnoreCase)
-                        ? "TUN"
-                        : "Proxy";
+                        ? LogTransportKind.Tun
+                        : LogTransportKind.Proxy;
 
                 return new LogDuplicateKey(
                     (log.ProcessName ?? string.Empty).Trim(),
@@ -130,9 +141,9 @@ namespace ProxyControl.ViewModels
 
             public bool Equals(LogDuplicateKey x, LogDuplicateKey y) =>
                 x.Type == y.Type
+                && x.TransportKind == y.TransportKind
                 && string.Equals(x.ProcessName, y.ProcessName, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(x.TransportCategory, y.TransportCategory, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(x.Result, y.Result, StringComparison.OrdinalIgnoreCase);
 
             public int GetHashCode(LogDuplicateKey obj)
@@ -140,7 +151,7 @@ namespace ProxyControl.ViewModels
                 var hc = new HashCode();
                 hc.Add(obj.ProcessName, StringComparer.OrdinalIgnoreCase);
                 hc.Add(obj.Host, StringComparer.OrdinalIgnoreCase);
-                hc.Add(obj.TransportCategory, StringComparer.OrdinalIgnoreCase);
+                hc.Add(obj.TransportKind);
                 hc.Add(obj.Type);
                 hc.Add(obj.Result, StringComparer.OrdinalIgnoreCase);
                 return hc.ToHashCode();
@@ -2655,9 +2666,7 @@ namespace ProxyControl.ViewModels
                 Interlocked.Exchange(ref _pendingWfpLogsSnapshot, null);
                 _pendingPausedWfpLogs = null;
                 _lastWfpSnapshotFingerprint = string.Empty;
-                _rawLogsBuffer.Clear();
-                _aggregatedLogsBuffer.Clear();
-                _aggregatedLogsIndex.Clear();
+                _logsBuffer.Clear();
                 _latestWfpLogsSnapshot = Array.Empty<ConnectionLog>();
                 Logs.Clear();
             });
@@ -4149,7 +4158,7 @@ namespace ProxyControl.ViewModels
         private bool FilterConnectionLog(object obj)
         {
             if (obj is not ConnectionLog log) return false;
-            if (FirewallMonitorViewModel.MatchesHiddenProcess(_hiddenProcessSet, log.ProcessName, log.ProcessPath)) return false;
+            if (FeedProcessFilterHelper.MatchesHiddenProcess(_hiddenProcessSet, log.ProcessName, log.ProcessPath)) return false;
             if (ShowWfpBlockedOnly && !log.IsWfpBlocked) return false;
             if (!MatchesTypeFilter(log.Type.ToString(), LogTypeFilter)) return false;
             if (!MatchesResultCategory(log.Result, LogResultFilter)) return false;
@@ -5212,6 +5221,7 @@ namespace ProxyControl.ViewModels
 
                     wfpLogs.Add(new ConnectionLog
                     {
+                        TimestampUtc = evt.TimestampUtc,
                         Time = evt.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"),
                         ProcessName = procName,
                         Host = host,
@@ -5388,26 +5398,7 @@ namespace ProxyControl.ViewModels
             FirewallMonitorVm.FlushPendingEvents();
         }
 
-        private void AddConnectionLogToBuffers(ConnectionLog log)
-        {
-            _rawLogsBuffer.Add(log.ProcessName, log);
-
-            var key = LogDuplicateKey.From(log);
-            if (_aggregatedLogsIndex.TryGetValue(key, out var existing))
-            {
-                MergeConnectionLogs(existing, log);
-                _aggregatedLogsBuffer.PromoteToNewest(existing.ProcessName, existing);
-                return;
-            }
-
-            var aggregated = log.CloneForAggregation();
-            _aggregatedLogsIndex[key] = aggregated;
-            _aggregatedLogsBuffer.Add(aggregated.ProcessName, aggregated, out bool evicted, out var evictedItem);
-            if (evicted && evictedItem != null)
-            {
-                _aggregatedLogsIndex.Remove(LogDuplicateKey.From(evictedItem));
-            }
-        }
+        private void AddConnectionLogToBuffers(ConnectionLog log) => _logsBuffer.Add(log);
 
         private static void MergeConnectionLogs(ConnectionLog target, ConnectionLog incoming)
         {
@@ -5447,12 +5438,12 @@ namespace ProxyControl.ViewModels
             {
                 if (_latestWfpLogsSnapshot.Count == 0)
                 {
-                    items = _rawLogsBuffer.ToListNewestFirst();
+                    items = _logsBuffer.GetRawNewestFirst();
                 }
                 else
                 {
                     var combined = new PerAppQuotaRingBuffer<ConnectionLog>(MaxVisibleConnectionLogs);
-                    foreach (var log in _rawLogsBuffer.ToListOldestFirst())
+                    foreach (var log in _logsBuffer.GetRawOldestFirst())
                     {
                         combined.Add(log.ProcessName, log);
                     }
@@ -5461,12 +5452,14 @@ namespace ProxyControl.ViewModels
                         var wfp = _latestWfpLogsSnapshot[i];
                         combined.Add(wfp.ProcessName, wfp);
                     }
-                    items = combined.ToListNewestFirst();
+                    items = combined.ToListNewestFirst()
+                        .OrderByDescending(l => l.TimestampUtc)
+                        .ToList();
                 }
             }
             else
             {
-                var streamNewestFirst = _aggregatedLogsBuffer.ToListNewestFirst();
+                var streamNewestFirst = _logsBuffer.GetAggregatedNewestFirst();
                 if (_latestWfpLogsSnapshot.Count == 0)
                 {
                     items = streamNewestFirst;
@@ -5490,17 +5483,11 @@ namespace ProxyControl.ViewModels
                         }
                     }
 
-                    items = new List<ConnectionLog>(Math.Min(MaxVisibleConnectionLogs, wfpOrdered.Count + streamNewestFirst.Count));
-                    foreach (var wfp in wfpOrdered)
-                    {
-                        if (items.Count >= MaxVisibleConnectionLogs) break;
-                        items.Add(wfp);
-                    }
-                    foreach (var log in streamNewestFirst)
-                    {
-                        if (items.Count >= MaxVisibleConnectionLogs) break;
-                        items.Add(log);
-                    }
+                    items = wfpOrdered
+                        .Concat(streamNewestFirst)
+                        .OrderByDescending(l => l.TimestampUtc)
+                        .Take(MaxVisibleConnectionLogs)
+                        .ToList();
                 }
             }
 
@@ -5692,7 +5679,7 @@ namespace ProxyControl.ViewModels
 
             return new FirewallMonitorEvent
             {
-                TimestampUtc = DateTimeOffset.Now,
+                TimestampUtc = log.TimestampUtc,
                 ProcessName = string.IsNullOrWhiteSpace(log.ProcessName) ? "System" : log.ProcessName,
                 ProcessPath = log.ProcessPath ?? string.Empty,
                 AppIcon = log.AppIcon,

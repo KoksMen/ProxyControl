@@ -364,11 +364,9 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
 public sealed class FirewallMonitorViewModel : RulesObservableObject
 {
     private const int MaxEvents = 1000;
-    private const int MaxPendingQueuedEvents = 25000;
+    private const int MaxPendingQueuedEvents = 10000;
     private readonly IFirewallMonitorRuleApplier _ruleApplier;
-    private readonly PerAppQuotaRingBuffer<FirewallMonitorEvent> _rawStreamEvents = new(MaxEvents);
-    private readonly PerAppQuotaRingBuffer<FirewallMonitorEvent> _aggregatedStreamEvents = new(MaxEvents);
-    private readonly Dictionary<MonitorDuplicateKey, FirewallMonitorEvent> _aggregatedStreamIndex = new(MonitorDuplicateKeyComparer.Instance);
+    private readonly DeduplicatingEventBuffer<FirewallMonitorEvent, MonitorDuplicateKey> _streamEvents;
     private readonly List<FirewallMonitorEvent> _wfpSnapshotEvents = new();
     private readonly HashSet<string> _seenOsConnectionKeys = new(StringComparer.OrdinalIgnoreCase);
 
@@ -469,6 +467,13 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         _missingEssentialBinariesProvider = missingEssentialBinariesProvider;
         _onHideDuplicatesChanged = onHideDuplicatesChanged;
         _onHiddenProcessesChanged = onHiddenProcessesChanged;
+        _streamEvents = new DeduplicatingEventBuffer<FirewallMonitorEvent, MonitorDuplicateKey>(
+            MaxEvents,
+            e => e.ProcessName,
+            MonitorDuplicateKey.From,
+            MonitorDuplicateKeyComparer.Instance,
+            e => e.CloneForAggregation(),
+            MergeMonitorEvents);
 
         ConfigureRuleCommand = new RulesRelayCommand(p =>
         {
@@ -533,7 +538,6 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     public ObservableCollection<ActiveRuleItem> ActiveRules => _activeRules;
     public ObservableCollection<string> HiddenProcesses => _hiddenProcesses;
     public bool HasHiddenProcesses => _hiddenProcessSet.Count > 0;
-    public int HiddenProcessCount => _hiddenProcessSet.Count;
     public string HiddenProcessesButtonText => string.Format(
         System.Globalization.CultureInfo.CurrentUICulture,
         GetLocalizedString("Fw_HiddenProcessesFormat", "Hidden ({0})"),
@@ -940,35 +944,14 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         }
         while (_pendingOsConnectionsBatches.TryDequeue(out _)) { }
         Interlocked.Exchange(ref _pendingWfpSnapshot, null);
-        _rawStreamEvents.Clear();
-        _aggregatedStreamEvents.Clear();
-        _aggregatedStreamIndex.Clear();
+        _streamEvents.Clear();
         _wfpSnapshotEvents.Clear();
         _seenOsConnectionKeys.Clear();
         _hasPendingFilterRefresh = false;
         _filteredEvents.Clear();
     }
 
-    private void AddStreamEvent(FirewallMonitorEvent evt)
-    {
-        _rawStreamEvents.Add(evt.ProcessName, evt);
-
-        var key = MonitorDuplicateKey.From(evt);
-        if (_aggregatedStreamIndex.TryGetValue(key, out var existing))
-        {
-            MergeMonitorEvents(existing, evt);
-            _aggregatedStreamEvents.PromoteToNewest(existing.ProcessName, existing);
-            return;
-        }
-
-        var aggregated = evt.CloneForAggregation();
-        _aggregatedStreamIndex[key] = aggregated;
-        _aggregatedStreamEvents.Add(aggregated.ProcessName, aggregated, out bool evicted, out var evictedItem);
-        if (evicted && evictedItem != null)
-        {
-            _aggregatedStreamIndex.Remove(MonitorDuplicateKey.From(evictedItem));
-        }
-    }
+    private void AddStreamEvent(FirewallMonitorEvent evt) => _streamEvents.Add(evt);
 
     private static void MergeMonitorEvents(FirewallMonitorEvent target, FirewallMonitorEvent incoming)
     {
@@ -1228,47 +1211,11 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         var ordered = _hiddenProcessSet.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
         _hiddenProcesses.ReplaceAll(ordered);
         OnPropertyChanged(nameof(HasHiddenProcesses));
-        OnPropertyChanged(nameof(HiddenProcessCount));
         OnPropertyChanged(nameof(HiddenProcessesButtonText));
         if (notifyHost)
         {
             _onHiddenProcessesChanged?.Invoke(ordered);
         }
-    }
-
-    internal static bool MatchesHiddenProcess(
-        IReadOnlySet<string> hiddenSet,
-        string? processName,
-        string? processPath)
-    {
-        if (hiddenSet.Count == 0) return false;
-
-        if (!string.IsNullOrWhiteSpace(processName))
-        {
-            var trimmedName = processName.Trim();
-            if (hiddenSet.Contains(trimmedName))
-                return true;
-
-            if (System.IO.Path.IsPathRooted(trimmedName))
-            {
-                var fileName = System.IO.Path.GetFileName(trimmedName);
-                if (!string.IsNullOrWhiteSpace(fileName) && hiddenSet.Contains(fileName))
-                    return true;
-            }
-        }
-
-        if (!string.IsNullOrWhiteSpace(processPath))
-        {
-            var trimmedPath = processPath.Trim();
-            if (hiddenSet.Contains(trimmedPath))
-                return true;
-
-            var fileName = System.IO.Path.GetFileName(trimmedPath);
-            if (!string.IsNullOrWhiteSpace(fileName) && hiddenSet.Contains(fileName))
-                return true;
-        }
-
-        return false;
     }
 
     private void RefreshFilter()
@@ -1277,7 +1224,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         var query = _searchText.Trim();
         IEnumerable<FirewallMonitorEvent> source = BuildVisibleEventSource();
         var filtered = source
-            .Where(e => !MatchesHiddenProcess(_hiddenProcessSet, e.ProcessName, e.ProcessPath))
+            .Where(e => !FeedProcessFilterHelper.MatchesHiddenProcess(_hiddenProcessSet, e.ProcessName, e.ProcessPath))
             .Where(e => !_blockedOnly || e.IsBlocked)
             .Where(e => !_activeOnly || e.IsActiveConnection)
             .Where(e => !_proxyOnly || e.Transport == MonitorTransport.Proxy)
@@ -1297,7 +1244,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     {
         if (!_hideDuplicates)
         {
-            var raw = _rawStreamEvents.ToListOldestFirst();
+            var raw = _streamEvents.GetRawOldestFirst();
             if (_wfpSnapshotEvents.Count == 0)
                 return raw;
 
@@ -1305,7 +1252,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             return raw;
         }
 
-        var stream = _aggregatedStreamEvents.ToListOldestFirst();
+        var stream = _streamEvents.GetAggregatedOldestFirst();
         if (_wfpSnapshotEvents.Count == 0)
             return stream;
 
@@ -1326,7 +1273,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             var key = MonitorDuplicateKey.From(wfp);
             if (combined.TryGetValue(key, out var existing))
             {
-                if (ReferenceEquals(existing, _aggregatedStreamIndex.GetValueOrDefault(key)))
+                if (_streamEvents.TryGetAggregated(key, out var streamAgg) && ReferenceEquals(existing, streamAgg))
                 {
                     var copy = existing.CloneForAggregation();
                     MergeMonitorEvents(copy, wfp);
