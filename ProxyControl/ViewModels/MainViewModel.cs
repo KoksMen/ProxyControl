@@ -66,8 +66,14 @@ namespace ProxyControl.ViewModels
         private int _pendingConnectionLogCount;
         private readonly DispatcherTimer _uiBatchTimer;
         private const int DefaultUiBatchIntervalMs = 275;
-        private const int MaxPendingConnectionLogs = 10000;
+        private const int MaxPendingConnectionLogs = 25000;
         private const int MaxVisibleConnectionLogs = 2500;
+        private readonly PerAppQuotaRingBuffer<ConnectionLog> _rawLogsBuffer = new(MaxVisibleConnectionLogs);
+        private readonly PerAppQuotaRingBuffer<ConnectionLog> _aggregatedLogsBuffer = new(MaxVisibleConnectionLogs);
+        private readonly Dictionary<LogDuplicateKey, ConnectionLog> _aggregatedLogsIndex = new(LogDuplicateKeyComparer.Instance);
+        private IReadOnlyList<ConnectionLog> _latestWfpLogsSnapshot = Array.Empty<ConnectionLog>();
+        private readonly HashSet<string> _hiddenProcessSet = new(StringComparer.OrdinalIgnoreCase);
+        private bool _isHiddenLogsPopupOpen;
         private readonly bool _skipStartupSideEffects;
         private readonly CancellationTokenSource _startupCts = new();
         private CancellationTokenSource? _fwPollCts;
@@ -92,6 +98,54 @@ namespace ProxyControl.ViewModels
         private sealed record ConnectionIconRequest(
             string Host,
             Action<ImageSource?> Assign);
+
+        private readonly record struct LogDuplicateKey(
+            string ProcessName,
+            string Host,
+            string TransportCategory,
+            TrafficType Type,
+            string Result)
+        {
+            public static LogDuplicateKey From(ConnectionLog log)
+            {
+                string result = (log.Result ?? string.Empty).Trim();
+                string transport = log.IsWfpBlocked
+                    ? "WFP"
+                    : result.Contains("TUN", StringComparison.OrdinalIgnoreCase)
+                        ? "TUN"
+                        : "Proxy";
+
+                return new LogDuplicateKey(
+                    (log.ProcessName ?? string.Empty).Trim(),
+                    (log.Host ?? string.Empty).Trim(),
+                    transport,
+                    log.Type,
+                    result);
+            }
+        }
+
+        private sealed class LogDuplicateKeyComparer : IEqualityComparer<LogDuplicateKey>
+        {
+            public static readonly LogDuplicateKeyComparer Instance = new();
+
+            public bool Equals(LogDuplicateKey x, LogDuplicateKey y) =>
+                x.Type == y.Type
+                && string.Equals(x.ProcessName, y.ProcessName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(x.TransportCategory, y.TransportCategory, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(x.Result, y.Result, StringComparison.OrdinalIgnoreCase);
+
+            public int GetHashCode(LogDuplicateKey obj)
+            {
+                var hc = new HashCode();
+                hc.Add(obj.ProcessName, StringComparer.OrdinalIgnoreCase);
+                hc.Add(obj.Host, StringComparer.OrdinalIgnoreCase);
+                hc.Add(obj.TransportCategory, StringComparer.OrdinalIgnoreCase);
+                hc.Add(obj.Type);
+                hc.Add(obj.Result, StringComparer.OrdinalIgnoreCase);
+                return hc.ToHashCode();
+            }
+        }
 
         public string DohSaveStatus
         {
@@ -1194,6 +1248,44 @@ namespace ProxyControl.ViewModels
                 }
             }
         }
+
+        public bool HideDuplicates
+        {
+            get => _config.HideDuplicates;
+            set
+            {
+                if (_config.HideDuplicates != value)
+                {
+                    _config.HideDuplicates = value;
+                    OnPropertyChanged();
+                    FirewallMonitorVm.SetHideDuplicatesFromHost(value);
+                    RebuildLogsDisplay();
+                    RequestSaveSettings();
+                }
+            }
+        }
+
+        public ObservableCollection<string> HiddenProcesses { get; } = new BatchObservableCollection<string>();
+        public bool HasHiddenProcesses => _hiddenProcessSet.Count > 0;
+        public string HiddenProcessesButtonText => string.Format(
+            System.Globalization.CultureInfo.CurrentUICulture,
+            GetLocalizedString("Loc_Logs_HiddenProcessesFormat", "Hidden ({0})"),
+            _hiddenProcessSet.Count);
+        public bool IsHiddenLogsPopupOpen
+        {
+            get => _isHiddenLogsPopupOpen;
+            set
+            {
+                if (_isHiddenLogsPopupOpen != value)
+                {
+                    _isHiddenLogsPopupOpen = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+        public ICommand HideProcessFromFeedCommand { get; private set; } = null!;
+        public ICommand UnhideProcessFromFeedCommand { get; private set; } = null!;
+        public ICommand ClearHiddenProcessesFromFeedCommand { get; private set; } = null!;
 
         public ICollectionView RulesView { get; private set; }
         public ICollectionView LogsView { get; private set; }
@@ -2369,7 +2461,9 @@ namespace ProxyControl.ViewModels
                     }
                 },
                 AllowFirewallEssentialsAsync,
-                () => LastMissingEssentialBinaries);
+                () => LastMissingEssentialBinaries,
+                hideDuplicates => HideDuplicates = hideDuplicates,
+                SyncHiddenProcessesFromMonitor);
 
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
@@ -2561,8 +2655,15 @@ namespace ProxyControl.ViewModels
                 Interlocked.Exchange(ref _pendingWfpLogsSnapshot, null);
                 _pendingPausedWfpLogs = null;
                 _lastWfpSnapshotFingerprint = string.Empty;
+                _rawLogsBuffer.Clear();
+                _aggregatedLogsBuffer.Clear();
+                _aggregatedLogsIndex.Clear();
+                _latestWfpLogsSnapshot = Array.Empty<ConnectionLog>();
                 Logs.Clear();
             });
+            HideProcessFromFeedCommand = new RelayCommand(obj => HideProcessFromFeed(obj));
+            UnhideProcessFromFeedCommand = new RelayCommand(obj => UnhideProcessFromFeed(obj as string));
+            ClearHiddenProcessesFromFeedCommand = new RelayCommand(_ => ClearHiddenProcessesFromFeed());
             ClearLogFiltersCommand = new RelayCommand(_ => ClearLogFilters());
             RefreshWfpBlockedEventsCommand = new RelayCommand(_ => _ = RefreshWfpBlockedEventsAsync());
             QuickAllowDirectFromLogCommand = new RelayCommand(obj => _ = QuickCreateRuleFromLogAsync(obj as ConnectionLog, viaProxy: false));
@@ -4048,6 +4149,7 @@ namespace ProxyControl.ViewModels
         private bool FilterConnectionLog(object obj)
         {
             if (obj is not ConnectionLog log) return false;
+            if (FirewallMonitorViewModel.MatchesHiddenProcess(_hiddenProcessSet, log.ProcessName, log.ProcessPath)) return false;
             if (ShowWfpBlockedOnly && !log.IsWfpBlocked) return false;
             if (!MatchesTypeFilter(log.Type.ToString(), LogTypeFilter)) return false;
             if (!MatchesResultCategory(log.Result, LogResultFilter)) return false;
@@ -5227,31 +5329,23 @@ namespace ProxyControl.ViewModels
 
         public void FlushPendingBatch()
         {
-            var drainedNewestFirst = new List<ConnectionLog>();
+            var drainedChronological = new List<ConnectionLog>();
             while (_pendingConnectionLogs.TryDequeue(out var log))
             {
                 Interlocked.Decrement(ref _pendingConnectionLogCount);
-                drainedNewestFirst.Add(log);
+                drainedChronological.Add(log);
             }
-
-            if (drainedNewestFirst.Count > MaxVisibleConnectionLogs)
-            {
-                drainedNewestFirst = drainedNewestFirst.GetRange(
-                    drainedNewestFirst.Count - MaxVisibleConnectionLogs,
-                    MaxVisibleConnectionLogs);
-            }
-            drainedNewestFirst.Reverse();
 
             IReadOnlyList<ConnectionLog>? wfpSnapshot = Interlocked.Exchange(ref _pendingWfpLogsSnapshot, null);
 
             if (_isUiUpdatesPaused)
             {
-                if (drainedNewestFirst.Count > 0)
+                if (drainedChronological.Count > 0)
                 {
-                    _pausedLogsBuffer.InsertRange(0, drainedNewestFirst);
-                    if (_pausedLogsBuffer.Count > MaxVisibleConnectionLogs)
+                    _pausedLogsBuffer.AddRange(drainedChronological);
+                    if (_pausedLogsBuffer.Count > MaxPendingConnectionLogs)
                     {
-                        _pausedLogsBuffer.RemoveRange(MaxVisibleConnectionLogs, _pausedLogsBuffer.Count - MaxVisibleConnectionLogs);
+                        _pausedLogsBuffer.RemoveRange(0, _pausedLogsBuffer.Count - MaxPendingConnectionLogs);
                     }
                 }
 
@@ -5262,60 +5356,225 @@ namespace ProxyControl.ViewModels
             }
             else
             {
-                List<ConnectionLog>? toPrepend = null;
-                if (_pausedLogsBuffer.Count > 0 || drainedNewestFirst.Count > 0)
+                bool hasStreamChanges = _pausedLogsBuffer.Count > 0 || drainedChronological.Count > 0;
+                if (_pausedLogsBuffer.Count > 0)
                 {
-                    toPrepend = new List<ConnectionLog>(drainedNewestFirst.Count + _pausedLogsBuffer.Count);
-                    toPrepend.AddRange(drainedNewestFirst);
-                    toPrepend.AddRange(_pausedLogsBuffer);
-                    _pausedLogsBuffer.Clear();
-                    if (toPrepend.Count > MaxVisibleConnectionLogs)
+                    foreach (var paused in _pausedLogsBuffer)
                     {
-                        toPrepend.RemoveRange(MaxVisibleConnectionLogs, toPrepend.Count - MaxVisibleConnectionLogs);
+                        AddConnectionLogToBuffers(paused);
                     }
+                    _pausedLogsBuffer.Clear();
+                }
+
+                foreach (var item in drainedChronological)
+                {
+                    AddConnectionLogToBuffers(item);
                 }
 
                 IReadOnlyList<ConnectionLog>? effectiveWfp = wfpSnapshot ?? _pendingPausedWfpLogs;
                 _pendingPausedWfpLogs = null;
 
-                ApplyLogsBatchToUi(toPrepend, effectiveWfp);
+                if (effectiveWfp != null)
+                {
+                    _latestWfpLogsSnapshot = effectiveWfp;
+                }
+
+                if (hasStreamChanges || effectiveWfp != null)
+                {
+                    RebuildLogsDisplay();
+                }
             }
 
             FirewallMonitorVm.FlushPendingEvents();
         }
 
-        private void ApplyLogsBatchToUi(IReadOnlyList<ConnectionLog>? newestFirstItems, IReadOnlyList<ConnectionLog>? wfpReplacement)
+        private void AddConnectionLogToBuffers(ConnectionLog log)
         {
-            var batchLogs = (BatchObservableCollection<ConnectionLog>)Logs;
-            if (wfpReplacement != null)
-            {
-                var merged = new List<ConnectionLog>(MaxVisibleConnectionLogs);
-                if (newestFirstItems != null && newestFirstItems.Count > 0)
-                {
-                    merged.AddRange(newestFirstItems);
-                }
-                foreach (var wfp in wfpReplacement)
-                {
-                    if (merged.Count >= MaxVisibleConnectionLogs) break;
-                    merged.Add(wfp);
-                }
-                foreach (var existing in Logs)
-                {
-                    if (merged.Count >= MaxVisibleConnectionLogs) break;
-                    if (!existing.IsWfpBlocked)
-                    {
-                        merged.Add(existing);
-                    }
-                }
+            _rawLogsBuffer.Add(log.ProcessName, log);
 
-                batchLogs.ReplaceAll(merged);
+            var key = LogDuplicateKey.From(log);
+            if (_aggregatedLogsIndex.TryGetValue(key, out var existing))
+            {
+                MergeConnectionLogs(existing, log);
+                _aggregatedLogsBuffer.PromoteToNewest(existing.ProcessName, existing);
                 return;
             }
 
-            if (newestFirstItems == null || newestFirstItems.Count == 0)
-                return;
+            var aggregated = log.CloneForAggregation();
+            _aggregatedLogsIndex[key] = aggregated;
+            _aggregatedLogsBuffer.Add(aggregated.ProcessName, aggregated, out bool evicted, out var evictedItem);
+            if (evicted && evictedItem != null)
+            {
+                _aggregatedLogsIndex.Remove(LogDuplicateKey.From(evictedItem));
+            }
+        }
 
-            batchLogs.PrependBatchAndTrim(newestFirstItems, MaxVisibleConnectionLogs);
+        private static void MergeConnectionLogs(ConnectionLog target, ConnectionLog incoming)
+        {
+            target.RepeatCount += Math.Max(1, incoming.RepeatCount);
+            if (incoming.TimestampUtc >= target.TimestampUtc)
+            {
+                target.TimestampUtc = incoming.TimestampUtc;
+                if (!string.IsNullOrWhiteSpace(incoming.Time))
+                {
+                    target.Time = incoming.Time;
+                }
+                if (!string.IsNullOrWhiteSpace(incoming.BlockReason))
+                {
+                    target.BlockReason = incoming.BlockReason;
+                }
+            }
+            if (target.AppIcon == null && incoming.AppIcon != null)
+            {
+                target.AppIcon = incoming.AppIcon;
+            }
+            if (target.SiteIcon == null && incoming.SiteIcon != null)
+            {
+                target.SiteIcon = incoming.SiteIcon;
+            }
+            if (string.IsNullOrWhiteSpace(target.CountryFlagUrl) && !string.IsNullOrWhiteSpace(incoming.CountryFlagUrl))
+            {
+                target.CountryFlagUrl = incoming.CountryFlagUrl;
+            }
+        }
+
+        private void RebuildLogsDisplay()
+        {
+            var batchLogs = (BatchObservableCollection<ConnectionLog>)Logs;
+            List<ConnectionLog> items;
+
+            if (!HideDuplicates)
+            {
+                if (_latestWfpLogsSnapshot.Count == 0)
+                {
+                    items = _rawLogsBuffer.ToListNewestFirst();
+                }
+                else
+                {
+                    var combined = new PerAppQuotaRingBuffer<ConnectionLog>(MaxVisibleConnectionLogs);
+                    foreach (var log in _rawLogsBuffer.ToListOldestFirst())
+                    {
+                        combined.Add(log.ProcessName, log);
+                    }
+                    for (int i = _latestWfpLogsSnapshot.Count - 1; i >= 0; i--)
+                    {
+                        var wfp = _latestWfpLogsSnapshot[i];
+                        combined.Add(wfp.ProcessName, wfp);
+                    }
+                    items = combined.ToListNewestFirst();
+                }
+            }
+            else
+            {
+                var streamNewestFirst = _aggregatedLogsBuffer.ToListNewestFirst();
+                if (_latestWfpLogsSnapshot.Count == 0)
+                {
+                    items = streamNewestFirst;
+                }
+                else
+                {
+                    var wfpAggregated = new Dictionary<LogDuplicateKey, ConnectionLog>(LogDuplicateKeyComparer.Instance);
+                    var wfpOrdered = new List<ConnectionLog>();
+                    foreach (var wfp in _latestWfpLogsSnapshot)
+                    {
+                        var key = LogDuplicateKey.From(wfp);
+                        if (wfpAggregated.TryGetValue(key, out var existing))
+                        {
+                            MergeConnectionLogs(existing, wfp);
+                        }
+                        else
+                        {
+                            var clone = wfp.CloneForAggregation();
+                            wfpAggregated[key] = clone;
+                            wfpOrdered.Add(clone);
+                        }
+                    }
+
+                    items = new List<ConnectionLog>(Math.Min(MaxVisibleConnectionLogs, wfpOrdered.Count + streamNewestFirst.Count));
+                    foreach (var wfp in wfpOrdered)
+                    {
+                        if (items.Count >= MaxVisibleConnectionLogs) break;
+                        items.Add(wfp);
+                    }
+                    foreach (var log in streamNewestFirst)
+                    {
+                        if (items.Count >= MaxVisibleConnectionLogs) break;
+                        items.Add(log);
+                    }
+                }
+            }
+
+            batchLogs.ReplaceAll(items);
+        }
+
+        private void HideProcessFromFeed(object? parameter)
+        {
+            string? processName = parameter switch
+            {
+                ConnectionLog log => log.ProcessName,
+                FirewallMonitorEvent evt => evt.ProcessName,
+                string s => s,
+                _ => null
+            };
+            if (string.IsNullOrWhiteSpace(processName)) return;
+
+            var trimmed = processName.Trim();
+            if (!_hiddenProcessSet.Add(trimmed)) return;
+
+            ApplyHiddenProcessesUpdate(syncToMonitor: true, saveSettings: true);
+        }
+
+        private void UnhideProcessFromFeed(string? processName)
+        {
+            if (string.IsNullOrWhiteSpace(processName)) return;
+            if (!_hiddenProcessSet.Remove(processName.Trim())) return;
+
+            ApplyHiddenProcessesUpdate(syncToMonitor: true, saveSettings: true);
+        }
+
+        private void ClearHiddenProcessesFromFeed()
+        {
+            if (_hiddenProcessSet.Count == 0) return;
+            _hiddenProcessSet.Clear();
+            ApplyHiddenProcessesUpdate(syncToMonitor: true, saveSettings: true);
+        }
+
+        private void SyncHiddenProcessesFromMonitor(IReadOnlyCollection<string> processes)
+        {
+            var next = new HashSet<string>(processes ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            if (_hiddenProcessSet.SetEquals(next)) return;
+
+            _hiddenProcessSet.Clear();
+            foreach (var p in next)
+            {
+                _hiddenProcessSet.Add(p);
+            }
+
+            ApplyHiddenProcessesUpdate(syncToMonitor: false, saveSettings: true);
+        }
+
+        private void ApplyHiddenProcessesUpdate(bool syncToMonitor, bool saveSettings)
+        {
+            var ordered = _hiddenProcessSet.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+            _config.HiddenFeedProcesses = ordered;
+            ((BatchObservableCollection<string>)HiddenProcesses).ReplaceAll(ordered);
+            if (_hiddenProcessSet.Count == 0)
+            {
+                IsHiddenLogsPopupOpen = false;
+            }
+            OnPropertyChanged(nameof(HasHiddenProcesses));
+            OnPropertyChanged(nameof(HiddenProcessesButtonText));
+
+            if (syncToMonitor)
+            {
+                FirewallMonitorVm.SetHiddenProcessesFromHost(ordered);
+            }
+
+            LogsView?.Refresh();
+            if (saveSettings)
+            {
+                RequestSaveSettings();
+            }
         }
 
         private void StartFirewallMonitorPolling()
@@ -5969,6 +6228,8 @@ namespace ProxyControl.ViewModels
                 UseImmediateRuleReapplyV350 = UseImmediateRuleReapplyV350,
                 RoutingMode = _config.RoutingMode,
                 UseAdvancedLogFilters = _config.UseAdvancedLogFilters,
+                HideDuplicates = _config.HideDuplicates,
+                HiddenFeedProcesses = _config.HiddenFeedProcesses?.ToList() ?? new List<string>(),
                 DnsProvider = _config.DnsProvider,
                 DnsHost = _config.DnsHost,
                 DnsFallbackHost = _config.DnsFallbackHost,
@@ -6801,6 +7062,20 @@ namespace ProxyControl.ViewModels
                 QueueDohTransportStatusRefresh(0);
                 OnPropertyChanged(nameof(DohSaveStatus));
                 OnPropertyChanged(nameof(UseAdvancedLogFilters));
+                FirewallMonitorVm.SetHideDuplicatesFromHost(_config.HideDuplicates);
+                OnPropertyChanged(nameof(HideDuplicates));
+                _hiddenProcessSet.Clear();
+                if (_config.HiddenFeedProcesses != null)
+                {
+                    foreach (var p in _config.HiddenFeedProcesses)
+                    {
+                        if (!string.IsNullOrWhiteSpace(p))
+                        {
+                            _hiddenProcessSet.Add(p.Trim());
+                        }
+                    }
+                }
+                ApplyHiddenProcessesUpdate(syncToMonitor: true, saveSettings: false);
 
                 // Restore state without starting services from inside loading.
                 OnPropertyChanged(nameof(IsTunMode));

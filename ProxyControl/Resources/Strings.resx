@@ -236,4 +236,22 @@ Cancel = Stay running</value></data>
   <data name="Hosts_ToastConflict" xml:space="preserve"><value>External hosts conflict detected!</value></data>
   <data name="Hosts_ToastAutoRestored" xml:space="preserve"><value>Unauthorized hosts change was automatically restored.</value></data>
   <data name="Hosts_ToastErrorFormat" xml:space="preserve"><value>Hosts operation failed: {0}</value></data>
+  <data name="Loc_Logs_HideDuplicates" xml:space="preserve"><value>Hide Duplicates</value></data>
+  <data name="Loc_Logs_HideDuplicatesTooltip" xml:space="preserve"><value>Collapse duplicate events (Process, Destination/Port, Transport, Decision) into one row with ×N counter</value></data>
+  <data name="Loc_Logs_HideProcess" xml:space="preserve"><value>Hide Process</value></data>
+  <data name="Loc_Logs_HideProcessTooltip" xml:space="preserve"><value>Hide this process from the feed without changing firewall or routing rules</value></data>
+  <data name="Loc_Logs_HiddenProcessesFormat" xml:space="preserve"><value>Hidden ({0})</value></data>
+  <data name="Loc_Logs_HiddenProcessesTitle" xml:space="preserve"><value>Hidden from feed (rules unaffected)</value></data>
+  <data name="Loc_Logs_ShowProcess" xml:space="preserve"><value>Show</value></data>
+  <data name="Loc_Logs_ResetHiddenProcesses" xml:space="preserve"><value>Show All</value></data>
+  <data name="Fw_HideDuplicates" xml:space="preserve"><value>Hide Duplicates</value></data>
+  <data name="Fw_HideDuplicatesTooltip" xml:space="preserve"><value>Collapse duplicate events (Process, Destination/Port, Transport, Decision) into a single row with ×N counter</value></data>
+  <data name="Fw_HideProcessButton" xml:space="preserve"><value>Hide Process</value></data>
+  <data name="Fw_HideProcessTooltip" xml:space="preserve"><value>Hide selected process from the feed without affecting firewall or routing rules</value></data>
+  <data name="Fw_HideProcessShort" xml:space="preserve"><value>Hide</value></data>
+  <data name="Fw_HiddenProcessesFormat" xml:space="preserve"><value>Hidden ({0})</value></data>
+  <data name="Fw_HiddenProcessesTitle" xml:space="preserve"><value>Hidden from feed (rules unaffected)</value></data>
+  <data name="Fw_ShowProcessButton" xml:space="preserve"><value>Show</value></data>
+  <data name="Fw_ResetHiddenButton" xml:space="preserve"><value>Show All</value></data>
+  <data name="Fw_CountColumnHeader" xml:space="preserve"><value>Count</value></data>
 </root>

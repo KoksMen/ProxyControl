@@ -5651,6 +5651,13 @@
                                                     <CheckBox
                                                         Margin="0,0,10,0"
                                                         VerticalAlignment="Center"
+                                                        Content="{DynamicResource Loc_Logs_HideDuplicates}"
+                                                        ToolTip="{DynamicResource Loc_Logs_HideDuplicatesTooltip}"
+                                                        IsChecked="{Binding HideDuplicates}"
+                                                        Style="{StaticResource FilterModeButtonStyle}" />
+                                                    <CheckBox
+                                                        Margin="0,0,10,0"
+                                                        VerticalAlignment="Center"
                                                         Content="{DynamicResource Loc_Logs_BlockedWfp}"
                                                         IsChecked="{Binding ShowWfpBlockedOnly}"
                                                         Style="{StaticResource FilterModeButtonStyle}" />
@@ -5659,6 +5666,69 @@
                                                         Padding="9,4"
                                                         Command="{Binding RefreshWfpBlockedEventsCommand}"
                                                         Content="{DynamicResource Loc_Logs_RefreshWfp}" />
+                                                    <Grid Margin="0,0,10,0"
+                                                          Visibility="{Binding HasHiddenProcesses, Converter={StaticResource BoolToVis}}">
+                                                        <ToggleButton
+                                                            x:Name="LogsHiddenProcessesToggle"
+                                                            Padding="9,4"
+                                                            Background="#1E293B"
+                                                            Foreground="#E2E8F0"
+                                                            BorderBrush="#334155"
+                                                            BorderThickness="1"
+                                                            Cursor="Hand"
+                                                            IsChecked="{Binding IsHiddenLogsPopupOpen, Mode=TwoWay}"
+                                                            Content="{Binding HiddenProcessesButtonText}" />
+                                                        <Popup
+                                                            PlacementTarget="{Binding ElementName=LogsHiddenProcessesToggle}"
+                                                            Placement="Bottom"
+                                                            StaysOpen="False"
+                                                            AllowsTransparency="True"
+                                                            IsOpen="{Binding IsHiddenLogsPopupOpen, Mode=TwoWay}">
+                                                            <Border
+                                                                Background="#18181B"
+                                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="8"
+                                                                Padding="10"
+                                                                MinWidth="240">
+                                                                <StackPanel>
+                                                                    <TextBlock
+                                                                        Text="{DynamicResource Loc_Logs_HiddenProcessesTitle}"
+                                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                                        FontSize="11"
+                                                                        FontWeight="SemiBold"
+                                                                        Margin="0,0,0,8" />
+                                                                    <ItemsControl ItemsSource="{Binding HiddenProcesses}">
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate>
+                                                                                <DockPanel Margin="0,0,0,6">
+                                                                                    <Button
+                                                                                        DockPanel.Dock="Right"
+                                                                                        Content="{DynamicResource Loc_Logs_ShowProcess}"
+                                                                                        Command="{Binding DataContext.UnhideProcessFromFeedCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                                        CommandParameter="{Binding}"
+                                                                                        Padding="8,3"
+                                                                                        FontSize="11"
+                                                                                        Cursor="Hand" />
+                                                                                    <TextBlock
+                                                                                        Text="{Binding}"
+                                                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                                                        VerticalAlignment="Center"
+                                                                                        Margin="0,0,10,0" />
+                                                                                </DockPanel>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                    <Button
+                                                                        Content="{DynamicResource Loc_Logs_ResetHiddenProcesses}"
+                                                                        Command="{Binding ClearHiddenProcessesFromFeedCommand}"
+                                                                        Padding="8,5"
+                                                                        Margin="0,4,0,0"
+                                                                        Cursor="Hand" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </Popup>
+                                                    </Grid>
                                                     <CheckBox
                                                         VerticalAlignment="Center"
                                                         Content="Advanced filters"
@@ -5834,6 +5904,11 @@
                                                                     Header="{DynamicResource Loc_Logs_AllowProxy}"
                                                                     Command="{Binding PlacementTarget.Tag.QuickAllowProxyFromLogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                     CommandParameter="{Binding}" />
+                                                                <Separator />
+                                                                <MenuItem
+                                                                    Header="{DynamicResource Loc_Logs_HideProcess}"
+                                                                    Command="{Binding PlacementTarget.Tag.HideProcessFromFeedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                    CommandParameter="{Binding}" />
                                                             </ContextMenu>
                                                         </Border.ContextMenu>
                                                         <Grid>
@@ -5893,6 +5968,20 @@
                                                                         FontSize="10"
                                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
                                                                         Text="{Binding Time}" />
+                                                                    <Border
+                                                                        Margin="8,0,0,0"
+                                                                        Padding="6,2"
+                                                                        Background="#1E3A8A"
+                                                                        BorderBrush="#3B82F6"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="5"
+                                                                        Visibility="{Binding HasMultipleOccurrences, Converter={StaticResource BoolToVis}}">
+                                                                        <TextBlock
+                                                                            FontSize="10"
+                                                                            FontWeight="Bold"
+                                                                            Foreground="#DBEAFE"
+                                                                            Text="{Binding RepeatCountDisplay}" />
+                                                                    </Border>
                                                                 </StackPanel>
                                                                 <StackPanel Margin="0,7,0,0" Orientation="Horizontal">
                                                                     <Border
@@ -5969,16 +6058,29 @@
                                                                 </StackPanel>
                                                             </Border>
 
-                                                            <Button
+                                                            <StackPanel
                                                                 Grid.Column="3"
-                                                                Padding="10,6"
-                                                                VerticalAlignment="Center"
-                                                                Command="{Binding DataContext.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}"
-                                                                Content="+ Add rule"
-                                                                FontSize="11"
-                                                                Style="{StaticResource AccentBtn}"
-                                                                ToolTip="Create Traffic Rule" />
+                                                                Orientation="Horizontal"
+                                                                VerticalAlignment="Center">
+                                                                <Button
+                                                                    Padding="10,6"
+                                                                    VerticalAlignment="Center"
+                                                                    Command="{Binding DataContext.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Content="+ Add rule"
+                                                                    FontSize="11"
+                                                                    Style="{StaticResource AccentBtn}"
+                                                                    ToolTip="Create Traffic Rule" />
+                                                                <Button
+                                                                    Margin="6,0,0,0"
+                                                                    Padding="9,6"
+                                                                    VerticalAlignment="Center"
+                                                                    Command="{Binding DataContext.HideProcessFromFeedCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Content="{DynamicResource Loc_Logs_HideProcess}"
+                                                                    FontSize="11"
+                                                                    ToolTip="{DynamicResource Loc_Logs_HideProcessTooltip}" />
+                                                            </StackPanel>
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>

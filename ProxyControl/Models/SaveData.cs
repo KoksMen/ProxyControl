@@ -61,6 +61,8 @@ namespace ProxyControl.Models
         // Null indicates a settings file created before explicit routing modes.
         public ProxyRoutingMode? RoutingMode { get; set; }
         public bool UseAdvancedLogFilters { get; set; } = false;
+        public bool HideDuplicates { get; set; } = true;
+        public List<string> HiddenFeedProcesses { get; set; } = new List<string>();
 
         // Выбранный тип провайдера
         public DnsProviderType DnsProvider { get; set; } = DnsProviderType.Google;

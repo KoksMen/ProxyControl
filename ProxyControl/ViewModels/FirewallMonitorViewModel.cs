@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
+using ProxyControl.Contracts;
 using ProxyControl.Helpers;
 
 namespace ProxyControl.ViewModels;
@@ -42,10 +43,10 @@ public enum OneClickRuleActionKind
 public sealed class FirewallMonitorEvent
 {
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
-    public DateTimeOffset TimestampUtc { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
     public string TimeText => TimestampUtc.ToLocalTime().ToString("HH:mm:ss");
     public string ProcessName { get; init; } = string.Empty;
-    public string ProcessPath { get; init; } = string.Empty;
+    public string ProcessPath { get; set; } = string.Empty;
     public ImageSource? AppIcon { get; set; }
     public string Destination { get; init; } = string.Empty;
     public int Port { get; init; }
@@ -68,11 +69,30 @@ public sealed class FirewallMonitorEvent
         MonitorDecision.BlockedWfp => "Blocked WFP",
         _ => Decision.ToString()
     };
-    public string RuleIdOrReason { get; init; } = string.Empty;
-    public bool IsActiveConnection { get; init; }
+    public string RuleIdOrReason { get; set; } = string.Empty;
+    public bool IsActiveConnection { get; set; }
+    public int RepeatCount { get; set; } = 1;
+    public string RepeatCountDisplay => RepeatCount > 1 ? $"×{RepeatCount}" : string.Empty;
+    public bool HasMultipleOccurrences => RepeatCount > 1;
     public bool IsBlocked => Decision is MonitorDecision.BlockedDefaultDeny
         or MonitorDecision.BlockedRule
         or MonitorDecision.BlockedWfp;
+
+    internal FirewallMonitorEvent CloneForAggregation() => new()
+    {
+        Id = Id,
+        TimestampUtc = TimestampUtc,
+        ProcessName = ProcessName,
+        ProcessPath = ProcessPath,
+        AppIcon = AppIcon,
+        Destination = Destination,
+        Port = Port,
+        Transport = Transport,
+        Decision = Decision,
+        RuleIdOrReason = RuleIdOrReason,
+        IsActiveConnection = IsActiveConnection,
+        RepeatCount = Math.Max(1, RepeatCount)
+    };
 }
 
 public sealed class FirewallMonitorRuleRequest
@@ -344,10 +364,51 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
 public sealed class FirewallMonitorViewModel : RulesObservableObject
 {
     private const int MaxEvents = 1000;
-    private const int MaxPendingQueuedEvents = 10000;
+    private const int MaxPendingQueuedEvents = 25000;
     private readonly IFirewallMonitorRuleApplier _ruleApplier;
-    private readonly List<FirewallMonitorEvent> _allEvents = new();
+    private readonly PerAppQuotaRingBuffer<FirewallMonitorEvent> _rawStreamEvents = new(MaxEvents);
+    private readonly PerAppQuotaRingBuffer<FirewallMonitorEvent> _aggregatedStreamEvents = new(MaxEvents);
+    private readonly Dictionary<MonitorDuplicateKey, FirewallMonitorEvent> _aggregatedStreamIndex = new(MonitorDuplicateKeyComparer.Instance);
+    private readonly List<FirewallMonitorEvent> _wfpSnapshotEvents = new();
     private readonly HashSet<string> _seenOsConnectionKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly record struct MonitorDuplicateKey(
+        string ProcessName,
+        string Destination,
+        int Port,
+        MonitorTransport Transport,
+        MonitorDecision Decision)
+    {
+        public static MonitorDuplicateKey From(FirewallMonitorEvent evt) => new(
+            (evt.ProcessName ?? string.Empty).Trim(),
+            (evt.Destination ?? string.Empty).Trim(),
+            evt.Port,
+            evt.Transport,
+            evt.Decision);
+    }
+
+    private sealed class MonitorDuplicateKeyComparer : IEqualityComparer<MonitorDuplicateKey>
+    {
+        public static readonly MonitorDuplicateKeyComparer Instance = new();
+
+        public bool Equals(MonitorDuplicateKey x, MonitorDuplicateKey y) =>
+            x.Port == y.Port
+            && x.Transport == y.Transport
+            && x.Decision == y.Decision
+            && string.Equals(x.ProcessName, y.ProcessName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(x.Destination, y.Destination, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(MonitorDuplicateKey obj)
+        {
+            var hc = new HashCode();
+            hc.Add(obj.ProcessName, StringComparer.OrdinalIgnoreCase);
+            hc.Add(obj.Destination, StringComparer.OrdinalIgnoreCase);
+            hc.Add(obj.Port);
+            hc.Add(obj.Transport);
+            hc.Add(obj.Decision);
+            return hc.ToHashCode();
+        }
+    }
     private readonly ConcurrentQueue<FirewallMonitorEvent> _pendingEvents = new();
     private int _pendingEventCount;
     private readonly ConcurrentQueue<IReadOnlyList<FirewallMonitorEvent>> _pendingOsConnectionsBatches = new();
@@ -356,12 +417,17 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     private bool _hasPendingFilterRefresh;
     private readonly BatchObservableCollection<FirewallMonitorEvent> _filteredEvents = new();
     private readonly BatchObservableCollection<ActiveRuleItem> _activeRules = new();
+    private readonly HashSet<string> _hiddenProcessSet = new(StringComparer.OrdinalIgnoreCase);
+    private readonly BatchObservableCollection<string> _hiddenProcesses = new();
 
     private bool _blockedOnly;
     private bool _activeOnly;
     private bool _proxyOnly;
     private bool _tunOnly;
     private bool _wfpOnly;
+    private bool _hideDuplicates = true;
+    private bool _isHiddenProcessesPopupOpen;
+    private FirewallMonitorEvent? _selectedEvent;
     private string _searchText = string.Empty;
     private bool _isFirewallServiceRunning = true;
     private string _firewallServiceStatusText = "Running";
@@ -378,6 +444,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     private readonly Func<string, Task>? _setProtectionModeCallback;
     private readonly Func<Task>? _allowEssentialsCallback;
     private readonly Func<IReadOnlyList<string>>? _missingEssentialBinariesProvider;
+    private readonly Action<bool>? _onHideDuplicatesChanged;
+    private readonly Action<IReadOnlyCollection<string>>? _onHiddenProcessesChanged;
 
     public FirewallMonitorViewModel(
         IFirewallMonitorRuleApplier ruleApplier,
@@ -387,7 +455,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         Action<ActiveRuleItem>? editRuleModalCallback = null,
         Func<string, Task>? setProtectionModeCallback = null,
         Func<Task>? allowEssentialsCallback = null,
-        Func<IReadOnlyList<string>>? missingEssentialBinariesProvider = null)
+        Func<IReadOnlyList<string>>? missingEssentialBinariesProvider = null,
+        Action<bool>? onHideDuplicatesChanged = null,
+        Action<IReadOnlyCollection<string>>? onHiddenProcessesChanged = null)
     {
         _ruleApplier = ruleApplier ?? throw new ArgumentNullException(nameof(ruleApplier));
         _enableFirewallServiceCallback = enableFirewallServiceCallback;
@@ -397,6 +467,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         _setProtectionModeCallback = setProtectionModeCallback;
         _allowEssentialsCallback = allowEssentialsCallback;
         _missingEssentialBinariesProvider = missingEssentialBinariesProvider;
+        _onHideDuplicatesChanged = onHideDuplicatesChanged;
+        _onHiddenProcessesChanged = onHiddenProcessesChanged;
 
         ConfigureRuleCommand = new RulesRelayCommand(p =>
         {
@@ -431,6 +503,12 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         AllowLanOnlyCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowLanOnly));
         AllowEssentialsCommand = new RulesRelayCommand(_ => _ = ExecuteAllowEssentialsSafeAsync());
         BlockForeverCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.BlockForeverOverlay));
+        HideProcessCommand = new RulesRelayCommand(p => HideProcess(p));
+        UnhideProcessCommand = new RulesRelayCommand(p =>
+        {
+            if (p is string procName) UnhideProcess(procName);
+        });
+        ClearHiddenProcessesCommand = new RulesRelayCommand(_ => ClearHiddenProcesses());
         ClearCommand = new RulesRelayCommand(_ => ClearEvents());
         DeleteRuleCommand = new RulesRelayCommand(p => ExecuteDeleteRule(p));
         DeleteAllFirewallRulesCommand = new RulesRelayCommand(_ => ExecuteDeleteAllFirewallRules());
@@ -453,6 +531,30 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
 
     public ObservableCollection<FirewallMonitorEvent> FilteredEvents => _filteredEvents;
     public ObservableCollection<ActiveRuleItem> ActiveRules => _activeRules;
+    public ObservableCollection<string> HiddenProcesses => _hiddenProcesses;
+    public bool HasHiddenProcesses => _hiddenProcessSet.Count > 0;
+    public int HiddenProcessCount => _hiddenProcessSet.Count;
+    public string HiddenProcessesButtonText => string.Format(
+        System.Globalization.CultureInfo.CurrentUICulture,
+        GetLocalizedString("Fw_HiddenProcessesFormat", "Hidden ({0})"),
+        _hiddenProcessSet.Count);
+    public bool IsHiddenProcessesPopupOpen
+    {
+        get => _isHiddenProcessesPopupOpen;
+        set => SetProperty(ref _isHiddenProcessesPopupOpen, value);
+    }
+    public FirewallMonitorEvent? SelectedEvent
+    {
+        get => _selectedEvent;
+        set
+        {
+            if (SetProperty(ref _selectedEvent, value))
+            {
+                OnPropertyChanged(nameof(HasSelectedEvent));
+            }
+        }
+    }
+    public bool HasSelectedEvent => SelectedEvent != null;
     public bool IsUiUpdatesPaused => _isUiUpdatesPaused;
     internal int FilterRecalculationCount { get; private set; }
 
@@ -484,6 +586,27 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     {
         get => _wfpOnly;
         set { if (SetProperty(ref _wfpOnly, value)) RefreshFilterOrDefer(); }
+    }
+
+    public bool HideDuplicates
+    {
+        get => _hideDuplicates;
+        set
+        {
+            if (SetProperty(ref _hideDuplicates, value))
+            {
+                RefreshFilterOrDefer();
+                _onHideDuplicatesChanged?.Invoke(value);
+            }
+        }
+    }
+
+    internal void SetHideDuplicatesFromHost(bool value)
+    {
+        if (SetProperty(ref _hideDuplicates, value, nameof(HideDuplicates)))
+        {
+            RefreshFilterOrDefer();
+        }
     }
 
     public string SearchText
@@ -621,6 +744,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         }
     }
     public ICommand BlockForeverCommand { get; }
+    public ICommand HideProcessCommand { get; }
+    public ICommand UnhideProcessCommand { get; }
+    public ICommand ClearHiddenProcessesCommand { get; }
     public ICommand ClearCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand DeleteRuleCommand { get; }
@@ -724,15 +850,13 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     {
         int processed = 0;
         bool changed = false;
-        bool addedStreamEvents = false;
 
         while (_pendingEvents.TryDequeue(out var evt))
         {
             Interlocked.Decrement(ref _pendingEventCount);
-            _allEvents.Add(evt);
+            AddStreamEvent(evt);
             processed++;
             changed = true;
-            addedStreamEvents = true;
         }
 
         while (_pendingOsConnectionsBatches.TryDequeue(out var osBatch))
@@ -742,24 +866,18 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
                 var key = $"{evt.ProcessName}|{evt.Destination}|{evt.Port}";
                 if (_seenOsConnectionKeys.Add(key))
                 {
-                    _allEvents.Add(evt);
+                    AddStreamEvent(evt);
                     changed = true;
-                    addedStreamEvents = true;
                 }
                 processed++;
             }
         }
 
-        if (addedStreamEvents && _allEvents.Count > MaxEvents)
-        {
-            _allEvents.RemoveRange(0, _allEvents.Count - MaxEvents);
-        }
-
         var wfpSnapshot = Interlocked.Exchange(ref _pendingWfpSnapshot, null);
         if (wfpSnapshot != null)
         {
-            _allEvents.RemoveAll(e => e.Transport == MonitorTransport.Wfp && !e.IsActiveConnection);
-            _allEvents.AddRange(wfpSnapshot);
+            _wfpSnapshotEvents.Clear();
+            _wfpSnapshotEvents.AddRange(wfpSnapshot);
             changed = true;
         }
 
@@ -780,11 +898,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     public void IngestEvent(FirewallMonitorEvent evt)
     {
         if (evt == null) return;
-        _allEvents.Add(evt);
-        if (_allEvents.Count > MaxEvents)
-        {
-            _allEvents.RemoveAt(0);
-        }
+        AddStreamEvent(evt);
         RefreshFilterOrDefer();
     }
 
@@ -797,14 +911,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             var key = $"{evt.ProcessName}|{evt.Destination}|{evt.Port}";
             if (_seenOsConnectionKeys.Add(key))
             {
-                _allEvents.Add(evt);
+                AddStreamEvent(evt);
                 added = true;
             }
-        }
-
-        if (_allEvents.Count > MaxEvents)
-        {
-            _allEvents.RemoveRange(0, _allEvents.Count - MaxEvents);
         }
 
         if (added)
@@ -815,10 +924,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
 
     public void ReplaceWfpEvents(IEnumerable<FirewallMonitorEvent> wfpEvents)
     {
-        _allEvents.RemoveAll(e => e.Transport == MonitorTransport.Wfp && !e.IsActiveConnection);
+        _wfpSnapshotEvents.Clear();
         if (wfpEvents != null)
         {
-            _allEvents.AddRange(wfpEvents);
+            _wfpSnapshotEvents.AddRange(wfpEvents.Where(e => e != null));
         }
         RefreshFilterOrDefer();
     }
@@ -831,10 +940,59 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         }
         while (_pendingOsConnectionsBatches.TryDequeue(out _)) { }
         Interlocked.Exchange(ref _pendingWfpSnapshot, null);
-        _allEvents.Clear();
+        _rawStreamEvents.Clear();
+        _aggregatedStreamEvents.Clear();
+        _aggregatedStreamIndex.Clear();
+        _wfpSnapshotEvents.Clear();
         _seenOsConnectionKeys.Clear();
         _hasPendingFilterRefresh = false;
         _filteredEvents.Clear();
+    }
+
+    private void AddStreamEvent(FirewallMonitorEvent evt)
+    {
+        _rawStreamEvents.Add(evt.ProcessName, evt);
+
+        var key = MonitorDuplicateKey.From(evt);
+        if (_aggregatedStreamIndex.TryGetValue(key, out var existing))
+        {
+            MergeMonitorEvents(existing, evt);
+            _aggregatedStreamEvents.PromoteToNewest(existing.ProcessName, existing);
+            return;
+        }
+
+        var aggregated = evt.CloneForAggregation();
+        _aggregatedStreamIndex[key] = aggregated;
+        _aggregatedStreamEvents.Add(aggregated.ProcessName, aggregated, out bool evicted, out var evictedItem);
+        if (evicted && evictedItem != null)
+        {
+            _aggregatedStreamIndex.Remove(MonitorDuplicateKey.From(evictedItem));
+        }
+    }
+
+    private static void MergeMonitorEvents(FirewallMonitorEvent target, FirewallMonitorEvent incoming)
+    {
+        target.RepeatCount += Math.Max(1, incoming.RepeatCount);
+        if (incoming.TimestampUtc >= target.TimestampUtc)
+        {
+            target.TimestampUtc = incoming.TimestampUtc;
+            if (!string.IsNullOrWhiteSpace(incoming.RuleIdOrReason))
+            {
+                target.RuleIdOrReason = incoming.RuleIdOrReason;
+            }
+        }
+        if (target.AppIcon == null && incoming.AppIcon != null)
+        {
+            target.AppIcon = incoming.AppIcon;
+        }
+        if (string.IsNullOrWhiteSpace(target.ProcessPath) && !string.IsNullOrWhiteSpace(incoming.ProcessPath))
+        {
+            target.ProcessPath = incoming.ProcessPath;
+        }
+        if (incoming.IsActiveConnection)
+        {
+            target.IsActiveConnection = true;
+        }
     }
 
     private void RefreshFilterOrDefer()
@@ -995,11 +1153,131 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         }
     }
 
+    public void HideProcess(object? parameter)
+    {
+        string? processName = parameter switch
+        {
+            FirewallMonitorEvent evt => evt.ProcessName,
+            string s => s,
+            null => SelectedEvent?.ProcessName,
+            _ => null
+        };
+
+        if (string.IsNullOrWhiteSpace(processName)) return;
+        var trimmed = processName.Trim();
+        if (!_hiddenProcessSet.Add(trimmed)) return;
+
+        SyncHiddenProcessesCollection(notifyHost: true);
+        RefreshFilterOrDefer();
+    }
+
+    public void UnhideProcess(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return;
+        if (!_hiddenProcessSet.Remove(processName.Trim())) return;
+
+        if (_hiddenProcessSet.Count == 0)
+        {
+            IsHiddenProcessesPopupOpen = false;
+        }
+        SyncHiddenProcessesCollection(notifyHost: true);
+        RefreshFilterOrDefer();
+    }
+
+    public void ClearHiddenProcesses()
+    {
+        if (_hiddenProcessSet.Count == 0) return;
+        _hiddenProcessSet.Clear();
+        IsHiddenProcessesPopupOpen = false;
+        SyncHiddenProcessesCollection(notifyHost: true);
+        RefreshFilterOrDefer();
+    }
+
+    internal void SetHiddenProcessesFromHost(IEnumerable<string>? processes)
+    {
+        var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (processes != null)
+        {
+            foreach (var p in processes)
+            {
+                if (!string.IsNullOrWhiteSpace(p))
+                {
+                    next.Add(p.Trim());
+                }
+            }
+        }
+
+        if (_hiddenProcessSet.SetEquals(next)) return;
+
+        _hiddenProcessSet.Clear();
+        foreach (var p in next)
+        {
+            _hiddenProcessSet.Add(p);
+        }
+
+        if (_hiddenProcessSet.Count == 0)
+        {
+            IsHiddenProcessesPopupOpen = false;
+        }
+        SyncHiddenProcessesCollection(notifyHost: false);
+        RefreshFilterOrDefer();
+    }
+
+    private void SyncHiddenProcessesCollection(bool notifyHost)
+    {
+        var ordered = _hiddenProcessSet.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+        _hiddenProcesses.ReplaceAll(ordered);
+        OnPropertyChanged(nameof(HasHiddenProcesses));
+        OnPropertyChanged(nameof(HiddenProcessCount));
+        OnPropertyChanged(nameof(HiddenProcessesButtonText));
+        if (notifyHost)
+        {
+            _onHiddenProcessesChanged?.Invoke(ordered);
+        }
+    }
+
+    internal static bool MatchesHiddenProcess(
+        IReadOnlySet<string> hiddenSet,
+        string? processName,
+        string? processPath)
+    {
+        if (hiddenSet.Count == 0) return false;
+
+        if (!string.IsNullOrWhiteSpace(processName))
+        {
+            var trimmedName = processName.Trim();
+            if (hiddenSet.Contains(trimmedName))
+                return true;
+
+            if (System.IO.Path.IsPathRooted(trimmedName))
+            {
+                var fileName = System.IO.Path.GetFileName(trimmedName);
+                if (!string.IsNullOrWhiteSpace(fileName) && hiddenSet.Contains(fileName))
+                    return true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(processPath))
+        {
+            var trimmedPath = processPath.Trim();
+            if (hiddenSet.Contains(trimmedPath))
+                return true;
+
+            var fileName = System.IO.Path.GetFileName(trimmedPath);
+            if (!string.IsNullOrWhiteSpace(fileName) && hiddenSet.Contains(fileName))
+                return true;
+        }
+
+        return false;
+    }
+
     private void RefreshFilter()
     {
         FilterRecalculationCount++;
         var query = _searchText.Trim();
-        var filtered = _allEvents
+        IEnumerable<FirewallMonitorEvent> source = BuildVisibleEventSource();
+        var filtered = source
+            .Where(e => !MatchesHiddenProcess(_hiddenProcessSet, e.ProcessName, e.ProcessPath))
             .Where(e => !_blockedOnly || e.IsBlocked)
             .Where(e => !_activeOnly || e.IsActiveConnection)
             .Where(e => !_proxyOnly || e.Transport == MonitorTransport.Proxy)
@@ -1013,6 +1291,63 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             .ToList();
 
         _filteredEvents.ReplaceAll(filtered);
+    }
+
+    private IEnumerable<FirewallMonitorEvent> BuildVisibleEventSource()
+    {
+        if (!_hideDuplicates)
+        {
+            var raw = _rawStreamEvents.ToListOldestFirst();
+            if (_wfpSnapshotEvents.Count == 0)
+                return raw;
+
+            raw.AddRange(_wfpSnapshotEvents);
+            return raw;
+        }
+
+        var stream = _aggregatedStreamEvents.ToListOldestFirst();
+        if (_wfpSnapshotEvents.Count == 0)
+            return stream;
+
+        var combined = new Dictionary<MonitorDuplicateKey, FirewallMonitorEvent>(MonitorDuplicateKeyComparer.Instance);
+        var ordered = new List<FirewallMonitorEvent>(stream.Count + _wfpSnapshotEvents.Count);
+        foreach (var item in stream)
+        {
+            var key = MonitorDuplicateKey.From(item);
+            if (!combined.ContainsKey(key))
+            {
+                combined[key] = item;
+                ordered.Add(item);
+            }
+        }
+
+        foreach (var wfp in _wfpSnapshotEvents)
+        {
+            var key = MonitorDuplicateKey.From(wfp);
+            if (combined.TryGetValue(key, out var existing))
+            {
+                if (ReferenceEquals(existing, _aggregatedStreamIndex.GetValueOrDefault(key)))
+                {
+                    var copy = existing.CloneForAggregation();
+                    MergeMonitorEvents(copy, wfp);
+                    combined[key] = copy;
+                    int idx = ordered.IndexOf(existing);
+                    if (idx >= 0) ordered[idx] = copy;
+                }
+                else
+                {
+                    MergeMonitorEvents(existing, wfp);
+                }
+            }
+            else
+            {
+                var clone = wfp.CloneForAggregation();
+                combined[key] = clone;
+                ordered.Add(clone);
+            }
+        }
+
+        return ordered;
     }
 
     public static string? ResolveProcessPath(string? processName, string? processPath)

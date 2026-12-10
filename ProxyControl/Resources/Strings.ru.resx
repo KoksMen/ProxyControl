@@ -236,4 +236,22 @@
   <data name="Hosts_ToastConflict" xml:space="preserve"><value>Обнаружен внешний конфликт файла hosts!</value></data>
   <data name="Hosts_ToastAutoRestored" xml:space="preserve"><value>Несанкционированное изменение hosts автоматически откачено.</value></data>
   <data name="Hosts_ToastErrorFormat" xml:space="preserve"><value>Ошибка операции hosts: {0}</value></data>
+  <data name="Loc_Logs_HideDuplicates" xml:space="preserve"><value>Спрятать дубли</value></data>
+  <data name="Loc_Logs_HideDuplicatesTooltip" xml:space="preserve"><value>Сворачивать дубли событий (Процесс, Назначение/Порт, Транспорт, Решение) в одну строку со счётчиком ×N</value></data>
+  <data name="Loc_Logs_HideProcess" xml:space="preserve"><value>Скрыть процесс</value></data>
+  <data name="Loc_Logs_HideProcessTooltip" xml:space="preserve"><value>Скрыть процесс из ленты без изменения правил фаервола или маршрутизации</value></data>
+  <data name="Loc_Logs_HiddenProcessesFormat" xml:space="preserve"><value>Скрытые ({0})</value></data>
+  <data name="Loc_Logs_HiddenProcessesTitle" xml:space="preserve"><value>Скрытые из ленты (правила не изменены)</value></data>
+  <data name="Loc_Logs_ShowProcess" xml:space="preserve"><value>Показать</value></data>
+  <data name="Loc_Logs_ResetHiddenProcesses" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="Fw_HideDuplicates" xml:space="preserve"><value>Спрятать дубли</value></data>
+  <data name="Fw_HideDuplicatesTooltip" xml:space="preserve"><value>Сворачивать дубли событий (Процесс, Назначение/Порт, Транспорт, Решение) в одну строку со счётчиком ×N</value></data>
+  <data name="Fw_HideProcessButton" xml:space="preserve"><value>Скрыть процесс</value></data>
+  <data name="Fw_HideProcessTooltip" xml:space="preserve"><value>Скрыть выбранный процесс из ленты без изменения правил фаервола или маршрутизации</value></data>
+  <data name="Fw_HideProcessShort" xml:space="preserve"><value>Скрыть</value></data>
+  <data name="Fw_HiddenProcessesFormat" xml:space="preserve"><value>Скрытые ({0})</value></data>
+  <data name="Fw_HiddenProcessesTitle" xml:space="preserve"><value>Скрытые из ленты (правила не изменены)</value></data>
+  <data name="Fw_ShowProcessButton" xml:space="preserve"><value>Показать</value></data>
+  <data name="Fw_ResetHiddenButton" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="Fw_CountColumnHeader" xml:space="preserve"><value>Повторы</value></data>
 </root>

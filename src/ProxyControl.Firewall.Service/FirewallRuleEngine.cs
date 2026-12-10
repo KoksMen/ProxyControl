@@ -16,7 +16,8 @@ public sealed class FirewallRuleEngine : IDisposable
     private readonly RealWfpEnforcer? _wfpEnforcer;
     private readonly List<FirewallRuleEntryDto> _activeRules = new List<FirewallRuleEntryDto>();
     private readonly List<FirewallRuleEntryDto> _blockOverlayRules = new List<FirewallRuleEntryDto>();
-    private readonly List<BlockedConnectionEventDto> _blockedEvents = new List<BlockedConnectionEventDto>();
+    private readonly PerAppQuotaRingBuffer<BlockedConnectionEventDto> _blockedEvents =
+        new PerAppQuotaRingBuffer<BlockedConnectionEventDto>(500);
     private long _activeGeneration;
     private FirewallMode _protectionMode = FirewallMode.Normal;
 
@@ -134,11 +135,7 @@ public sealed class FirewallRuleEngine : IDisposable
         if (ev == null) return;
         lock (_sync)
         {
-            _blockedEvents.Add(ev);
-            if (_blockedEvents.Count > 500)
-            {
-                _blockedEvents.RemoveAt(0);
-            }
+            _blockedEvents.Add(ev.AppId, ev);
         }
     }
 
@@ -146,7 +143,7 @@ public sealed class FirewallRuleEngine : IDisposable
     {
         lock (_sync)
         {
-            return new List<BlockedConnectionEventDto>(_blockedEvents);
+            return _blockedEvents.ToListOldestFirst();
         }
     }
 

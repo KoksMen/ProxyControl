@@ -228,8 +228,12 @@
                                 <ToggleButton Content="WFP"
                                               Style="{StaticResource FilterToggleStyle}"
                                               IsChecked="{Binding WfpOnly}" />
+                                <ToggleButton Content="{DynamicResource Fw_HideDuplicates}"
+                                              ToolTip="{DynamicResource Fw_HideDuplicatesTooltip}"
+                                              Style="{StaticResource FilterToggleStyle}"
+                                              IsChecked="{Binding HideDuplicates}" />
 
-                                <TextBox Width="240"
+                                <TextBox Width="220"
                                          Padding="8,6"
                                          Margin="4,0,8,0"
                                          Background="#0F172A"
@@ -239,6 +243,70 @@
                                          BorderThickness="1"
                                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                          ToolTip="Filter by process, domain/IP, or rule ID" />
+
+                                <Button Content="{DynamicResource Fw_HideProcessButton}"
+                                        ToolTip="{DynamicResource Fw_HideProcessTooltip}"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Command="{Binding HideProcessCommand}"
+                                        CommandParameter="{Binding SelectedEvent}"
+                                        IsEnabled="{Binding HasSelectedEvent}"
+                                        Margin="0,0,8,0" />
+
+                                <Grid Margin="0,0,8,0"
+                                      Visibility="{Binding HasHiddenProcesses, Converter={StaticResource BoolToVis}}">
+                                    <ToggleButton x:Name="FwHiddenProcessesToggle"
+                                                  Content="{Binding HiddenProcessesButtonText}"
+                                                  Style="{StaticResource FilterToggleStyle}"
+                                                  Margin="0"
+                                                  IsChecked="{Binding IsHiddenProcessesPopupOpen, Mode=TwoWay}" />
+                                    <Popup PlacementTarget="{Binding ElementName=FwHiddenProcessesToggle}"
+                                           Placement="Bottom"
+                                           StaysOpen="False"
+                                           AllowsTransparency="True"
+                                           IsOpen="{Binding IsHiddenProcessesPopupOpen, Mode=TwoWay}">
+                                        <Border Background="#0F172A"
+                                                BorderBrush="#334155"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10"
+                                                MinWidth="240">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource Fw_HiddenProcessesTitle}"
+                                                           Foreground="#94A3B8"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           Margin="0,0,0,8" />
+                                                <ItemsControl ItemsSource="{Binding HiddenProcesses}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <DockPanel Margin="0,0,0,6">
+                                                                <Button DockPanel.Dock="Right"
+                                                                        Content="{DynamicResource Fw_ShowProcessButton}"
+                                                                        Command="{Binding DataContext.UnhideProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Background="#1E293B"
+                                                                        Foreground="#E2E8F0"
+                                                                        BorderBrush="#475569"
+                                                                        BorderThickness="1"
+                                                                        Padding="8,2"
+                                                                        FontSize="11"
+                                                                        Cursor="Hand" />
+                                                                <TextBlock Text="{Binding}"
+                                                                           Foreground="#F8FAFC"
+                                                                           VerticalAlignment="Center"
+                                                                           Margin="0,0,10,0" />
+                                                            </DockPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <Button Content="{DynamicResource Fw_ResetHiddenButton}"
+                                                        Command="{Binding ClearHiddenProcessesCommand}"
+                                                        Style="{StaticResource ActionButtonStyle}"
+                                                        Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Popup>
+                                </Grid>
 
                                 <Button Content="Refresh"
                                         Style="{StaticResource ActionButtonStyle}"
@@ -262,6 +330,7 @@
                     <DataGrid Grid.Row="1"
                               x:Name="EventsGrid"
                               ItemsSource="{Binding FilteredEvents}"
+                              SelectedItem="{Binding SelectedEvent, Mode=TwoWay}"
                               AutoGenerateColumns="False"
                               IsReadOnly="True"
                               SelectionMode="Single"
@@ -325,6 +394,10 @@
                                 <MenuItem Header="Block Forever (BlockOverlay)"
                                           Command="{Binding PlacementTarget.DataContext.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                           CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <Separator />
+                                <MenuItem Header="{DynamicResource Fw_HideProcessButton}"
+                                          Command="{Binding PlacementTarget.DataContext.HideProcessCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                             </ContextMenu>
                         </DataGrid.ContextMenu>
 
@@ -338,6 +411,25 @@
                                     </Style>
                                 </DataGridTextColumn.ElementStyle>
                             </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="{DynamicResource Fw_CountColumnHeader}" Width="62">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="4"
+                                                Background="#1E3A8A"
+                                                BorderBrush="#3B82F6"
+                                                BorderThickness="1"
+                                                Padding="6,2"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Visibility="{Binding HasMultipleOccurrences, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding RepeatCountDisplay}"
+                                                       Foreground="#DBEAFE"
+                                                       FontSize="11"
+                                                       FontWeight="Bold" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="Process" Width="175">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -413,7 +505,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="Quick Actions" Width="250">
+                            <DataGridTemplateColumn Header="Quick Actions" Width="295">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0">
@@ -463,6 +555,19 @@
                                                     Background="#450A0A"
                                                     Foreground="#FECACA"
                                                     BorderBrush="#EF4444"
+                                                    BorderThickness="1"
+                                                    Padding="8,3"
+                                                    Margin="0,0,5,0"
+                                                    Cursor="Hand"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold" />
+                                            <Button Content="{DynamicResource Fw_HideProcessShort}"
+                                                    ToolTip="{DynamicResource Fw_HideProcessTooltip}"
+                                                    Command="{Binding DataContext.HideProcessCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="#1E293B"
+                                                    Foreground="#CBD5E1"
+                                                    BorderBrush="#475569"
                                                     BorderThickness="1"
                                                     Padding="8,3"
                                                     Cursor="Hand"

@@ -277,8 +277,24 @@ namespace ProxyControl.Models
     public class ConnectionLog : INotifyPropertyChanged
     {
         private ImageSource? _siteIcon;
+        private string _time = DateTime.Now.ToString("HH:mm:ss");
+        private int _repeatCount = 1;
 
-        public string Time { get; set; } = DateTime.Now.ToString("HH:mm:ss");
+        public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
+
+        public string Time
+        {
+            get => _time;
+            set
+            {
+                if (!string.Equals(_time, value, StringComparison.Ordinal))
+                {
+                    _time = value ?? string.Empty;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
         public string ProcessName { get; set; } = "";
         public string ProcessPath { get; set; } = "";
         private string _host = "";
@@ -293,6 +309,45 @@ namespace ProxyControl.Models
         public string BlockReason { get; set; } = "";
         public ImageSource? AppIcon { get; set; }
         public string? CountryFlagUrl { get; set; }
+
+        public int RepeatCount
+        {
+            get => _repeatCount;
+            set
+            {
+                if (_repeatCount != value)
+                {
+                    _repeatCount = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(RepeatCountDisplay));
+                    OnPropertyChanged(nameof(HasMultipleOccurrences));
+                }
+            }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string RepeatCountDisplay => RepeatCount > 1 ? $"×{RepeatCount}" : string.Empty;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HasMultipleOccurrences => RepeatCount > 1;
+
+        internal ConnectionLog CloneForAggregation() => new()
+        {
+            TimestampUtc = TimestampUtc,
+            Time = Time,
+            ProcessName = ProcessName,
+            ProcessPath = ProcessPath,
+            Host = Host,
+            Result = Result,
+            Color = Color,
+            IsWfpBlocked = IsWfpBlocked,
+            BlockReason = BlockReason,
+            AppIcon = AppIcon,
+            CountryFlagUrl = CountryFlagUrl,
+            SiteIcon = SiteIcon,
+            Type = Type,
+            RepeatCount = Math.Max(1, RepeatCount)
+        };
 
         [System.Text.Json.Serialization.JsonIgnore]
         public ImageSource? SiteIcon
