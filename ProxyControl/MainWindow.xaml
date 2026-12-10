@@ -4598,9 +4598,21 @@
                                                             FontWeight="SemiBold"
                                                             Foreground="{DynamicResource ForegroundMutedBrush}"
                                                             Text="{DynamicResource Loc_Settings_HostsHistory}" />
-                                                        <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
-                                                            <ItemsControl ItemsSource="{Binding HostsHistory}">
-                                                                <ItemsControl.ItemTemplate>
+                                                        <ListBox
+                                                            MaxHeight="120"
+                                                            Background="Transparent"
+                                                            BorderThickness="0"
+                                                            HorizontalContentAlignment="Stretch"
+                                                            Focusable="False"
+                                                            ItemsSource="{Binding HostsHistory}"
+                                                            ItemContainerStyle="{StaticResource VirtualizedCardListBoxItemStyle}"
+                                                            ScrollViewer.CanContentScroll="True"
+                                                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                            ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                            VirtualizingPanel.IsVirtualizing="True"
+                                                            VirtualizingPanel.VirtualizationMode="Recycling"
+                                                            VirtualizingPanel.ScrollUnit="Pixel">
+                                                            <ListBox.ItemTemplate>
                                                                     <DataTemplate>
                                                                         <Grid Margin="0,2">
                                                                             <Grid.ColumnDefinitions>
@@ -4627,9 +4639,8 @@
                                                                                 TextWrapping="Wrap" />
                                                                         </Grid>
                                                                     </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </ScrollViewer>
+                                                            </ListBox.ItemTemplate>
+                                                        </ListBox>
                                                     </StackPanel>
                                                 </Border>
                                             </StackPanel>

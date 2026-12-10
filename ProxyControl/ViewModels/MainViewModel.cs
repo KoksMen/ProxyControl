@@ -2672,7 +2672,16 @@ namespace ProxyControl.ViewModels
             }
 
             var startupRules = RulesList.ToList();
-            _ = Task.Run(() => RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token));
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null)
+            {
+                dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                    _ = RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token)));
+            }
+            else
+            {
+                _ = RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token);
+            }
         }
 
         private async Task RunStartupPipelineAsync(
@@ -2682,14 +2691,14 @@ namespace ProxyControl.ViewModels
         {
             try
             {
-                await App.StartupPreCleanTask.ConfigureAwait(false);
+                await App.StartupPreCleanTask;
                 if (token.IsCancellationRequested) return;
 
                 if (IsProxyRunning)
                 {
                     try
                     {
-                        _proxyService.Start();
+                        await Task.Run(() => _proxyService.Start(), token);
                         UpdateDnsServiceState();
 
                         if (IsTunMode)
@@ -2697,13 +2706,15 @@ namespace ProxyControl.ViewModels
                             _ = ToggleTunModeAsync();
                         }
                     }
+                    catch (OperationCanceledException ex)
+                    {
+                        AppLoggerService.Instance.Debug("Startup", SecretSanitizer.Sanitize($"Proxy startup cancelled: {ex.Message}"));
+                        return;
+                    }
                     catch (Exception ex)
                     {
-                        RunOnUiThreadIfAvailable(() =>
-                        {
-                            IsProxyRunning = false;
-                            ReportSanitizedError("Startup", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
-                        });
+                        IsProxyRunning = false;
+                        ReportSanitizedError("Startup", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
                     }
                 }
 
@@ -2712,10 +2723,10 @@ namespace ProxyControl.ViewModels
                 QueueRuleIconsLoadAsync(startupRules);
                 _ = LoadSubscriptionsOnStartupAsync();
 
-                await InitializeCoordinatorAsync().ConfigureAwait(false);
+                await InitializeCoordinatorAsync();
                 if (token.IsCancellationRequested) return;
 
-                await SyncStartupFirewallAndRulesAsync().ConfigureAwait(false);
+                await SyncStartupFirewallAndRulesAsync();
                 if (token.IsCancellationRequested) return;
 
                 StartHostsStatusPolling();
@@ -2728,7 +2739,10 @@ namespace ProxyControl.ViewModels
                         await Task.Delay(250, token).ConfigureAwait(false);
                         await CheckAllProxies(startupProxies).ConfigureAwait(false);
                     }
-                    catch (OperationCanceledException) { }
+                    catch (OperationCanceledException ex)
+                    {
+                        AppLoggerService.Instance.Debug("ProxyCheck", SecretSanitizer.Sanitize($"Startup proxy check cancelled: {ex.Message}"));
+                    }
                     catch (Exception ex)
                     {
                         AppLoggerService.Instance.Error("ProxyCheck", $"Startup proxy check failed: {ex.Message}");
@@ -2749,14 +2763,20 @@ namespace ProxyControl.ViewModels
                             }
                         }
                     }
-                    catch (OperationCanceledException) { }
+                    catch (OperationCanceledException ex)
+                    {
+                        AppLoggerService.Instance.Debug("Updater", SecretSanitizer.Sanitize($"Startup update check cancelled: {ex.Message}"));
+                    }
                     catch (Exception ex)
                     {
                         AppLoggerService.Instance.Warning("Updater", SecretSanitizer.Sanitize($"Startup update check failed: {ex.Message}"));
                     }
                 }, token);
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException ex)
+            {
+                AppLoggerService.Instance.Debug("Startup", SecretSanitizer.Sanitize($"Startup pipeline cancelled: {ex.Message}"));
+            }
             catch (Exception ex)
             {
                 AppLoggerService.Instance.Warning("Startup", SecretSanitizer.Sanitize($"Startup pipeline warning: {ex.Message}"));
@@ -3584,17 +3604,14 @@ namespace ProxyControl.ViewModels
             try
             {
                 await EnsureFirewallServiceRunningAsync();
-                await InitializeHostsProtectionOnStartupAsync().ConfigureAwait(false);
+                await InitializeHostsProtectionOnStartupAsync();
                 await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
-                var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
+                if (applyResp.State != null)
                 {
-                    if (applyResp.State != null)
-                    {
-                        HasPendingRestart = applyResp.State.HasPendingRestart;
-                        SyncUiIndicatorsFromEnvelope(applyResp.State);
-                    }
-                });
+                    HasPendingRestart = applyResp.State.HasPendingRestart;
+                    SyncUiIndicatorsFromEnvelope(applyResp.State);
+                }
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -5269,62 +5286,41 @@ namespace ProxyControl.ViewModels
 
         private void ApplyLogsBatchToUi(IReadOnlyList<ConnectionLog>? newestFirstItems, IReadOnlyList<ConnectionLog>? wfpReplacement)
         {
+            var batchLogs = (BatchObservableCollection<ConnectionLog>)Logs;
             if (wfpReplacement != null)
             {
-                var merged = new List<ConnectionLog>();
+                var merged = new List<ConnectionLog>(MaxVisibleConnectionLogs);
                 if (newestFirstItems != null && newestFirstItems.Count > 0)
                 {
                     merged.AddRange(newestFirstItems);
                 }
+                foreach (var wfp in wfpReplacement)
+                {
+                    if (merged.Count >= MaxVisibleConnectionLogs) break;
+                    merged.Add(wfp);
+                }
                 foreach (var existing in Logs)
                 {
+                    if (merged.Count >= MaxVisibleConnectionLogs) break;
                     if (!existing.IsWfpBlocked)
                     {
                         merged.Add(existing);
                     }
                 }
-                if (merged.Count > MaxVisibleConnectionLogs)
-                {
-                    merged.RemoveRange(MaxVisibleConnectionLogs, merged.Count - MaxVisibleConnectionLogs);
-                }
-                merged.AddRange(wfpReplacement);
 
-                if (Logs is BatchObservableCollection<ConnectionLog> batchLogs)
-                {
-                    batchLogs.ReplaceAll(merged);
-                }
-                else
-                {
-                    Logs.Clear();
-                    foreach (var item in merged) Logs.Add(item);
-                }
+                batchLogs.ReplaceAll(merged);
                 return;
             }
 
             if (newestFirstItems == null || newestFirstItems.Count == 0)
                 return;
 
-            if (Logs is BatchObservableCollection<ConnectionLog> batch)
-            {
-                batch.PrependBatchAndTrim(newestFirstItems, MaxVisibleConnectionLogs);
-            }
-            else
-            {
-                for (int i = newestFirstItems.Count - 1; i >= 0; i--)
-                {
-                    Logs.Insert(0, newestFirstItems[i]);
-                }
-                while (Logs.Count > MaxVisibleConnectionLogs)
-                {
-                    Logs.RemoveAt(Logs.Count - 1);
-                }
-            }
+            batchLogs.PrependBatchAndTrim(newestFirstItems, MaxVisibleConnectionLogs);
         }
 
         private void StartFirewallMonitorPolling()
         {
             _fwPollCts?.Cancel();
-            _fwPollCts?.Dispose();
             var cts = new CancellationTokenSource();
             _fwPollCts = cts;
             _ = Task.Run(async () =>
@@ -5338,8 +5334,9 @@ namespace ProxyControl.ViewModels
                         await Task.Delay(TimeSpan.FromSeconds(3), cts.Token).ConfigureAwait(false);
                     }
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException ex)
                 {
+                    AppLoggerService.Instance.Debug("Monitor", SecretSanitizer.Sanitize($"Firewall monitor polling cancelled: {ex.Message}"));
                 }
                 catch (Exception ex)
                 {
@@ -5566,7 +5563,6 @@ namespace ProxyControl.ViewModels
                 return;
 
             _ruleIconsCts?.Cancel();
-            _ruleIconsCts?.Dispose();
             var cts = new CancellationTokenSource();
             _ruleIconsCts = cts;
             var token = cts.Token;
@@ -5665,7 +5661,10 @@ namespace ProxyControl.ViewModels
                                 }, DispatcherPriority.Background, token);
                             }
                         }
-                        catch (OperationCanceledException) { }
+                        catch (OperationCanceledException ex)
+                        {
+                            AppLoggerService.Instance.Debug("Icons", SecretSanitizer.Sanitize($"Rule site icon cancelled: {ex.Message}"));
+                        }
                         catch (Exception ex)
                         {
                             AppLoggerService.Instance.Debug("Icons", SecretSanitizer.Sanitize($"Rule site icon skipped: {ex.Message}"));
@@ -5678,7 +5677,10 @@ namespace ProxyControl.ViewModels
 
                     await Task.WhenAll(siteTasks).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException) { }
+                catch (OperationCanceledException ex)
+                {
+                    AppLoggerService.Instance.Debug("Icons", SecretSanitizer.Sanitize($"Background rule icon loader cancelled: {ex.Message}"));
+                }
                 catch (Exception ex)
                 {
                     AppLoggerService.Instance.Debug("Icons", SecretSanitizer.Sanitize($"Background rule icon loader stopped: {ex.Message}"));
@@ -7958,18 +7960,13 @@ namespace ProxyControl.ViewModels
             try
             {
                 _startupCts.Cancel();
-                _startupCts.Dispose();
                 _fwPollCts?.Cancel();
-                _fwPollCts?.Dispose();
                 _fwPollCts = null;
                 _ruleIconsCts?.Cancel();
-                _ruleIconsCts?.Dispose();
                 _ruleIconsCts = null;
                 _monitorPeriodCts?.Cancel();
-                _monitorPeriodCts?.Dispose();
                 _monitorPeriodCts = null;
                 _hostsPollCts?.Cancel();
-                _hostsPollCts?.Dispose();
                 _hostsPollCts = null;
                 _uiBatchTimer.Stop();
                 _networkCoordinator.PolicyChanged -= OnCoordinatorPolicyChanged;

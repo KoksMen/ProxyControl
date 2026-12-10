@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Specialized;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -12,6 +13,8 @@ namespace ProxyControl.Helpers;
 /// </summary>
 public static class TabContentCache
 {
+    private static readonly ConditionalWeakTable<ItemCollection, TabControl> ItemsOwners = new();
+
     public static readonly DependencyProperty IsCachedProperty =
         DependencyProperty.RegisterAttached(
             "IsCached",
@@ -38,6 +41,7 @@ public static class TabContentCache
 
         if ((bool)e.NewValue)
         {
+            ItemsOwners.AddOrUpdate(tabControl.Items, tabControl);
             ApplyCachedTemplate(tabControl);
             tabControl.Loaded += OnTabControlLoaded;
             tabControl.SelectionChanged += OnTabControlSelectionChanged;
@@ -48,6 +52,13 @@ public static class TabContentCache
             tabControl.Loaded -= OnTabControlLoaded;
             tabControl.SelectionChanged -= OnTabControlSelectionChanged;
             ((INotifyCollectionChanged)tabControl.Items).CollectionChanged -= OnTabItemsCollectionChanged;
+            ItemsOwners.Remove(tabControl.Items);
+
+            if (tabControl.Template?.FindName("PART_ItemsHolder", tabControl) is Panel itemsHolder)
+            {
+                itemsHolder.Children.Clear();
+            }
+            tabControl.ClearValue(Control.TemplateProperty);
         }
     }
 
@@ -83,24 +94,33 @@ public static class TabContentCache
 
     private static void OnTabItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // Clean up removed tab presenters if items are modified dynamically.
-        if (e.OldItems == null || sender is not ItemCollection items)
+        if (sender is not ItemCollection items || !ItemsOwners.TryGetValue(items, out TabControl? tabControl))
             return;
 
-        foreach (object? oldItem in e.OldItems)
-        {
-            if (oldItem is DependencyObject depObj && ItemsControl.ItemsControlFromItemContainer(depObj) is TabControl tc)
-            {
-                RemoveCachedPresenter(tc, oldItem);
-            }
-        }
-    }
-
-    private static void RemoveCachedPresenter(TabControl tabControl, object item)
-    {
         if (tabControl.Template?.FindName("PART_ItemsHolder", tabControl) is not Panel itemsHolder)
             return;
 
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            itemsHolder.Children.Clear();
+            UpdateSelectedTabContent(tabControl);
+            return;
+        }
+
+        if (e.OldItems != null)
+        {
+            foreach (object? oldItem in e.OldItems)
+            {
+                RemoveCachedPresenter(itemsHolder, oldItem);
+            }
+        }
+
+        UpdateSelectedTabContent(tabControl);
+    }
+
+    private static void RemoveCachedPresenter(Panel itemsHolder, object? item)
+    {
+        if (item == null) return;
         for (int i = itemsHolder.Children.Count - 1; i >= 0; i--)
         {
             if (itemsHolder.Children[i] is ContentPresenter cp && ReferenceEquals(cp.Tag, item))
@@ -114,6 +134,14 @@ public static class TabContentCache
     {
         if (tabControl.Template?.FindName("PART_ItemsHolder", tabControl) is not Panel itemsHolder)
             return;
+
+        for (int i = itemsHolder.Children.Count - 1; i >= 0; i--)
+        {
+            if (itemsHolder.Children[i] is ContentPresenter cp && !tabControl.Items.Contains(cp.Tag))
+            {
+                itemsHolder.Children.RemoveAt(i);
+            }
+        }
 
         object? selectedItem = tabControl.SelectedItem;
         if (selectedItem != null)

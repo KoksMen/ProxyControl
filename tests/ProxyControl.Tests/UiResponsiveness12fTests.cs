@@ -205,7 +205,7 @@ public sealed class UiResponsiveness12fTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            CleanupTempDir(tempDir);
         }
     }
 
@@ -245,7 +245,7 @@ public sealed class UiResponsiveness12fTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            CleanupTempDir(tempDir);
         }
     }
 
@@ -283,7 +283,90 @@ public sealed class UiResponsiveness12fTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            CleanupTempDir(tempDir);
+        }
+    }
+
+    private static void CleanupTempDir(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // Best-effort temp cleanup in unit tests.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Best-effort temp cleanup in unit tests.
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_WfpSnapshotWithLargeLogBacklog_Respects2500VisibleLogCap()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12f-wfp-cap-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient("nonexistent-12f-cap", "Test12f", "4.0.0"),
+                new InMemoryDiagnosticSink());
+            await coord.SaveDraftAsync(PolicyDocument.CreateEmpty(), "seed", CancellationToken.None);
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new MinimalLifecycleOps(), skipStartupSideEffects: true);
+            System.Windows.Data.BindingOperations.EnableCollectionSynchronization(vm.Logs, new object());
+
+            try
+            {
+                for (int i = 0; i < 2500; i++)
+                {
+                    vm.OnLogReceived(new ConnectionLog
+                    {
+                        Time = "12:00:00",
+                        ProcessName = "chrome.exe",
+                        Host = $"log{i}.example.com:443",
+                        Result = "Proxied",
+                        Type = TrafficType.HTTPS
+                    });
+                }
+
+                vm.FlushPendingBatch();
+                Assert.Equal(2500, vm.Logs.Count);
+
+                await vm.RefreshWfpBlockedEventsAsync();
+                vm.FirewallMonitorVm.EnqueueWfpEventsSnapshot(new[]
+                {
+                    new FirewallMonitorEvent
+                    {
+                        TimestampUtc = DateTimeOffset.UtcNow,
+                        ProcessName = "curl.exe",
+                        Destination = "8.8.8.8",
+                        Port = 53,
+                        Transport = MonitorTransport.Wfp,
+                        Decision = MonitorDecision.BlockedWfp,
+                        RuleIdOrReason = "wfp-block"
+                    }
+                });
+                vm.FlushPendingBatch();
+
+                Assert.True(vm.Logs.Count <= 2500, $"Expected Logs.Count <= 2500, got {vm.Logs.Count}");
+            }
+            finally
+            {
+                vm.Cleanup();
+                coord.Dispose();
+            }
+        }
+        finally
+        {
+            CleanupTempDir(tempDir);
         }
     }
 
@@ -316,7 +399,10 @@ public sealed class UiResponsiveness12fTests
             sv.Elements(wpf + "ItemsControl").Any(ic =>
             {
                 string src = (string?)ic.Attribute("ItemsSource") ?? string.Empty;
-                return src.Contains("RuleGroups") || src.Contains("SelectedGroupApps") || src.Contains("SelectedGroupRules");
+                return src.Contains("RuleGroups")
+                    || src.Contains("SelectedGroupApps")
+                    || src.Contains("SelectedGroupRules")
+                    || src.Contains("HostsHistory");
             }));
 
         var fwGrids = fwDoc.Descendants(wpf + "DataGrid").ToList();

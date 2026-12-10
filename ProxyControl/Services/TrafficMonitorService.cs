@@ -292,21 +292,8 @@ namespace ProxyControl.Services
                 }
                 items.Reverse();
 
-                if (stats.Connections is BatchObservableCollection<ConnectionHistoryItem> batchConn)
-                {
-                    batchConn.PrependBatchAndTrim(items, 1000);
-                }
-                else
-                {
-                    for (int i = items.Count - 1; i >= 0; i--)
-                    {
-                        stats.Connections.Insert(0, items[i]);
-                    }
-                    while (stats.Connections.Count > 1000)
-                    {
-                        stats.Connections.RemoveAt(stats.Connections.Count - 1);
-                    }
-                }
+                var batchConn = (BatchObservableCollection<ConnectionHistoryItem>)stats.Connections;
+                batchConn.PrependBatchAndTrim(items, 1000);
             }
 
             foreach (var kvp in _pausedTrafficByProcess)
