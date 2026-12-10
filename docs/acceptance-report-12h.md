@@ -27,7 +27,12 @@
 - **`PolicyStore` Pre-12 Compatibility:**
   - Verified pre-12 `policy.effective.json` files (without `Direction`, `ListMode`, `ActiveCore`, or `LanOnly`) deserialize cleanly via `PolicyStore.LoadEffective()` with `IsDegraded = false`, `Direction = TrafficDirection.Both`, and `ActiveCore = CoreEngineKind.SingBox`.
 
-## 3. Isolated Windows 11 VM Live Acceptance (`--enable-wfp`)
+## 3. Portable ZIP Artifact
+
+- **Archive:** `artifacts/ProxyControl-NEXT-win-x64-portable.zip` (self-contained `win-x64`, `ProxyControl.Firewall.Service` `net48`, `cores/`, `scripts/`, `LICENSE`, `THIRD_PARTY_NOTICES.md`)
+- **SHA-256:** `378d6c8b50756eac28cb5503ebc60f58e96d5df7a7c8a3f0388de13b393c80bf` (`artifacts/ProxyControl-NEXT-win-x64-portable.zip.sha256`)
+
+## 4. Isolated Windows 11 VM Live Acceptance (`--enable-wfp`)
 
 - **Status:** **Blocked — Pending manual VM unlock & interactive execution**
 - **Exact Blocker Observed:**
