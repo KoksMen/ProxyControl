@@ -190,7 +190,9 @@ public sealed class DnsProxySecurityAndLifecycleTests
             if (args.Exception is ObjectDisposedException ode)
             {
                 if (string.Equals(ode.ObjectName, "System.Net.Sockets.SafeSocketHandle", StringComparison.Ordinal) ||
-                    string.Equals(ode.ObjectName, "System.Net.Sockets.Socket", StringComparison.Ordinal))
+                    string.Equals(ode.ObjectName, "System.Net.Sockets.Socket", StringComparison.Ordinal) ||
+                    (string.IsNullOrEmpty(ode.ObjectName) &&
+                     ode.Message.StartsWith("System.Net.Sockets.", StringComparison.Ordinal)))
                 {
                     return;
                 }

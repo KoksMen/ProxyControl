@@ -9,10 +9,15 @@ namespace ProxyControl.Migrations;
 public sealed class LegacySettingsFile
 {
     public List<LegacyProxyItem>? Proxies { get; set; }
+    public LegacyConfigSection? Config { get; set; }
+    public List<LegacyAppProfile>? Profiles { get; set; }
+    public string? ActiveProfileId { get; set; }
     public List<LegacyTrafficRule>? BlackListRules { get; set; }
     public List<LegacyTrafficRule>? WhiteListRules { get; set; }
+    public List<LegacySavedFirewallRule>? FirewallRules { get; set; }
     public int CurrentMode { get; set; } // 0 = BlackList, 1 = WhiteList
     public string? BlackListSelectedProxyId { get; set; }
+    public string? DefaultProxyProfileId { get; set; }
     public string? TunProxyId { get; set; }
     public int? RoutingMode { get; set; } // 0 = SystemProxy, 1 = Tun, 2 = Mixed
     public bool IsTunMode { get; set; }
@@ -21,6 +26,53 @@ public sealed class LegacySettingsFile
     public bool IsWebRtcBlockingEnabled { get; set; } = true;
     public bool EnableDoh { get; set; }
     public string? DohEndpoint { get; set; }
+}
+
+public sealed class LegacyConfigSection
+{
+    public List<LegacyTrafficRule>? BlackListRules { get; set; }
+    public List<LegacyTrafficRule>? WhiteListRules { get; set; }
+    public List<LegacySavedFirewallRule>? FirewallRules { get; set; }
+    public int CurrentMode { get; set; } // 0 = BlackList, 1 = WhiteList
+    public string? BlackListSelectedProxyId { get; set; }
+    public string? DefaultProxyProfileId { get; set; }
+    public string? TunProxyId { get; set; }
+    public int? RoutingMode { get; set; } // 0 = SystemProxy, 1 = Tun, 2 = Mixed
+    public bool IsTunMode { get; set; }
+    public bool IsSystemProxyEnabled { get; set; }
+    public bool DisableIpv6Dns { get; set; }
+    public bool IsWebRtcBlockingEnabled { get; set; } = true;
+    public bool EnableDoh { get; set; }
+    public string? DohEndpoint { get; set; }
+}
+
+public sealed class LegacyAppProfile
+{
+    public string? Id { get; set; }
+    public string? Name { get; set; }
+    public int CurrentMode { get; set; }
+    public string? BlackListSelectedProxyId { get; set; }
+    public string? DefaultProxyProfileId { get; set; }
+    public string? TunProxyId { get; set; }
+    public int? RoutingMode { get; set; }
+    public List<LegacyProxyItem>? Proxies { get; set; }
+    public List<LegacyTrafficRule>? BlackListRules { get; set; }
+    public List<LegacyTrafficRule>? WhiteListRules { get; set; }
+}
+
+public sealed class LegacySavedFirewallRule
+{
+    public string? RuleId { get; set; }
+    public string? ScopeKind { get; set; }
+    public string? ScopeId { get; set; }
+    public string? MatchKind { get; set; }
+    public string? DestinationPattern { get; set; }
+    public string? Action { get; set; }
+    public string? Direction { get; set; }
+    public string? ProxyId { get; set; }
+    public bool LanOnly { get; set; }
+    public bool IsEnabled { get; set; } = true;
+    public string? Notes { get; set; }
 }
 
 public sealed class LegacyProxyItem
@@ -36,6 +88,8 @@ public sealed class LegacyProxyItem
     public bool UseTls { get; set; }
     public bool UseSsl { get; set; }
     public double? SpeedMbps { get; set; }
+    public string? SubscriptionId { get; set; }
+    public bool IsPinned { get; set; }
 }
 
 public sealed class LegacyTrafficRule
@@ -45,6 +99,7 @@ public sealed class LegacyTrafficRule
     public bool IsTemporary { get; set; }
     public string? GroupName { get; set; }
     public int Action { get; set; } // 0 = Proxy, 1 = Direct, 2 = Block
+    public JsonElement? BlockDirection { get; set; }
     public string? ProxyId { get; set; }
     public List<string>? TargetApps { get; set; }
     public List<string>? TargetHosts { get; set; }
@@ -117,10 +172,13 @@ public static class ProxyControlMigrator
         File.Copy(sourceUsed, backupPath, overwrite: false);
         File.SetAttributes(backupPath, File.GetAttributes(backupPath) | FileAttributes.ReadOnly);
 
+        LegacyConfigSection effectiveConfig = ResolveEffectiveConfig(legacy);
+        List<LegacyProxyItem> sourceProxies = ResolveSourceProxies(legacy);
+
         var notices = new List<string>();
         var profiles = new List<ProxyProfile>();
 
-        foreach (LegacyProxyItem p in legacy.Proxies ?? Enumerable.Empty<LegacyProxyItem>())
+        foreach (LegacyProxyItem p in sourceProxies)
         {
             ProfileProtocol proto = p.Type switch
             {
@@ -149,28 +207,35 @@ public static class ProxyControlMigrator
                 IsEnabled: p.IsEnabled,
                 Username: p.Username,
                 Password: p.Password,
-                UseTls: p.UseTls || p.UseSsl));
+                UseTls: p.UseTls || p.UseSsl,
+                SubscriptionId: p.SubscriptionId,
+                IsPinned: p.IsPinned));
         }
 
-        TransportMode transport = ResolveTransportMode(legacy, notices);
+        TransportMode transport = ResolveTransportMode(effectiveConfig, notices);
 
-        if (!string.IsNullOrWhiteSpace(legacy.TunProxyId))
+        if (!string.IsNullOrWhiteSpace(effectiveConfig.TunProxyId))
         {
-            notices.Add($"Legacy TunProxyId ('{legacy.TunProxyId}') was unused in ProxyControl 3.5.0 and is not mapped automatically.");
+            notices.Add($"Legacy TunProxyId ('{effectiveConfig.TunProxyId}') was unused in ProxyControl 3.5.0 and is not mapped automatically.");
         }
 
-        if (legacy.EnableDoh)
+        if (effectiveConfig.EnableDoh)
         {
             notices.Add("Hidden legacy EnableDoh setting detected; preserved in migration report for DNS configuration.");
         }
 
-        int settingsCount = 4 + (legacy.EnableDoh ? 1 : 0);
+        int settingsCount = 4 + (effectiveConfig.EnableDoh ? 1 : 0);
 
-        List<LegacyTrafficRule> sourceRules = legacy.CurrentMode == 0
-            ? (legacy.BlackListRules ?? new List<LegacyTrafficRule>())
-            : (legacy.WhiteListRules ?? new List<LegacyTrafficRule>());
+        List<LegacyTrafficRule> sourceRules = effectiveConfig.CurrentMode == 0
+            ? (effectiveConfig.BlackListRules ?? new List<LegacyTrafficRule>())
+            : (effectiveConfig.WhiteListRules ?? new List<LegacyTrafficRule>());
+
+        string? defaultProxyId = !string.IsNullOrWhiteSpace(effectiveConfig.DefaultProxyProfileId)
+            ? effectiveConfig.DefaultProxyProfileId
+            : effectiveConfig.BlackListSelectedProxyId;
 
         var migratedRules = new List<PolicyRule>();
+        var seenRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int ruleCounter = 0;
 
         foreach (LegacyTrafficRule r in sourceRules)
@@ -190,9 +255,10 @@ public static class ProxyControlMigrator
             };
 
             string? resolvedProxyId = action == RouteAction.Proxy
-                ? (string.IsNullOrWhiteSpace(r.ProxyId) ? legacy.BlackListSelectedProxyId : r.ProxyId)
+                ? (string.IsNullOrWhiteSpace(r.ProxyId) ? defaultProxyId : r.ProxyId)
                 : null;
 
+            TrafficDirection direction = ParseLegacyBlockDirection(r.BlockDirection);
             IReadOnlyList<string> apps = (r.TargetApps is { Count: > 0 }) ? r.TargetApps : new[] { "*" };
             IReadOnlyList<string> hosts = (r.TargetHosts is { Count: > 0 }) ? r.TargetHosts : new[] { "*" };
 
@@ -208,6 +274,11 @@ public static class ProxyControlMigrator
                         ? $"legacy-rule-{ruleCounter}"
                         : $"{r.Id}-{ruleCounter}";
 
+                    if (!seenRuleIds.Add(ruleId))
+                    {
+                        continue;
+                    }
+
                     migratedRules.Add(new PolicyRule(
                         RuleId: ruleId,
                         ScopeKind: isGlobalApp ? RuleScopeKind.Global : RuleScopeKind.App,
@@ -217,9 +288,33 @@ public static class ProxyControlMigrator
                         Decision: new RouteDecision(action, resolvedProxyId),
                         IsEnabled: r.IsEnabled,
                         Notes: r.GroupName,
-                        Direction: TrafficDirection.Both));
+                        Direction: direction));
                 }
             }
+        }
+
+        foreach (LegacySavedFirewallRule saved in effectiveConfig.FirewallRules ?? Enumerable.Empty<LegacySavedFirewallRule>())
+        {
+            if (string.IsNullOrWhiteSpace(saved.RuleId) || !seenRuleIds.Add(saved.RuleId!))
+            {
+                continue;
+            }
+
+            var scopeKind = Enum.TryParse<RuleScopeKind>(saved.ScopeKind, true, out var sk) ? sk : RuleScopeKind.App;
+            var matchKind = Enum.TryParse<DestinationMatchKind>(saved.MatchKind, true, out var mk) ? mk : DestinationMatchKind.ExactDomain;
+            var routeAction = Enum.TryParse<RouteAction>(saved.Action, true, out var ra) ? ra : RouteAction.Direct;
+            var direction = Enum.TryParse<TrafficDirection>(saved.Direction, true, out var dir) ? dir : TrafficDirection.Both;
+
+            migratedRules.Add(new PolicyRule(
+                RuleId: saved.RuleId!,
+                ScopeKind: scopeKind,
+                ScopeId: saved.ScopeId,
+                MatchKind: matchKind,
+                DestinationPattern: string.IsNullOrWhiteSpace(saved.DestinationPattern) ? "*" : saved.DestinationPattern.Trim(),
+                Decision: new RouteDecision(routeAction, saved.ProxyId, saved.LanOnly),
+                IsEnabled: saved.IsEnabled,
+                Notes: saved.Notes,
+                Direction: direction));
         }
 
         // Detect Order-based conflicts where old ProxyControl picked the first rule by list order
@@ -246,8 +341,8 @@ public static class ProxyControlMigrator
                 ConflictingRuleIds: items.Select(i => i.RuleId).ToArray()));
         }
 
-        RouteDecision? globalDefault = legacy.CurrentMode == 0 && !string.IsNullOrWhiteSpace(legacy.BlackListSelectedProxyId)
-            ? new RouteDecision(RouteAction.Proxy, legacy.BlackListSelectedProxyId)
+        RouteDecision? globalDefault = effectiveConfig.CurrentMode == 0 && !string.IsNullOrWhiteSpace(defaultProxyId)
+            ? new RouteDecision(RouteAction.Proxy, defaultProxyId)
             : null;
 
         var policy = new PolicyDocument(
@@ -262,7 +357,9 @@ public static class ProxyControlMigrator
             Apps: Array.Empty<AppPolicyEntry>(),
             Rules: migratedRules,
             BlockOverlays: Array.Empty<BlockOverlayEntry>(),
-            ManualConflictWinners: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+            ManualConflictWinners: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            ListMode: effectiveConfig.CurrentMode == 1 ? PolicyListMode.WhiteList : PolicyListMode.BlackList,
+            DefaultProxyProfileId: defaultProxyId);
 
         return new MigrationDryRunReport(
             SourceFileUsed: sourceUsed,
@@ -352,11 +449,112 @@ public static class ProxyControlMigrator
         }
     }
 
-    private static TransportMode ResolveTransportMode(LegacySettingsFile legacy, List<string> notices)
+    private static LegacyConfigSection ResolveEffectiveConfig(LegacySettingsFile legacy)
     {
-        if (legacy.RoutingMode.HasValue)
+        if (legacy.Config != null)
         {
-            return legacy.RoutingMode.Value switch
+            return new LegacyConfigSection
+            {
+                BlackListRules = legacy.Config.BlackListRules ?? legacy.BlackListRules,
+                WhiteListRules = legacy.Config.WhiteListRules ?? legacy.WhiteListRules,
+                FirewallRules = legacy.Config.FirewallRules ?? legacy.FirewallRules,
+                CurrentMode = legacy.Config.CurrentMode,
+                BlackListSelectedProxyId = legacy.Config.BlackListSelectedProxyId ?? legacy.BlackListSelectedProxyId,
+                DefaultProxyProfileId = legacy.Config.DefaultProxyProfileId ?? legacy.DefaultProxyProfileId,
+                TunProxyId = legacy.Config.TunProxyId ?? legacy.TunProxyId,
+                RoutingMode = legacy.Config.RoutingMode ?? legacy.RoutingMode,
+                IsTunMode = legacy.Config.IsTunMode || legacy.IsTunMode,
+                IsSystemProxyEnabled = legacy.Config.IsSystemProxyEnabled || legacy.IsSystemProxyEnabled,
+                DisableIpv6Dns = legacy.Config.DisableIpv6Dns || legacy.DisableIpv6Dns,
+                IsWebRtcBlockingEnabled = legacy.Config.IsWebRtcBlockingEnabled,
+                EnableDoh = legacy.Config.EnableDoh || legacy.EnableDoh,
+                DohEndpoint = legacy.Config.DohEndpoint ?? legacy.DohEndpoint
+            };
+        }
+
+        LegacyAppProfile? activeProfile = ResolveActiveProfile(legacy);
+        bool hasTopLevelRules = (legacy.BlackListRules is { Count: > 0 }) || (legacy.WhiteListRules is { Count: > 0 });
+        return new LegacyConfigSection
+        {
+            BlackListRules = hasTopLevelRules ? legacy.BlackListRules : activeProfile?.BlackListRules,
+            WhiteListRules = hasTopLevelRules ? legacy.WhiteListRules : activeProfile?.WhiteListRules,
+            FirewallRules = legacy.FirewallRules,
+            CurrentMode = hasTopLevelRules || activeProfile == null ? legacy.CurrentMode : activeProfile.CurrentMode,
+            BlackListSelectedProxyId = legacy.BlackListSelectedProxyId ?? activeProfile?.BlackListSelectedProxyId,
+            DefaultProxyProfileId = legacy.DefaultProxyProfileId ?? activeProfile?.DefaultProxyProfileId,
+            TunProxyId = legacy.TunProxyId ?? activeProfile?.TunProxyId,
+            RoutingMode = legacy.RoutingMode ?? activeProfile?.RoutingMode,
+            IsTunMode = legacy.IsTunMode,
+            IsSystemProxyEnabled = legacy.IsSystemProxyEnabled,
+            DisableIpv6Dns = legacy.DisableIpv6Dns,
+            IsWebRtcBlockingEnabled = legacy.IsWebRtcBlockingEnabled,
+            EnableDoh = legacy.EnableDoh,
+            DohEndpoint = legacy.DohEndpoint
+        };
+    }
+
+    private static List<LegacyProxyItem> ResolveSourceProxies(LegacySettingsFile legacy)
+    {
+        if (legacy.Proxies is { Count: > 0 })
+        {
+            return legacy.Proxies;
+        }
+
+        return ResolveActiveProfile(legacy)?.Proxies ?? new List<LegacyProxyItem>();
+    }
+
+    private static LegacyAppProfile? ResolveActiveProfile(LegacySettingsFile legacy)
+    {
+        if (legacy.Profiles == null || legacy.Profiles.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(legacy.ActiveProfileId))
+        {
+            LegacyAppProfile? matched = legacy.Profiles.FirstOrDefault(p =>
+                string.Equals(p.Id, legacy.ActiveProfileId, StringComparison.OrdinalIgnoreCase));
+            if (matched != null)
+            {
+                return matched;
+            }
+        }
+
+        return legacy.Profiles[0];
+    }
+
+    private static TrafficDirection ParseLegacyBlockDirection(JsonElement? element)
+    {
+        if (!element.HasValue)
+        {
+            return TrafficDirection.Both;
+        }
+
+        JsonElement value = element.Value;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int num))
+        {
+            return num switch
+            {
+                1 => TrafficDirection.Inbound,
+                2 => TrafficDirection.Outbound,
+                _ => TrafficDirection.Both
+            };
+        }
+
+        if (value.ValueKind == JsonValueKind.String &&
+            Enum.TryParse<TrafficDirection>(value.GetString(), ignoreCase: true, out TrafficDirection parsed))
+        {
+            return parsed;
+        }
+
+        return TrafficDirection.Both;
+    }
+
+    private static TransportMode ResolveTransportMode(LegacyConfigSection config, List<string> notices)
+    {
+        if (config.RoutingMode.HasValue)
+        {
+            return config.RoutingMode.Value switch
             {
                 1 => TransportMode.TunOnly,
                 2 => TransportMode.Mixed,
@@ -365,8 +563,8 @@ public static class ProxyControlMigrator
         }
 
         notices.Add("Legacy boolean IsTunMode/IsSystemProxyEnabled migrated to TransportMode.");
-        if (legacy.IsTunMode && legacy.IsSystemProxyEnabled) return TransportMode.Mixed;
-        if (legacy.IsTunMode) return TransportMode.TunOnly;
+        if (config.IsTunMode && config.IsSystemProxyEnabled) return TransportMode.Mixed;
+        if (config.IsTunMode) return TransportMode.TunOnly;
         return TransportMode.ProxyOnly;
     }
 

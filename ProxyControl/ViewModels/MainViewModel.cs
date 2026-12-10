@@ -6955,7 +6955,7 @@ namespace ProxyControl.ViewModels
                 _suppressSave = true;
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
-                _config = d.Config ?? new AppConfig();
+                _config = NormalizeLoadedConfig(d.Config);
                 NormalizeRoutingMode();
                 IsAutoStart = d.IsAutoStart;
                 CheckUpdateOnStartup = d.CheckUpdateOnStartup;
@@ -7004,6 +7004,17 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private static AppConfig NormalizeLoadedConfig(AppConfig? config)
+        {
+            AppConfig normalized = config ?? new AppConfig();
+            normalized.BlackListRules ??= new List<TrafficRule>();
+            normalized.WhiteListRules ??= new List<TrafficRule>();
+            normalized.FirewallRules ??= new List<SavedFirewallRule>();
+            normalized.Presets ??= new List<RulePreset>();
+            normalized.HiddenFeedProcesses ??= new List<string>();
+            return normalized;
+        }
+
         private void LoadSettings(bool skipFirstRunPopup = false)
         {
             _suppressSave = true;
@@ -7015,7 +7026,7 @@ namespace ProxyControl.ViewModels
                 isFirstRunForNewVersion = string.IsNullOrEmpty(d.LastSeenVersion) || d.LastSeenVersion != CurrentVersion;
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
-                _config = d.Config ?? new AppConfig();
+                _config = NormalizeLoadedConfig(d.Config);
                 NormalizeRoutingMode();
                 IsAutoStart = _settingsService.IsAutoStartEnabled();
                 CheckUpdateOnStartup = d.CheckUpdateOnStartup;
