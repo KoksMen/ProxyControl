@@ -6,29 +6,15 @@ using ProxyControl.Policy;
 
 namespace ProxyControl.Migrations;
 
-public sealed class LegacySettingsFile
+public sealed class LegacySettingsFile : LegacyConfigSection
 {
     public List<LegacyProxyItem>? Proxies { get; set; }
     public LegacyConfigSection? Config { get; set; }
     public List<LegacyAppProfile>? Profiles { get; set; }
     public string? ActiveProfileId { get; set; }
-    public List<LegacyTrafficRule>? BlackListRules { get; set; }
-    public List<LegacyTrafficRule>? WhiteListRules { get; set; }
-    public List<LegacySavedFirewallRule>? FirewallRules { get; set; }
-    public int CurrentMode { get; set; } // 0 = BlackList, 1 = WhiteList
-    public string? BlackListSelectedProxyId { get; set; }
-    public string? DefaultProxyProfileId { get; set; }
-    public string? TunProxyId { get; set; }
-    public int? RoutingMode { get; set; } // 0 = SystemProxy, 1 = Tun, 2 = Mixed
-    public bool IsTunMode { get; set; }
-    public bool IsSystemProxyEnabled { get; set; }
-    public bool DisableIpv6Dns { get; set; }
-    public bool IsWebRtcBlockingEnabled { get; set; } = true;
-    public bool EnableDoh { get; set; }
-    public string? DohEndpoint { get; set; }
 }
 
-public sealed class LegacyConfigSection
+public class LegacyConfigSection
 {
     public List<LegacyTrafficRule>? BlackListRules { get; set; }
     public List<LegacyTrafficRule>? WhiteListRules { get; set; }
@@ -230,6 +216,19 @@ public static class ProxyControlMigrator
             ? (effectiveConfig.BlackListRules ?? new List<LegacyTrafficRule>())
             : (effectiveConfig.WhiteListRules ?? new List<LegacyTrafficRule>());
 
+        List<LegacyTrafficRule> inactiveRules = effectiveConfig.CurrentMode == 0
+            ? (effectiveConfig.WhiteListRules ?? new List<LegacyTrafficRule>())
+            : (effectiveConfig.BlackListRules ?? new List<LegacyTrafficRule>());
+        if (inactiveRules.Count > 0)
+        {
+            notices.Add($"Legacy file contains {inactiveRules.Count} inactive {(effectiveConfig.CurrentMode == 0 ? "WhiteList" : "BlackList")} rule(s) not merged into active policy.");
+        }
+
+        if (legacy.Profiles is { Count: > 0 })
+        {
+            notices.Add($"Legacy file contains {legacy.Profiles.Count} saved UI profile snapshot(s) preserved in settings.json.");
+        }
+
         string? defaultProxyId = !string.IsNullOrWhiteSpace(effectiveConfig.DefaultProxyProfileId)
             ? effectiveConfig.DefaultProxyProfileId
             : effectiveConfig.BlackListSelectedProxyId;
@@ -305,13 +304,23 @@ public static class ProxyControlMigrator
             var routeAction = Enum.TryParse<RouteAction>(saved.Action, true, out var ra) ? ra : RouteAction.Direct;
             var direction = Enum.TryParse<TrafficDirection>(saved.Direction, true, out var dir) ? dir : TrafficDirection.Both;
 
+            // Spec §12.2: LanOnly always routes Direct (never via remote Proxy).
+            if (saved.LanOnly && routeAction == RouteAction.Proxy)
+            {
+                routeAction = RouteAction.Direct;
+            }
+
+            string? resolvedFwProxyId = routeAction == RouteAction.Proxy
+                ? (string.IsNullOrWhiteSpace(saved.ProxyId) ? defaultProxyId : saved.ProxyId)
+                : null;
+
             migratedRules.Add(new PolicyRule(
                 RuleId: saved.RuleId!,
                 ScopeKind: scopeKind,
                 ScopeId: saved.ScopeId,
                 MatchKind: matchKind,
                 DestinationPattern: string.IsNullOrWhiteSpace(saved.DestinationPattern) ? "*" : saved.DestinationPattern.Trim(),
-                Decision: new RouteDecision(routeAction, saved.ProxyId, saved.LanOnly),
+                Decision: new RouteDecision(routeAction, resolvedFwProxyId, saved.LanOnly),
                 IsEnabled: saved.IsEnabled,
                 Notes: saved.Notes,
                 Direction: direction));

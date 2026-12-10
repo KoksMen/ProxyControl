@@ -74,14 +74,7 @@ public sealed class MigrationTests
         }
         finally
         {
-            if (Directory.Exists(tempRoot))
-            {
-                foreach (string f in Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories))
-                {
-                    File.SetAttributes(f, FileAttributes.Normal);
-                }
-                Directory.Delete(tempRoot, recursive: true);
-            }
+            CleanupTempRoot(tempRoot);
         }
     }
 
@@ -105,14 +98,7 @@ public sealed class MigrationTests
         }
         finally
         {
-            if (Directory.Exists(tempRoot))
-            {
-                foreach (string f in Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories))
-                {
-                    File.SetAttributes(f, FileAttributes.Normal);
-                }
-                Directory.Delete(tempRoot, recursive: true);
-            }
+            CleanupTempRoot(tempRoot);
         }
     }
 
@@ -155,7 +141,8 @@ public sealed class MigrationTests
                         "ScopeId": "C:\\Apps\\nas-sync.exe",
                         "MatchKind": "Any",
                         "DestinationPattern": "*",
-                        "Action": "Direct",
+                        "Action": "Proxy",
+                        "ProxyId": "p-main",
                         "LanOnly": true,
                         "IsEnabled": true,
                         "Notes": "Legacy LAN rule without Direction"
@@ -175,10 +162,13 @@ public sealed class MigrationTests
             Assert.Equal("p-main", report.ProposedPolicy.DefaultProxyProfileId);
             Assert.Contains(report.ProposedPolicy.Profiles, p => p.ProfileId == "p-main" && p.IsPinned && p.SubscriptionId == "sub-1");
             Assert.Contains(report.ProposedPolicy.Profiles, p => p.ProfileId == "p-http" && p.Protocol == ProfileProtocol.Http);
+            Assert.Contains(report.NoticesAndUnsupportedFields, n => n.Contains("WhiteList", StringComparison.OrdinalIgnoreCase));
             Assert.All(report.ProposedPolicy.Rules, r => Assert.Equal(TrafficDirection.Both, r.Direction));
 
             PolicyRule fwRule = Assert.Single(report.ProposedPolicy.Rules, r => r.RuleId == "fw-legacy-lan");
             Assert.True(fwRule.Decision.LanOnly);
+            Assert.Equal(RouteAction.Direct, fwRule.Decision.Action);
+            Assert.Null(fwRule.Decision.ProfileId);
             Assert.Equal(TrafficDirection.Both, fwRule.Direction);
 
             PolicyDocument committed = ProxyControlMigrator.CommitPolicyAtomically(report, targetPolicyPath);
@@ -187,14 +177,7 @@ public sealed class MigrationTests
         }
         finally
         {
-            if (Directory.Exists(tempRoot))
-            {
-                foreach (string f in Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories))
-                {
-                    File.SetAttributes(f, FileAttributes.Normal);
-                }
-                Directory.Delete(tempRoot, recursive: true);
-            }
+            CleanupTempRoot(tempRoot);
         }
     }
 
@@ -334,15 +317,18 @@ public sealed class MigrationTests
         }
         finally
         {
-            if (Directory.Exists(tempRoot))
-            {
-                foreach (string f in Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories))
-                {
-                    File.SetAttributes(f, FileAttributes.Normal);
-                }
-                Directory.Delete(tempRoot, recursive: true);
-            }
+            CleanupTempRoot(tempRoot);
         }
+    }
+
+    private static void CleanupTempRoot(string tempRoot)
+    {
+        if (!Directory.Exists(tempRoot)) return;
+        foreach (string f in Directory.GetFiles(tempRoot, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(f, FileAttributes.Normal);
+        }
+        Directory.Delete(tempRoot, recursive: true);
     }
 
     private sealed class FakeLifecycleOps : ILifecycleSystemOperations

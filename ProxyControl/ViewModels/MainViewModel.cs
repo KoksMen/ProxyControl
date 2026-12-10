@@ -6955,7 +6955,7 @@ namespace ProxyControl.ViewModels
                 _suppressSave = true;
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
-                _config = NormalizeLoadedConfig(d.Config);
+                _config = AppConfig.Normalize(d.Config);
                 NormalizeRoutingMode();
                 IsAutoStart = d.IsAutoStart;
                 CheckUpdateOnStartup = d.CheckUpdateOnStartup;
@@ -6968,6 +6968,7 @@ namespace ProxyControl.ViewModels
                 LoadProfilesFromSettings(d);
                 OnPropertyChanged(nameof(SelectedBlackListMainProxy));
                 ReloadRulesForCurrentMode();
+                SyncMonitorAntiFloodSettingsFromConfig();
                 _suppressSave = false;
                 RequestSaveSettings();
                 ShowMessage(
@@ -7004,15 +7005,22 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private static AppConfig NormalizeLoadedConfig(AppConfig? config)
+        private void SyncMonitorAntiFloodSettingsFromConfig()
         {
-            AppConfig normalized = config ?? new AppConfig();
-            normalized.BlackListRules ??= new List<TrafficRule>();
-            normalized.WhiteListRules ??= new List<TrafficRule>();
-            normalized.FirewallRules ??= new List<SavedFirewallRule>();
-            normalized.Presets ??= new List<RulePreset>();
-            normalized.HiddenFeedProcesses ??= new List<string>();
-            return normalized;
+            FirewallMonitorVm.SetHideDuplicatesFromHost(_config.HideDuplicates);
+            OnPropertyChanged(nameof(HideDuplicates));
+            _hiddenProcessSet.Clear();
+            if (_config.HiddenFeedProcesses != null)
+            {
+                foreach (var p in _config.HiddenFeedProcesses)
+                {
+                    if (!string.IsNullOrWhiteSpace(p))
+                    {
+                        _hiddenProcessSet.Add(p.Trim());
+                    }
+                }
+            }
+            ApplyHiddenProcessesUpdate(syncToMonitor: true, saveSettings: false);
         }
 
         private void LoadSettings(bool skipFirstRunPopup = false)
@@ -7026,7 +7034,7 @@ namespace ProxyControl.ViewModels
                 isFirstRunForNewVersion = string.IsNullOrEmpty(d.LastSeenVersion) || d.LastSeenVersion != CurrentVersion;
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
-                _config = NormalizeLoadedConfig(d.Config);
+                _config = AppConfig.Normalize(d.Config);
                 NormalizeRoutingMode();
                 IsAutoStart = _settingsService.IsAutoStartEnabled();
                 CheckUpdateOnStartup = d.CheckUpdateOnStartup;
@@ -7060,20 +7068,7 @@ namespace ProxyControl.ViewModels
                 QueueDohTransportStatusRefresh(0);
                 OnPropertyChanged(nameof(DohSaveStatus));
                 OnPropertyChanged(nameof(UseAdvancedLogFilters));
-                FirewallMonitorVm.SetHideDuplicatesFromHost(_config.HideDuplicates);
-                OnPropertyChanged(nameof(HideDuplicates));
-                _hiddenProcessSet.Clear();
-                if (_config.HiddenFeedProcesses != null)
-                {
-                    foreach (var p in _config.HiddenFeedProcesses)
-                    {
-                        if (!string.IsNullOrWhiteSpace(p))
-                        {
-                            _hiddenProcessSet.Add(p.Trim());
-                        }
-                    }
-                }
-                ApplyHiddenProcessesUpdate(syncToMonitor: true, saveSettings: false);
+                SyncMonitorAntiFloodSettingsFromConfig();
 
                 // Restore state without starting services from inside loading.
                 OnPropertyChanged(nameof(IsTunMode));

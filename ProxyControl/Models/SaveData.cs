@@ -89,6 +89,17 @@ namespace ProxyControl.Models
         public List<SavedFirewallRule> FirewallRules { get; set; } = new List<SavedFirewallRule>();
 
         public List<RulePreset> Presets { get; set; } = new List<RulePreset>();
+
+        public static AppConfig Normalize(AppConfig? config)
+        {
+            AppConfig normalized = config ?? new AppConfig();
+            normalized.BlackListRules ??= new List<TrafficRule>();
+            normalized.WhiteListRules ??= new List<TrafficRule>();
+            normalized.FirewallRules ??= new List<SavedFirewallRule>();
+            normalized.Presets ??= new List<RulePreset>();
+            normalized.HiddenFeedProcesses ??= new List<string>();
+            return normalized;
+        }
     }
 
     public class SavedFirewallRule
