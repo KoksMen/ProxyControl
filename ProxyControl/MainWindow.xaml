@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="clr-namespace:ProxyControl.Helpers"
     xmlns:local="clr-namespace:ProxyControl"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="clr-namespace:ProxyControl.Models"
@@ -1067,6 +1068,22 @@
             </Setter>
         </Style>
 
+        <Style x:Key="VirtualizedCardListBoxItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="ColumnGridSplitterStyle" TargetType="GridSplitter">
             <Setter Property="Width" Value="8" />
             <Setter Property="HorizontalAlignment" Value="Center" />
@@ -1638,7 +1655,11 @@
                         Foreground="White"
                         ItemsSource="{Binding Proxies}"
                         SelectedItem="{Binding SelectedProxy}"
+                        ScrollViewer.CanContentScroll="True"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        VirtualizingPanel.IsVirtualizing="True"
+                        VirtualizingPanel.VirtualizationMode="Recycling"
+                        VirtualizingPanel.ScrollUnit="Pixel"
                         Visibility="{Binding IsProxyPanelExpanded, Converter={StaticResource BoolToVis}}">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
@@ -2262,6 +2283,7 @@
 
                 <TabControl
                     Grid.Row="2"
+                    helpers:TabContentCache.IsCached="True"
                     Background="Transparent"
                     BorderThickness="0"
                     SelectedValue="{Binding CurrentView}"
@@ -2793,6 +2815,7 @@
                             <!--  Rule Navigation: v3.5.0 3-panel view + NEXT Groups/LAN-only/Conflicts/Simulator  -->
                             <TabControl
                                 Grid.Row="2"
+                                helpers:TabContentCache.IsCached="True"
                                 Background="Transparent"
                                 BorderThickness="0">
                                 <TabItem Header="📋 Правила и расписания (v3.5.0)">
@@ -2826,14 +2849,21 @@
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
                                             Text="📁 Groups" />
-                                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                            <ItemsControl ItemsSource="{Binding RuleGroups}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <VirtualizingStackPanel />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
+                                        <ListBox
+                                            Grid.Row="1"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            HorizontalContentAlignment="Stretch"
+                                            Focusable="False"
+                                            ItemsSource="{Binding RuleGroups}"
+                                            ItemContainerStyle="{StaticResource VirtualizedCardListBoxItemStyle}"
+                                            ScrollViewer.CanContentScroll="True"
+                                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                            ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                            VirtualizingPanel.IsVirtualizing="True"
+                                            VirtualizingPanel.VirtualizationMode="Recycling"
+                                            VirtualizingPanel.ScrollUnit="Pixel">
+                                                <ListBox.ItemTemplate>
                                                     <DataTemplate>
                                                         <Border
                                                             Margin="0,0,0,6"
@@ -2958,9 +2988,8 @@
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </ScrollViewer>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
                                         <Grid Grid.Row="2" Margin="0,8,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -3022,9 +3051,20 @@
 
                                         </StackPanel>
                                         <Grid Grid.Row="1">
-                                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                                <ItemsControl ItemsSource="{Binding SelectedGroupApps}">
-                                                <ItemsControl.ItemTemplate>
+                                            <ListBox
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                HorizontalContentAlignment="Stretch"
+                                                Focusable="False"
+                                                ItemsSource="{Binding SelectedGroupApps}"
+                                                ItemContainerStyle="{StaticResource VirtualizedCardListBoxItemStyle}"
+                                                ScrollViewer.CanContentScroll="True"
+                                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                VirtualizingPanel.IsVirtualizing="True"
+                                                VirtualizingPanel.VirtualizationMode="Recycling"
+                                                VirtualizingPanel.ScrollUnit="Pixel">
+                                                <ListBox.ItemTemplate>
                                                     <DataTemplate>
                                                         <Border
                                                             Margin="0,0,0,6"
@@ -3155,9 +3195,8 @@
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </ScrollViewer>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
                                         <Border
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
@@ -3246,17 +3285,20 @@
 
                                         </StackPanel>
                                         <Grid Grid.Row="1">
-                                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                                <ItemsControl
+                                            <ListBox
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                HorizontalContentAlignment="Stretch"
+                                                Focusable="False"
                                                 ItemsSource="{Binding SelectedGroupRules}"
+                                                ItemContainerStyle="{StaticResource VirtualizedCardListBoxItemStyle}"
+                                                ScrollViewer.CanContentScroll="True"
+                                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                 VirtualizingPanel.IsVirtualizing="True"
-                                                VirtualizingPanel.VirtualizationMode="Recycling">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <VirtualizingStackPanel />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
+                                                VirtualizingPanel.VirtualizationMode="Recycling"
+                                                VirtualizingPanel.ScrollUnit="Pixel">
+                                                <ListBox.ItemTemplate>
                                                     <DataTemplate>
                                                         <Border
                                                             Margin="0,0,0,6"
@@ -3439,9 +3481,8 @@
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </ScrollViewer>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
                                         <Border
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"

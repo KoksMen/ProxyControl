@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -6,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
+using ProxyControl.Helpers;
 
 namespace ProxyControl.ViewModels;
 
@@ -342,9 +344,18 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
 public sealed class FirewallMonitorViewModel : RulesObservableObject
 {
     private const int MaxEvents = 1000;
+    private const int MaxPendingQueuedEvents = 10000;
     private readonly IFirewallMonitorRuleApplier _ruleApplier;
     private readonly List<FirewallMonitorEvent> _allEvents = new();
     private readonly HashSet<string> _seenOsConnectionKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentQueue<FirewallMonitorEvent> _pendingEvents = new();
+    private int _pendingEventCount;
+    private readonly ConcurrentQueue<IReadOnlyList<FirewallMonitorEvent>> _pendingOsConnectionsBatches = new();
+    private IReadOnlyList<FirewallMonitorEvent>? _pendingWfpSnapshot;
+    private volatile bool _isUiUpdatesPaused;
+    private bool _hasPendingFilterRefresh;
+    private readonly BatchObservableCollection<FirewallMonitorEvent> _filteredEvents = new();
+    private readonly BatchObservableCollection<ActiveRuleItem> _activeRules = new();
 
     private bool _blockedOnly;
     private bool _activeOnly;
@@ -440,43 +451,45 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         });
     }
 
-    public ObservableCollection<FirewallMonitorEvent> FilteredEvents { get; } = new();
-    public ObservableCollection<ActiveRuleItem> ActiveRules { get; } = new();
+    public ObservableCollection<FirewallMonitorEvent> FilteredEvents => _filteredEvents;
+    public ObservableCollection<ActiveRuleItem> ActiveRules => _activeRules;
+    public bool IsUiUpdatesPaused => _isUiUpdatesPaused;
+    internal int FilterRecalculationCount { get; private set; }
 
     public bool BlockedOnly
     {
         get => _blockedOnly;
-        set { if (SetProperty(ref _blockedOnly, value)) RefreshFilter(); }
+        set { if (SetProperty(ref _blockedOnly, value)) RefreshFilterOrDefer(); }
     }
 
     public bool ActiveOnly
     {
         get => _activeOnly;
-        set { if (SetProperty(ref _activeOnly, value)) RefreshFilter(); }
+        set { if (SetProperty(ref _activeOnly, value)) RefreshFilterOrDefer(); }
     }
 
     public bool ProxyOnly
     {
         get => _proxyOnly;
-        set { if (SetProperty(ref _proxyOnly, value)) RefreshFilter(); }
+        set { if (SetProperty(ref _proxyOnly, value)) RefreshFilterOrDefer(); }
     }
 
     public bool TunOnly
     {
         get => _tunOnly;
-        set { if (SetProperty(ref _tunOnly, value)) RefreshFilter(); }
+        set { if (SetProperty(ref _tunOnly, value)) RefreshFilterOrDefer(); }
     }
 
     public bool WfpOnly
     {
         get => _wfpOnly;
-        set { if (SetProperty(ref _wfpOnly, value)) RefreshFilter(); }
+        set { if (SetProperty(ref _wfpOnly, value)) RefreshFilterOrDefer(); }
     }
 
     public string SearchText
     {
         get => _searchText;
-        set { if (SetProperty(ref _searchText, value ?? string.Empty)) RefreshFilter(); }
+        set { if (SetProperty(ref _searchText, value ?? string.Empty)) RefreshFilterOrDefer(); }
     }
 
     public bool IsFirewallServiceRunning
@@ -656,6 +669,114 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         FirewallServiceStatusText = statusText ?? string.Empty;
     }
 
+    public void EnqueueEvent(FirewallMonitorEvent evt)
+    {
+        if (evt == null) return;
+        _pendingEvents.Enqueue(evt);
+        int count = Interlocked.Increment(ref _pendingEventCount);
+        while (count > MaxPendingQueuedEvents && _pendingEvents.TryDequeue(out _))
+        {
+            count = Interlocked.Decrement(ref _pendingEventCount);
+        }
+    }
+
+    public void EnqueueEvents(IEnumerable<FirewallMonitorEvent> events)
+    {
+        if (events == null) return;
+        foreach (var evt in events)
+        {
+            EnqueueEvent(evt);
+        }
+    }
+
+    public void EnqueueNewOsConnections(IEnumerable<FirewallMonitorEvent> osConnections)
+    {
+        if (osConnections == null) return;
+        var batch = osConnections.Where(e => e != null).ToList();
+        if (batch.Count > 0)
+        {
+            _pendingOsConnectionsBatches.Enqueue(batch);
+        }
+    }
+
+    public void EnqueueWfpEventsSnapshot(IEnumerable<FirewallMonitorEvent> wfpEvents)
+    {
+        var snapshot = wfpEvents?.Where(e => e != null).ToList() ?? new List<FirewallMonitorEvent>();
+        Interlocked.Exchange(ref _pendingWfpSnapshot, snapshot);
+    }
+
+    public void SetUiUpdatesPaused(bool isPaused)
+    {
+        if (_isUiUpdatesPaused == isPaused) return;
+        _isUiUpdatesPaused = isPaused;
+        if (!isPaused)
+        {
+            FlushPendingEvents();
+            if (_hasPendingFilterRefresh)
+            {
+                _hasPendingFilterRefresh = false;
+                RefreshFilter();
+            }
+        }
+    }
+
+    public int FlushPendingEvents()
+    {
+        int processed = 0;
+        bool changed = false;
+        bool addedStreamEvents = false;
+
+        while (_pendingEvents.TryDequeue(out var evt))
+        {
+            Interlocked.Decrement(ref _pendingEventCount);
+            _allEvents.Add(evt);
+            processed++;
+            changed = true;
+            addedStreamEvents = true;
+        }
+
+        while (_pendingOsConnectionsBatches.TryDequeue(out var osBatch))
+        {
+            foreach (var evt in osBatch)
+            {
+                var key = $"{evt.ProcessName}|{evt.Destination}|{evt.Port}";
+                if (_seenOsConnectionKeys.Add(key))
+                {
+                    _allEvents.Add(evt);
+                    changed = true;
+                    addedStreamEvents = true;
+                }
+                processed++;
+            }
+        }
+
+        if (addedStreamEvents && _allEvents.Count > MaxEvents)
+        {
+            _allEvents.RemoveRange(0, _allEvents.Count - MaxEvents);
+        }
+
+        var wfpSnapshot = Interlocked.Exchange(ref _pendingWfpSnapshot, null);
+        if (wfpSnapshot != null)
+        {
+            _allEvents.RemoveAll(e => e.Transport == MonitorTransport.Wfp && !e.IsActiveConnection);
+            _allEvents.AddRange(wfpSnapshot);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            _hasPendingFilterRefresh = true;
+        }
+
+        if (!_isUiUpdatesPaused && _hasPendingFilterRefresh)
+        {
+            _hasPendingFilterRefresh = false;
+            RefreshFilter();
+        }
+
+        return processed;
+    }
+
     public void IngestEvent(FirewallMonitorEvent evt)
     {
         if (evt == null) return;
@@ -664,7 +785,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         {
             _allEvents.RemoveAt(0);
         }
-        RefreshFilter();
+        RefreshFilterOrDefer();
     }
 
     public void IngestNewOsConnections(IEnumerable<FirewallMonitorEvent> osConnections)
@@ -681,14 +802,14 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             }
         }
 
-        while (_allEvents.Count > MaxEvents)
+        if (_allEvents.Count > MaxEvents)
         {
-            _allEvents.RemoveAt(0);
+            _allEvents.RemoveRange(0, _allEvents.Count - MaxEvents);
         }
 
         if (added)
         {
-            RefreshFilter();
+            RefreshFilterOrDefer();
         }
     }
 
@@ -699,14 +820,32 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         {
             _allEvents.AddRange(wfpEvents);
         }
-        RefreshFilter();
+        RefreshFilterOrDefer();
     }
 
     public void ClearEvents()
     {
+        while (_pendingEvents.TryDequeue(out _))
+        {
+            Interlocked.Decrement(ref _pendingEventCount);
+        }
+        while (_pendingOsConnectionsBatches.TryDequeue(out _)) { }
+        Interlocked.Exchange(ref _pendingWfpSnapshot, null);
         _allEvents.Clear();
         _seenOsConnectionKeys.Clear();
-        FilteredEvents.Clear();
+        _hasPendingFilterRefresh = false;
+        _filteredEvents.Clear();
+    }
+
+    private void RefreshFilterOrDefer()
+    {
+        if (_isUiUpdatesPaused)
+        {
+            _hasPendingFilterRefresh = true;
+            return;
+        }
+        _hasPendingFilterRefresh = false;
+        RefreshFilter();
     }
 
     public async Task ApplyOneClickActionAsync(
@@ -804,11 +943,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
                 || r.Direction.Contains(q, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        ActiveRules.Clear();
-        foreach (var r in filtered)
-        {
-            ActiveRules.Add(r);
-        }
+        _activeRules.ReplaceAll(filtered);
     }
 
     private async void ExecuteDeleteAllFirewallRules()
@@ -862,6 +997,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
 
     private void RefreshFilter()
     {
+        FilterRecalculationCount++;
         var query = _searchText.Trim();
         var filtered = _allEvents
             .Where(e => !_blockedOnly || e.IsBlocked)
@@ -876,11 +1012,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             .OrderByDescending(e => e.TimestampUtc)
             .ToList();
 
-        FilteredEvents.Clear();
-        foreach (var item in filtered)
-        {
-            FilteredEvents.Add(item);
-        }
+        _filteredEvents.ReplaceAll(filtered);
     }
 
     public static string? ResolveProcessPath(string? processName, string? processPath)

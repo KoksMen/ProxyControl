@@ -19,6 +19,7 @@ namespace ProxyControl
     {
         private const string MutexName = "Global\\ProxyManagerApp_Unique_Mutex_ID_v1";
         private Mutex _mutex;
+        internal static System.Threading.Tasks.Task StartupPreCleanTask { get; private set; } = System.Threading.Tasks.Task.CompletedTask;
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -47,19 +48,33 @@ namespace ProxyControl
                 return;
             }
 
-            // Only the owning instance may recover settings left by a crashed run.
-            // A second launch must never reset the active instance's proxy.
-            SystemProxyHelper.RestoreSystemProxy();
-            TunService.StopOrphanedManagedProcesses();
             base.OnStartup(e);
 
-            // Reset DNS only if a previous ProxyControl-managed loopback DNS is still active.
-            if (SystemProxyHelper.IsAdministrator())
+            // Offload heavy pre-startup cleanup (orphaned processes, WinINet/DNS recovery, SafetyNet)
+            // so the main window displays immediately without waiting for external tools/interfaces.
+            StartupPreCleanTask = System.Threading.Tasks.Task.Run(() =>
             {
-                SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
-            }
+                try
+                {
+                    // Only the owning instance may recover settings left by a crashed run.
+                    // A second launch must never reset the active instance's proxy.
+                    SystemProxyHelper.RestoreSystemProxy();
+                    TunService.StopOrphanedManagedProcesses();
 
-            SystemProxyHelper.EnableSafetyNet();
+                    // Reset DNS only if a previous ProxyControl-managed loopback DNS is still active.
+                    if (SystemProxyHelper.IsAdministrator())
+                    {
+                        SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+                    }
+
+                    SystemProxyHelper.EnableSafetyNet();
+                }
+                catch (Exception ex)
+                {
+                    var sanitized = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+                    ProxyControl.Services.AppLoggerService.Instance.Warning("Startup", $"Background startup pre-clean warning: {sanitized}");
+                }
+            });
 
             this.DispatcherUnhandledException += (s, args) =>
             {

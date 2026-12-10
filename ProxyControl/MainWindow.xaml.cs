@@ -93,6 +93,18 @@ namespace ProxyControl
                     });
                 };
             }
+
+            IsVisibleChanged += (_, _) => UpdateUiPauseState();
+            UpdateUiPauseState();
+        }
+
+        private void UpdateUiPauseState()
+        {
+            if (DataContext is MainViewModel vm)
+            {
+                bool shouldPause = !IsVisible || WindowState == WindowState.Minimized;
+                vm.SetUiUpdatesPaused(shouldPause);
+            }
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -234,6 +246,7 @@ namespace ProxyControl
             }
 
             base.OnStateChanged(e);
+            UpdateUiPauseState();
         }
 
         private void PinButton_Click(object sender, RoutedEventArgs e)

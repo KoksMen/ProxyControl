@@ -159,6 +159,10 @@
                                   BorderBrush="{DynamicResource BorderBrush}"
                                   BorderThickness="1"
                                   Padding="4"
+                                  ScrollViewer.CanContentScroll="True"
+                                  VirtualizingPanel.IsVirtualizing="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling"
+                                  VirtualizingPanel.ScrollUnit="Pixel"
                                   ItemContainerStyle="{StaticResource DarkTreeViewItemStyle}"
                                   SelectedItemChanged="GroupTree_SelectedItemChanged">
                             <TreeView.ItemTemplate>
@@ -232,6 +236,10 @@
                                  Foreground="{DynamicResource ForegroundBrush}"
                                  BorderBrush="{DynamicResource BorderBrush}"
                                  BorderThickness="1"
+                                 ScrollViewer.CanContentScroll="True"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 VirtualizingPanel.ScrollUnit="Pixel"
                                  ItemContainerStyle="{StaticResource DarkListBoxItemStyle}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:AppPolicyItemViewModel}">
@@ -286,6 +294,10 @@
                                      Foreground="{DynamicResource ForegroundBrush}"
                                      BorderBrush="{DynamicResource BorderBrush}"
                                      BorderThickness="1"
+                                     ScrollViewer.CanContentScroll="True"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
                                      ItemContainerStyle="{StaticResource DarkListBoxItemStyle}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:PolicyConflictItemViewModel}">

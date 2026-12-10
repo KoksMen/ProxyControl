@@ -87,7 +87,7 @@ namespace ProxyControl.Models
         }
 
         [JsonIgnore]
-        public ObservableCollection<ConnectionHistoryItem> Connections { get; set; } = new ObservableCollection<ConnectionHistoryItem>();
+        public ObservableCollection<ConnectionHistoryItem> Connections { get; set; } = new ProxyControl.Helpers.BatchObservableCollection<ConnectionHistoryItem>();
 
         [JsonIgnore]
         public long BytesDownLastSecond;

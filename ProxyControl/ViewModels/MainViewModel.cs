@@ -64,8 +64,20 @@ namespace ProxyControl.ViewModels
         private bool _isDnsCheckInProgress;
         private readonly ConcurrentQueue<ConnectionLog> _pendingConnectionLogs = new();
         private int _pendingConnectionLogCount;
-        private readonly DispatcherTimer _connectionLogTimer;
+        private readonly DispatcherTimer _uiBatchTimer;
+        private const int DefaultUiBatchIntervalMs = 275;
         private const int MaxPendingConnectionLogs = 10000;
+        private const int MaxVisibleConnectionLogs = 2500;
+        private readonly bool _skipStartupSideEffects;
+        private readonly CancellationTokenSource _startupCts = new();
+        private CancellationTokenSource? _fwPollCts;
+        private CancellationTokenSource? _ruleIconsCts;
+        private volatile bool _isUiUpdatesPaused;
+        private readonly List<ConnectionLog> _pausedLogsBuffer = new();
+        private IReadOnlyList<ConnectionLog>? _pendingWfpLogsSnapshot;
+        private IReadOnlyList<ConnectionLog>? _pendingPausedWfpLogs;
+        private string _lastWfpSnapshotFingerprint = string.Empty;
+        private readonly SemaphoreSlim _siteIconConcurrency = new(4, 4);
         private readonly CancellationTokenSource _connectionIconCts = new();
         private readonly Channel<ConnectionIconRequest> _connectionIconQueue =
             Channel.CreateBounded<ConnectionIconRequest>(new BoundedChannelOptions(256)
@@ -258,7 +270,6 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private CancellationTokenSource? _logsLoadCts;
         private bool _isLogsLoading;
         public bool IsLogsLoading
         {
@@ -271,7 +282,6 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private CancellationTokenSource? _monitorLoadCts;
         private bool _isMonitorLoading;
         public bool IsMonitorLoading
         {
@@ -284,7 +294,7 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        public async Task NavigateToViewAsync(string view)
+        public Task NavigateToViewAsync(string view)
         {
             if (string.Equals(view, "FirewallMonitor", StringComparison.Ordinal))
             {
@@ -292,78 +302,17 @@ namespace ProxyControl.ViewModels
                 _ = FirewallMonitorVm.LoadActiveRulesAsync();
                 _ = PollLiveOsConnectionsAsync();
             }
-            if (_currentView == view) return;
 
-            if (view == "Logs")
-            {
-                _logsLoadCts?.Cancel();
-                var cts = new CancellationTokenSource();
-                _logsLoadCts = cts;
+            if (_currentView == view)
+                return Task.CompletedTask;
 
-                IsLogsLoading = true;
-                await Dispatcher.Yield(DispatcherPriority.Render);
-                if (cts.Token.IsCancellationRequested) return;
-
-                CurrentView = view;
-
-                try
-                {
-                    await Task.Delay(100, cts.Token);
-                    if (cts.Token.IsCancellationRequested) return;
-
-                    await Application.Current.Dispatcher.InvokeAsync(() =>
-                    {
-                        if (cts.Token.IsCancellationRequested) return;
-                        LogsView?.Refresh();
-                    }, DispatcherPriority.Background, cts.Token);
-
-                    await Task.Delay(50, cts.Token);
-                }
-                catch (OperationCanceledException)
-                {
-                }
-                finally
-                {
-                    if (_logsLoadCts == cts)
-                    {
-                        IsLogsLoading = false;
-                    }
-                }
-            }
-            else if (view == "Monitor")
-            {
-                _monitorLoadCts?.Cancel();
-                var cts = new CancellationTokenSource();
-                _monitorLoadCts = cts;
-
-                IsMonitorLoading = true;
-                await Dispatcher.Yield(DispatcherPriority.Render);
-                if (cts.Token.IsCancellationRequested) return;
-
-                CurrentView = view;
-
-                try
-                {
-                    await Task.Delay(120, cts.Token);
-                }
-                catch (OperationCanceledException)
-                {
-                }
-                finally
-                {
-                    if (_monitorLoadCts == cts)
-                    {
-                        IsMonitorLoading = false;
-                    }
-                }
-            }
-            else
-            {
-                CurrentView = view;
-            }
+            IsLogsLoading = false;
+            IsMonitorLoading = false;
+            CurrentView = view;
+            return Task.CompletedTask;
         }
 
-        public async Task LoadLogsAsync() => await NavigateToViewAsync("Logs");
+        public Task LoadLogsAsync() => NavigateToViewAsync("Logs");
 
         private string _currentVersion = "3.5.0";
         public string CurrentVersion
@@ -410,7 +359,9 @@ namespace ProxyControl.ViewModels
 
         public ObservableCollection<ProxyItem> Proxies { get; set; } = new ObservableCollection<ProxyItem>();
         public ObservableCollection<TrafficRule> RulesList { get; set; } = new ObservableCollection<TrafficRule>();
-        public ObservableCollection<ConnectionLog> Logs { get; set; } = new ObservableCollection<ConnectionLog>();
+        public ObservableCollection<ConnectionLog> Logs { get; set; } = new BatchObservableCollection<ConnectionLog>();
+        public int UiBatchIntervalMs => (int)_uiBatchTimer.Interval.TotalMilliseconds;
+        public bool IsUiUpdatesPaused => _isUiUpdatesPaused;
         public ObservableCollection<ActiveProcessInfo> ActiveProcesses { get; } = new();
         public ICollectionView ActiveProcessesView { get; private set; } = null!;
         private readonly ObservableCollection<ConnectionHistoryItem> _emptyMonitorConnections = new ObservableCollection<ConnectionHistoryItem>();
@@ -1132,7 +1083,6 @@ namespace ProxyControl.ViewModels
         public ObservableCollection<ProcessTrafficData> MonitoredProcesses => _trafficMonitorService.DisplayedProcessList;
 
         private ProcessTrafficData? _selectedMonitorProcess;
-        private CancellationTokenSource? _monitorConnectionsLoadCts;
         private bool _isMonitorConnectionsLoading;
 
         public bool IsMonitorConnectionsLoading
@@ -1155,59 +1105,8 @@ namespace ProxyControl.ViewModels
                 _selectedMonitorProcess = value;
                 OnPropertyChanged();
 
-                if (value == null)
-                {
-                    _monitorConnectionsLoadCts?.Cancel();
-                    IsMonitorConnectionsLoading = false;
-                    UpdateMonitorConnectionsView();
-                }
-                else
-                {
-                    _ = LoadMonitorConnectionsAsync(value);
-                }
-            }
-        }
-
-        private async Task LoadMonitorConnectionsAsync(ProcessTrafficData process)
-        {
-            _monitorConnectionsLoadCts?.Cancel();
-            var cts = new CancellationTokenSource();
-            _monitorConnectionsLoadCts = cts;
-
-            IsMonitorConnectionsLoading = true;
-            try
-            {
-                MonitorConnectionsView = CollectionViewSource.GetDefaultView(_emptyMonitorConnections);
-                OnPropertyChanged(nameof(MonitorConnectionsView));
-
-                await Dispatcher.Yield(DispatcherPriority.Render);
-                if (cts.Token.IsCancellationRequested) return;
-
-                await Task.Delay(100, cts.Token);
-                if (cts.Token.IsCancellationRequested) return;
-
-                await Application.Current.Dispatcher.InvokeAsync(() =>
-                {
-                    if (cts.Token.IsCancellationRequested) return;
-                    if (!ReferenceEquals(_selectedMonitorProcess, process)) return;
-
-                    MonitorConnectionsView = CollectionViewSource.GetDefaultView(process.Connections ?? _emptyMonitorConnections);
-                    MonitorConnectionsView.Filter = FilterMonitorConnection;
-                    MonitorConnectionsView.Refresh();
-                    OnPropertyChanged(nameof(MonitorConnectionsView));
-                }, DispatcherPriority.Background, cts.Token);
-
-                await Task.Delay(50, cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            finally
-            {
-                if (_monitorConnectionsLoadCts == cts)
-                {
-                    IsMonitorConnectionsLoading = false;
-                }
+                IsMonitorConnectionsLoading = false;
+                UpdateMonitorConnectionsView();
             }
         }
 
@@ -2435,6 +2334,7 @@ namespace ProxyControl.ViewModels
             ILifecycleSystemOperations? lifecycleOps,
             bool skipStartupSideEffects)
         {
+            _skipStartupSideEffects = skipStartupSideEffects;
             _networkCoordinator = coordinator ?? NetworkCoordinatorFactory.CreateInProcess();
             _lifecycleOps = lifecycleOps ?? new DefaultLifecycleSystemOperations();
             SubscriptionsVm = new SubscriptionsViewModel(_networkCoordinator);
@@ -2488,26 +2388,15 @@ namespace ProxyControl.ViewModels
             _config = new AppConfig();
             ApplyPendingRestartCommand = new RelayCommand(_ => _ = ApplyPendingRestartAsync());
 
-            _connectionLogTimer = new DispatcherTimer(DispatcherPriority.Background)
+            _uiBatchTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
-                Interval = TimeSpan.FromMilliseconds(100)
+                Interval = TimeSpan.FromMilliseconds(DefaultUiBatchIntervalMs)
             };
-            _connectionLogTimer.Tick += FlushPendingConnectionLogs;
+            _uiBatchTimer.Tick += (_, _) => FlushPendingBatch();
 
             if (!skipStartupSideEffects)
             {
-                var fwTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-                fwTimer.Tick += (_, _) =>
-                {
-                    _ = RefreshWfpBlockedEventsAsync();
-                    _ = PollLiveOsConnectionsAsync();
-                };
-                fwTimer.Start();
-                _ = LoadSubscriptionsOnStartupAsync();
-                _ = Task.Run(() => ProcessConnectionIconQueueAsync(_connectionIconCts.Token));
-                _ = InitializeCoordinatorAsync();
-                _ = EnsureFirewallServiceRunningAsync();
-                _connectionLogTimer.Start();
+                _uiBatchTimer.Start();
             }
 
             // Initialize version
@@ -2662,7 +2551,18 @@ namespace ProxyControl.ViewModels
             ExportConfigCommand = new RelayCommand(_ => ExportConfig());
 
             CheckUpdateCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(() => PerformUpdateCheck(silent: false), "Updater"));
-            ClearLogsCommand = new RelayCommand(_ => Logs.Clear());
+            ClearLogsCommand = new RelayCommand(_ =>
+            {
+                while (_pendingConnectionLogs.TryDequeue(out ConnectionLog? _))
+                {
+                    Interlocked.Decrement(ref _pendingConnectionLogCount);
+                }
+                _pausedLogsBuffer.Clear();
+                Interlocked.Exchange(ref _pendingWfpLogsSnapshot, null);
+                _pendingPausedWfpLogs = null;
+                _lastWfpSnapshotFingerprint = string.Empty;
+                Logs.Clear();
+            });
             ClearLogFiltersCommand = new RelayCommand(_ => ClearLogFilters());
             RefreshWfpBlockedEventsCommand = new RelayCommand(_ => _ = RefreshWfpBlockedEventsAsync());
             QuickAllowDirectFromLogCommand = new RelayCommand(obj => _ = QuickCreateRuleFromLogAsync(obj as ConnectionLog, viaProxy: false));
@@ -2739,10 +2639,6 @@ namespace ProxyControl.ViewModels
             try
             {
                 LoadSettings(skipFirstRunPopup: skipStartupSideEffects);
-                if (!skipStartupSideEffects)
-                {
-                    _ = SyncStartupFirewallAndRulesAsync();
-                }
 
                 if (_config.IsTunMode)
                 {
@@ -2768,27 +2664,6 @@ namespace ProxyControl.ViewModels
                 return;
             }
 
-            if (IsProxyRunning)
-            {
-                try
-                {
-                    _proxyService.Start();
-                    UpdateDnsServiceState();
-
-                    if (IsTunMode)
-                    {
-                        _ = ToggleTunModeAsync();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    IsProxyRunning = false;
-                    ReportSanitizedError("Startup", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
-                }
-            }
-
-            StartEnforcementLoop();
-
             var startupProxies = Proxies.ToList();
             foreach (var proxy in startupProxies)
             {
@@ -2796,43 +2671,96 @@ namespace ProxyControl.ViewModels
                 proxy.IsSpeedChecking = true;
             }
 
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    // Let the first frame render with loading indicators before I/O starts.
-                    await Task.Delay(250);
-                    await CheckAllProxies(startupProxies);
-                }
-                catch (Exception ex)
-                {
-                    AppLoggerService.Instance.Error(
-                        "ProxyCheck",
-                        $"Startup proxy check failed: {ex.Message}");
-                }
-            });
+            var startupRules = RulesList.ToList();
+            _ = Task.Run(() => RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token));
+        }
 
-            _ = Task.Run(async () =>
+        private async Task RunStartupPipelineAsync(
+            List<ProxyItem> startupProxies,
+            List<TrafficRule> startupRules,
+            CancellationToken token)
+        {
+            try
             {
-                try
+                await App.StartupPreCleanTask.ConfigureAwait(false);
+                if (token.IsCancellationRequested) return;
+
+                if (IsProxyRunning)
                 {
-                    await Task.Delay(2000);
-                    if (CheckUpdateOnStartup)
+                    try
                     {
-                        var dispatcher = Application.Current?.Dispatcher;
-                        if (dispatcher != null)
+                        _proxyService.Start();
+                        UpdateDnsServiceState();
+
+                        if (IsTunMode)
                         {
-                            await await dispatcher.InvokeAsync(() => PerformUpdateCheck(silent: true));
+                            _ = ToggleTunModeAsync();
                         }
                     }
+                    catch (Exception ex)
+                    {
+                        RunOnUiThreadIfAvailable(() =>
+                        {
+                            IsProxyRunning = false;
+                            ReportSanitizedError("Startup", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
+                        });
+                    }
                 }
-                catch (Exception ex)
-                {
-                    AppLoggerService.Instance.Warning("Updater", SecretSanitizer.Sanitize($"Startup update check failed: {ex.Message}"));
-                }
-            });
 
-            StartHostsStatusPolling();
+                StartEnforcementLoop();
+                _ = Task.Run(() => ProcessConnectionIconQueueAsync(_connectionIconCts.Token), token);
+                QueueRuleIconsLoadAsync(startupRules);
+                _ = LoadSubscriptionsOnStartupAsync();
+
+                await InitializeCoordinatorAsync().ConfigureAwait(false);
+                if (token.IsCancellationRequested) return;
+
+                await SyncStartupFirewallAndRulesAsync().ConfigureAwait(false);
+                if (token.IsCancellationRequested) return;
+
+                StartHostsStatusPolling();
+                StartFirewallMonitorPolling();
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(250, token).ConfigureAwait(false);
+                        await CheckAllProxies(startupProxies).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex)
+                    {
+                        AppLoggerService.Instance.Error("ProxyCheck", $"Startup proxy check failed: {ex.Message}");
+                    }
+                }, token);
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(2000, token).ConfigureAwait(false);
+                        if (CheckUpdateOnStartup)
+                        {
+                            var dispatcher = Application.Current?.Dispatcher;
+                            if (dispatcher != null)
+                            {
+                                await await dispatcher.InvokeAsync(() => PerformUpdateCheck(silent: true));
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex)
+                    {
+                        AppLoggerService.Instance.Warning("Updater", SecretSanitizer.Sanitize($"Startup update check failed: {ex.Message}"));
+                    }
+                }, token);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Startup", SecretSanitizer.Sanitize($"Startup pipeline warning: {ex.Message}"));
+            }
         }
 
         // ... Остальные методы без изменений (или скопируйте из предыдущего ответа, если нужно полное тело) ...
@@ -4175,8 +4103,14 @@ namespace ProxyControl.ViewModels
         private void UpdateMonitorConnectionsView()
         {
             MonitorConnectionsView = CollectionViewSource.GetDefaultView(_selectedMonitorProcess?.Connections ?? _emptyMonitorConnections);
-            MonitorConnectionsView.Filter = FilterMonitorConnection;
-            MonitorConnectionsView.Refresh();
+            if (!ReferenceEquals(MonitorConnectionsView.Filter, (Predicate<object>)FilterMonitorConnection))
+            {
+                MonitorConnectionsView.Filter = FilterMonitorConnection;
+            }
+            else
+            {
+                MonitorConnectionsView.Refresh();
+            }
             OnPropertyChanged(nameof(MonitorConnectionsView));
         }
 
@@ -5139,53 +5073,63 @@ namespace ProxyControl.ViewModels
             try
             {
                 var events = await _networkCoordinator.GetBlockedEventsAsync().ConfigureAwait(false);
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                var ordered = events.OrderByDescending(e => e.TimestampUtc).ToList();
+                string fingerprint = BuildWfpSnapshotFingerprint(ordered);
+                if (string.Equals(fingerprint, _lastWfpSnapshotFingerprint, StringComparison.Ordinal))
                 {
-                    for (int i = Logs.Count - 1; i >= 0; i--)
-                    {
-                        if (Logs[i].IsWfpBlocked)
-                        {
-                            Logs.RemoveAt(i);
-                        }
-                    }
+                    return;
+                }
+                _lastWfpSnapshotFingerprint = fingerprint;
 
-                    foreach (var evt in events.OrderByDescending(e => e.TimestampUtc))
-                    {
-                        var host = evt.Port > 0 ? $"{evt.Destination}:{evt.Port}" : evt.Destination;
-                        var reason = string.IsNullOrWhiteSpace(evt.Explanation)
-                            ? evt.ReasonCode
-                            : $"{evt.ReasonCode}: {evt.Explanation}";
-                        Logs.Add(new ConnectionLog
-                        {
-                            Time = evt.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"),
-                            ProcessName = string.IsNullOrWhiteSpace(evt.AppId) ? "System" : evt.AppId,
-                            Host = host,
-                            Result = "Blocked (WFP)",
-                            Color = "#EF4444",
-                            IsWfpBlocked = true,
-                            BlockReason = reason
-                        });
-                    }
+                var wfpLogs = new List<ConnectionLog>(ordered.Count);
+                var wfpMonitorEvents = new List<FirewallMonitorEvent>(ordered.Count);
+                foreach (var evt in ordered)
+                {
+                    var host = evt.Port > 0 ? $"{evt.Destination}:{evt.Port}" : evt.Destination;
+                    var reason = string.IsNullOrWhiteSpace(evt.Explanation)
+                        ? evt.ReasonCode
+                        : $"{evt.ReasonCode}: {evt.Explanation}";
+                    var procName = string.IsNullOrWhiteSpace(evt.AppId) ? "System" : evt.AppId;
 
-                    FirewallMonitorVm.ReplaceWfpEvents(events.Select(evt => new FirewallMonitorEvent
+                    wfpLogs.Add(new ConnectionLog
+                    {
+                        Time = evt.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"),
+                        ProcessName = procName,
+                        Host = host,
+                        Result = "Blocked (WFP)",
+                        Color = "#EF4444",
+                        IsWfpBlocked = true,
+                        BlockReason = reason
+                    });
+
+                    wfpMonitorEvents.Add(new FirewallMonitorEvent
                     {
                         TimestampUtc = evt.TimestampUtc,
-                        ProcessName = string.IsNullOrWhiteSpace(evt.AppId) ? "System" : evt.AppId,
+                        ProcessName = procName,
                         Destination = evt.Destination,
                         Port = evt.Port,
                         Transport = MonitorTransport.Wfp,
                         Decision = MonitorDecision.BlockedWfp,
-                        RuleIdOrReason = string.IsNullOrWhiteSpace(evt.Explanation) ? evt.ReasonCode : $"{evt.ReasonCode}: {evt.Explanation}"
-                    }));
+                        RuleIdOrReason = reason
+                    });
+                }
 
-                    RefreshConnectionLogFilters();
-                });
+                FirewallMonitorVm.EnqueueWfpEventsSnapshot(wfpMonitorEvents);
+                Interlocked.Exchange(ref _pendingWfpLogsSnapshot, wfpLogs);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Firewall", $"Failed to fetch WFP blocked events: {sanitized}");
             }
+        }
+
+        private static string BuildWfpSnapshotFingerprint(IReadOnlyList<BlockedConnectionEventDto> ordered)
+        {
+            if (ordered.Count == 0) return "0";
+            var first = ordered[0];
+            var last = ordered[ordered.Count - 1];
+            return $"{ordered.Count}|{first.TimestampUtc.UtcTicks}|{first.AppId}|{first.Destination}:{first.Port}|{last.TimestampUtc.UtcTicks}|{last.Destination}:{last.Port}";
         }
 
         private async Task QuickCreateRuleFromLogAsync(ConnectionLog? log, bool viaProxy)
@@ -5239,8 +5183,9 @@ namespace ProxyControl.ViewModels
             MonitorCountryFilter = "";
         }
 
-        private void OnLogReceived(ConnectionLog log)
+        internal void OnLogReceived(ConnectionLog log)
         {
+            if (log == null) return;
             QueueConnectionSiteIcon(log);
             _pendingConnectionLogs.Enqueue(log);
             int count = Interlocked.Increment(ref _pendingConnectionLogCount);
@@ -5248,20 +5193,159 @@ namespace ProxyControl.ViewModels
             {
                 count = Interlocked.Decrement(ref _pendingConnectionLogCount);
             }
+            FirewallMonitorVm.EnqueueEvent(MapConnectionLogToMonitorEvent(log));
         }
 
-        private void FlushPendingConnectionLogs(object? sender, EventArgs e)
+        public void SetUiUpdatesPaused(bool isPaused)
         {
-            int processed = 0;
-            while (processed < 500 && _pendingConnectionLogs.TryDequeue(out var log))
+            if (_isUiUpdatesPaused == isPaused) return;
+            _isUiUpdatesPaused = isPaused;
+            _trafficMonitorService.SetUiRedrawPaused(isPaused);
+            FirewallMonitorVm.SetUiUpdatesPaused(isPaused);
+            if (!isPaused)
+            {
+                FlushPendingBatch();
+            }
+        }
+
+        public void FlushPendingBatch()
+        {
+            var drainedNewestFirst = new List<ConnectionLog>();
+            while (_pendingConnectionLogs.TryDequeue(out var log))
             {
                 Interlocked.Decrement(ref _pendingConnectionLogCount);
-                Logs.Insert(0, log);
-                FirewallMonitorVm.IngestEvent(MapConnectionLogToMonitorEvent(log));
-                processed++;
+                drainedNewestFirst.Add(log);
             }
 
-            while (Logs.Count > 2500) Logs.RemoveAt(Logs.Count - 1);
+            if (drainedNewestFirst.Count > MaxVisibleConnectionLogs)
+            {
+                drainedNewestFirst = drainedNewestFirst.GetRange(
+                    drainedNewestFirst.Count - MaxVisibleConnectionLogs,
+                    MaxVisibleConnectionLogs);
+            }
+            drainedNewestFirst.Reverse();
+
+            IReadOnlyList<ConnectionLog>? wfpSnapshot = Interlocked.Exchange(ref _pendingWfpLogsSnapshot, null);
+
+            if (_isUiUpdatesPaused)
+            {
+                if (drainedNewestFirst.Count > 0)
+                {
+                    _pausedLogsBuffer.InsertRange(0, drainedNewestFirst);
+                    if (_pausedLogsBuffer.Count > MaxVisibleConnectionLogs)
+                    {
+                        _pausedLogsBuffer.RemoveRange(MaxVisibleConnectionLogs, _pausedLogsBuffer.Count - MaxVisibleConnectionLogs);
+                    }
+                }
+
+                if (wfpSnapshot != null)
+                {
+                    _pendingPausedWfpLogs = wfpSnapshot;
+                }
+            }
+            else
+            {
+                List<ConnectionLog>? toPrepend = null;
+                if (_pausedLogsBuffer.Count > 0 || drainedNewestFirst.Count > 0)
+                {
+                    toPrepend = new List<ConnectionLog>(drainedNewestFirst.Count + _pausedLogsBuffer.Count);
+                    toPrepend.AddRange(drainedNewestFirst);
+                    toPrepend.AddRange(_pausedLogsBuffer);
+                    _pausedLogsBuffer.Clear();
+                    if (toPrepend.Count > MaxVisibleConnectionLogs)
+                    {
+                        toPrepend.RemoveRange(MaxVisibleConnectionLogs, toPrepend.Count - MaxVisibleConnectionLogs);
+                    }
+                }
+
+                IReadOnlyList<ConnectionLog>? effectiveWfp = wfpSnapshot ?? _pendingPausedWfpLogs;
+                _pendingPausedWfpLogs = null;
+
+                ApplyLogsBatchToUi(toPrepend, effectiveWfp);
+            }
+
+            FirewallMonitorVm.FlushPendingEvents();
+        }
+
+        private void ApplyLogsBatchToUi(IReadOnlyList<ConnectionLog>? newestFirstItems, IReadOnlyList<ConnectionLog>? wfpReplacement)
+        {
+            if (wfpReplacement != null)
+            {
+                var merged = new List<ConnectionLog>();
+                if (newestFirstItems != null && newestFirstItems.Count > 0)
+                {
+                    merged.AddRange(newestFirstItems);
+                }
+                foreach (var existing in Logs)
+                {
+                    if (!existing.IsWfpBlocked)
+                    {
+                        merged.Add(existing);
+                    }
+                }
+                if (merged.Count > MaxVisibleConnectionLogs)
+                {
+                    merged.RemoveRange(MaxVisibleConnectionLogs, merged.Count - MaxVisibleConnectionLogs);
+                }
+                merged.AddRange(wfpReplacement);
+
+                if (Logs is BatchObservableCollection<ConnectionLog> batchLogs)
+                {
+                    batchLogs.ReplaceAll(merged);
+                }
+                else
+                {
+                    Logs.Clear();
+                    foreach (var item in merged) Logs.Add(item);
+                }
+                return;
+            }
+
+            if (newestFirstItems == null || newestFirstItems.Count == 0)
+                return;
+
+            if (Logs is BatchObservableCollection<ConnectionLog> batch)
+            {
+                batch.PrependBatchAndTrim(newestFirstItems, MaxVisibleConnectionLogs);
+            }
+            else
+            {
+                for (int i = newestFirstItems.Count - 1; i >= 0; i--)
+                {
+                    Logs.Insert(0, newestFirstItems[i]);
+                }
+                while (Logs.Count > MaxVisibleConnectionLogs)
+                {
+                    Logs.RemoveAt(Logs.Count - 1);
+                }
+            }
+        }
+
+        private void StartFirewallMonitorPolling()
+        {
+            _fwPollCts?.Cancel();
+            _fwPollCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _fwPollCts = cts;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    while (!cts.Token.IsCancellationRequested)
+                    {
+                        await RefreshWfpBlockedEventsAsync().ConfigureAwait(false);
+                        await PollLiveOsConnectionsAsync().ConfigureAwait(false);
+                        await Task.Delay(TimeSpan.FromSeconds(3), cts.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("Monitor", SecretSanitizer.Sanitize($"Firewall monitor polling stopped: {ex.Message}"));
+                }
+            }, cts.Token);
         }
 
         private async Task PollLiveOsConnectionsAsync()
@@ -5295,14 +5379,16 @@ namespace ProxyControl.ViewModels
                         ? eval.ReasonCode
                         : $"{eval.ReasonCode}: {eval.Explanation}";
 
+                    ImageSource? icon = !string.IsNullOrWhiteSpace(c.ProcessPath)
+                        ? IconHelper.GetIconByPath(c.ProcessPath, c.ProcessName)
+                        : null;
+
                     events.Add(new FirewallMonitorEvent
                     {
                         TimestampUtc = DateTimeOffset.UtcNow,
                         ProcessName = c.ProcessName,
                         ProcessPath = c.ProcessPath,
-                        AppIcon = !string.IsNullOrWhiteSpace(c.ProcessPath)
-                            ? IconHelper.GetIconByProcessName(c.ProcessPath)
-                            : IconHelper.GetIconByProcessName(c.ProcessName),
+                        AppIcon = icon,
                         Destination = c.RemoteIp,
                         Port = c.RemotePort,
                         Transport = isTun ? MonitorTransport.Tun : MonitorTransport.Wfp,
@@ -5312,10 +5398,7 @@ namespace ProxyControl.ViewModels
                     });
                 }
 
-                await Application.Current.Dispatcher.InvokeAsync(() =>
-                {
-                    FirewallMonitorVm.IngestNewOsConnections(events);
-                });
+                FirewallMonitorVm.EnqueueNewOsConnections(events);
             }
             catch (Exception ex)
             {
@@ -5469,12 +5552,138 @@ namespace ProxyControl.ViewModels
             RefreshTunIfRunning();
         }
 
-        private void SubscribeToItem(INotifyPropertyChanged item)
+        private void SubscribeToItem(INotifyPropertyChanged item, bool queueSiteIcon = true)
         {
             item.PropertyChanged -= OnItemPropertyChanged;
             item.PropertyChanged += OnItemPropertyChanged;
-            if (item is TrafficRule rule)
+            if (queueSiteIcon && item is TrafficRule rule)
                 QueueSiteIconLoad(rule);
+        }
+
+        private void QueueRuleIconsLoadAsync(IReadOnlyList<TrafficRule> rules)
+        {
+            if (_skipStartupSideEffects || rules == null || rules.Count == 0)
+                return;
+
+            _ruleIconsCts?.Cancel();
+            _ruleIconsCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _ruleIconsCts = cts;
+            var token = cts.Token;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    bool anyNewBase64 = false;
+                    var appIconUpdates = new List<(TrafficRule Rule, ImageSource? Icon, string? NewBase64)>();
+
+                    foreach (var r in rules)
+                    {
+                        if (token.IsCancellationRequested) return;
+                        if (r.AppIcon != null) continue;
+
+                        ImageSource? loadedIcon = null;
+                        string? newBase64 = null;
+
+                        if (!string.IsNullOrEmpty(r.IconBase64))
+                        {
+                            loadedIcon = IconHelper.Base64ToImageSource(r.IconBase64);
+                        }
+                        else if (r.TargetApps.Any())
+                        {
+                            loadedIcon = IconHelper.GetIconByProcessName(r.TargetApps.First());
+                            if (loadedIcon != null)
+                            {
+                                newBase64 = IconHelper.ImageSourceToBase64(loadedIcon);
+                                if (!string.IsNullOrEmpty(newBase64))
+                                {
+                                    anyNewBase64 = true;
+                                }
+                            }
+                        }
+
+                        if (loadedIcon != null || !string.IsNullOrEmpty(newBase64))
+                        {
+                            appIconUpdates.Add((r, loadedIcon, newBase64));
+                        }
+                    }
+
+                    if (appIconUpdates.Count > 0 && !token.IsCancellationRequested)
+                    {
+                        var dispatcher = Application.Current?.Dispatcher;
+                        if (dispatcher != null)
+                        {
+                            await dispatcher.InvokeAsync(() =>
+                            {
+                                bool prevSuppress = _suppressSave;
+                                _suppressSave = true;
+                                try
+                                {
+                                    foreach (var (rule, icon, b64) in appIconUpdates)
+                                    {
+                                        if (icon != null) rule.AppIcon = icon;
+                                        if (!string.IsNullOrEmpty(b64)) rule.IconBase64 = b64;
+                                    }
+                                    OnPropertyChanged(nameof(SelectedGroupApps));
+                                }
+                                finally
+                                {
+                                    _suppressSave = prevSuppress;
+                                }
+                                if (anyNewBase64)
+                                {
+                                    RequestSaveSettings();
+                                }
+                            }, DispatcherPriority.Background, token);
+                        }
+                    }
+
+                    // Load site favicons with bounded concurrency so startup/mode switch stays smooth
+                    var siteTasks = rules.Select(async rule =>
+                    {
+                        if (token.IsCancellationRequested) return;
+                        string signature = GetSiteIconSignature(rule);
+                        await _siteIconConcurrency.WaitAsync(token).ConfigureAwait(false);
+                        try
+                        {
+                            if (token.IsCancellationRequested) return;
+                            ImageSource? siteIcon = await _siteIconCacheService
+                                .GetFirstIconAsync(rule.TargetHosts.ToArray())
+                                .ConfigureAwait(false);
+                            if (siteIcon == null || token.IsCancellationRequested) return;
+
+                            var dispatcher = Application.Current?.Dispatcher;
+                            if (dispatcher != null)
+                            {
+                                await dispatcher.InvokeAsync(() =>
+                                {
+                                    if (GetSiteIconSignature(rule) == signature)
+                                    {
+                                        rule.SiteIcon = siteIcon;
+                                    }
+                                }, DispatcherPriority.Background, token);
+                            }
+                        }
+                        catch (OperationCanceledException) { }
+                        catch (Exception ex)
+                        {
+                            AppLoggerService.Instance.Debug("Icons", SecretSanitizer.Sanitize($"Rule site icon skipped: {ex.Message}"));
+                        }
+                        finally
+                        {
+                            _siteIconConcurrency.Release();
+                        }
+                    });
+
+                    await Task.WhenAll(siteTasks).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("Icons", SecretSanitizer.Sanitize($"Background rule icon loader stopped: {ex.Message}"));
+                }
+            }, token);
         }
 
         private void QueueSiteIconLoad(TrafficRule rule)
@@ -6349,7 +6558,7 @@ namespace ProxyControl.ViewModels
         }
 
 
-        private void ReloadRulesForCurrentMode(bool preserveSelection = false)
+        private void ReloadRulesForCurrentMode(bool preserveSelection = false, bool loadIconsAsync = true)
         {
             _suppressSave = true;
             string? prevGroup = preserveSelection ? _selectedGroupName : null;
@@ -6371,17 +6580,15 @@ namespace ProxyControl.ViewModels
             var src = GetRulesForMode(IsBlackListMode ? RuleMode.BlackList : RuleMode.WhiteList);
             foreach (var r in src)
             {
-                if (!string.IsNullOrEmpty(r.IconBase64))
-                    r.AppIcon = IconHelper.Base64ToImageSource(r.IconBase64);
-                else if (r.TargetApps.Any())
-                {
-                    var i = IconHelper.GetIconByProcessName(r.TargetApps.First());
-                    if (i != null) { r.AppIcon = i; r.IconBase64 = IconHelper.ImageSourceToBase64(i); }
-                }
-                SubscribeToItem(r);
+                SubscribeToItem(r, queueSiteIcon: false);
                 RulesList.Add(r);
             }
             _suppressSave = false;
+
+            if (loadIconsAsync)
+            {
+                QueueRuleIconsLoadAsync(src.ToList());
+            }
 
             if (preserveSelection)
             {
@@ -6573,7 +6780,7 @@ namespace ProxyControl.ViewModels
                 LoadProfilesFromSettings(d);
 
                 OnPropertyChanged(nameof(SelectedBlackListMainProxy));
-                ReloadRulesForCurrentMode();
+                ReloadRulesForCurrentMode(preserveSelection: false, loadIconsAsync: false);
                 OnPropertyChanged(nameof(IsDnsProtectionEnabled));
                 OnPropertyChanged(nameof(SelectedDnsProvider));
                 OnPropertyChanged(nameof(DnsHost));
@@ -7750,13 +7957,21 @@ namespace ProxyControl.ViewModels
         {
             try
             {
+                _startupCts.Cancel();
+                _startupCts.Dispose();
+                _fwPollCts?.Cancel();
+                _fwPollCts?.Dispose();
+                _fwPollCts = null;
+                _ruleIconsCts?.Cancel();
+                _ruleIconsCts?.Dispose();
+                _ruleIconsCts = null;
                 _monitorPeriodCts?.Cancel();
                 _monitorPeriodCts?.Dispose();
                 _monitorPeriodCts = null;
                 _hostsPollCts?.Cancel();
                 _hostsPollCts?.Dispose();
                 _hostsPollCts = null;
-                _connectionLogTimer.Stop();
+                _uiBatchTimer.Stop();
                 _networkCoordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
                 _proxyService.AttachCoordinator(null);
                 _dnsProxyService.AttachCoordinator(null);

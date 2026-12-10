@@ -191,4 +191,34 @@
         </Setter>
     </Style>
 
+    <!--  Cached TabControl Template (preserves tab visual trees across switches)  -->
+    <ControlTemplate x:Key="CachedTabControlTemplate" TargetType="{x:Type TabControl}">
+        <Grid
+            ClipToBounds="True"
+            KeyboardNavigation.TabNavigation="Local"
+            SnapsToDevicePixels="True">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TabPanel
+                x:Name="HeaderPanel"
+                Grid.Row="0"
+                Margin="0"
+                Panel.ZIndex="1"
+                IsItemsHost="True"
+                KeyboardNavigation.TabIndex="1" />
+            <Border
+                Grid.Row="1"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                KeyboardNavigation.DirectionalNavigation="Contained"
+                KeyboardNavigation.TabIndex="2"
+                KeyboardNavigation.TabNavigation="Local">
+                <Grid x:Name="PART_ItemsHolder" />
+            </Border>
+        </Grid>
+    </ControlTemplate>
+
 </ResourceDictionary>
