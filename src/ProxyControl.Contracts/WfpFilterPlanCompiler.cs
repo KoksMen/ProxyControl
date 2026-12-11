@@ -210,7 +210,9 @@ public static class WfpFilterPlanCompiler
         }
 
         IReadOnlyList<FirewallRuleEntryDto>? effectiveOverlays = overlays ?? plan.BlockOverlayRules;
-        if (plan.ProtectionMode != FirewallMode.Disabled && effectiveOverlays != null)
+        if (plan.ProtectionMode != FirewallMode.Disabled
+            && plan.ProtectionMode != FirewallMode.BlockAll
+            && effectiveOverlays != null)
         {
             foreach (FirewallRuleEntryDto overlay in effectiveOverlays)
             {
@@ -525,9 +527,10 @@ public static class WfpFilterPlanCompiler
         string? validatedAppPath = null;
         if (isAppScoped)
         {
+            bool isKernelDevicePath = !string.IsNullOrWhiteSpace(rule.AppPathOrId)
+                && rule.AppPathOrId!.Trim().StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(rule.AppPathOrId)
-                || !Path.IsPathRooted(rule.AppPathOrId)
-                || !fileExists(rule.AppPathOrId!))
+                || (!isKernelDevicePath && (!Path.IsPathRooted(rule.AppPathOrId) || !fileExists(rule.AppPathOrId!))))
             {
                 compiled.Diagnostics.Add(new WfpRuleDiagnostic
                 {

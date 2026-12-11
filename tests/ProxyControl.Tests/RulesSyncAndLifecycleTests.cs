@@ -191,10 +191,15 @@ public sealed class RulesSyncAndLifecycleTests
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-exit-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
+        string pipeName = "pcn-exit-fw-" + Guid.NewGuid().ToString("N");
+        using var fwServer = new NamedPipeIpcServer(
+            pipeName,
+            (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId)));
+        fwServer.Start();
         try
         {
             var store = new PolicyStore(tempDir);
-            var fwClient = new NamedPipeIpcClient("unused-exit-" + Guid.NewGuid().ToString("N"), "Test", "4.0.0");
+            var fwClient = new NamedPipeIpcClient(pipeName, "Test", "4.0.0");
             using var coordinator = new PolicyCoordinator(store, fwClient, new ProxyControl.Diagnostics.InMemoryDiagnosticSink(), coreInternalMixedPort: 19829);
 
             var seeded = PolicyDocument.CreateEmpty() with
@@ -236,6 +241,7 @@ public sealed class RulesSyncAndLifecycleTests
         }
         finally
         {
+            await fwServer.StopAsync();
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }

@@ -48,7 +48,7 @@ public sealed class FirewallServiceHost : IDisposable
 
     public void Start()
     {
-        _diagnostics.Record("Info", ComponentName, "startup", $"Starting Firewall Service IPC (net48, Provider={WfpNextIds.ProviderKey}) on pipe '{_pipeName}'.");
+        _diagnostics.Record("Info", ComponentName, "startup", $"Starting Firewall Service IPC (net48, {RuntimeInformation.ProcessArchitecture}, Provider={WfpNextIds.ProviderKey}) on pipe '{_pipeName}'.");
         _hostsEngine.StartMonitoring();
         _ipcServer.Start();
     }
@@ -134,7 +134,7 @@ public sealed class FirewallServiceHost : IDisposable
         {
             ComponentName = ComponentName,
             ComponentVersion = ComponentVersion,
-            RuntimeFramework = RuntimeInformation.FrameworkDescription,
+            RuntimeFramework = $"{RuntimeInformation.FrameworkDescription} ({RuntimeInformation.ProcessArchitecture})",
             ProtocolVersion = IpcConstants.ProtocolVersion,
             IsHealthy = true,
             WfpModified = _ruleEngine.WfpModified,
@@ -155,7 +155,7 @@ public sealed class FirewallServiceHost : IDisposable
         {
             FirewallComponent = ComponentName,
             FirewallVersion = ComponentVersion,
-            FirewallRuntime = RuntimeInformation.FrameworkDescription,
+            FirewallRuntime = $"{RuntimeInformation.FrameworkDescription} ({RuntimeInformation.ProcessArchitecture})",
             EchoCorrelationId = correlationId,
             WfpUntouched = !_ruleEngine.WfpModified,
             RespondedAtUtc = DateTimeOffset.UtcNow

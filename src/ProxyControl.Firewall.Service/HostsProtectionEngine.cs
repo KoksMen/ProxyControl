@@ -22,6 +22,7 @@ public sealed class HostsProtectionEngine : IDisposable
     private const int ReplaceRetryDelayMs = 50;
     private const int LockAcquireMaxAttempts = 3;
     private const int LockAcquireRetryDelayMs = 30;
+    private const int LockRetryIntervalMs = 500;
 
     private readonly string _hostsFilePath;
     private readonly string _baselineBackupPath;
@@ -29,12 +30,14 @@ public sealed class HostsProtectionEngine : IDisposable
     private readonly object _sync = new object();
     private readonly List<HostsChangeRecordDto> _history = new List<HostsChangeRecordDto>();
     private FileSystemWatcher? _watcher;
+    private Timer? _lockRetryTimer;
     private FileStream? _hostsLockStream;
     private FileStream? _baselineLockStream;
     private string _baselineSha256 = string.Empty;
     private HostsProtectionPolicy _policy = HostsProtectionPolicy.NotifyOnly;
     private bool _isTemporarilyUnlocked;
     private bool _externalConflictDetected;
+    private bool _pendingLockRetryConflict;
     private int _recentExternalWrites;
     private DateTimeOffset _lastExternalWriteUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _suppressSelfWriteUntilUtc = DateTimeOffset.MinValue;
@@ -52,13 +55,19 @@ public sealed class HostsProtectionEngine : IDisposable
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts")
             : hostsFilePath!;
 
-        string stateDir = string.IsNullOrWhiteSpace(stateDirectory)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyControlNext", "hosts")
+        bool usingDefaultStateDir = string.IsNullOrWhiteSpace(stateDirectory);
+        string stateDir = usingDefaultStateDir
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ProxyControlNext", "hosts")
             : stateDirectory!;
 
         Directory.CreateDirectory(stateDir);
         _baselineBackupPath = Path.Combine(stateDir, "hosts.baseline.bak");
         _policyFilePath = Path.Combine(stateDir, "hosts.policy.json");
+
+        if (usingDefaultStateDir)
+        {
+            TryMigrateLegacyState(stateDir);
+        }
 
         if (File.Exists(_baselineBackupPath) && !IsReparsePoint(_baselineBackupPath))
         {
@@ -91,6 +100,46 @@ public sealed class HostsProtectionEngine : IDisposable
             }
 
             EnsureLockStateLocked();
+            EnsureLockRetryTimerLocked();
+        }
+    }
+
+    private void EnsureLockRetryTimerLocked()
+    {
+        if (_disposed || _lockRetryTimer != null) return;
+        _lockRetryTimer = new Timer(OnLockRetryTimerTick, null, LockRetryIntervalMs, LockRetryIntervalMs);
+    }
+
+    private void OnLockRetryTimerTick(object? state)
+    {
+        lock (_sync)
+        {
+            if (_disposed || !ShouldHoldLockLocked())
+            {
+                return;
+            }
+
+            if (_hostsLockStream != null && _baselineLockStream != null)
+            {
+                return;
+            }
+
+            bool wasConflict = _pendingLockRetryConflict;
+            if (_hostsLockStream == null)
+            {
+                AcquireHostsLockLocked(isRetry: true);
+            }
+
+            if (_baselineLockStream == null)
+            {
+                AcquireBaselineLockLocked();
+            }
+
+            if (wasConflict && _hostsLockStream != null && _baselineLockStream != null)
+            {
+                _pendingLockRetryConflict = false;
+                RecordHistory("Info", "Hosts file lock re-acquired after transient access conflict.");
+            }
         }
     }
 
@@ -493,7 +542,7 @@ public sealed class HostsProtectionEngine : IDisposable
         }
     }
 
-    private void AcquireHostsLockLocked()
+    private void AcquireHostsLockLocked(bool isRetry = false)
     {
         if (_hostsLockStream != null || _disposed || !ShouldHoldLockLocked())
         {
@@ -505,23 +554,29 @@ public sealed class HostsProtectionEngine : IDisposable
             return;
         }
 
-        for (int attempt = 0; attempt < LockAcquireMaxAttempts; attempt++)
+        int maxAttempts = isRetry ? 1 : LockAcquireMaxAttempts;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
         {
             try
             {
                 _hostsLockStream = new FileStream(_hostsFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                _pendingLockRetryConflict = false;
                 return;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                if (attempt < LockAcquireMaxAttempts - 1)
+                if (attempt < maxAttempts - 1)
                 {
                     Thread.Sleep(LockAcquireRetryDelayMs);
                     continue;
                 }
 
                 _externalConflictDetected = true;
-                RecordHistory("LockConflict", $"Failed to acquire hosts lock: {ex.Message}");
+                if (!isRetry || !_pendingLockRetryConflict)
+                {
+                    _pendingLockRetryConflict = true;
+                    RecordHistory("LockConflict", $"Failed to acquire hosts lock: {ex.Message}");
+                }
             }
         }
     }
@@ -771,6 +826,10 @@ public sealed class HostsProtectionEngine : IDisposable
             {
                 Thread.Sleep(30);
             }
+            catch (IOException)
+            {
+                return string.Empty;
+            }
             catch (UnauthorizedAccessException)
             {
                 return string.Empty;
@@ -779,12 +838,55 @@ public sealed class HostsProtectionEngine : IDisposable
         return string.Empty;
     }
 
+    private void TryMigrateLegacyState(string targetStateDir)
+    {
+        string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string[] legacyDirs =
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyControlNext", "hosts"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "config", "systemprofile", "AppData", "Local", "ProxyControlNext", "hosts"),
+            Path.Combine(windowsDir, "SysWOW64", "config", "systemprofile", "AppData", "Local", "ProxyControlNext", "hosts")
+        };
+
+        foreach (string legacyDir in legacyDirs)
+        {
+            if (string.IsNullOrWhiteSpace(legacyDir)
+                || string.Equals(legacyDir, targetStateDir, StringComparison.OrdinalIgnoreCase)
+                || !Directory.Exists(legacyDir)
+                || IsReparsePoint(legacyDir))
+            {
+                continue;
+            }
+
+            foreach (string fileName in new[] { "hosts.baseline.bak", "hosts.policy.json" })
+            {
+                string src = Path.Combine(legacyDir, fileName);
+                string dst = Path.Combine(targetStateDir, fileName);
+                if (File.Exists(dst) || !File.Exists(src) || IsReparsePoint(src))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Copy(src, dst, overwrite: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    RecordHistory("Warning", $"Legacy hosts state migration skipped for '{src}': {ex.Message}");
+                }
+            }
+        }
+    }
+
     public void Dispose()
     {
         lock (_sync)
         {
             if (_disposed) return;
             _disposed = true;
+            _lockRetryTimer?.Dispose();
+            _lockRetryTimer = null;
             if (_watcher != null)
             {
                 _watcher.EnableRaisingEvents = false;

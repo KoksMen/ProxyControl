@@ -50,7 +50,7 @@ public sealed class FirewallMonitorEvent
     public ImageSource? AppIcon { get; set; }
     public string Destination { get; init; } = string.Empty;
     public int Port { get; init; }
-    public string DestinationDisplay => Port > 0 ? $"{Destination}:{Port}" : Destination;
+    public string DestinationDisplay => WfpPathAndEndpointHelper.FormatEndpoint(Destination, Port);
     public MonitorTransport Transport { get; init; }
     public string TransportDisplay => Transport switch
     {

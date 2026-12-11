@@ -44,11 +44,11 @@ function Register-OrUpdateService([string]$Name, [string]$DisplayName, [string]$
     $exists = Get-Service -Name $Name -ErrorAction SilentlyContinue
     if ($exists) {
         Stop-Service -Name $Name -Force -ErrorAction SilentlyContinue
-        $args = @('config', $Name, "binPath=", $BinPath, 'start=', 'auto', 'DisplayName=', $DisplayName)
+        $args = @('config', $Name, "binPath=", $BinPath, 'obj=', 'LocalSystem', 'start=', 'auto', 'DisplayName=', $DisplayName)
         & sc.exe @args | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "sc.exe config $Name failed with exit code $LASTEXITCODE" }
     } else {
-        $args = @('create', $Name, "binPath=", $BinPath, 'start=', 'auto', 'DisplayName=', $DisplayName)
+        $args = @('create', $Name, "binPath=", $BinPath, 'obj=', 'LocalSystem', 'start=', 'auto', 'DisplayName=', $DisplayName)
         & sc.exe @args | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "sc.exe create $Name failed with exit code $LASTEXITCODE" }
     }
@@ -57,7 +57,7 @@ function Register-OrUpdateService([string]$Name, [string]$DisplayName, [string]$
 Register-OrUpdateService `
     -Name 'ProxyControl.Firewall.Service' `
     -DisplayName 'ProxyControl NEXT Firewall Service' `
-    -BinPath "`"$fwExe`" --enable-wfp"
+    -BinPath ('\"' + $fwExe + '\" --enable-wfp')
 
 Start-Service -Name 'ProxyControl.Firewall.Service'
 

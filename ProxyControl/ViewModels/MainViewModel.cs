@@ -2449,7 +2449,7 @@ namespace ProxyControl.ViewModels
                 RefreshWfpBlockedEventsAsync,
                 evt => OpenFirewallRuleModal(
                     ruleId: null,
-                    processName: evt.ProcessName,
+                    processName: !string.IsNullOrWhiteSpace(evt.ProcessPath) ? evt.ProcessPath : evt.ProcessName,
                     host: evt.Destination,
                     action: evt.Transport == MonitorTransport.Wfp ? RuleAction.Direct : RuleAction.Proxy,
                     firewallOnly: evt.Transport != MonitorTransport.Proxy || evt.IsBlocked,
@@ -2468,7 +2468,22 @@ namespace ProxyControl.ViewModels
                     {
                         SelectedFirewallMode = fwMode;
                         await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
-                        await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
+                        var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
+                        RunOnUiThreadIfAvailable(() =>
+                        {
+                            if (applyResp.State != null)
+                            {
+                                HasPendingRestart = applyResp.State.HasPendingRestart;
+                                SyncUiIndicatorsFromEnvelope(applyResp.State);
+                            }
+                            UpdateFirewallServiceStatusFromApplyResponse(applyResp);
+                        });
+                        if (!applyResp.Success)
+                        {
+                            string safeErr = SecretSanitizer.Sanitize(applyResp.ErrorMessage ?? applyResp.ErrorCode.ToString());
+                            RunOnUiThreadIfAvailable(() => RequestShowNotification?.Invoke("Firewall Error", safeErr, 0));
+                            throw new InvalidOperationException(safeErr);
+                        }
                     }
                 },
                 AllowFirewallEssentialsAsync,
@@ -2768,6 +2783,10 @@ namespace ProxyControl.ViewModels
                 _config = new AppConfig();
                 ReportSanitizedError("Startup", "MainVm_ConfigApplyFailedFormat", "Failed to apply configuration: {0}", ex);
             }
+
+            FirewallServiceStatusText = !_lifecycleOps.IsAdministrator
+                ? GetLocalizedString("Fw_AdminRequiredStatus", FirewallServiceInstaller.AdminRequiredStatus)
+                : GetLocalizedString("Fw_ServiceNotCheckedStatus", "Not checked");
 
             if (skipStartupSideEffects)
             {
@@ -3722,6 +3741,7 @@ namespace ProxyControl.ViewModels
                     HasPendingRestart = applyResp.State.HasPendingRestart;
                     SyncUiIndicatorsFromEnvelope(applyResp.State);
                 }
+                RunOnUiThreadIfAvailable(() => UpdateFirewallServiceStatusFromApplyResponse(applyResp));
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -3906,9 +3926,10 @@ namespace ProxyControl.ViewModels
                         SyncUiIndicatorsFromEnvelope(applyResp.State);
                     }).ConfigureAwait(false);
                 }
+                RunOnUiThreadIfAvailable(() => UpdateFirewallServiceStatusFromApplyResponse(applyResp));
                 if (!applyResp.Success)
                 {
-                    RequestShowNotification?.Invoke("Firewall Apply Warning", applyResp.State?.LastError ?? "Policy apply returned unsuccessful status.", 4000);
+                    RequestShowNotification?.Invoke("Firewall Apply Warning", applyResp.ErrorMessage ?? applyResp.State?.LastError ?? "Policy apply returned unsuccessful status.", 4000);
                 }
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
             }
@@ -4394,7 +4415,7 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged();
                 var runningLabel = GetLocalizedString("Fw_ServiceRunningStatus", "Running");
                 var isRunning = string.Equals(value, runningLabel, StringComparison.OrdinalIgnoreCase)
-                    || value?.Contains("Running", StringComparison.OrdinalIgnoreCase) == true;
+                    || string.Equals(value, "Running", StringComparison.OrdinalIgnoreCase);
                 FirewallMonitorVm?.UpdateFirewallServiceStatus(isRunning, value ?? string.Empty);
             }
         }
@@ -4446,6 +4467,12 @@ namespace ProxyControl.ViewModels
                 var applyResult = await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
                 await RunOnUiThreadAsync(() =>
                 {
+                    if (applyResult.State != null)
+                    {
+                        HasPendingRestart = applyResult.State.HasPendingRestart;
+                        SyncUiIndicatorsFromEnvelope(applyResult.State);
+                    }
+                    UpdateFirewallServiceStatusFromApplyResponse(applyResult);
                     if (applyResult.Success)
                         RequestShowNotification?.Invoke("Firewall", $"Mode applied: {SelectedFirewallMode}", 0);
                     else
@@ -4701,7 +4728,28 @@ namespace ProxyControl.ViewModels
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Warning("Firewall", SecretSanitizer.Sanitize($"Service check failed: {ex.Message}"));
+                var safeMsg = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Firewall", $"Service check failed: {safeMsg}");
+                RunOnUiThreadIfAvailable(() =>
+                    FirewallServiceStatusText = !_lifecycleOps.IsAdministrator
+                        ? GetLocalizedString("Fw_AdminRequiredStatus", FirewallServiceInstaller.AdminRequiredStatus)
+                        : GetLocalizedString("Fw_ServiceOfflineStatus", "Offline (Firewall.Service unavailable)"));
+            }
+        }
+
+        private void UpdateFirewallServiceStatusFromApplyResponse(PolicyApplyResponseDto applyResp)
+        {
+            if (applyResp.Success)
+            {
+                FirewallServiceStatusText = GetLocalizedString("Fw_ServiceRunningStatus", "Running");
+                return;
+            }
+
+            if (applyResp.ErrorCode is IpcErrorCode.DependencyUnavailable or IpcErrorCode.Timeout or IpcErrorCode.Unauthorized)
+            {
+                FirewallServiceStatusText = !_lifecycleOps.IsAdministrator || applyResp.ErrorCode == IpcErrorCode.Unauthorized
+                    ? GetLocalizedString("Fw_AdminRequiredStatus", FirewallServiceInstaller.AdminRequiredStatus)
+                    : GetLocalizedString("Fw_ServiceOfflineStatus", "Offline (Firewall.Service unavailable)");
             }
         }
 
@@ -5167,6 +5215,7 @@ namespace ProxyControl.ViewModels
                 keepWfp = result == MessageBoxResult.Yes;
             }
 
+            bool shouldShutdown = true;
             try
             {
                 _proxyService.Stop();
@@ -5179,20 +5228,53 @@ namespace ProxyControl.ViewModels
                 }
 
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                 {
                     KeepWfpPolicy = keepWfp,
                     FullCleanup = false
                 }, cancellationToken: cts.Token).ConfigureAwait(true);
+
+                if (!keepWfp && !string.IsNullOrWhiteSpace(stopState?.LastError))
+                {
+                    string safeCleanupErr = SecretSanitizer.Sanitize(stopState!.LastError!);
+                    AppLoggerService.Instance.Warning("Lifecycle", $"Exit WFP cleanup returned error: {safeCleanupErr}");
+                    var confirmExit = _lifecycleOps.ShowExitPrompt(
+                        string.Format(
+                            GetLocalizedString("Loc_Exit_WfpCleanupFailedMessageFormat", "Could not remove WFP firewall rules because Firewall.Service returned an error ({0}).\n\nExit anyway (Yes) or stay open (No/Cancel)?"),
+                            safeCleanupErr),
+                        GetLocalizedString("Loc_Exit_WfpCleanupFailedTitle", "WFP Cleanup Warning"));
+                    if (confirmExit != MessageBoxResult.Yes)
+                    {
+                        shouldShutdown = false;
+                        return;
+                    }
+                }
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Exit cleanup warning: {ex.Message}"));
+                string safeEx = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Lifecycle", $"Exit cleanup warning: {safeEx}");
+                if (!keepWfp)
+                {
+                    var confirmExit = _lifecycleOps.ShowExitPrompt(
+                        string.Format(
+                            GetLocalizedString("Loc_Exit_WfpCleanupFailedMessageFormat", "Could not remove WFP firewall rules because Firewall.Service returned an error ({0}).\n\nExit anyway (Yes) or stay open (No/Cancel)?"),
+                            safeEx),
+                        GetLocalizedString("Loc_Exit_WfpCleanupFailedTitle", "WFP Cleanup Warning"));
+                    if (confirmExit != MessageBoxResult.Yes)
+                    {
+                        shouldShutdown = false;
+                        return;
+                    }
+                }
             }
             finally
             {
-                MainWindow.AllowClose = true;
-                _lifecycleOps.ShutdownApplication();
+                if (shouldShutdown)
+                {
+                    MainWindow.AllowClose = true;
+                    _lifecycleOps.ShutdownApplication();
+                }
             }
         }
 
@@ -5213,17 +5295,18 @@ namespace ProxyControl.ViewModels
                 var wfpMonitorEvents = new List<FirewallMonitorEvent>(ordered.Count);
                 foreach (var evt in ordered)
                 {
-                    var host = evt.Port > 0 ? $"{evt.Destination}:{evt.Port}" : evt.Destination;
+                    var host = WfpPathAndEndpointHelper.FormatEndpoint(evt.Destination, evt.Port);
                     var reason = string.IsNullOrWhiteSpace(evt.Explanation)
                         ? evt.ReasonCode
                         : $"{evt.ReasonCode}: {evt.Explanation}";
-                    var procName = string.IsNullOrWhiteSpace(evt.AppId) ? "System" : evt.AppId;
+                    var (procName, procPath) = WfpPathAndEndpointHelper.SplitProcessDisplayAndPath(evt.AppId);
 
                     wfpLogs.Add(new ConnectionLog
                     {
                         TimestampUtc = evt.TimestampUtc,
                         Time = evt.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"),
                         ProcessName = procName,
+                        ProcessPath = procPath,
                         Host = host,
                         Result = "Blocked (WFP)",
                         Color = "#EF4444",
@@ -5235,6 +5318,7 @@ namespace ProxyControl.ViewModels
                     {
                         TimestampUtc = evt.TimestampUtc,
                         ProcessName = procName,
+                        ProcessPath = procPath,
                         Destination = evt.Destination,
                         Port = evt.Port,
                         Transport = MonitorTransport.Wfp,
@@ -5651,14 +5735,7 @@ namespace ProxyControl.ViewModels
 
         private static FirewallMonitorEvent MapConnectionLogToMonitorEvent(ConnectionLog log)
         {
-            var host = log.Host ?? string.Empty;
-            var port = 0;
-            var lastColon = host.LastIndexOf(':');
-            if (lastColon > 0 && int.TryParse(host[(lastColon + 1)..], out var parsedPort))
-            {
-                port = parsedPort;
-                host = host[..lastColon];
-            }
+            var (host, port) = WfpPathAndEndpointHelper.SplitEndpoint(log.Host);
 
             var result = log.Result ?? string.Empty;
             var transport = log.IsWfpBlocked
@@ -8185,6 +8262,7 @@ namespace ProxyControl.ViewModels
                 PolicyApplyResponseDto res = await _networkCoordinator.ApplyAndRestartAsync();
                 HasPendingRestart = res.State.HasPendingRestart;
                 SyncUiIndicatorsFromEnvelope(res.State);
+                UpdateFirewallServiceStatusFromApplyResponse(res);
 
                 if (res.Success)
                 {

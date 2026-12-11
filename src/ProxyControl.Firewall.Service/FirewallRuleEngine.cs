@@ -107,7 +107,9 @@ public sealed class FirewallRuleEngine : IDisposable
                 ? new List<FirewallRuleEntryDto>(overlayRules)
                 : new List<FirewallRuleEntryDto>();
 
-            WfpCompiledPlan compiled = WfpFilterPlanCompiler.CompileOverlaysOnly(nextOverlays);
+            WfpCompiledPlan compiled = (_protectionMode == FirewallMode.Disabled || _protectionMode == FirewallMode.BlockAll)
+                ? new WfpCompiledPlan()
+                : WfpFilterPlanCompiler.CompileOverlaysOnly(nextOverlays);
 
             if (_wfpEnforcer != null)
             {

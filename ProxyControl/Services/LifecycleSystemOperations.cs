@@ -68,15 +68,20 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
         return RunElevatedAsync("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{psCommand}\"");
     }
 
+    internal static IReadOnlyList<string> GetHostsBaselineCandidates()
+    {
+        return new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ProxyControlNext", "hosts", "hosts.baseline.bak"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyControlNext", "hosts", "hosts.baseline.bak"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "config", "systemprofile", "AppData", "Local", "ProxyControlNext", "hosts", "hosts.baseline.bak")
+        };
+    }
+
     public bool RestoreHostsBaselineFallback()
     {
         string hostsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts");
-        string[] baselineCandidates =
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyControlNext", "hosts", "hosts.baseline.bak"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ProxyControlNext", "hosts", "hosts.baseline.bak"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "config", "systemprofile", "AppData", "Local", "ProxyControlNext", "hosts", "hosts.baseline.bak")
-        };
+        IReadOnlyList<string> baselineCandidates = GetHostsBaselineCandidates();
 
         foreach (string baseline in baselineCandidates)
         {

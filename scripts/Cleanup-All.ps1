@@ -125,8 +125,8 @@ try {
 if (-not $SkipHostsRestore) {
     $hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
     $baselineCandidates = @(
-        (Join-Path $env:LOCALAPPDATA 'ProxyControlNext\hosts\hosts.baseline.bak'),
         (Join-Path $env:ProgramData 'ProxyControlNext\hosts\hosts.baseline.bak'),
+        (Join-Path $env:LOCALAPPDATA 'ProxyControlNext\hosts\hosts.baseline.bak'),
         (Join-Path $env:SystemRoot 'System32\config\systemprofile\AppData\Local\ProxyControlNext\hosts\hosts.baseline.bak')
     )
     $baseline = $baselineCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1

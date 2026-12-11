@@ -218,10 +218,15 @@ public sealed class UnifiedCoreRoutingTests
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-coord-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
+        string pipeName = "pcn-coord-fw-" + Guid.NewGuid().ToString("N");
+        using var fwServer = new NamedPipeIpcServer(
+            pipeName,
+            (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId)));
+        fwServer.Start();
         try
         {
             var store = new ProxyControl.Network.Service.PolicyStore(tempDir);
-            var fwClient = new ProxyControl.Contracts.NamedPipeIpcClient("nonexistent-pipe-" + Guid.NewGuid().ToString("N"), "TestCaller", "1.0");
+            var fwClient = new ProxyControl.Contracts.NamedPipeIpcClient(pipeName, "TestCaller", "1.0");
             var diagnostics = new InMemoryDiagnosticSink();
             using var coordinator = new ProxyControl.Network.Service.PolicyCoordinator(store, fwClient, diagnostics, coreInternalMixedPort: 11809);
 
@@ -263,6 +268,7 @@ public sealed class UnifiedCoreRoutingTests
         }
         finally
         {
+            await fwServer.StopAsync();
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }

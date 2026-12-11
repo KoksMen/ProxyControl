@@ -254,4 +254,9 @@
   <data name="Fw_ShowProcessButton" xml:space="preserve"><value>Показать</value></data>
   <data name="Fw_ResetHiddenButton" xml:space="preserve"><value>Сбросить</value></data>
   <data name="Fw_CountColumnHeader" xml:space="preserve"><value>Повторы</value></data>
+  <data name="Fw_ServiceNotCheckedStatus" xml:space="preserve"><value>Не проверен</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedTitle" xml:space="preserve"><value>Предупреждение очистки WFP</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedMessageFormat" xml:space="preserve"><value>Не удалось удалить правила WFP: Firewall.Service вернул ошибку ({0}).
+
+Всё равно выйти (Да) или остаться (Нет/Отмена)?</value></data>
 </root>

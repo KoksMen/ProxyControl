@@ -518,7 +518,6 @@ namespace pylorak.Windows.WFP.Interop
                         Marshal.Copy((IntPtr)srcPtr, b, 0, 16);
                     }
                 }
-                Array.Reverse(b);
                 return b;
             }
             else
