@@ -690,4 +690,19 @@ Exit anyway (Yes) or stay open (No/Cancel)?</value></data>
   <data name="Modal_NewRuleTitle" xml:space="preserve"><value>✨ New Rule</value></data>
   <data name="Modal_EditRuleSubtitle" xml:space="preserve"><value>Modify an existing traffic rule</value></data>
   <data name="Modal_NewRuleSubtitle" xml:space="preserve"><value>Create a routing rule for an application</value></data>
+  <data name="Fw_RuleAppliedStatusFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Fw_RuleDirectionUpdatedFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Fw_OneClickErrorFormat" xml:space="preserve"><value>Error ({0}): {1}</value></data>
+  <data name="Loc_Val_AllowDirect" xml:space="preserve"><value>Allow Direct</value></data>
+  <data name="Loc_Val_AllowProxy" xml:space="preserve"><value>Allow Proxy</value></data>
+  <data name="MainVm_NotChecked" xml:space="preserve"><value>Not checked</value></data>
+  <data name="MainVm_InvalidScheduleTimeFormat" xml:space="preserve"><value>Invalid schedule time format. Please use HH:mm.</value></data>
+  <data name="MainVm_FirewallTitle" xml:space="preserve"><value>Firewall</value></data>
+  <data name="MainVm_FirewallModeAppliedFormat" xml:space="preserve"><value>Mode applied: {0}</value></data>
+  <data name="MainVm_FirewallApplyFailed" xml:space="preserve"><value>Apply failed</value></data>
+  <data name="MainVm_ExitCodeFormat" xml:space="preserve"><value>Exit code {0}</value></data>
+  <data name="MainWin_MeasuringProxySpeed" xml:space="preserve"><value>Measuring proxy speed</value></data>
+  <data name="MainWin_TrafficRoutingHeader" xml:space="preserve"><value>📡 TRAFFIC ROUTING</value></data>
+  <data name="MainWin_ToggleAppRulesTooltip" xml:space="preserve"><value>Enable or disable all rules for this app in current group</value></data>
+  <data name="MainWin_TotalTrafficTooltip" xml:space="preserve"><value>Total transferred traffic (Download + Upload)</value></data>
 </root>

@@ -690,4 +690,19 @@
   <data name="Modal_NewRuleTitle" xml:space="preserve"><value>✨ Новое правило</value></data>
   <data name="Modal_EditRuleSubtitle" xml:space="preserve"><value>Изменение существующего правила трафика</value></data>
   <data name="Modal_NewRuleSubtitle" xml:space="preserve"><value>Создание правила маршрутизации для приложения</value></data>
+  <data name="Fw_RuleAppliedStatusFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Fw_RuleDirectionUpdatedFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Fw_OneClickErrorFormat" xml:space="preserve"><value>Ошибка ({0}): {1}</value></data>
+  <data name="Loc_Val_AllowDirect" xml:space="preserve"><value>Разрешить напрямую</value></data>
+  <data name="Loc_Val_AllowProxy" xml:space="preserve"><value>Через прокси</value></data>
+  <data name="MainVm_NotChecked" xml:space="preserve"><value>Не проверялось</value></data>
+  <data name="MainVm_InvalidScheduleTimeFormat" xml:space="preserve"><value>Неверный формат времени расписания. Используйте HH:mm.</value></data>
+  <data name="MainVm_FirewallTitle" xml:space="preserve"><value>Фаервол</value></data>
+  <data name="MainVm_FirewallModeAppliedFormat" xml:space="preserve"><value>Режим применён: {0}</value></data>
+  <data name="MainVm_FirewallApplyFailed" xml:space="preserve"><value>Не удалось применить настройки</value></data>
+  <data name="MainVm_ExitCodeFormat" xml:space="preserve"><value>Код завершения {0}</value></data>
+  <data name="MainWin_MeasuringProxySpeed" xml:space="preserve"><value>Измерение скорости прокси</value></data>
+  <data name="MainWin_TrafficRoutingHeader" xml:space="preserve"><value>📡 МАРШРУТИЗАЦИЯ ТРАФИКА</value></data>
+  <data name="MainWin_ToggleAppRulesTooltip" xml:space="preserve"><value>Включить или выключить все правила этого приложения в текущей группе</value></data>
+  <data name="MainWin_TotalTrafficTooltip" xml:space="preserve"><value>Общий объём трафика (Загрузка + Отдача)</value></data>
 </root>

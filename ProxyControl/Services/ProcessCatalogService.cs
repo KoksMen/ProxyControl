@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ProxyControl.Diagnostics;
+using ProxyControl.Domain;
 using ProxyControl.Models;
 
 namespace ProxyControl.Services;
@@ -78,35 +79,8 @@ internal sealed class DefaultProcessCatalogService : IProcessCatalogService
         if (Path.IsPathRooted(trimmed))
             return trimmed;
 
-        try
-        {
-            var baseName = Path.GetFileNameWithoutExtension(trimmed);
-            if (!string.IsNullOrWhiteSpace(baseName))
-            {
-                foreach (Process proc in Process.GetProcessesByName(baseName))
-                {
-                    try
-                    {
-                        var path = proc.MainModule?.FileName;
-                        if (!string.IsNullOrWhiteSpace(path))
-                            return path;
-                    }
-                    catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
-                    {
-                        AppLoggerService.Instance.Debug("Processes", SecretSanitizer.Sanitize($"Process path lookup skipped for '{baseName}': {ex.Message}"));
-                    }
-                    finally
-                    {
-                        proc.Dispose();
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            AppLoggerService.Instance.Debug("Processes", SecretSanitizer.Sanitize($"Process enumeration failed for '{trimmed}': {ex.Message}"));
-        }
-
-        return null;
+        return ProcessExecutableLocator.TryFindRunningExecutablePath(
+            trimmed,
+            msg => AppLoggerService.Instance.Debug("Processes", SecretSanitizer.Sanitize(msg)));
     }
 }

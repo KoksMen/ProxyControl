@@ -394,7 +394,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             && matchKind is ProxyControl.Domain.DestinationMatchKind.ExactDomain or ProxyControl.Domain.DestinationMatchKind.WildcardDomain);
 }
 
-public sealed class FirewallMonitorViewModel : RulesObservableObject
+public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposable
 {
     private const int MaxEvents = 1000;
     private const int MaxPendingQueuedEvents = 10000;
@@ -566,6 +566,11 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             }
         });
         App.LocalizationReloaded += OnLocalizationReloaded;
+    }
+
+    public void Dispose()
+    {
+        App.LocalizationReloaded -= OnLocalizationReloaded;
     }
 
     private void OnLocalizationReloaded()
@@ -1075,7 +1080,13 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         };
 
         await _ruleApplier.ApplyRuleAsync(request, cancellationToken).ConfigureAwait(false);
-        LastActionStatus = $"{actionKind}: {(!string.IsNullOrWhiteSpace(domainPattern) ? domainPattern : evt.ProcessName)}";
+        string localizedAction = GetLocalizedString("Loc_Val_" + actionKind, actionKind.ToString());
+        string appliedFormat = GetLocalizedString("Fw_RuleAppliedStatusFormat", "{0}: {1}");
+        LastActionStatus = string.Format(
+            System.Globalization.CultureInfo.CurrentUICulture,
+            appliedFormat,
+            localizedAction,
+            !string.IsNullOrWhiteSpace(domainPattern) ? domainPattern : evt.ProcessName);
         await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -1110,7 +1121,13 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         try
         {
             await _ruleApplier.UpdateRuleDirectionAsync(rule.RuleId, direction, cancellationToken);
-            LastActionStatus = $"{rule.Pattern}: {direction}";
+            string localizedDirection = GetLocalizedString("Loc_Val_" + direction, direction);
+            string updatedFormat = GetLocalizedString("Fw_RuleDirectionUpdatedFormat", "{0}: {1}");
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                updatedFormat,
+                rule.Pattern,
+                localizedDirection);
         }
         catch (OperationCanceledException)
         {
@@ -1130,7 +1147,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
                 ex.Message);
         }
 
-        await LoadActiveRulesAsync(CancellationToken.None);
+        await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private void RefreshActiveRulesFilter()
@@ -1249,7 +1266,13 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         {
             string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
             ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Error ({actionKind}): {safeMessage}");
-            LastActionStatus = $"Error ({actionKind}): {safeMessage}";
+            string localizedAction = GetLocalizedString("Loc_Val_" + actionKind, actionKind.ToString());
+            string errorFormat = GetLocalizedString("Fw_OneClickErrorFormat", "Error ({0}): {1}");
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                errorFormat,
+                localizedAction,
+                safeMessage);
         }
     }
 
@@ -1359,15 +1382,16 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
 
         if (previousSelected != null)
         {
-            FirewallMonitorEvent? restored = filtered.FirstOrDefault(e => ReferenceEquals(e, previousSelected))
-                ?? filtered.FirstOrDefault(e => string.Equals(e.Id, previousSelected.Id, StringComparison.Ordinal))
-                ?? filtered.FirstOrDefault(e =>
-                    e.Transport == previousSelected.Transport &&
-                    e.Decision == previousSelected.Decision &&
-                    e.Port == previousSelected.Port &&
-                    string.Equals(e.ProcessName, previousSelected.ProcessName, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(e.Destination, previousSelected.Destination, StringComparison.OrdinalIgnoreCase));
-            SelectedEvent = restored;
+            SelectedEvent = ScrollAndSelectionPreserver.FindRestoredSelection(
+                filtered,
+                previousSelected,
+                (e, prev) =>
+                    e.Transport == prev.Transport &&
+                    e.Decision == prev.Decision &&
+                    e.Port == prev.Port &&
+                    string.Equals(e.ProcessName, prev.ProcessName, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(e.Destination, prev.Destination, StringComparison.OrdinalIgnoreCase),
+                (e, prev) => string.Equals(e.Id, prev.Id, StringComparison.Ordinal));
         }
     }
 

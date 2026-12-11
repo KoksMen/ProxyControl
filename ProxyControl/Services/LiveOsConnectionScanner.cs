@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
+using ProxyControl.Diagnostics;
 
 namespace ProxyControl.Services;
 
@@ -84,9 +85,9 @@ public static class LiveOsConnectionScanner
                 results.Add(new LiveOsConnectionInfo(pid, procName, procPath, remoteIpObj.ToString(), remotePort));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore transient native table read errors
+            AppLoggerService.Instance.Debug("LiveOsScanner", SecretSanitizer.Sanitize($"TCP table scan failed: {ex.Message}"));
         }
         finally
         {
@@ -117,14 +118,14 @@ public static class LiveOsConnectionScanner
             {
                 path = proc.MainModule?.FileName ?? string.Empty;
             }
-            catch
+            catch (Exception ex)
             {
-                // Access denied for elevated/protected processes
+                Trace.WriteLine(SecretSanitizer.Sanitize($"[LiveOsScanner] MainModule inaccessible for PID {pid}: {ex.Message}"));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Process may have exited
+            Trace.WriteLine(SecretSanitizer.Sanitize($"[LiveOsScanner] Process exited or unavailable for PID {pid}: {ex.Message}"));
         }
 
         ProcessCache[pid] = (name, path, nowTicks);

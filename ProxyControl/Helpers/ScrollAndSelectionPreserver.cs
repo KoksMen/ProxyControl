@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -27,6 +29,9 @@ public static class ScrollAndSelectionPreserver
     private sealed class PreserverState
     {
         public ScrollViewer? ScrollViewer;
+        public ScrollChangedEventHandler? ScrollHandler;
+        public INotifyCollectionChanged? ObservableItems;
+        public NotifyCollectionChangedEventHandler? CollectionChangedHandler;
         public double SavedVerticalOffset;
         public bool IsRestoring;
         public bool Hooked;
@@ -86,18 +91,63 @@ public static class ScrollAndSelectionPreserver
         state.ScrollViewer = FindDescendantScrollViewer(itemsControl);
         if (state.ScrollViewer != null)
         {
-            state.ScrollViewer.ScrollChanged += (_, args) => OnScrollChanged(state, args);
+            state.ScrollHandler = (_, args) => OnScrollChanged(state, args);
+            state.ScrollViewer.ScrollChanged += state.ScrollHandler;
         }
 
         if (itemsControl.Items is INotifyCollectionChanged incc)
         {
-            incc.CollectionChanged += (_, args) => OnCollectionChanged(itemsControl, state, args);
+            state.ObservableItems = incc;
+            state.CollectionChangedHandler = (_, args) => OnCollectionChanged(itemsControl, state, args);
+            incc.CollectionChanged += state.CollectionChangedHandler;
         }
     }
 
     private static void Detach(ItemsControl itemsControl)
     {
+        if (itemsControl.GetValue(StateProperty) is PreserverState state)
+        {
+            if (state.ScrollViewer != null && state.ScrollHandler != null)
+            {
+                state.ScrollViewer.ScrollChanged -= state.ScrollHandler;
+            }
+
+            if (state.ObservableItems != null && state.CollectionChangedHandler != null)
+            {
+                state.ObservableItems.CollectionChanged -= state.CollectionChangedHandler;
+            }
+
+            state.ScrollViewer = null;
+            state.ScrollHandler = null;
+            state.ObservableItems = null;
+            state.CollectionChangedHandler = null;
+            state.Hooked = false;
+        }
+
         itemsControl.ClearValue(StateProperty);
+    }
+
+    public static T? FindRestoredSelection<T>(
+        IReadOnlyList<T> items,
+        T? previousSelection,
+        Func<T, T, bool> fallbackMatch,
+        Func<T, T, bool>? idMatch = null) where T : class
+    {
+        if (previousSelection == null || items.Count == 0)
+            return null;
+
+        T? exact = items.FirstOrDefault(item => ReferenceEquals(item, previousSelection));
+        if (exact != null)
+            return exact;
+
+        if (idMatch != null)
+        {
+            T? byId = items.FirstOrDefault(item => idMatch(item, previousSelection));
+            if (byId != null)
+                return byId;
+        }
+
+        return items.FirstOrDefault(item => fallbackMatch(item, previousSelection));
     }
 
     private static void OnScrollChanged(PreserverState state, ScrollChangedEventArgs e)

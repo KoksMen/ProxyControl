@@ -428,7 +428,9 @@ public sealed class Ticket13aRegressionTests
 
                 await vm.ApplyFirewallSettingsAsync();
                 Assert.True(vm.FirewallMonitorVm.ShowFirewallServiceWarning);
-                Assert.Contains(notifications, n => n.Contains("Error", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(notifications, n =>
+                    n.Contains("Error", StringComparison.OrdinalIgnoreCase)
+                    || n.Contains("Ошибка", StringComparison.OrdinalIgnoreCase));
 
                 // Verify DeleteRuleAsync / DeleteAllFirewallRulesAsync propagate failure when Firewall.Service is offline
                 var applier = new CoordinatorFirewallMonitorRuleApplier(coordinator);

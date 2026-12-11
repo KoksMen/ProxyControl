@@ -212,8 +212,13 @@ namespace ProxyControl.Services
 
                 return total == 0 ? null : destination.ToArray();
             }
-            catch
+            catch (OperationCanceledException)
             {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("SiteIcon", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Icon download stream failed: {ex.Message}"));
                 return null;
             }
         }
@@ -226,8 +231,9 @@ namespace ProxyControl.Services
                     return null;
                 return CreateImage(await File.ReadAllBytesAsync(path).ConfigureAwait(false));
             }
-            catch
+            catch (Exception ex)
             {
+                AppLoggerService.Instance.Debug("SiteIcon", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Cached icon read failed '{Path.GetFileName(path)}': {ex.Message}"));
                 TryDelete(path);
                 return null;
             }
@@ -250,8 +256,9 @@ namespace ProxyControl.Services
                 image.Freeze();
                 return image;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLoggerService.Instance.Debug("SiteIcon", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Icon decode failed: {ex.Message}"));
                 return null;
             }
         }

@@ -59,9 +59,9 @@ namespace ProxyControl.ViewModels
         private string _dohSaveStatus = GetLocalizedString("MainVm_DohSaved", "Saved");
         private string _dohTransportStatus = string.Empty;
         private string _primaryDnsStatus = "Unknown";
-        private string _primaryDnsStatusDetails = "Not checked";
+        private string _primaryDnsStatusDetails = GetLocalizedString("MainVm_NotChecked", "Not checked");
         private string _fallbackDnsStatus = "Unknown";
-        private string _fallbackDnsStatusDetails = "Not checked";
+        private string _fallbackDnsStatusDetails = GetLocalizedString("MainVm_NotChecked", "Not checked");
         private bool _isDnsCheckInProgress;
         private readonly ConcurrentQueue<ConnectionLog> _pendingConnectionLogs = new();
         private int _pendingConnectionLogCount;
@@ -1845,7 +1845,7 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(DohEndpointInput));
                     OnPropertyChanged(nameof(DohEndpointValidationMessage));
                     PrimaryDnsStatus = "Unknown";
-                    PrimaryDnsStatusDetails = "Not checked";
+                    PrimaryDnsStatusDetails = GetLocalizedString("MainVm_NotChecked", "Not checked");
                     QueueDohTransportStatusRefresh();
                     MarkDohSettingsChanged();
                 }
@@ -1864,7 +1864,7 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(DohFallbackEndpointInput));
                     OnPropertyChanged(nameof(DohFallbackEndpointValidationMessage));
                     FallbackDnsStatus = "Unknown";
-                    FallbackDnsStatusDetails = "Not checked";
+                    FallbackDnsStatusDetails = GetLocalizedString("MainVm_NotChecked", "Not checked");
                     QueueDohTransportStatusRefresh();
                     MarkDohSettingsChanged();
                 }
@@ -3731,7 +3731,10 @@ namespace ProxyControl.ViewModels
             {
                 if (ParseTime(ModalTimeStart) == null || ParseTime(ModalTimeEnd) == null)
                 {
-                    RequestShowNotification?.Invoke("Error", "Invalid schedule time format. Please use HH:mm.", 3000);
+                    RequestShowNotification?.Invoke(
+                        GetLocalizedString("MainVm_ErrorTitle", "Error"),
+                        GetLocalizedString("MainVm_InvalidScheduleTimeFormat", "Invalid schedule time format. Please use HH:mm."),
+                        3000);
                     return;
                 }
             }
@@ -4280,7 +4283,10 @@ namespace ProxyControl.ViewModels
                 var saveState = await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = json }).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(saveState.LastError))
                 {
-                    RequestShowNotification?.Invoke("Firewall Rule Error", saveState.LastError, 4000);
+                    RequestShowNotification?.Invoke(
+                        GetLocalizedString("MainVm_FirewallRuleErrorTitle", "Firewall Rule Error"),
+                        saveState.LastError,
+                        4000);
                     return;
                 }
 
@@ -4809,7 +4815,7 @@ namespace ProxyControl.ViewModels
         private bool _hostsHistorySeeded;
         private CancellationTokenSource? _hostsPollCts;
 
-        private string _firewallServiceStatusText = "Not checked";
+        private string _firewallServiceStatusText = GetLocalizedString("MainVm_NotChecked", "Not checked");
         public string FirewallServiceStatusText
         {
             get => _firewallServiceStatusText;
@@ -4878,9 +4884,18 @@ namespace ProxyControl.ViewModels
                     }
                     UpdateFirewallServiceStatusFromApplyResponse(applyResult);
                     if (applyResult.Success)
-                        RequestShowNotification?.Invoke("Firewall", $"Mode applied: {SelectedFirewallMode}", 0);
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("MainVm_FirewallTitle", "Firewall"),
+                            string.Format(
+                                System.Globalization.CultureInfo.CurrentUICulture,
+                                GetLocalizedString("MainVm_FirewallModeAppliedFormat", "Mode applied: {0}"),
+                                SelectedFirewallMode),
+                            0);
                     else
-                        RequestShowNotification?.Invoke("Firewall Error", SecretSanitizer.Sanitize(applyResult.ErrorMessage ?? "Apply failed"), 0);
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"),
+                            SecretSanitizer.Sanitize(applyResult.ErrorMessage ?? GetLocalizedString("MainVm_FirewallApplyFailed", "Apply failed")),
+                            0);
                 }).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -4888,7 +4903,10 @@ namespace ProxyControl.ViewModels
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Firewall", $"Failed to apply firewall settings: {sanitized}");
                 await RunOnUiThreadAsync(() =>
-                    RequestShowNotification?.Invoke("Firewall Error", sanitized, 0)).ConfigureAwait(false);
+                    RequestShowNotification?.Invoke(
+                        GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"),
+                        sanitized,
+                        0)).ConfigureAwait(false);
             }
         }
 
@@ -4905,7 +4923,10 @@ namespace ProxyControl.ViewModels
                 int exitCode = await _lifecycleOps.UnregisterFirewallServiceAsync(cancellationToken).ConfigureAwait(false);
                 var removedStatus = exitCode == 0
                     ? GetLocalizedString("Loc_Cleanup_RemovedStatus", "Removed")
-                    : $"Exit code {exitCode}";
+                    : string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("MainVm_ExitCodeFormat", "Exit code {0}"),
+                        exitCode);
                 await RunOnUiThreadAsync(() => FirewallServiceStatusText = removedStatus).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -6020,13 +6041,14 @@ namespace ProxyControl.ViewModels
 
             if (previousSelection != null)
             {
-                ConnectionLog? restored = items.FirstOrDefault(l => ReferenceEquals(l, previousSelection))
-                    ?? items.FirstOrDefault(l =>
-                        l.Type == previousSelection.Type &&
-                        string.Equals(l.ProcessName, previousSelection.ProcessName, StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(l.Host, previousSelection.Host, StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(l.Result, previousSelection.Result, StringComparison.OrdinalIgnoreCase));
-                SelectedLog = restored;
+                SelectedLog = ScrollAndSelectionPreserver.FindRestoredSelection(
+                    items,
+                    previousSelection,
+                    (l, prev) =>
+                        l.Type == prev.Type &&
+                        string.Equals(l.ProcessName, prev.ProcessName, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(l.Host, prev.Host, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(l.Result, prev.Result, StringComparison.OrdinalIgnoreCase));
             }
 
             EnqueueVisibleConnectionSiteIcons(items);
@@ -8961,6 +8983,9 @@ namespace ProxyControl.ViewModels
                 _monitorPeriodCts = null;
                 _hostsPollCts?.Cancel();
                 _hostsPollCts = null;
+                _logFilterDebounceCts?.Cancel();
+                _logFilterDebounceCts?.Dispose();
+                _logFilterDebounceCts = null;
                 _uiBatchTimer.Stop();
                 App.LocalizationReloaded -= OnLocalizationReloaded;
                 _networkCoordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
@@ -8977,6 +9002,7 @@ namespace ProxyControl.ViewModels
                 _dnsProxyService?.Stop();
                 _tunService?.Stop();
                 _networkCoordinator.Dispose();
+                FirewallMonitorVm.Dispose();
                 RulesNextVm.Dispose();
                 _siteIconCacheService.Dispose();
             }

@@ -1567,35 +1567,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         string coresCandidate = Path.Combine(AppContext.BaseDirectory, "cores", targetFileName);
         if (File.Exists(coresCandidate)) return coresCandidate;
 
-        try
-        {
-            string baseName = Path.GetFileNameWithoutExtension(targetFileName);
-            foreach (System.Diagnostics.Process proc in System.Diagnostics.Process.GetProcessesByName(baseName))
-            {
-                try
-                {
-                    string? fn = proc.MainModule?.FileName;
-                    if (!string.IsNullOrWhiteSpace(fn) && Path.IsPathRooted(fn))
-                    {
-                        return fn;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Trace.WriteLine(SecretSanitizer.Sanitize($"[PolicyCoordinator] MainModule skipped for '{baseName}': {ex.Message}"));
-                }
-                finally
-                {
-                    proc.Dispose();
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Trace.WriteLine(SecretSanitizer.Sanitize($"[PolicyCoordinator] Process lookup failed for '{targetFileName}': {ex.Message}"));
-        }
-
-        return trimmed;
+        string? runningPath = ProcessExecutableLocator.TryFindRunningExecutablePath(
+            targetFileName,
+            msg => System.Diagnostics.Trace.WriteLine(SecretSanitizer.Sanitize($"[PolicyCoordinator] {msg}")));
+        return !string.IsNullOrWhiteSpace(runningPath) ? runningPath : trimmed;
     }
 
     private static SystemExceptionKind MapSystemException(FirewallSystemException ex) => ex switch
