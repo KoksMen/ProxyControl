@@ -2219,6 +2219,8 @@ namespace ProxyControl.ViewModels
                 _config.EnableDnsProtection = value;
                 OnPropertyChanged();
                 UpdateDnsServiceState();
+                ApplyConfig();
+                RequestSaveSettings();
                 MarkDohSettingsChanged();
             }
         }
@@ -8182,6 +8184,12 @@ namespace ProxyControl.ViewModels
                 }
             }
 
+            string bootstrapDns = string.IsNullOrWhiteSpace(config.DnsHost) ? "1.1.1.1" : config.DnsHost.Trim();
+            string? resolvedDohEndpoint = DnsOverHttpsClient.TryGetEndpoint(config, out string dohUrl, out _)
+                ? dohUrl
+                : config.DohEndpoint;
+            int localDnsPort = _dnsProxyService.ListeningPort is >= 1 and <= 65535 ? _dnsProxyService.ListeningPort : 53;
+
             return baseDoc with
             {
                 ProtectionMode = SelectedFirewallMode switch
@@ -8204,6 +8212,12 @@ namespace ProxyControl.ViewModels
                 LocalProxyPort = LocalProxyPort,
                 RuleApplicationMode = UseImmediateRuleReapplyV350 ? RuleApplicationMode.ImmediateV350 : RuleApplicationMode.PendingRestart,
                 ActiveCore = ActiveCoreEngine,
+                DisableIpv6Dns = config.DisableIpv6Dns,
+                BootstrapDnsServer = bootstrapDns,
+                EnableDoh = config.EnableDoh,
+                DohEndpoint = resolvedDohEndpoint,
+                EnableLocalDnsProxy = config.EnableDnsProtection,
+                LocalDnsPort = localDnsPort,
                 Profiles = mergedProfiles,
                 Rules = mappedRules
             };

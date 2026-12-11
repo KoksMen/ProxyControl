@@ -102,42 +102,15 @@ namespace ProxyControl.Services
         }
 
         /// <summary>
-        /// Removes sing-box left behind by a previous ProxyControl process.
-        /// Only the binary stored in ProxyControl's own TUN directory is touched.
+        /// Removes orphaned sing-box/xray processes left behind by a previous ProxyControl process.
+        /// Only binaries stored in ProxyControl's managed directories are touched.
         /// </summary>
         public static int StopOrphanedManagedProcesses()
         {
             string expectedPath = Path.GetFullPath(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "ProxyControl", "tun", SingBoxExe));
-            int stopped = 0;
-
-            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(SingBoxExe)))
-            {
-                try
-                {
-                    string? processPath = process.MainModule?.FileName;
-                    if (string.IsNullOrWhiteSpace(processPath) ||
-                        !string.Equals(Path.GetFullPath(processPath), expectedPath, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    process.Kill(entireProcessTree: true);
-                    process.WaitForExit(3000);
-                    stopped++;
-                }
-                catch
-                {
-                    // A process can exit between enumeration and inspection.
-                }
-                finally
-                {
-                    process.Dispose();
-                }
-            }
-
-            return stopped;
+            return ProxyControl.Cores.CoreProcessManager.StopOrphanedManagedProcesses(new[] { expectedPath });
         }
 
         /// <summary>

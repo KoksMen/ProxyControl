@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -12,20 +14,218 @@ public sealed record CliConfigValidationResult(
     int ExitCode,
     string SanitizedOutput);
 
+public interface ICoreLifecycleCleanup
+{
+    int StopOrphanedManagedProcesses(IEnumerable<string> managedExecutablePaths, int? excludePid = null);
+    int CleanupResidualTunAdapters(IEnumerable<string> adapterNames);
+}
+
+internal sealed class DefaultCoreLifecycleCleanup : ICoreLifecycleCleanup
+{
+    public static readonly DefaultCoreLifecycleCleanup Instance = new();
+
+    private DefaultCoreLifecycleCleanup() { }
+
+    public int StopOrphanedManagedProcesses(IEnumerable<string> managedExecutablePaths, int? excludePid = null) =>
+        CoreProcessManager.StopOrphanedManagedProcesses(managedExecutablePaths, excludePid);
+
+    public int CleanupResidualTunAdapters(IEnumerable<string> adapterNames) =>
+        CoreProcessManager.CleanupResidualTunAdapters(adapterNames);
+}
+
 public sealed class CoreProcessManager : IDisposable
 {
+    private static readonly string[] DefaultTunAdapterNames =
+    {
+        "ProxyControlNextTUN",
+        "ProxyControlTUN",
+        "sing-tun",
+        "xray-tun"
+    };
+
+    private static readonly ConcurrentDictionary<int, byte> ActiveManagedPids = new();
+    private static readonly ConcurrentDictionary<int, byte> ActiveValidationPids = new();
+    private static readonly object ProcessLifecycleGate = new();
+
     private readonly InMemoryDiagnosticSink _diagnostics;
+    private readonly ICoreLifecycleCleanup _cleanup;
     private readonly SafeJobHandle? _jobHandle;
+    private readonly HashSet<string> _knownExecutablePaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _knownTunAdapterNames = new(DefaultTunAdapterNames, StringComparer.OrdinalIgnoreCase);
+    private readonly object _sync = new();
     private Process? _activeProcess;
+    private int _activeProcessId;
     private bool _disposed;
 
-    public CoreProcessManager(InMemoryDiagnosticSink diagnostics)
+    public CoreProcessManager(InMemoryDiagnosticSink diagnostics, ICoreLifecycleCleanup? cleanup = null)
     {
         _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
+        _cleanup = cleanup ?? DefaultCoreLifecycleCleanup.Instance;
         _jobHandle = CreateKillOnCloseJob();
     }
 
     public bool IsRunning => _activeProcess is { HasExited: false };
+
+    public static int StopOrphanedManagedProcesses(IEnumerable<string>? extraManagedPaths = null, int? excludePid = null)
+    {
+        var managedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void TryAddPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            string normalized = AppPathMatcher.NormalizeFullPath(path);
+            if (!string.IsNullOrWhiteSpace(normalized))
+            {
+                managedPaths.Add(normalized);
+            }
+        }
+
+        if (extraManagedPaths != null)
+        {
+            foreach (string p in extraManagedPaths) TryAddPath(p);
+        }
+
+        foreach (string exeName in new[] { "sing-box.exe", "xray.exe" })
+        {
+            TryAddPath(Path.Combine(AppContext.BaseDirectory, "cores", exeName));
+            TryAddPath(EssentialRuleConventions.FindCoreExecutable(exeName));
+        }
+
+        TryAddPath(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ProxyControl", "tun", "sing-box.exe"));
+
+        if (managedPaths.Count == 0) return 0;
+
+        int stopped = 0;
+        lock (ProcessLifecycleGate)
+        {
+            foreach (string procName in new[] { "sing-box", "xray" })
+            {
+                foreach (Process proc in Process.GetProcessesByName(procName))
+                {
+                    try
+                    {
+                        if ((excludePid.HasValue && proc.Id == excludePid.Value)
+                            || ActiveManagedPids.ContainsKey(proc.Id)
+                            || ActiveValidationPids.ContainsKey(proc.Id))
+                        {
+                            continue;
+                        }
+
+                        string? exePath = proc.MainModule?.FileName;
+                        if (string.IsNullOrWhiteSpace(exePath))
+                        {
+                            continue;
+                        }
+
+                        string normalizedProcPath = AppPathMatcher.NormalizeFullPath(exePath);
+                        if (!managedPaths.Contains(normalizedProcPath))
+                        {
+                            continue;
+                        }
+
+                        proc.Kill(entireProcessTree: true);
+                        proc.WaitForExit(3000);
+                        stopped++;
+                    }
+                    catch
+                    {
+                        // Process may exit or deny module inspection between enumeration and termination.
+                    }
+                    finally
+                    {
+                        proc.Dispose();
+                    }
+                }
+            }
+        }
+
+        return stopped;
+    }
+
+    public static int CleanupResidualTunAdapters(IEnumerable<string>? adapterNames = null)
+    {
+        var targets = new HashSet<string>(DefaultTunAdapterNames, StringComparer.OrdinalIgnoreCase);
+        if (adapterNames != null)
+        {
+            foreach (string name in adapterNames)
+            {
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    targets.Add(name.Trim());
+                }
+            }
+        }
+
+        List<string> presentAdapters;
+        try
+        {
+            presentAdapters = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(ni =>
+                    targets.Contains(ni.Name)
+                    || (ni.Description.Contains("Wintun", StringComparison.OrdinalIgnoreCase)
+                        && (ni.Name.Contains("ProxyControl", StringComparison.OrdinalIgnoreCase)
+                            || ni.Name.Equals("sing-tun", StringComparison.OrdinalIgnoreCase)
+                            || ni.Name.Equals("xray-tun", StringComparison.OrdinalIgnoreCase)
+                            || ni.Name.Equals("tun0", StringComparison.OrdinalIgnoreCase))))
+                .Select(ni => ni.Name)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch
+        {
+            return 0;
+        }
+
+        if (presentAdapters.Count == 0)
+        {
+            return 0;
+        }
+
+        int cleaned = 0;
+        foreach (string adapterName in presentAdapters)
+        {
+            if (TryDeleteInterfaceViaNetsh(adapterName))
+            {
+                cleaned++;
+            }
+        }
+
+        if (cleaned > 0)
+        {
+            Thread.Sleep(250);
+        }
+
+        return cleaned;
+    }
+
+    private static bool TryDeleteInterfaceViaNetsh(string adapterName)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "netsh.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            psi.ArgumentList.Add("interface");
+            psi.ArgumentList.Add("delete");
+            psi.ArgumentList.Add("interface");
+            psi.ArgumentList.Add($"name={adapterName}");
+
+            using Process? proc = Process.Start(psi);
+            if (proc == null) return false;
+            proc.WaitForExit(5000);
+            return proc.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     public async Task<CliConfigValidationResult> ValidateConfigViaCliAsync(
         CoreEngineKind core,
@@ -72,20 +272,35 @@ public sealed class CoreProcessManager : IDisposable
                 psi.ArgumentList.Add(tempFile);
             }
 
-            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start core validation process.");
-            Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
-            Task<string> stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);
+            Process proc;
+            int validationPid;
+            lock (ProcessLifecycleGate)
+            {
+                proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start core validation process.");
+                validationPid = proc.Id;
+                ActiveValidationPids[validationPid] = 0;
+            }
+            using (proc)
+            try
+            {
+                Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
+                Task<string> stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);
 
-            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            string combined = SecretSanitizer.Sanitize((await stdoutTask.ConfigureAwait(false)) + "\n" + (await stderrTask.ConfigureAwait(false))).Trim();
+                await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                string combined = SecretSanitizer.Sanitize((await stdoutTask.ConfigureAwait(false)) + "\n" + (await stderrTask.ConfigureAwait(false))).Trim();
 
-            _diagnostics.Record(
-                proc.ExitCode == 0 ? "Info" : "Warning",
-                $"CoreValidator:{core}",
-                correlationId,
-                $"CLI config validation exited with code {proc.ExitCode}.");
+                _diagnostics.Record(
+                    proc.ExitCode == 0 ? "Info" : "Warning",
+                    $"CoreValidator:{core}",
+                    correlationId,
+                    $"CLI config validation exited with code {proc.ExitCode}.");
 
-            return new(proc.ExitCode == 0, proc.ExitCode, combined);
+                return new(proc.ExitCode == 0, proc.ExitCode, combined);
+            }
+            finally
+            {
+                ActiveValidationPids.TryRemove(validationPid, out _);
+            }
         }
         finally
         {
@@ -104,9 +319,23 @@ public sealed class CoreProcessManager : IDisposable
         string executablePath,
         string configFilePath,
         string correlationId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? tunInterfaceName = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        lock (_sync)
+        {
+            if (!string.IsNullOrWhiteSpace(executablePath))
+            {
+                _knownExecutablePaths.Add(AppPathMatcher.NormalizeFullPath(executablePath));
+            }
+            if (!string.IsNullOrWhiteSpace(tunInterfaceName))
+            {
+                _knownTunAdapterNames.Add(tunInterfaceName!.Trim());
+            }
+        }
+
         Stop();
 
         var psi = new ProcessStartInfo
@@ -147,17 +376,24 @@ public sealed class CoreProcessManager : IDisposable
             }
         };
 
-        if (!proc.Start())
+        int startedPid;
+        lock (ProcessLifecycleGate)
         {
-            proc.Dispose();
-            throw new InvalidOperationException($"Failed to start {core} process.");
-        }
+            if (!proc.Start())
+            {
+                proc.Dispose();
+                throw new InvalidOperationException($"Failed to start {core} process.");
+            }
 
-        if (_jobHandle is { IsInvalid: false })
-        {
-            AssignProcessToJobObject(_jobHandle, proc.Handle);
-        }
+            if (_jobHandle is { IsInvalid: false })
+            {
+                AssignProcessToJobObject(_jobHandle, proc.Handle);
+            }
 
+            startedPid = proc.Id;
+            ActiveManagedPids[startedPid] = 0;
+            Volatile.Write(ref _activeProcessId, startedPid);
+        }
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
         _activeProcess = proc;
@@ -172,6 +408,8 @@ public sealed class CoreProcessManager : IDisposable
         if (proc.HasExited)
         {
             Interlocked.CompareExchange(ref _activeProcess, null, proc);
+            Interlocked.CompareExchange(ref _activeProcessId, 0, startedPid);
+            ActiveManagedPids.TryRemove(startedPid, out _);
             string detail;
             lock (startupErrors)
             {
@@ -196,24 +434,53 @@ public sealed class CoreProcessManager : IDisposable
     public void Stop()
     {
         Process? proc = Interlocked.Exchange(ref _activeProcess, null);
-        if (proc == null) return;
-
-        try
+        int prevPid = Interlocked.Exchange(ref _activeProcessId, 0);
+        if (proc != null)
         {
-            if (!proc.HasExited)
+            try
             {
-                proc.Kill(entireProcessTree: true);
-                proc.WaitForExit(3000);
-                // Allow Windows Wintun driver a brief moment to release the TUN interface and IPv4 address
-                Thread.Sleep(300);
+                if (!proc.HasExited)
+                {
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(3000);
+                    // Allow Windows Wintun driver a brief moment to release the TUN interface and IPv4 address
+                    Thread.Sleep(300);
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                if (prevPid > 0)
+                {
+                    ActiveManagedPids.TryRemove(prevPid, out _);
+                }
+                proc.Dispose();
             }
         }
-        catch
+        else if (prevPid > 0)
         {
+            ActiveManagedPids.TryRemove(prevPid, out _);
         }
-        finally
+
+        List<string> pathsSnapshot;
+        List<string> adaptersSnapshot;
+        lock (_sync)
         {
-            proc.Dispose();
+            pathsSnapshot = _knownExecutablePaths.ToList();
+            adaptersSnapshot = _knownTunAdapterNames.ToList();
+        }
+
+        int orphansStopped = _cleanup.StopOrphanedManagedProcesses(pathsSnapshot);
+        int tunCleaned = _cleanup.CleanupResidualTunAdapters(adaptersSnapshot);
+        if (orphansStopped > 0 || tunCleaned > 0)
+        {
+            _diagnostics.Record(
+                "Info",
+                "CoreProcessManager",
+                "cleanup",
+                $"Cleaned up {orphansStopped} orphaned core process(es) and {tunCleaned} residual TUN adapter(s).");
         }
     }
 

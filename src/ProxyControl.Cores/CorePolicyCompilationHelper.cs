@@ -1,0 +1,431 @@
+using ProxyControl.Contracts;
+using ProxyControl.Domain;
+
+namespace ProxyControl.Cores;
+
+internal sealed record CompiledCoreRuleSpec(
+    int Rank,
+    RuleScopeKind ScopeKind,
+    IReadOnlyList<string> AppTargets,
+    DestinationMatchKind MatchKind,
+    string DestinationPattern,
+    string OutboundTag,
+    bool LanOnly,
+    bool IsGlobalPostAuth);
+
+/// <summary>
+/// Shared ADR 0002 / ADR 0007 policy compiler for sing-box and Xray config generators.
+/// Avoids duplicating schedule filtering, group hierarchy expansion, default route inheritance,
+/// strict path normalization, and port collision avoidance across cores.
+/// </summary>
+internal static class CorePolicyCompilationHelper
+{
+    public static readonly string[] DefaultCoreBypassProcesses =
+    {
+        "ProxyControl.exe",
+        "ProxyControl.Network.Service.exe",
+        "sing-box.exe",
+        "xray.exe"
+    };
+
+    public static int NormalizePort(int port, int fallback) =>
+        port is >= 1 and <= 65535 ? port : fallback;
+
+    public static (int SocksPort, int HttpPort) ResolveNonCollidingCorePorts(
+        int desiredSocksPort,
+        int desiredHttpPort,
+        int localProxyPort,
+        int localDnsPort = 53)
+    {
+        int socks = NormalizePort(desiredSocksPort, 10808);
+        socks = AdvancePastCollisions(socks, localProxyPort, localDnsPort, extraAvoid: -1);
+
+        int http = NormalizePort(desiredHttpPort, socks == 65535 ? 10809 : socks + 1);
+        http = AdvancePastCollisions(http, localProxyPort, localDnsPort, extraAvoid: socks);
+
+        return (socks, http);
+    }
+
+    private static int AdvancePastCollisions(int port, int localProxyPort, int localDnsPort, int extraAvoid)
+    {
+        for (int i = 0; i < 1000; i++)
+        {
+            if (port != localProxyPort && port != localDnsPort && port != extraAvoid)
+            {
+                return port;
+            }
+            port = port >= 65535 ? 10240 : port + 1;
+        }
+        return port;
+    }
+
+    public static string EnsureExeSuffix(string appName)
+    {
+        string trimmed = Path.GetFileName(appName.Trim());
+        return trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? trimmed : trimmed + ".exe";
+    }
+
+    public static bool IsLanOrMulticastPattern(string pattern)
+    {
+        if (!WfpFilterPlanCompiler.TryParseEndpointOrCidr(pattern, out System.Net.IPAddress? ip, out byte? prefix, out _))
+        {
+            return false;
+        }
+        return ip != null && WfpFilterPlanCompiler.IsLanRange(ip, prefix);
+    }
+
+    public static string ResolveOutboundTag(
+        RouteDecision? decision,
+        PolicyDocument? policy,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        string fallbackOutbound)
+    {
+        if (decision == null) return fallbackOutbound;
+        if (decision.Action == RouteAction.Block) return "block";
+        if (decision.LanOnly || decision.Action == RouteAction.Direct) return "direct";
+
+        if (decision.Action == RouteAction.Proxy)
+        {
+            if (!string.IsNullOrWhiteSpace(decision.ProfileId))
+            {
+                return profileTagMap.TryGetValue(decision.ProfileId!, out string? mappedTag)
+                    ? mappedTag
+                    : "block"; // Fail-closed when requested profile is missing/disabled/unsupported
+            }
+
+            if (policy != null && !string.IsNullOrWhiteSpace(policy.DefaultProxyProfileId))
+            {
+                return profileTagMap.TryGetValue(policy.DefaultProxyProfileId!, out string? defaultMapped)
+                    ? defaultMapped
+                    : "block";
+            }
+
+            return "proxy";
+        }
+
+        return fallbackOutbound;
+    }
+
+    public static (IReadOnlyList<CompiledCoreRuleSpec> PreAuthRules, IReadOnlyList<CompiledCoreRuleSpec> PostAuthGlobalRules) CompilePolicyRules(
+        PolicyDocument policy,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        DateTimeOffset effectiveNow)
+    {
+        bool isBlockAll = policy.ProtectionMode == FirewallProtectionMode.BlockAll;
+        var preAuth = new List<CompiledCoreRuleSpec>();
+        var postAuth = new List<CompiledCoreRuleSpec>();
+
+        Dictionary<string, PolicyGroup> groupsById = policy.Groups
+            .GroupBy(g => g.GroupId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        // Level 1: Multiple political parent groups -> Conflict Block
+        if (!isBlockAll)
+        {
+            foreach (AppPolicyEntry app in policy.Apps.Where(a => a.PoliticalParentGroupIds.Count > 1))
+            {
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: 100,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: new[] { app.AppId },
+                    MatchKind: DestinationMatchKind.Any,
+                    DestinationPattern: "*",
+                    OutboundTag: "block",
+                    LanOnly: false,
+                    IsGlobalPostAuth: false));
+            }
+        }
+
+        // Immediate BlockOverlays (App=150, Global=400, Group=595+depth*10)
+        foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
+        {
+            if (overlay.Direction == TrafficDirection.Inbound) continue;
+
+            if (overlay.ScopeKind == RuleScopeKind.Group)
+            {
+                if (string.IsNullOrWhiteSpace(overlay.ScopeId)) continue;
+                foreach (var (depth, appIds) in GetGroupDescendantAppsByDepth(overlay.ScopeId!, policy, groupsById, includeMultiParent: true))
+                {
+                    if (appIds.Count == 0) continue;
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: 595 + depth * 10,
+                        ScopeKind: RuleScopeKind.Group,
+                        AppTargets: appIds,
+                        MatchKind: overlay.MatchKind,
+                        DestinationPattern: overlay.DestinationPattern,
+                        OutboundTag: "block",
+                        LanOnly: false,
+                        IsGlobalPostAuth: false));
+                }
+                continue;
+            }
+
+            if (overlay.ScopeKind == RuleScopeKind.App)
+            {
+                if (string.IsNullOrWhiteSpace(overlay.ScopeId)) continue;
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: 150,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: new[] { overlay.ScopeId! },
+                    MatchKind: overlay.MatchKind,
+                    DestinationPattern: overlay.DestinationPattern,
+                    OutboundTag: "block",
+                    LanOnly: false,
+                    IsGlobalPostAuth: false));
+                continue;
+            }
+
+            preAuth.Add(new CompiledCoreRuleSpec(
+                Rank: 400,
+                ScopeKind: RuleScopeKind.Global,
+                AppTargets: Array.Empty<string>(),
+                MatchKind: overlay.MatchKind,
+                DestinationPattern: overlay.DestinationPattern,
+                OutboundTag: "block",
+                LanOnly: false,
+                IsGlobalPostAuth: false));
+        }
+
+        // PolicyRule entries (active at effectiveNow, Outbound/Both)
+        foreach (PolicyRule pRule in policy.Rules)
+        {
+            if (!PolicyRuleSchedule.IsActiveAt(pRule, effectiveNow)) continue;
+            if (pRule.Direction == TrafficDirection.Inbound) continue;
+            if (EssentialRuleConventions.IsEssentialRuleId(pRule.RuleId)) continue;
+            if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy) continue;
+
+            string outboundTag = ResolveOutboundTag(pRule.Decision, policy, profileTagMap, "block");
+            int actionTie = pRule.Decision.Action == RouteAction.Block ? 0 : 1;
+
+            if (pRule.ScopeKind == RuleScopeKind.App)
+            {
+                if (string.IsNullOrWhiteSpace(pRule.ScopeId)) continue;
+                int rank = pRule.MatchKind switch
+                {
+                    DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => 200 + actionTie,
+                    DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => 300 + actionTie,
+                    _ => 500 + actionTie
+                };
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: new[] { pRule.ScopeId! },
+                    MatchKind: pRule.MatchKind,
+                    DestinationPattern: pRule.DestinationPattern,
+                    OutboundTag: outboundTag,
+                    LanOnly: pRule.Decision.LanOnly,
+                    IsGlobalPostAuth: false));
+                continue;
+            }
+
+            if (pRule.ScopeKind == RuleScopeKind.Group)
+            {
+                if (string.IsNullOrWhiteSpace(pRule.ScopeId)) continue;
+                bool includeMultiParent = pRule.Decision.Action == RouteAction.Block;
+                foreach (var (depth, appIds) in GetGroupDescendantAppsByDepth(pRule.ScopeId!, policy, groupsById, includeMultiParent))
+                {
+                    if (appIds.Count == 0) continue;
+                    int rank = pRule.MatchKind == DestinationMatchKind.Any
+                        ? 700 + depth * 10 + actionTie
+                        : 600 + depth * 10 + GetDestinationSpecificityOffset(pRule.MatchKind) + actionTie;
+
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: rank,
+                        ScopeKind: RuleScopeKind.Group,
+                        AppTargets: appIds,
+                        MatchKind: pRule.MatchKind,
+                        DestinationPattern: pRule.DestinationPattern,
+                        OutboundTag: outboundTag,
+                        LanOnly: pRule.Decision.LanOnly,
+                        IsGlobalPostAuth: false));
+                }
+                continue;
+            }
+
+            // Global rules
+            if (pRule.Decision.Action == RouteAction.Block)
+            {
+                int rank = 400 + GetDestinationSpecificityOffset(pRule.MatchKind);
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.Global,
+                    AppTargets: Array.Empty<string>(),
+                    MatchKind: pRule.MatchKind,
+                    DestinationPattern: pRule.DestinationPattern,
+                    OutboundTag: "block",
+                    LanOnly: pRule.Decision.LanOnly,
+                    IsGlobalPostAuth: false));
+            }
+            else if (pRule.Decision.LanOnly)
+            {
+                // Global LanOnly non-Block rules precede auth_user/user forwarding so LAN domains aren't sent to proxy
+                int rank = 790 + GetDestinationSpecificityOffset(pRule.MatchKind);
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.Global,
+                    AppTargets: Array.Empty<string>(),
+                    MatchKind: pRule.MatchKind,
+                    DestinationPattern: pRule.DestinationPattern,
+                    OutboundTag: outboundTag,
+                    LanOnly: true,
+                    IsGlobalPostAuth: false));
+            }
+            else
+            {
+                int rank = 800 + GetDestinationSpecificityOffset(pRule.MatchKind) + actionTie;
+                postAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.Global,
+                    AppTargets: Array.Empty<string>(),
+                    MatchKind: pRule.MatchKind,
+                    DestinationPattern: pRule.DestinationPattern,
+                    OutboundTag: outboundTag,
+                    LanOnly: false,
+                    IsGlobalPostAuth: true));
+            }
+        }
+
+        // AppPolicyEntry.DefaultRoute (Level 5b), Group.DefaultRoute (Level 7), and BlackList/WhiteList mode defaults (Rank 850)
+        if (!isBlockAll)
+        {
+            foreach (AppPolicyEntry app in policy.Apps)
+            {
+                if (app.PoliticalParentGroupIds.Count > 1) continue;
+
+                if (app.DefaultRoute != null)
+                {
+                    string outboundTag = ResolveOutboundTag(app.DefaultRoute, policy, profileTagMap, "block");
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: 550,
+                        ScopeKind: RuleScopeKind.App,
+                        AppTargets: new[] { app.AppId },
+                        MatchKind: DestinationMatchKind.Any,
+                        DestinationPattern: "*",
+                        OutboundTag: outboundTag,
+                        LanOnly: app.DefaultRoute.LanOnly,
+                        IsGlobalPostAuth: false));
+                    continue;
+                }
+
+                (RouteDecision Decision, int Depth)? groupDefault = FindNearestGroupDefaultRoute(app, groupsById);
+                if (groupDefault != null)
+                {
+                    string outboundTag = ResolveOutboundTag(groupDefault.Value.Decision, policy, profileTagMap, "block");
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: 705 + groupDefault.Value.Depth * 10,
+                        ScopeKind: RuleScopeKind.App,
+                        AppTargets: new[] { app.AppId },
+                        MatchKind: DestinationMatchKind.Any,
+                        DestinationPattern: "*",
+                        OutboundTag: outboundTag,
+                        LanOnly: groupDefault.Value.Decision.LanOnly,
+                        IsGlobalPostAuth: false));
+                    continue;
+                }
+
+                // Mode-derived default for explicitly listed apps (ADR 0007: BlackList -> Proxy, WhiteList -> Direct)
+                RouteDecision modeDecision = policy.ListMode == PolicyListMode.BlackList
+                    ? new RouteDecision(RouteAction.Proxy, policy.DefaultProxyProfileId ?? policy.GlobalDefaultRoute?.ProfileId)
+                    : new RouteDecision(RouteAction.Direct);
+                string modeOutbound = ResolveOutboundTag(modeDecision, policy, profileTagMap, "block");
+
+                postAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: 850,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: new[] { app.AppId },
+                    MatchKind: DestinationMatchKind.Any,
+                    DestinationPattern: "*",
+                    OutboundTag: modeOutbound,
+                    LanOnly: false,
+                    IsGlobalPostAuth: true));
+            }
+        }
+
+        return (
+            preAuth.OrderBy(r => r.Rank).ToList(),
+            postAuth.OrderBy(r => r.Rank).ToList());
+    }
+
+    private static int GetDestinationSpecificityOffset(DestinationMatchKind matchKind) => matchKind switch
+    {
+        DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => 0,
+        DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => 2,
+        _ => 4
+    };
+
+    private static (RouteDecision Decision, int Depth)? FindNearestGroupDefaultRoute(
+        AppPolicyEntry app,
+        IReadOnlyDictionary<string, PolicyGroup> groupsById)
+    {
+        if (app.PoliticalParentGroupIds.Count != 1) return null;
+
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? currentGroupId = app.PoliticalParentGroupIds[0];
+        int depth = 0;
+
+        while (!string.IsNullOrWhiteSpace(currentGroupId)
+            && visited.Add(currentGroupId!)
+            && groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
+        {
+            if (group.DefaultRoute != null)
+            {
+                return (group.DefaultRoute, depth);
+            }
+
+            currentGroupId = group.ParentGroupId;
+            depth++;
+        }
+
+        return null;
+    }
+
+    private static IReadOnlyList<(int Depth, List<string> AppIds)> GetGroupDescendantAppsByDepth(
+        string targetGroupId,
+        PolicyDocument policy,
+        IReadOnlyDictionary<string, PolicyGroup> groupsById,
+        bool includeMultiParent)
+    {
+        var resultByDepth = new Dictionary<int, List<string>>();
+
+        foreach (AppPolicyEntry app in policy.Apps)
+        {
+            if (app.PoliticalParentGroupIds.Count == 0) continue;
+            if (!includeMultiParent && app.PoliticalParentGroupIds.Count > 1) continue;
+
+            int? matchedDepth = null;
+            foreach (string parentGroupId in app.PoliticalParentGroupIds)
+            {
+                var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                string? current = parentGroupId;
+                int depth = 0;
+                while (!string.IsNullOrWhiteSpace(current) && visited.Add(current!))
+                {
+                    if (string.Equals(current!.Trim(), targetGroupId.Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchedDepth = matchedDepth.HasValue ? Math.Min(matchedDepth.Value, depth) : depth;
+                        break;
+                    }
+
+                    if (!groupsById.TryGetValue(current!, out PolicyGroup? grp)) break;
+                    current = grp.ParentGroupId;
+                    depth++;
+                }
+            }
+
+            if (matchedDepth.HasValue)
+            {
+                if (!resultByDepth.TryGetValue(matchedDepth.Value, out List<string>? list))
+                {
+                    list = new List<string>();
+                    resultByDepth[matchedDepth.Value] = list;
+                }
+                list.Add(app.AppId);
+            }
+        }
+
+        return resultByDepth
+            .OrderBy(kv => kv.Key)
+            .Select(kv => (kv.Key, kv.Value))
+            .ToList();
+    }
+}

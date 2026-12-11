@@ -139,7 +139,13 @@ public sealed record PolicyDocument(
     string? DefaultProxyProfileId = null,
     RuleApplicationMode RuleApplicationMode = RuleApplicationMode.PendingRestart,
     int LocalProxyPort = 8000,
-    CoreEngineKind ActiveCore = CoreEngineKind.SingBox)
+    CoreEngineKind ActiveCore = CoreEngineKind.SingBox,
+    bool DisableIpv6Dns = true,
+    string BootstrapDnsServer = "1.1.1.1",
+    bool EnableDoh = false,
+    string? DohEndpoint = null,
+    bool EnableLocalDnsProxy = false,
+    int LocalDnsPort = 53)
 {
     public static PolicyDocument CreateEmpty() => new(
         SchemaVersion: 1,

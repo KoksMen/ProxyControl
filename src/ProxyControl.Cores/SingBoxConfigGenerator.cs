@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -17,23 +18,26 @@ public sealed record SingBoxRuntimeOptions(
     bool Ipv4OnlyDns = true,
     string BootstrapDnsServer = "1.1.1.1",
     IReadOnlyList<string>? CoreBypassProcessNames = null,
-    string? InternalAuthPassword = null);
+    string? InternalAuthPassword = null,
+    bool EnableLocalDnsProxy = false,
+    int LocalDnsPort = 53,
+    bool EnableDoh = false,
+    string? DohEndpoint = null,
+    int LocalProxyPort = 8000,
+    DateTimeOffset? EvaluationTime = null);
 
 /// <summary>
 /// Generates sing-box JSON configs for ProxyOnly, TunOnly, and Mixed modes (PCN-030 / PCN-050).
 /// Adapted from v2rayN SingboxOutboundService.cs, SingboxInboundService.cs, SingboxRoutingService.cs (SHA 19d16763ac30fed73aa18338a92a9bc53c773996).
-/// Per ADR 0001, sing-box is the sole owner of TUN.
 /// </summary>
 public static class SingBoxConfigGenerator
 {
     private static readonly JsonSerializerOptions PrettyOptions = new() { WriteIndented = true };
-
-    private static readonly string[] DefaultCoreBypassProcesses =
+    private static readonly string[] LanMulticastAndBroadcastCidrs =
     {
-        "ProxyControl.exe",
-        "ProxyControl.Network.Service.exe",
-        "sing-box.exe",
-        "xray.exe"
+        "224.0.0.0/4",
+        "255.255.255.255/32",
+        "ff02::/16"
     };
 
     public static string GenerateProxyOnlyConfig(ProxyProfile profile, ProxyOnlyConfigOptions? options = null)
@@ -107,25 +111,46 @@ public static class SingBoxConfigGenerator
         var profileTagMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var outbounds = new JsonArray();
 
+        string bootstrapServer = string.IsNullOrWhiteSpace(options.BootstrapDnsServer)
+            ? "1.1.1.1"
+            : options.BootstrapDnsServer.Trim();
+        bool bootstrapIsIp = IPAddress.TryParse(bootstrapServer, out _);
+
         // Default profile always uses tag "proxy"; additional profiles get deterministic "proxy-<profileId>" tags
         profileTagMap[defaultProfile.ProfileId] = "proxy";
-        outbounds.Add(BuildOutbound(defaultProfile, "proxy"));
+        JsonObject defaultOutbound = BuildOutbound(defaultProfile, "proxy");
+        defaultOutbound["domain_resolver"] = "bootstrap-dns";
+        outbounds.Add(defaultOutbound);
 
         foreach (ProxyProfile p in validProfiles)
         {
             if (profileTagMap.ContainsKey(p.ProfileId)) continue;
             string tag = $"proxy-{p.ProfileId}";
             profileTagMap[p.ProfileId] = tag;
-            outbounds.Add(BuildOutbound(p, tag));
+            JsonObject extraOutbound = BuildOutbound(p, tag);
+            extraOutbound["domain_resolver"] = "bootstrap-dns";
+            outbounds.Add(extraOutbound);
         }
 
-        outbounds.Add(new JsonObject { ["type"] = "direct", ["tag"] = "direct" });
+        var directOutbound = new JsonObject { ["type"] = "direct", ["tag"] = "direct" };
+        if (bootstrapIsIp)
+        {
+            // Explicit domain_resolver keeps "direct" non-empty for sing-box 1.14+ so DNS detour="direct" is accepted at runtime
+            directOutbound["domain_resolver"] = "bootstrap-dns";
+        }
+        outbounds.Add(directOutbound);
         outbounds.Add(new JsonObject { ["type"] = "block", ["tag"] = "block" });
 
         var inbounds = new JsonArray();
         string internalAuthPassword = !string.IsNullOrWhiteSpace(options.InternalAuthPassword)
             ? options.InternalAuthPassword!
             : Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+
+        int effectiveMixedPort = CorePolicyCompilationHelper.ResolveNonCollidingCorePorts(
+            options.LocalMixedPort,
+            options.LocalMixedPort + 1,
+            options.LocalProxyPort,
+            options.LocalDnsPort).SocksPort;
 
         if (options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
@@ -144,7 +169,7 @@ public static class SingBoxConfigGenerator
                 ["type"] = "mixed",
                 ["tag"] = "mixed-in",
                 ["listen"] = options.ListenAddress,
-                ["listen_port"] = options.LocalMixedPort,
+                ["listen_port"] = effectiveMixedPort,
                 ["users"] = users
             };
 
@@ -168,47 +193,82 @@ public static class SingBoxConfigGenerator
 
         var rules = new JsonArray
         {
-            new JsonObject { ["action"] = "sniff" },
-            new JsonObject { ["protocol"] = "dns", ["action"] = "hijack-dns" }
+            new JsonObject { ["action"] = "sniff" }
         };
-
-        // Explicit narrow self-bypass for own cores to prevent self-proxying loops (Section 10.6)
-        if (options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed)
-        {
-            var bypassProcesses = new JsonArray();
-            foreach (string pName in options.CoreBypassProcessNames ?? DefaultCoreBypassProcesses)
-            {
-                bypassProcesses.Add(pName);
-            }
-
-            rules.Add(new JsonObject
-            {
-                ["inbound"] = new JsonArray { "tun-in" },
-                ["process_name"] = bypassProcesses,
-                ["outbound"] = "direct"
-            });
-        }
 
         bool isBlockAll = policy?.ProtectionMode == FirewallProtectionMode.BlockAll;
 
-        // Compile explicit policy rules in priority order so App/Group rules keep precedence over Global rules,
-        // and BlockOverlays + LanOnly blocking precede mixed-in auth_user forwarding rules.
+        // Explicit narrow self-bypass for own cores BEFORE hijack-dns so ProxyControl's own DNS/DoH queries on tun-in never loop!
+        if (!isBlockAll && options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed)
+        {
+            IReadOnlyList<string> bypassList = options.CoreBypassProcessNames ?? CorePolicyCompilationHelper.DefaultCoreBypassProcesses;
+            var bypassNames = new JsonArray();
+            var bypassPaths = new JsonArray();
+            foreach (string rawEntry in bypassList.Where(s => !string.IsNullOrWhiteSpace(s)))
+            {
+                if (AppPathMatcher.IsRootedPath(rawEntry))
+                {
+                    bypassPaths.Add(AppPathMatcher.NormalizeFullPath(rawEntry));
+                }
+                else
+                {
+                    bypassNames.Add(CorePolicyCompilationHelper.EnsureExeSuffix(rawEntry));
+                }
+            }
+
+            if (bypassNames.Count > 0)
+            {
+                rules.Add(new JsonObject
+                {
+                    ["inbound"] = new JsonArray { "tun-in" },
+                    ["process_name"] = bypassNames,
+                    ["outbound"] = "direct"
+                });
+            }
+            if (bypassPaths.Count > 0)
+            {
+                rules.Add(new JsonObject
+                {
+                    ["inbound"] = new JsonArray { "tun-in" },
+                    ["process_path"] = bypassPaths,
+                    ["outbound"] = "direct"
+                });
+            }
+        }
+
+        rules.Add(new JsonObject { ["protocol"] = "dns", ["action"] = "hijack-dns" });
+
+        // Prevent loopback self-proxying loops targeting ProxyControl / core internal ports
+        if (options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
+        {
+            var loopPorts = new JsonArray { effectiveMixedPort };
+            if (options.LocalProxyPort is >= 1 and <= 65535 && options.LocalProxyPort != effectiveMixedPort)
+            {
+                loopPorts.Add(options.LocalProxyPort);
+            }
+            rules.Add(new JsonObject
+            {
+                ["inbound"] = new JsonArray { "mixed-in" },
+                ["ip_cidr"] = new JsonArray { "127.0.0.0/8", "::1/128" },
+                ["port"] = loopPorts,
+                ["outbound"] = "block"
+            });
+        }
+
+        DateTimeOffset effectiveNow = options.EvaluationTime ?? DateTimeOffset.Now;
+
+        IReadOnlyList<CompiledCoreRuleSpec> preAuthRules = Array.Empty<CompiledCoreRuleSpec>();
+        IReadOnlyList<CompiledCoreRuleSpec> postAuthGlobalRules = Array.Empty<CompiledCoreRuleSpec>();
         if (policy != null)
         {
-            foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
+            (preAuthRules, postAuthGlobalRules) = CorePolicyCompilationHelper.CompilePolicyRules(policy, profileTagMap, effectiveNow);
+            foreach (CompiledCoreRuleSpec spec in preAuthRules)
             {
-                if (overlay.Direction == TrafficDirection.Inbound)
-                {
-                    continue;
-                }
-                foreach (JsonObject rule in BuildRouteRules(overlay.ScopeKind, overlay.ScopeId, overlay.MatchKind, overlay.DestinationPattern, "block", lanOnly: false, policy))
+                foreach (JsonObject rule in BuildSingBoxRules(spec))
                 {
                     rules.Add(rule);
                 }
             }
-
-            AppendScopedAndBlockRules(rules, policy, profileTagMap, isBlockAll);
-            AppendPolicyRules(rules, policy, profileTagMap, isBlockAll, r => r.ScopeKind == RuleScopeKind.Global && r.Decision.LanOnly && r.Decision.Action != RouteAction.Block);
         }
 
         // Per-profile auth_user routing for LocalPolicyProxyServer / TcpProxyService -> sing-box forwarding
@@ -228,39 +288,27 @@ public static class SingBoxConfigGenerator
 
         if (policy != null)
         {
-            AppendPolicyRules(rules, policy, profileTagMap, isBlockAll, r => r.ScopeKind == RuleScopeKind.Global && !r.Decision.LanOnly && r.Decision.Action != RouteAction.Block);
+            foreach (CompiledCoreRuleSpec spec in postAuthGlobalRules)
+            {
+                foreach (JsonObject rule in BuildSingBoxRules(spec))
+                {
+                    rules.Add(rule);
+                }
+            }
         }
 
         string finalOutbound = policy == null
             ? "proxy"
             : policy.ProtectionMode is FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll
                 ? "block"
-                : policy.GlobalDefaultRoute?.Action switch
-                {
-                    RouteAction.Direct => "direct",
-                    RouteAction.Proxy => !string.IsNullOrWhiteSpace(policy.GlobalDefaultRoute.ProfileId)
-                        && profileTagMap.TryGetValue(policy.GlobalDefaultRoute.ProfileId!, out string? defTag)
-                            ? defTag
-                            : "proxy",
-                    _ => "block" // Default deny — never hidden Direct fallback
-                };
+                : policy.GlobalDefaultRoute != null
+                    ? CorePolicyCompilationHelper.ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "block")
+                    : "direct";
 
         var root = new JsonObject
         {
             ["log"] = new JsonObject { ["level"] = "warn" },
-            ["dns"] = new JsonObject
-            {
-                ["servers"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["type"] = "udp",
-                        ["tag"] = "bootstrap-dns",
-                        ["server"] = options.BootstrapDnsServer
-                    }
-                },
-                ["strategy"] = options.Ipv4OnlyDns ? "ipv4_only" : "prefer_ipv4"
-            },
+            ["dns"] = BuildDnsConfig(options),
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,
             ["route"] = new JsonObject
@@ -275,179 +323,232 @@ public static class SingBoxConfigGenerator
         return root.ToJsonString(PrettyOptions);
     }
 
-    private static void AppendScopedAndBlockRules(
-        JsonArray rules,
-        PolicyDocument policy,
-        IReadOnlyDictionary<string, string> profileTagMap,
-        bool isBlockAll)
+    private static JsonObject BuildDnsConfig(SingBoxRuntimeOptions options)
     {
-        var items = new List<(int Rank, Func<IEnumerable<JsonObject>> Build)>();
+        var servers = new JsonArray();
+        string bootstrapServer = string.IsNullOrWhiteSpace(options.BootstrapDnsServer)
+            ? "1.1.1.1"
+            : options.BootstrapDnsServer.Trim();
 
-        foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled))
+        bool bootstrapIsIp = IPAddress.TryParse(bootstrapServer, out _);
+        if (!bootstrapIsIp)
         {
-            if (pRule.Direction == TrafficDirection.Inbound) continue;
-            if (pRule.ScopeKind == RuleScopeKind.Global && pRule.Decision.Action != RouteAction.Block) continue;
-            if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy) continue;
-
-            PolicyRule captured = pRule;
-            string outboundTag = ResolveOutboundTag(captured, profileTagMap);
-            items.Add((
-                GetRulePriorityRank(captured),
-                () => BuildRouteRules(captured.ScopeKind, captured.ScopeId, captured.MatchKind, captured.DestinationPattern, outboundTag, captured.Decision.LanOnly, policy)));
+            servers.Add(new JsonObject
+            {
+                ["type"] = "local",
+                ["tag"] = "local-resolver"
+            });
         }
 
-        if (!isBlockAll)
+        var bootstrapObj = new JsonObject
         {
-            Dictionary<string, PolicyGroup> groupsById = policy.Groups
-                .GroupBy(g => g.GroupId, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            ["type"] = "udp",
+            ["tag"] = "bootstrap-dns",
+            ["server"] = bootstrapServer
+        };
+        if (bootstrapIsIp)
+        {
+            bootstrapObj["detour"] = "direct";
+        }
+        else
+        {
+            bootstrapObj["domain_resolver"] = "local-resolver";
+        }
+        servers.Add(bootstrapObj);
 
-            foreach (AppPolicyEntry app in policy.Apps)
+        string finalDnsTag = "bootstrap-dns";
+
+        if (options.EnableLocalDnsProxy && options.LocalDnsPort is >= 1 and <= 65535)
+        {
+            var localDnsObj = new JsonObject
             {
-                RouteDecision? defaultRoute = ResolveEffectiveDefaultRoute(app, groupsById);
-                if (defaultRoute is not { LanOnly: true }) continue;
+                ["type"] = "udp",
+                ["tag"] = "local-dns-proxy",
+                ["server"] = "127.0.0.1",
+                ["server_port"] = options.LocalDnsPort
+            };
+            if (bootstrapIsIp) localDnsObj["detour"] = "direct";
+            servers.Add(localDnsObj);
+            finalDnsTag = "local-dns-proxy";
+        }
+        else if (options.EnableDoh && TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
+        {
+            var dohObj = new JsonObject
+            {
+                ["type"] = "https",
+                ["tag"] = "doh-dns",
+                ["server"] = dohHost,
+                ["server_port"] = dohPort,
+                ["path"] = dohPath
+            };
+            if (bootstrapIsIp) dohObj["detour"] = "direct";
+            if (!IPAddress.TryParse(dohHost, out _))
+            {
+                dohObj["domain_resolver"] = "bootstrap-dns";
+            }
+            servers.Add(dohObj);
+            finalDnsTag = "doh-dns";
+        }
 
-                string appId = app.AppId;
-                string outboundTag = defaultRoute.Action == RouteAction.Block ? "block" : "direct";
-                items.Add((
-                    550,
-                    () => BuildRouteRules(RuleScopeKind.App, appId, DestinationMatchKind.Any, "*", outboundTag, lanOnly: true, policy)));
+        var dnsObj = new JsonObject
+        {
+            ["servers"] = servers,
+            ["final"] = finalDnsTag,
+            ["strategy"] = options.Ipv4OnlyDns ? "ipv4_only" : "prefer_ipv4"
+        };
+
+        if (options.Ipv4OnlyDns)
+        {
+            dnsObj["rules"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["query_type"] = new JsonArray { "AAAA" },
+                    ["action"] = "predefined",
+                    ["rcode"] = "NOERROR"
+                }
+            };
+        }
+
+        return dnsObj;
+    }
+
+    private static bool TryParseDohEndpoint(string? endpoint, out string host, out int port, out string path)
+    {
+        host = string.Empty;
+        port = 443;
+        path = "/dns-query";
+        if (string.IsNullOrWhiteSpace(endpoint)) return false;
+
+        if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out Uri? uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return false;
+        }
+
+        host = uri.Host;
+        port = uri.Port > 0 ? uri.Port : 443;
+        path = string.IsNullOrWhiteSpace(uri.AbsolutePath) ? "/dns-query" : uri.AbsolutePath;
+        if (!string.IsNullOrEmpty(uri.Query))
+        {
+            path += uri.Query;
+        }
+        return true;
+    }
+
+    private static IEnumerable<JsonObject> BuildSingBoxRules(CompiledCoreRuleSpec spec)
+    {
+        if (spec.ScopeKind == RuleScopeKind.Global)
+        {
+            foreach (JsonObject rule in BuildSingBoxRulesForCondition(null, spec))
+            {
+                yield return rule;
+            }
+            yield break;
+        }
+
+        var rootedPaths = new List<string>();
+        var legacyNames = new List<string>();
+
+        foreach (string rawApp in spec.AppTargets.Where(a => !string.IsNullOrWhiteSpace(a)))
+        {
+            if (AppPathMatcher.IsRootedPath(rawApp))
+            {
+                string norm = AppPathMatcher.NormalizeFullPath(rawApp);
+                if (!string.IsNullOrWhiteSpace(norm) && !rootedPaths.Contains(norm, StringComparer.OrdinalIgnoreCase))
+                {
+                    rootedPaths.Add(norm);
+                }
+            }
+            else
+            {
+                string exe = CorePolicyCompilationHelper.EnsureExeSuffix(rawApp);
+                if (!string.IsNullOrWhiteSpace(exe) && !legacyNames.Contains(exe, StringComparer.OrdinalIgnoreCase))
+                {
+                    legacyNames.Add(exe);
+                }
             }
         }
 
-        foreach (var item in items.OrderBy(i => i.Rank))
+        if (rootedPaths.Count > 0)
         {
-            foreach (JsonObject rule in item.Build())
+            var pathArr = new JsonArray();
+            foreach (string p in rootedPaths) pathArr.Add(p);
+            foreach (JsonObject rule in BuildSingBoxRulesForCondition(("process_path", pathArr), spec))
             {
-                rules.Add(rule);
+                yield return rule;
+            }
+        }
+
+        if (legacyNames.Count > 0)
+        {
+            var nameArr = new JsonArray();
+            foreach (string n in legacyNames) nameArr.Add(n);
+            foreach (JsonObject rule in BuildSingBoxRulesForCondition(("process_name", nameArr), spec))
+            {
+                yield return rule;
             }
         }
     }
 
-    private static RouteDecision? ResolveEffectiveDefaultRoute(
-        AppPolicyEntry app,
-        IReadOnlyDictionary<string, PolicyGroup> groupsById)
-    {
-        if (app.PoliticalParentGroupIds.Count > 1) return null;
-        if (app.DefaultRoute != null) return app.DefaultRoute;
-        if (app.PoliticalParentGroupIds.Count == 0) return null;
-
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string? currentGroupId = app.PoliticalParentGroupIds[0];
-        while (!string.IsNullOrWhiteSpace(currentGroupId)
-            && visited.Add(currentGroupId!)
-            && groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
-        {
-            if (group.DefaultRoute != null) return group.DefaultRoute;
-            currentGroupId = group.ParentGroupId;
-        }
-
-        return null;
-    }
-
-    private static string ResolveOutboundTag(PolicyRule pRule, IReadOnlyDictionary<string, string> profileTagMap) =>
-        pRule.Decision.Action == RouteAction.Block
-            ? "block"
-            : pRule.Decision.LanOnly || pRule.Decision.Action == RouteAction.Direct
-                ? "direct"
-                : !string.IsNullOrWhiteSpace(pRule.Decision.ProfileId)
-                    && profileTagMap.TryGetValue(pRule.Decision.ProfileId!, out string? mappedTag)
-                        ? mappedTag
-                        : "proxy";
-
-    private static void AppendPolicyRules(
-        JsonArray rules,
-        PolicyDocument policy,
-        IReadOnlyDictionary<string, string> profileTagMap,
-        bool isBlockAll,
-        Func<PolicyRule, bool> predicate)
-    {
-        foreach (PolicyRule pRule in policy.Rules
-            .Where(r => r.IsEnabled && predicate(r))
-            .OrderBy(GetRulePriorityRank))
-        {
-            if (pRule.Direction == TrafficDirection.Inbound)
-            {
-                continue;
-            }
-            if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
-            {
-                continue;
-            }
-
-            string outboundTag = ResolveOutboundTag(pRule, profileTagMap);
-            foreach (JsonObject rule in BuildRouteRules(pRule.ScopeKind, pRule.ScopeId, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly, policy))
-            {
-                rules.Add(rule);
-            }
-        }
-    }
-
-    private static IEnumerable<JsonObject> BuildRouteRules(
-        RuleScopeKind scopeKind,
-        string? scopeId,
-        DestinationMatchKind matchKind,
-        string pattern,
-        string outboundTag,
-        bool lanOnly,
-        PolicyDocument? policy)
+    private static IEnumerable<JsonObject> BuildSingBoxRulesForCondition(
+        (string Key, JsonArray Value)? appFilter,
+        CompiledCoreRuleSpec spec)
     {
         var rule = new JsonObject();
-        if (scopeKind == RuleScopeKind.App)
+        if (appFilter.HasValue)
         {
-            if (string.IsNullOrWhiteSpace(scopeId)) yield break;
-            string exe = Path.GetFileName(scopeId!);
-            if (!exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe += ".exe";
-            rule["process_name"] = new JsonArray { exe };
-        }
-        else if (scopeKind == RuleScopeKind.Group)
-        {
-            if (policy == null || string.IsNullOrWhiteSpace(scopeId)) yield break;
-            List<string> groupApps = policy.Apps
-                .Where(a => a.PoliticalParentGroupIds.Any(gid => string.Equals(gid, scopeId, StringComparison.OrdinalIgnoreCase)))
-                .Select(a =>
-                {
-                    string exe = Path.GetFileName(a.AppId);
-                    return exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe : exe + ".exe";
-                })
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (groupApps.Count == 0) yield break; // Never widen an empty Group rule into a Global rule!
-            var arr = new JsonArray();
-            foreach (string exe in groupApps) arr.Add(exe);
-            rule["process_name"] = arr;
+            rule[appFilter.Value.Key] = appFilter.Value.Value.DeepClone();
         }
 
-        switch (matchKind)
+        switch (spec.MatchKind)
         {
             case DestinationMatchKind.ExactDomain:
-                rule["domain"] = new JsonArray { pattern.Trim().ToLowerInvariant() };
+                rule["domain"] = new JsonArray { spec.DestinationPattern.Trim().ToLowerInvariant() };
                 break;
             case DestinationMatchKind.WildcardDomain:
-                string suffix = pattern.Trim().TrimStart('*').TrimStart('.').ToLowerInvariant();
+                string suffix = spec.DestinationPattern.Trim().TrimStart('*').TrimStart('.').ToLowerInvariant();
                 rule["domain_suffix"] = new JsonArray { suffix };
                 break;
             case DestinationMatchKind.ExactIp:
-                rule["ip_cidr"] = new JsonArray { pattern.Contains(':') ? pattern + "/128" : pattern + "/32" };
+                string trimmedIp = spec.DestinationPattern.Trim();
+                rule["ip_cidr"] = new JsonArray { trimmedIp.Contains(':') ? trimmedIp + "/128" : trimmedIp + "/32" };
                 break;
             case DestinationMatchKind.Cidr:
-                rule["ip_cidr"] = new JsonArray { pattern.Trim() };
+                rule["ip_cidr"] = new JsonArray { spec.DestinationPattern.Trim() };
                 break;
             case DestinationMatchKind.Any:
-                if (scopeKind == RuleScopeKind.Global && !lanOnly) yield break;
+                if (spec.ScopeKind == RuleScopeKind.Global && !spec.LanOnly) yield break;
                 break;
         }
 
-        if (lanOnly)
+        if (spec.LanOnly)
         {
+            if (spec.MatchKind is DestinationMatchKind.ExactIp or DestinationMatchKind.Cidr)
+            {
+                bool isValidLan = CorePolicyCompilationHelper.IsLanOrMulticastPattern(spec.DestinationPattern);
+                rule["outbound"] = isValidLan ? spec.OutboundTag : "block";
+                yield return rule;
+                yield break;
+            }
+
+            JsonObject multicastRule = rule.DeepClone().AsObject();
             JsonObject nonPrivateBlock = rule.DeepClone().AsObject();
+
             rule["ip_is_private"] = true;
-            rule["outbound"] = outboundTag;
+            rule["outbound"] = spec.OutboundTag;
             yield return rule;
 
-            if (!string.Equals(outboundTag, "block", StringComparison.Ordinal))
+            if (!string.Equals(spec.OutboundTag, "block", StringComparison.Ordinal))
             {
-                if (scopeKind == RuleScopeKind.Global && matchKind == DestinationMatchKind.Any)
+                var mcCidrs = new JsonArray();
+                foreach (string cidr in LanMulticastAndBroadcastCidrs) mcCidrs.Add(cidr);
+                multicastRule["ip_cidr"] = mcCidrs;
+                multicastRule["outbound"] = spec.OutboundTag;
+                yield return multicastRule;
+
+                if (spec.ScopeKind == RuleScopeKind.Global && spec.MatchKind == DestinationMatchKind.Any)
                 {
                     nonPrivateBlock["ip_is_private"] = true;
                     nonPrivateBlock["invert"] = true;
@@ -462,27 +563,8 @@ public static class SingBoxConfigGenerator
             yield break;
         }
 
-        rule["outbound"] = outboundTag;
+        rule["outbound"] = spec.OutboundTag;
         yield return rule;
-    }
-
-    private static int GetRulePriorityRank(PolicyRule rule)
-    {
-        int actionTie = rule.Decision.Action == RouteAction.Block ? 0 : 1;
-        int level = (rule.ScopeKind, rule.MatchKind, rule.Decision.Action) switch
-        {
-            (RuleScopeKind.App, DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp, _) => 20,
-            (RuleScopeKind.App, DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr, _) => 30,
-            (RuleScopeKind.Global, _, RouteAction.Block) => 40,
-            (RuleScopeKind.App, DestinationMatchKind.Any, _) => 50,
-            (RuleScopeKind.Group, not DestinationMatchKind.Any, _) => 60,
-            (RuleScopeKind.Group, DestinationMatchKind.Any, _) => 70,
-            (RuleScopeKind.Global, DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp, _) => 80,
-            (RuleScopeKind.Global, DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr, _) => 82,
-            (RuleScopeKind.Global, DestinationMatchKind.Any, _) => 84,
-            _ => 90
-        };
-        return level * 10 + actionTie;
     }
 
     public static JsonObject BuildOutbound(ProxyProfile profile, string tag)

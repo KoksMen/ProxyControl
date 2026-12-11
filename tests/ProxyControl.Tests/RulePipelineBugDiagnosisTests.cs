@@ -303,7 +303,7 @@ public sealed class RulePipelineBugDiagnosisTests
         Assert.NotNull(rules);
 
         var outboundTags = outbounds!.Select(o => o?["tag"]?.GetValue<string>()).Where(t => t != null).ToHashSet();
-        JsonNode? appRule = rules!.FirstOrDefault(r => r?["process_name"] != null);
+        JsonNode? appRule = rules!.FirstOrDefault(r => r?["process_path"] != null);
         Assert.NotNull(appRule);
         string? targetOutbound = appRule!["outbound"]?.GetValue<string>();
         Assert.NotNull(targetOutbound);
@@ -359,7 +359,7 @@ public sealed class RulePipelineBugDiagnosisTests
 
         JsonNode? root = JsonNode.Parse(json);
         var rules = root!["route"]!["rules"]!.AsArray()
-            .Where(r => r?["process_name"] != null && r["process_name"]![0]?.GetValue<string>() == "curl.exe")
+            .Where(r => r?["process_path"] != null && r["process_path"]![0]?.GetValue<string>() == @"C:\Windows\System32\curl.exe")
             .ToList();
 
         Assert.Equal(2, rules.Count);

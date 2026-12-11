@@ -22,7 +22,12 @@ public sealed record XrayRuntimeOptions(
     bool EnableUdp = true,
     string TunInterfaceName = "ProxyControlNextTUN",
     int TunMtu = 1400,
-    string? InternalAuthPassword = null);
+    string? InternalAuthPassword = null,
+    string TunAddressCidr = "172.19.0.1/30",
+    bool Ipv4OnlyDns = true,
+    IReadOnlyList<string>? CoreBypassProcessNames = null,
+    int LocalProxyPort = 8000,
+    DateTimeOffset? EvaluationTime = null);
 
 /// <summary>
 /// Generates Xray-core JSON configs for ProxyOnly, TunOnly, and Mixed modes.
@@ -31,6 +36,13 @@ public sealed record XrayRuntimeOptions(
 public static class XrayConfigGenerator
 {
     private static readonly JsonSerializerOptions PrettyOptions = new() { WriteIndented = true };
+
+    public static (int SocksPort, int HttpPort) ResolveRuntimePorts(
+        int desiredSocksPort,
+        int desiredHttpPort,
+        int localProxyPort,
+        int localDnsPort = 53) =>
+        CorePolicyCompilationHelper.ResolveNonCollidingCorePorts(desiredSocksPort, desiredHttpPort, localProxyPort, localDnsPort);
 
     public static string GenerateProxyOnlyConfig(ProxyProfile profile, ProxyOnlyConfigOptions? options = null)
     {
@@ -125,6 +137,13 @@ public static class XrayConfigGenerator
             ? options.InternalAuthPassword!
             : Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
 
+        var (effectiveSocksPort, effectiveHttpPort) = ResolveRuntimePorts(
+            options.LocalSocksPort,
+            options.LocalHttpPort,
+            options.LocalProxyPort);
+
+        var activeInboundTags = new List<string>();
+
         if (options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
             var socksAccounts = new JsonArray();
@@ -158,7 +177,7 @@ public static class XrayConfigGenerator
             {
                 ["tag"] = "socks-in",
                 ["listen"] = options.ListenAddress,
-                ["port"] = options.LocalSocksPort,
+                ["port"] = effectiveSocksPort,
                 ["protocol"] = "socks",
                 ["settings"] = socksSettings
             });
@@ -166,14 +185,24 @@ public static class XrayConfigGenerator
             {
                 ["tag"] = "http-in",
                 ["listen"] = options.ListenAddress,
-                ["port"] = options.LocalHttpPort,
+                ["port"] = effectiveHttpPort,
                 ["protocol"] = "http",
                 ["settings"] = httpSettings
             });
+            activeInboundTags.Add("socks-in");
+            activeInboundTags.Add("http-in");
         }
 
         if (options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed)
         {
+            var gatewayArr = new JsonArray { options.TunAddressCidr };
+            var routingTableArr = new JsonArray { "0.0.0.0/0" };
+            if (!options.Ipv4OnlyDns)
+            {
+                gatewayArr.Add("fdfe:dcba:9876::1/126");
+                routingTableArr.Add("::/0");
+            }
+
             inbounds.Add(new JsonObject
             {
                 ["tag"] = "tun-in",
@@ -183,27 +212,90 @@ public static class XrayConfigGenerator
                 {
                     ["name"] = options.TunInterfaceName,
                     ["MTU"] = options.TunMtu,
+                    ["gateway"] = gatewayArr,
+                    ["autoSystemRoutingTable"] = routingTableArr,
+                    ["autoOutboundsInterface"] = "auto",
                     ["userLevel"] = 0
+                },
+                ["sniffing"] = new JsonObject
+                {
+                    ["enabled"] = true,
+                    ["destOverride"] = new JsonArray { "http", "tls", "quic" }
                 }
             });
+            activeInboundTags.Add("tun-in");
         }
 
         var routingRules = new JsonArray();
         bool isBlockAll = policy?.ProtectionMode == FirewallProtectionMode.BlockAll;
+        DateTimeOffset effectiveNow = options.EvaluationTime ?? DateTimeOffset.Now;
 
-        if (policy != null)
+        // Explicit TUN self-bypass for ProxyControl and core processes to prevent self-proxying loops (skipped in BlockAll)
+        if (!isBlockAll && options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed)
         {
-            foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
+            var bypassProcesses = new JsonArray();
+            foreach (string rawEntry in (options.CoreBypassProcessNames ?? CorePolicyCompilationHelper.DefaultCoreBypassProcesses)
+                .Where(s => !string.IsNullOrWhiteSpace(s)))
             {
-                if (overlay.Direction == TrafficDirection.Inbound)
+                bypassProcesses.Add(FormatXrayProcessEntry(rawEntry));
+            }
+
+            if (bypassProcesses.Count > 0)
+            {
+                routingRules.Add(new JsonObject
                 {
-                    continue;
-                }
-                JsonObject? rule = BuildXrayRouteRule(overlay.ScopeKind, overlay.MatchKind, overlay.DestinationPattern, "block", lanOnly: false);
-                if (rule != null) routingRules.Add(rule);
+                    ["type"] = "field",
+                    ["inboundTag"] = new JsonArray { "tun-in" },
+                    ["process"] = bypassProcesses,
+                    ["outboundTag"] = "direct"
+                });
             }
         }
 
+        // Protect internal SOCKS/HTTP ports and user's LocalProxyPort from loopback self-proxying loops
+        if (activeInboundTags.Count > 0)
+        {
+            var protectedPorts = new List<int>();
+            if (options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
+            {
+                protectedPorts.Add(effectiveSocksPort);
+                if (!protectedPorts.Contains(effectiveHttpPort)) protectedPorts.Add(effectiveHttpPort);
+            }
+            if (options.LocalProxyPort is >= 1 and <= 65535 && !protectedPorts.Contains(options.LocalProxyPort))
+            {
+                protectedPorts.Add(options.LocalProxyPort);
+            }
+
+            if (protectedPorts.Count > 0)
+            {
+                var inboundTagArr = new JsonArray();
+                foreach (string tag in activeInboundTags) inboundTagArr.Add(tag);
+                routingRules.Add(new JsonObject
+                {
+                    ["type"] = "field",
+                    ["inboundTag"] = inboundTagArr,
+                    ["ip"] = new JsonArray { "127.0.0.0/8", "::1/128" },
+                    ["port"] = string.Join(",", protectedPorts),
+                    ["outboundTag"] = "block"
+                });
+            }
+        }
+
+        IReadOnlyList<CompiledCoreRuleSpec> preAuthRules = Array.Empty<CompiledCoreRuleSpec>();
+        IReadOnlyList<CompiledCoreRuleSpec> postAuthGlobalRules = Array.Empty<CompiledCoreRuleSpec>();
+        if (policy != null)
+        {
+            (preAuthRules, postAuthGlobalRules) = CorePolicyCompilationHelper.CompilePolicyRules(policy, profileTagMap, effectiveNow);
+            foreach (CompiledCoreRuleSpec spec in preAuthRules)
+            {
+                foreach (JsonObject rule in BuildXrayRouteRules(spec))
+                {
+                    routingRules.Add(rule);
+                }
+            }
+        }
+
+        // Per-profile inbound user routing MUST follow policy Block/Scoped/LanOnly rules so policy.Rules are never shadowed!
         if (!isBlockAll && validProfiles.Count >= 1 && options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
         {
             foreach (KeyValuePair<string, string> kv in profileTagMap)
@@ -220,20 +312,12 @@ public static class XrayConfigGenerator
 
         if (policy != null)
         {
-            foreach (PolicyRule pRule in policy.Rules.Where(r => r.IsEnabled).OrderBy(GetRulePriorityRank))
+            foreach (CompiledCoreRuleSpec spec in postAuthGlobalRules)
             {
-                if (pRule.Direction == TrafficDirection.Inbound)
+                foreach (JsonObject rule in BuildXrayRouteRules(spec))
                 {
-                    continue;
+                    routingRules.Add(rule);
                 }
-                if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy)
-                {
-                    continue;
-                }
-
-                string outboundTag = ResolveOutboundTag(pRule.Decision, profileTagMap, "block");
-                JsonObject? rule = BuildXrayRouteRule(pRule.ScopeKind, pRule.MatchKind, pRule.DestinationPattern, outboundTag, pRule.Decision.LanOnly);
-                if (rule != null) routingRules.Add(rule);
             }
         }
 
@@ -241,7 +325,9 @@ public static class XrayConfigGenerator
             ? "proxy"
             : policy.ProtectionMode is FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll
                 ? "block"
-                : ResolveOutboundTag(policy.GlobalDefaultRoute, profileTagMap, "block");
+                : policy.GlobalDefaultRoute != null
+                    ? CorePolicyCompilationHelper.ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "block")
+                    : "direct";
 
         routingRules.Add(new JsonObject
         {
@@ -251,11 +337,9 @@ public static class XrayConfigGenerator
         });
 
         bool hasLanOnlyDomainRule = !isBlockAll
-            && policy != null
-            && policy.Rules.Any(r =>
-                r.IsEnabled
-                && r.ScopeKind == RuleScopeKind.Global
-                && r.Decision.LanOnly
+            && preAuthRules.Any(r =>
+                r.LanOnly
+                && !string.Equals(r.OutboundTag, "block", StringComparison.Ordinal)
                 && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain);
 
         var root = new JsonObject
@@ -379,78 +463,94 @@ public static class XrayConfigGenerator
         return outbound;
     }
 
-    private static string ResolveOutboundTag(
-        RouteDecision? decision,
-        IReadOnlyDictionary<string, string> profileTagMap,
-        string fallbackOutbound)
+    private static string FormatXrayProcessEntry(string rawApp)
     {
-        if (decision == null) return fallbackOutbound;
-        if (decision.LanOnly && decision.Action != RouteAction.Block) return "direct";
-        return decision.Action switch
+        if (AppPathMatcher.IsRootedPath(rawApp))
         {
-            RouteAction.Direct => "direct",
-            RouteAction.Proxy => !string.IsNullOrWhiteSpace(decision.ProfileId)
-                && profileTagMap.TryGetValue(decision.ProfileId!, out string? mappedTag)
-                    ? mappedTag
-                    : "proxy",
-            _ => fallbackOutbound
-        };
+            string norm = AppPathMatcher.NormalizeFullPath(rawApp).Replace('\\', '/');
+            return norm.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? norm : norm + ".exe";
+        }
+        return CorePolicyCompilationHelper.EnsureExeSuffix(rawApp);
     }
 
-    private static JsonObject? BuildXrayRouteRule(
-        RuleScopeKind scopeKind,
-        DestinationMatchKind matchKind,
-        string pattern,
-        string outboundTag,
-        bool lanOnly)
+    private static IEnumerable<JsonObject> BuildXrayRouteRules(CompiledCoreRuleSpec spec)
     {
-        // Xray routing rules on Windows do not filter by process_name; app/group rules are enforced by TcpProxyService/WFP.
-        // Never widen an App or Group rule into a Global Xray rule.
-        if (scopeKind != RuleScopeKind.Global)
-        {
-            return null;
-        }
-
         var rule = new JsonObject
         {
-            ["type"] = "field",
-            ["outboundTag"] = outboundTag
+            ["type"] = "field"
         };
 
-        switch (matchKind)
+        if (spec.ScopeKind != RuleScopeKind.Global)
+        {
+            var processArr = new JsonArray();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string rawApp in spec.AppTargets.Where(a => !string.IsNullOrWhiteSpace(a)))
+            {
+                string entry = FormatXrayProcessEntry(rawApp);
+                if (seen.Add(entry))
+                {
+                    processArr.Add(entry);
+                }
+            }
+            if (processArr.Count == 0) yield break;
+            rule["process"] = processArr;
+        }
+
+        switch (spec.MatchKind)
         {
             case DestinationMatchKind.ExactDomain:
-                rule["domain"] = new JsonArray { $"full:{pattern.Trim().ToLowerInvariant()}" };
+                rule["domain"] = new JsonArray { $"full:{spec.DestinationPattern.Trim().ToLowerInvariant()}" };
                 break;
             case DestinationMatchKind.WildcardDomain:
-                string suffix = pattern.Trim().TrimStart('*').TrimStart('.').ToLowerInvariant();
+                string suffix = spec.DestinationPattern.Trim().TrimStart('*').TrimStart('.').ToLowerInvariant();
                 rule["domain"] = new JsonArray { $"domain:{suffix}" };
                 break;
             case DestinationMatchKind.ExactIp:
-                if (lanOnly && !string.Equals(outboundTag, "block", StringComparison.Ordinal) && !IsLanOrLoopbackPattern(pattern))
+                string trimmedIp = spec.DestinationPattern.Trim();
+                rule["ip"] = new JsonArray { trimmedIp.Contains(':') ? trimmedIp + "/128" : trimmedIp + "/32" };
+                if (spec.LanOnly && !string.Equals(spec.OutboundTag, "block", StringComparison.Ordinal) && !CorePolicyCompilationHelper.IsLanOrMulticastPattern(trimmedIp))
                 {
-                    return null;
+                    rule["outboundTag"] = "block";
+                    yield return rule;
+                    yield break;
                 }
-                rule["ip"] = new JsonArray { pattern.Contains(':') ? pattern.Trim() + "/128" : pattern.Trim() + "/32" };
                 break;
             case DestinationMatchKind.Cidr:
-                if (lanOnly && !string.Equals(outboundTag, "block", StringComparison.Ordinal) && !IsLanOrLoopbackPattern(pattern))
+                string trimmedCidr = spec.DestinationPattern.Trim();
+                rule["ip"] = new JsonArray { trimmedCidr };
+                if (spec.LanOnly && !string.Equals(spec.OutboundTag, "block", StringComparison.Ordinal) && !CorePolicyCompilationHelper.IsLanOrMulticastPattern(trimmedCidr))
                 {
-                    return null;
+                    rule["outboundTag"] = "block";
+                    yield return rule;
+                    yield break;
                 }
-                rule["ip"] = new JsonArray { pattern.Trim() };
                 break;
             case DestinationMatchKind.Any:
-                if (!lanOnly) return null;
+                if (spec.ScopeKind == RuleScopeKind.Global && !spec.LanOnly) yield break;
                 break;
         }
 
-        if (lanOnly && matchKind is DestinationMatchKind.Any or DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain)
+        if (spec.LanOnly && spec.MatchKind is DestinationMatchKind.Any or DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain)
         {
+            JsonObject pairedBlock = rule.DeepClone().AsObject();
             rule["ip"] = CreateLanIpArray();
+            rule["outboundTag"] = spec.OutboundTag;
+            yield return rule;
+
+            if (!string.Equals(spec.OutboundTag, "block", StringComparison.Ordinal))
+            {
+                if (!pairedBlock.ContainsKey("domain") && !pairedBlock.ContainsKey("ip") && !pairedBlock.ContainsKey("process"))
+                {
+                    pairedBlock["network"] = "tcp,udp";
+                }
+                pairedBlock["outboundTag"] = "block";
+                yield return pairedBlock;
+            }
+            yield break;
         }
 
-        return rule;
+        rule["outboundTag"] = spec.OutboundTag;
+        yield return rule;
     }
 
     private static JsonArray CreateLanIpArray() => new()
@@ -460,80 +560,13 @@ public static class XrayConfigGenerator
         "192.168.0.0/16",
         "127.0.0.0/8",
         "169.254.0.0/16",
+        "224.0.0.0/4",
+        "255.255.255.255/32",
         "::1/128",
         "fc00::/7",
-        "fe80::/10"
+        "fe80::/10",
+        "ff02::/16"
     };
-
-    private static bool IsLanOrLoopbackPattern(string pattern)
-    {
-        string trimmed = pattern.Trim();
-        int slash = trimmed.IndexOf('/');
-        string ipPart = slash > 0 ? trimmed.Substring(0, slash) : trimmed;
-        if (!IPAddress.TryParse(ipPart, out IPAddress? ip))
-        {
-            return false;
-        }
-
-        int maxPrefix = ip.AddressFamily == AddressFamily.InterNetworkV6 ? 128 : 32;
-        int prefix = maxPrefix;
-        if (slash > 0)
-        {
-            if (!int.TryParse(trimmed.Substring(slash + 1), out prefix) || prefix < 0 || prefix > maxPrefix)
-            {
-                return false;
-            }
-        }
-
-        if (ip.IsIPv4MappedToIPv6)
-        {
-            if (prefix < 96)
-            {
-                return false;
-            }
-            ip = ip.MapToIPv4();
-            prefix -= 96;
-        }
-
-        byte[] bytes = ip.GetAddressBytes();
-        if (ip.AddressFamily == AddressFamily.InterNetwork && bytes.Length == 4)
-        {
-            if (bytes[0] == 127) return prefix >= 8;
-            if (bytes[0] == 10) return prefix >= 8;
-            if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) return prefix >= 12;
-            if (bytes[0] == 192 && bytes[1] == 168) return prefix >= 16;
-            if (bytes[0] == 169 && bytes[1] == 254) return prefix >= 16;
-            return false;
-        }
-
-        if (ip.AddressFamily == AddressFamily.InterNetworkV6 && bytes.Length == 16)
-        {
-            if (IPAddress.IsLoopback(ip)) return prefix == 128;
-            bool isLinkLocal = bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80;
-            if (isLinkLocal) return prefix >= 10;
-            bool isUla = (bytes[0] & 0xFE) == 0xFC;
-            if (isUla) return prefix >= 7;
-            return false;
-        }
-
-        return false;
-    }
-
-    private static int GetRulePriorityRank(PolicyRule rule)
-    {
-        int actionTie = rule.Decision.Action == RouteAction.Block ? 0 : 1;
-        int level = (rule.ScopeKind, rule.MatchKind, rule.Decision.Action) switch
-        {
-            (RuleScopeKind.Global, DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp, RouteAction.Block) => 40,
-            (RuleScopeKind.Global, DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr, RouteAction.Block) => 42,
-            (RuleScopeKind.Global, DestinationMatchKind.Any, RouteAction.Block) => 44,
-            (RuleScopeKind.Global, DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp, _) => 80,
-            (RuleScopeKind.Global, DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr, _) => 82,
-            (RuleScopeKind.Global, DestinationMatchKind.Any, _) => 84,
-            _ => 90
-        };
-        return level * 10 + actionTie;
-    }
 
     private static JsonObject BuildSocksOrHttpOutbound(ProxyProfile profile, string tag, string protocol)
     {

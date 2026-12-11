@@ -27,6 +27,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     private readonly int _coreInternalMixedPort;
     private readonly string _coreInternalAuthPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _activeCoreSocksPort;
 
     private PolicyDocument _activePolicy;
     private PolicyDocument _draftPolicy;
@@ -52,6 +53,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         _firewallClient = firewallClient ?? throw new ArgumentNullException(nameof(firewallClient));
         _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
         _coreInternalMixedPort = NormalizePort(coreInternalMixedPort, CoreInternalMixedPort);
+        _activeCoreSocksPort = _coreInternalMixedPort;
         _coreManager = new CoreProcessManager(_diagnostics);
 
         var loaded = _store.LoadEffective();
@@ -150,8 +152,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         if (cliRes.IsValid)
                         {
                             _coreManager.Stop();
-                            await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, "startup-restore", cancellationToken).ConfigureAwait(false);
-                            _diagnostics.Record("Info", "PolicyCoordinator", "startup-restore", $"Auto-restored managed {activeCore} core on 127.0.0.1:{_coreInternalMixedPort}.");
+                            string? tunName = _activePolicy.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
+                                ? "ProxyControlNextTUN"
+                                : null;
+                            await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, "startup-restore", cancellationToken, tunName).ConfigureAwait(false);
+                            _activeCoreSocksPort = ResolveEffectiveCorePorts(_activePolicy, _coreInternalMixedPort).SocksPort;
+                            _diagnostics.Record("Info", "PolicyCoordinator", "startup-restore", $"Auto-restored managed {activeCore} core on 127.0.0.1:{_activeCoreSocksPort}.");
                         }
                         else
                         {
@@ -179,7 +185,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         }
     }
 
-    public int? GetActiveCoreSocksPort() => _coreManager.IsRunning ? _coreInternalMixedPort : null;
+    public int? GetActiveCoreSocksPort() => _coreManager.IsRunning ? _activeCoreSocksPort : null;
     public string? GetActiveCoreAuthPassword() => _coreManager.IsRunning ? _coreInternalAuthPassword : null;
 
     public ProxyProfile? FindProfile(string profileId)
@@ -355,9 +361,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                             if (cliRes.IsValid)
                             {
                                 _coreManager.Stop();
-                                await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken).ConfigureAwait(false);
+                                string? tunName = promoted.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
+                                    ? "ProxyControlNextTUN"
+                                    : null;
+                                await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken, tunName).ConfigureAwait(false);
+                                _activeCoreSocksPort = ResolveEffectiveCorePorts(promoted, _coreInternalMixedPort).SocksPort;
                                 _lastError = null;
-                                _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"ImmediateV350 restarted {activeCore} core on 127.0.0.1:{_coreInternalMixedPort}.");
+                                _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"ImmediateV350 restarted {activeCore} core on 127.0.0.1:{_activeCoreSocksPort}.");
                             }
                             else
                             {
@@ -567,8 +577,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 File.Copy(stagedConfigPath, activeConfigPath, overwrite: true);
                 try
                 {
-                    await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken).ConfigureAwait(false);
-                    _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Managed {activeCore} core started on 127.0.0.1:{_coreInternalMixedPort}.");
+                    string? tunName = candidate.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
+                        ? "ProxyControlNextTUN"
+                        : null;
+                    await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken, tunName).ConfigureAwait(false);
+                    _activeCoreSocksPort = ResolveEffectiveCorePorts(candidate, _coreInternalMixedPort).SocksPort;
+                    _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Managed {activeCore} core started on 127.0.0.1:{_activeCoreSocksPort}.");
                 }
                 catch (Exception ex)
                 {
@@ -1059,10 +1073,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         if (coreInternalMixedPort is >= 1 and <= 65535)
         {
-            var protectedCorePorts = new List<int> { coreInternalMixedPort.Value };
-            if (policy.ActiveCore == CoreEngineKind.Xray && coreInternalMixedPort.Value + 1 <= 65535)
+            var (effectiveSocksPort, effectiveHttpPort) = ResolveEffectiveCorePorts(policy, coreInternalMixedPort.Value);
+            var protectedCorePorts = new List<int> { effectiveSocksPort };
+            if (policy.ActiveCore == CoreEngineKind.Xray && effectiveHttpPort != effectiveSocksPort)
             {
-                protectedCorePorts.Add(coreInternalMixedPort.Value + 1);
+                protectedCorePorts.Add(effectiveHttpPort);
             }
 
             foreach (int corePort in protectedCorePorts)
@@ -1461,6 +1476,16 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         return compiled;
     }
 
+    private static (int SocksPort, int HttpPort) ResolveEffectiveCorePorts(
+        PolicyDocument doc,
+        int baseCorePort)
+    {
+        int localProxyPort = NormalizePort(doc.LocalProxyPort, DefaultLocalProxyPort);
+        int localDnsPort = NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
+        int desiredHttpPort = baseCorePort >= 65535 ? 10809 : baseCorePort + 1;
+        return XrayConfigGenerator.ResolveRuntimePorts(baseCorePort, desiredHttpPort, localProxyPort, localDnsPort);
+    }
+
     private static string GenerateCoreConfig(
         PolicyDocument doc,
         IReadOnlyList<ProxyProfile> enabledProfiles,
@@ -1468,13 +1493,20 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         string? coreInternalAuthPassword = null)
     {
         string? defaultProfileId = doc.DefaultProxyProfileId ?? doc.GlobalDefaultRoute?.ProfileId;
+        int localProxyPort = NormalizePort(doc.LocalProxyPort, DefaultLocalProxyPort);
+        int localDnsPort = NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
+        var (effectiveSocksPort, effectiveHttpPort) = ResolveEffectiveCorePorts(doc, coreInternalMixedPort);
+        string bootstrapDns = string.IsNullOrWhiteSpace(doc.BootstrapDnsServer) ? "1.1.1.1" : doc.BootstrapDnsServer.Trim();
+
         if (doc.ActiveCore == CoreEngineKind.Xray)
         {
             var xrayOptions = new XrayRuntimeOptions(
                 TransportMode: doc.GlobalTransportMode,
-                LocalSocksPort: coreInternalMixedPort,
-                LocalHttpPort: coreInternalMixedPort + 1,
-                InternalAuthPassword: coreInternalAuthPassword);
+                LocalSocksPort: effectiveSocksPort,
+                LocalHttpPort: effectiveHttpPort,
+                InternalAuthPassword: coreInternalAuthPassword,
+                Ipv4OnlyDns: doc.DisableIpv6Dns,
+                LocalProxyPort: localProxyPort);
             return XrayConfigGenerator.GenerateMultiProfileTransportConfig(
                 enabledProfiles,
                 xrayOptions,
@@ -1484,8 +1516,15 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         var sbOptions = new SingBoxRuntimeOptions(
             TransportMode: doc.GlobalTransportMode,
-            LocalMixedPort: coreInternalMixedPort,
-            InternalAuthPassword: coreInternalAuthPassword);
+            LocalMixedPort: effectiveSocksPort,
+            Ipv4OnlyDns: doc.DisableIpv6Dns,
+            BootstrapDnsServer: bootstrapDns,
+            InternalAuthPassword: coreInternalAuthPassword,
+            EnableLocalDnsProxy: doc.EnableLocalDnsProxy,
+            LocalDnsPort: localDnsPort,
+            EnableDoh: doc.EnableDoh,
+            DohEndpoint: doc.DohEndpoint,
+            LocalProxyPort: localProxyPort);
         return SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
             enabledProfiles,
             sbOptions,
