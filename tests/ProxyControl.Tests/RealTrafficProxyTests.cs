@@ -167,8 +167,14 @@ public sealed class RealTrafficProxyTests
             proxy.Stop();
             backendCts.Cancel();
             backend.Stop();
-            try { await backendTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { await backendTask; }
+            catch (OperationCanceledException) { /* Expected on backend shutdown */ }
+            catch (Exception ex) { AppLoggerService.Instance.Debug("Tests", $"Mock backend teardown warning: {ex.Message}"); }
+            try { Directory.Delete(tempDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLoggerService.Instance.Debug("Tests", $"Temp directory cleanup skipped ({tempDir}): {ex.Message}");
+            }
         }
     }
 
@@ -470,7 +476,11 @@ public sealed class RealTrafficProxyTests
                     _ = await udpSink.ReceiveAsync(sinkCts.Token);
                     Interlocked.Increment(ref receivedPackets);
                 }
-                catch { break; }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException or IOException or ObjectDisposedException)
+                {
+                    AppLoggerService.Instance.Debug("Tests", $"Mock backend loop ended: {ex.Message}");
+                    break;
+                }
             }
         });
 
@@ -628,7 +638,11 @@ public sealed class RealTrafficProxyTests
                     byte[] resp = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
                     await s.WriteAsync(resp, backendCts.Token);
                 }
-                catch { break; }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException or IOException or ObjectDisposedException)
+                {
+                    AppLoggerService.Instance.Debug("Tests", $"Mock backend loop ended: {ex.Message}");
+                    break;
+                }
             }
         });
 
@@ -692,8 +706,14 @@ public sealed class RealTrafficProxyTests
             proxy.Stop();
             backendCts.Cancel();
             backend.Stop();
-            try { await backendTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { await backendTask; }
+            catch (OperationCanceledException) { /* Expected on backend shutdown */ }
+            catch (Exception ex) { AppLoggerService.Instance.Debug("Tests", $"Mock backend teardown warning: {ex.Message}"); }
+            try { Directory.Delete(tempDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLoggerService.Instance.Debug("Tests", $"Temp directory cleanup skipped ({tempDir}): {ex.Message}");
+            }
         }
     }
 
@@ -722,7 +742,11 @@ public sealed class RealTrafficProxyTests
                     await s.WriteAsync(resp, backendCts.Token);
                     await s.WriteAsync(body, backendCts.Token);
                 }
-                catch { break; }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException or IOException or ObjectDisposedException)
+                {
+                    AppLoggerService.Instance.Debug("Tests", $"Mock backend loop ended: {ex.Message}");
+                    break;
+                }
             }
         });
 
@@ -795,8 +819,14 @@ public sealed class RealTrafficProxyTests
             proxy.Stop();
             backendCts.Cancel();
             backend.Stop();
-            try { await backendTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { await backendTask; }
+            catch (OperationCanceledException) { /* Expected on backend shutdown */ }
+            catch (Exception ex) { AppLoggerService.Instance.Debug("Tests", $"Mock backend teardown warning: {ex.Message}"); }
+            try { Directory.Delete(tempDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AppLoggerService.Instance.Debug("Tests", $"Temp directory cleanup skipped ({tempDir}): {ex.Message}");
+            }
         }
     }
 
