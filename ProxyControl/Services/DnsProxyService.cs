@@ -16,6 +16,13 @@ namespace ProxyControl.Services
 {
     public class DnsProxyService
     {
+        private enum DnsResponseCode
+        {
+            NoError = 0,
+            ServFail = 2,
+            NxDomain = 3
+        }
+
         private int _localDnsPort = 53;
         private int RemoteDnsPort = 53;
         private string _remoteDnsHost = "8.8.8.8";
@@ -692,10 +699,10 @@ namespace ProxyControl.Services
                     // Block
                     logResult = "BLOCKED";
                     logColor = "#FF5555";
-                    byte[] blockedResponse = BuildEmptyDnsResponse(
-                        dnsQuery,
-                        questionEndOffset,
-                        rcode: decision.BlockRcode is 2 or 3 ? decision.BlockRcode : 3);
+                    int blockRcode = decision.BlockCode == DnsResponseCode.ServFail
+                        ? (int)DnsResponseCode.ServFail
+                        : (int)DnsResponseCode.NxDomain;
+                    byte[] blockedResponse = BuildEmptyDnsResponse(dnsQuery, questionEndOffset, rcode: blockRcode);
                     await TrySendUdpResponseAsync(blockedResponse, clientEndpoint, shutdownToken).ConfigureAwait(false);
                 }
                 else if (decision.Action == RuleAction.Proxy)
@@ -919,12 +926,9 @@ namespace ProxyControl.Services
             return false;
         }
 
-        private static string GetSocks5PoolKey(ProxyItem proxy) =>
-            $"{proxy.Id}|{proxy.IpAddress}:{proxy.Port}|{proxy.Username ?? string.Empty}";
-
         private async Task<bool> TunnelDnsSocks5Udp(byte[] dnsQuery, IPEndPoint clientEndpoint, ProxyItem proxy, string dnsHost, string cacheKey, CancellationToken shutdownToken)
         {
-            string poolKey = GetSocks5PoolKey(proxy);
+            string poolKey = Socks5Client.BuildRelaySessionKey(proxy);
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 if (shutdownToken.IsCancellationRequested) return false;
@@ -952,12 +956,6 @@ namespace ProxyControl.Services
                         using var cts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
                         cts.CancelAfter(3000);
                         var (controlClient, relayEp) = await Socks5Client.UdpAssociateAsync(proxy, cts.Token).ConfigureAwait(false);
-                        if (relayEp.Address.Equals(IPAddress.Any) || relayEp.Address.Equals(IPAddress.IPv6Any))
-                        {
-                            IPAddress fallbackAddr = (controlClient.Client.RemoteEndPoint as IPEndPoint)?.Address
-                                ?? (IPAddress.TryParse(proxy.IpAddress, out var parsedProxyIp) ? parsedProxyIp : IPAddress.Loopback);
-                            relayEp = new IPEndPoint(fallbackAddr, relayEp.Port);
-                        }
                         var udpClient = new UdpClient();
                         udpClient.Client.ReceiveTimeout = 2000;
                         udpClient.Client.SendTimeout = 2000;
@@ -1276,7 +1274,7 @@ namespace ProxyControl.Services
             _lastAppliedDnsConfigSignature = signature;
         }
 
-        private (RuleAction Action, ProxyItem? Proxy, int BlockRcode) ResolveDnsAction(string host)
+        private (RuleAction Action, ProxyItem? Proxy, DnsResponseCode BlockCode) ResolveDnsAction(string host)
         {
             if (_coordinator != null && _coordinator.HasActivePolicy)
             {
@@ -1295,15 +1293,15 @@ namespace ProxyControl.Services
                     if (string.Equals(sim.ReasonCode, "DefaultDeny", StringComparison.Ordinal)
                         || (sim.IsLanOnly && string.Equals(sim.ReasonCode, "LanOnlyInternetBlocked", StringComparison.Ordinal)))
                     {
-                        return (RuleAction.Direct, null, 0);
+                        return (RuleAction.Direct, null, DnsResponseCode.NoError);
                     }
 
-                    int blockRcode = sim.ReasonCode is "MissingOrDisabledProxyProfile"
+                    DnsResponseCode blockCode = sim.ReasonCode is "MissingOrDisabledProxyProfile"
                         or "UnpinnedSubscriptionProfile"
                         or "ProxyUnavailableAutoProtect"
-                        ? 2
-                        : 3;
-                    return (RuleAction.Block, null, blockRcode);
+                        ? DnsResponseCode.ServFail
+                        : DnsResponseCode.NxDomain;
+                    return (RuleAction.Block, null, blockCode);
                 }
 
                 if (string.Equals(sim.Action, "Proxy", StringComparison.OrdinalIgnoreCase))
@@ -1333,10 +1331,10 @@ namespace ProxyControl.Services
 
                     // Fail-closed: if Proxy is required but neither active core nor enabled legacy proxy exists,
                     // HandleDnsQueryAsync will return SERVFAIL without Direct/DoH fallback.
-                    return (RuleAction.Proxy, targetProxy, targetProxy == null ? 2 : 0);
+                    return (RuleAction.Proxy, targetProxy, targetProxy == null ? DnsResponseCode.ServFail : DnsResponseCode.NoError);
                 }
 
-                return (RuleAction.Direct, null, 0);
+                return (RuleAction.Direct, null, DnsResponseCode.NoError);
             }
 
             if (_currentMode == RuleMode.BlackList)
@@ -1345,41 +1343,41 @@ namespace ProxyControl.Services
 
                 if (_fastBlackIndex.MatchDns(host, DateTime.Now, out var matchedRule))
                 {
-                    if (matchedRule!.Action == RuleAction.Block) return (RuleAction.Block, null, 3);
-                    if (matchedRule.Action == RuleAction.Direct) return (RuleAction.Direct, null, 0);
+                    if (matchedRule!.Action == RuleAction.Block) return (RuleAction.Block, null, DnsResponseCode.NxDomain);
+                    if (matchedRule.Action == RuleAction.Direct) return (RuleAction.Direct, null, DnsResponseCode.NoError);
                     if (matchedRule.ProxyId != null)
                     {
                         var p = _localProxies.FirstOrDefault(x => x.Id.Equals(matchedRule.ProxyId, StringComparison.OrdinalIgnoreCase));
-                        if (p != null && p.IsEnabled) return (RuleAction.Proxy, p, 0);
-                        return (RuleAction.Block, null, 2);
+                        if (p != null && p.IsEnabled) return (RuleAction.Proxy, p, DnsResponseCode.NoError);
+                        return (RuleAction.Block, null, DnsResponseCode.ServFail);
                     }
-                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, 0);
-                    return (RuleAction.Block, null, 2);
+                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, DnsResponseCode.NoError);
+                    return (RuleAction.Block, null, DnsResponseCode.ServFail);
                 }
 
                 // System DNS cannot identify the originating application. Keep the
                 // default resolver path direct; only explicit global DNS rules may proxy it.
-                return (RuleAction.Direct, null, 0);
+                return (RuleAction.Direct, null, DnsResponseCode.NoError);
             }
             else // White List
             {
                 if (_fastWhiteIndex.MatchDns(host, DateTime.Now, out var matchedRule))
                 {
-                    if (matchedRule!.Action == RuleAction.Block) return (RuleAction.Block, null, 3);
-                    if (matchedRule.Action == RuleAction.Direct) return (RuleAction.Direct, null, 0);
+                    if (matchedRule!.Action == RuleAction.Block) return (RuleAction.Block, null, DnsResponseCode.NxDomain);
+                    if (matchedRule.Action == RuleAction.Direct) return (RuleAction.Direct, null, DnsResponseCode.NoError);
                     if (matchedRule.ProxyId != null)
                     {
                         var p = _localProxies.FirstOrDefault(x => x.Id.Equals(matchedRule.ProxyId, StringComparison.OrdinalIgnoreCase));
-                        if (p != null && p.IsEnabled) return (RuleAction.Proxy, p, 0);
-                        return (RuleAction.Block, null, 2);
+                        if (p != null && p.IsEnabled) return (RuleAction.Proxy, p, DnsResponseCode.NoError);
+                        return (RuleAction.Block, null, DnsResponseCode.ServFail);
                     }
 
                     var mainProxy = GetMainProxy();
-                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, 0);
-                    return (RuleAction.Block, null, 2);
+                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, DnsResponseCode.NoError);
+                    return (RuleAction.Block, null, DnsResponseCode.ServFail);
                 }
 
-                return (RuleAction.Direct, null, 0);
+                return (RuleAction.Direct, null, DnsResponseCode.NoError);
             }
         }
 

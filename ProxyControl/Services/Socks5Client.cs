@@ -116,7 +116,7 @@ namespace ProxyControl.Services
                 }
 
                 // Read Relay Address
-                IPEndPoint relayEndpoint = await ReadAddressAsync(stream, replyHeader[3], token);
+                IPEndPoint relayEndpoint = NormalizeUdpRelayEndpoint(client, proxy, await ReadAddressAsync(stream, replyHeader[3], token));
 
                 // IMPORTANT: Keep TCP control connection open while UDP is active.
                 return (client, relayEndpoint);
@@ -126,6 +126,21 @@ namespace ProxyControl.Services
                 client.Dispose();
                 throw;
             }
+        }
+
+        public static string BuildRelaySessionKey(ProxyItem proxy) =>
+            $"{proxy.Id}|{proxy.IpAddress}:{proxy.Port}|{proxy.Username ?? string.Empty}";
+
+        public static IPEndPoint NormalizeUdpRelayEndpoint(TcpClient controlClient, ProxyItem proxy, IPEndPoint relayEndpoint)
+        {
+            if (relayEndpoint.Address.Equals(IPAddress.Any) || relayEndpoint.Address.Equals(IPAddress.IPv6Any))
+            {
+                IPAddress fallbackAddress = (controlClient.Client.RemoteEndPoint as IPEndPoint)?.Address
+                    ?? (IPAddress.TryParse(proxy.IpAddress, out var parsedProxyIp) ? parsedProxyIp : IPAddress.Loopback);
+                return new IPEndPoint(fallbackAddress, relayEndpoint.Port);
+            }
+
+            return relayEndpoint;
         }
 
         // Pack UDP packet with SOCKS5 header: RSV(2) FRAG(1) ATYP(1) DST.ADDR DST.PORT DATA

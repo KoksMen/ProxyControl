@@ -2482,28 +2482,34 @@ namespace ProxyControl.Services
 
         private sealed class Socks5UdpRelaySession : IDisposable
         {
+            private readonly AppLoggerService _logger;
             public TcpClient ControlClient { get; }
             public UdpClient UdpClient { get; }
             public IPEndPoint RelayEndpoint { get; }
             public Task ReceiveTask { get; }
 
-            public Socks5UdpRelaySession(TcpClient controlClient, UdpClient udpClient, IPEndPoint relayEndpoint, Task receiveTask)
+            public Socks5UdpRelaySession(TcpClient controlClient, UdpClient udpClient, IPEndPoint relayEndpoint, Task receiveTask, AppLoggerService logger)
             {
                 ControlClient = controlClient;
                 UdpClient = udpClient;
                 RelayEndpoint = relayEndpoint;
                 ReceiveTask = receiveTask;
+                _logger = logger;
             }
 
             public void Dispose()
             {
                 SafeClose(ControlClient);
-                try { UdpClient.Dispose(); } catch { }
+                try
+                {
+                    UdpClient.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug("Socks5", $"Proxy UDP relay socket dispose failed: {ex.Message}");
+                }
             }
         }
-
-        private static string GetSocks5UdpRelayKey(ProxyItem proxy) =>
-            $"{proxy.Id}|{proxy.IpAddress}:{proxy.Port}|{proxy.Username ?? string.Empty}";
 
         private async Task HandleSocks5UdpAssociate(NetworkStream stream, ProcessIdentity processIdentity, CancellationToken token)
         {
@@ -2546,7 +2552,7 @@ namespace ProxyControl.Services
 
                     async Task<Socks5UdpRelaySession> GetOrCreateRelayAsync(ProxyItem targetProxy)
                     {
-                        string relayKey = GetSocks5UdpRelayKey(targetProxy);
+                        string relayKey = Socks5Client.BuildRelaySessionKey(targetProxy);
                         if (proxyRelays.TryGetValue(relayKey, out var existing))
                         {
                             return existing;
@@ -2564,19 +2570,12 @@ namespace ProxyControl.Services
                             TcpClient controlClient = udpAssocResult.ControlClient;
                             IPEndPoint relayEp = udpAssocResult.UdpRelay;
 
-                            if (relayEp.Address.Equals(IPAddress.Any) || relayEp.Address.Equals(IPAddress.IPv6Any))
-                            {
-                                IPAddress fallbackIp = (controlClient.Client.RemoteEndPoint as IPEndPoint)?.Address
-                                    ?? (IPAddress.TryParse(targetProxy.IpAddress, out var parsedProxyIp) ? parsedProxyIp : IPAddress.Loopback);
-                                relayEp = new IPEndPoint(fallbackIp, relayEp.Port);
-                            }
-
                             var relayUdp = new UdpClient();
                             try
                             {
                                 relayUdp.Connect(relayEp);
                                 Task recvTask = ReceiveFromProxyLoop(relayUdp, localUdp, () => latestClientEndpoint, processName, sessionToken);
-                                var created = new Socks5UdpRelaySession(controlClient, relayUdp, relayEp, recvTask);
+                                var created = new Socks5UdpRelaySession(controlClient, relayUdp, relayEp, recvTask, _logger);
                                 proxyRelays[relayKey] = created;
 
                                 _trafficMonitor.CreateConnectionItem(processName, null, "UDP Relay", "Proxied",

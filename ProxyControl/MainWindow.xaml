@@ -4366,7 +4366,6 @@
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="120" />
                                                                     <ColumnDefinition Width="65" />
-                                                                    <ColumnDefinition Width="80" />
                                                                     <ColumnDefinition Width="*" />
                                                                 </Grid.ColumnDefinitions>
                                                                 <TextBlock
@@ -4379,20 +4378,24 @@
                                                                     VerticalAlignment="Center"
                                                                     Content="{DynamicResource Loc_Settings_DohUse}"
                                                                     IsChecked="{Binding IsDohFallbackEnabled}" />
-                                                                <CheckBox
-                                                                    Grid.Column="2"
-                                                                    VerticalAlignment="Center"
-                                                                    Content="{DynamicResource Loc_Settings_DohAuto}"
-                                                                    IsChecked="{Binding IsDohFallbackAuto}"
-                                                                    IsEnabled="{Binding IsDohFallbackEnabled}" />
-                                                                <TextBox
-                                                                    Grid.Column="3"
-                                                                    Height="32"
-                                                                    Margin="8,0,0,0"
-                                                                    Padding="8,5"
-                                                                    IsEnabled="{Binding IsDohFallbackAuto, Converter={StaticResource InvBool}}"
-                                                                    Text="{Binding DohFallbackEndpointInput, UpdateSourceTrigger=PropertyChanged}"
-                                                                    ToolTip="{DynamicResource Loc_Settings_DohFallbackTooltip}" />
+                                                                <Grid Grid.Column="2" IsEnabled="{Binding IsDohFallbackEnabled}">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="80" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <CheckBox
+                                                                        VerticalAlignment="Center"
+                                                                        Content="{DynamicResource Loc_Settings_DohAuto}"
+                                                                        IsChecked="{Binding IsDohFallbackAuto}" />
+                                                                    <TextBox
+                                                                        Grid.Column="1"
+                                                                        Height="32"
+                                                                        Margin="8,0,0,0"
+                                                                        Padding="8,5"
+                                                                        IsEnabled="{Binding IsDohFallbackAuto, Converter={StaticResource InvBool}}"
+                                                                        Text="{Binding DohFallbackEndpointInput, UpdateSourceTrigger=PropertyChanged}"
+                                                                        ToolTip="{DynamicResource Loc_Settings_DohFallbackTooltip}" />
+                                                                </Grid>
                                                             </Grid>
 
                                                             <TextBlock

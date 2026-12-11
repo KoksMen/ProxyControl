@@ -51,7 +51,9 @@ public sealed class Ticket13cRegressionTests
                     _ = await directSink.ReceiveAsync(directCts.Token);
                     Interlocked.Increment(ref directHits);
                 }
-                catch { break; }
+                catch (OperationCanceledException) { break; }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
             }
         });
 
@@ -136,8 +138,8 @@ public sealed class Ticket13cRegressionTests
             dns.Stop();
             directCts.Cancel();
             directSink.Close();
-            try { await directTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { await directTask; } catch (OperationCanceledException) { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -153,6 +155,7 @@ public sealed class Ticket13cRegressionTests
         Assert.Contains("IsChecked=\"{Binding IsDohFallbackEnabled}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("IsChecked=\"{Binding IsDohFallbackAuto}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding DohFallbackEndpointInput", xaml, StringComparison.Ordinal);
+        Assert.Contains("IsEnabled=\"{Binding IsDohFallbackEnabled}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding DohEndpointValidationMessage", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding DohFallbackEndpointValidationMessage", xaml, StringComparison.Ordinal);
         Assert.Contains("Binding DohTransportStatus", xaml, StringComparison.Ordinal);
@@ -208,7 +211,9 @@ public sealed class Ticket13cRegressionTests
                     _ = await loopbackSink.ReceiveAsync(sinkCts.Token);
                     Interlocked.Increment(ref loopbackHits);
                 }
-                catch { break; }
+                catch (OperationCanceledException) { break; }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
             }
         });
 
@@ -265,8 +270,8 @@ public sealed class Ticket13cRegressionTests
             proxy.Stop();
             sinkCts.Cancel();
             loopbackSink.Close();
-            try { await sinkTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { await sinkTask; } catch (OperationCanceledException) { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -301,7 +306,9 @@ public sealed class Ticket13cRegressionTests
                     await s.WriteAsync(tail, cts.Token);
                     await s.FlushAsync(cts.Token);
                 }
-                catch { break; }
+                catch (OperationCanceledException) { break; }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
             }
         });
 
@@ -354,8 +361,8 @@ public sealed class Ticket13cRegressionTests
             proxy.Stop();
             cts.Cancel();
             upstreamProxy.Stop();
-            try { await upstreamTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { await upstreamTask; } catch (OperationCanceledException) { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -383,7 +390,9 @@ public sealed class Ticket13cRegressionTests
                     byte[] resp = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nIPV6_OK");
                     await s.WriteAsync(resp, cts.Token);
                 }
-                catch { break; }
+                catch (OperationCanceledException) { break; }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
             }
         });
 
@@ -458,8 +467,8 @@ public sealed class Ticket13cRegressionTests
             proxy.Stop();
             cts.Cancel();
             v6Backend.Stop();
-            try { await backendTask; } catch { }
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { await backendTask; } catch (OperationCanceledException) { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -542,7 +551,7 @@ public sealed class Ticket13cRegressionTests
         finally
         {
             proxy.Stop();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -664,11 +673,16 @@ public sealed class Ticket13cRegressionTests
             var vm = new MainViewModel(coord, settingsSvc, new FakeModalLifecycleOps(), skipStartupSideEffects: true);
             try
             {
-                // 1. Invalid public IP mixed into semicolon list must be rejected before closing modal
+                // 1. Switching from Allow -> LanOnly preserves valid semicolon-separated LAN subnets,
+                //    while invalid public IP mixed into semicolon list is rejected before closing modal.
                 vm.OpenRuleModalCommand.Execute(null);
                 vm.ModalSaveAsFirewallOnly = true;
                 vm.ModalProcessName = @"C:\Apps\lanapp.exe";
+                vm.ModalFirewallAction = "Allow";
+                vm.ModalHost = "192.168.1.0/24; 10.0.0.0/8";
                 vm.ModalFirewallAction = "LanOnly";
+                Assert.Equal("192.168.1.0/24; 10.0.0.0/8", vm.ModalHost);
+
                 vm.ModalHost = "192.168.1.0/24; 8.8.8.8";
                 await vm.SaveRuleFromModalAsync();
                 Assert.True(vm.IsModalVisible);
@@ -703,7 +717,7 @@ public sealed class Ticket13cRegressionTests
         finally
         {
             await fwServer.StopAsync();
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -866,7 +880,7 @@ public sealed class Ticket13cRegressionTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -926,6 +940,25 @@ public sealed class Ticket13cRegressionTests
         public Task<HostsStatusDto?> TemporaryUnlockHostsAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
         public Task<HostsStatusDto?> RelockHostsAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
         public void Dispose() { }
+    }
+
+    private static void TryDeleteDir(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (IOException ex)
+        {
+            AppLoggerService.Instance.Debug("Tests", $"Temp directory cleanup deferred ({path}): {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            AppLoggerService.Instance.Debug("Tests", $"Temp directory cleanup skipped ({path}): {ex.Message}");
+        }
     }
 
     private static string FindRepoRoot()
@@ -1072,7 +1105,9 @@ public sealed class Ticket13cRegressionTests
                     TcpClient client = await _listener.AcceptTcpClientAsync(_cts.Token);
                     _ = Task.Run(() => HandleClientAsync(client));
                 }
-                catch { break; }
+                catch (OperationCanceledException) { break; }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
             }
         }
 
@@ -1161,7 +1196,9 @@ public sealed class Ticket13cRegressionTests
                                 byte[] packed = Socks5Client.PackUdp(replyPayload, host, port);
                                 await udpRelay.SendAsync(packed, packed.Length, pkt.RemoteEndPoint);
                             }
-                            catch { break; }
+                            catch (OperationCanceledException) { break; }
+                catch (SocketException) { break; }
+                catch (ObjectDisposedException) { break; }
                         }
                     }, sessionCts.Token);
 
@@ -1170,12 +1207,18 @@ public sealed class Ticket13cRegressionTests
                     {
                         while (await s.ReadAsync(drain, sessionCts.Token) > 0) { }
                     }
-                    catch { }
+                    catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+                    {
+                        AppLoggerService.Instance.Debug("Tests", $"MockSocks5Server control stream closed: {ex.Message}");
+                    }
                     sessionCts.Cancel();
                     udpRelay.Close();
-                    try { await udpTask; } catch { }
+                    try { await udpTask; } catch (OperationCanceledException) { }
                 }
-                catch { }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException or IOException or ObjectDisposedException)
+                {
+                    AppLoggerService.Instance.Debug("Tests", $"MockSocks5Server client ended: {ex.Message}");
+                }
             }
         }
 
@@ -1229,7 +1272,7 @@ public sealed class Ticket13cRegressionTests
             _listener.Stop();
             if (_acceptTask != null)
             {
-                try { await _acceptTask; } catch { }
+                try { await _acceptTask; } catch (OperationCanceledException) { }
             }
             _cts.Dispose();
         }

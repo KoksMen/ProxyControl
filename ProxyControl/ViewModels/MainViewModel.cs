@@ -1457,7 +1457,7 @@ namespace ProxyControl.ViewModels
                 _modalFirewallAction = next;
                 OnPropertyChanged();
 
-                if (transitioningToLanOnly && !IsValidLanOnlyHostPattern(ModalHost))
+                if (transitioningToLanOnly && !SplitModalTokens(ModalHost, "*").All(IsValidLanOnlyHostPattern))
                 {
                     ModalHost = "*";
                 }
