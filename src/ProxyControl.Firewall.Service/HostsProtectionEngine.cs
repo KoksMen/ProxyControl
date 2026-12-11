@@ -127,6 +127,22 @@ public sealed class HostsProtectionEngine : IDisposable
             bool wasConflict = _pendingLockRetryConflict;
             if (_hostsLockStream == null)
             {
+                // Verify and restore baseline before re-acquiring lock in case file changed during external conflict.
+                try
+                {
+                    CheckAndEnforceLocked();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (!wasConflict)
+                    {
+                        _externalConflictDetected = true;
+                        _pendingLockRetryConflict = true;
+                        RecordHistory("LockConflict", $"Waiting for external lock release before verifying hosts: {ex.Message}");
+                    }
+                    return;
+                }
+
                 AcquireHostsLockLocked(isRetry: true);
             }
 

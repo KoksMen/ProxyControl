@@ -2481,7 +2481,7 @@ namespace ProxyControl.ViewModels
                         if (!applyResp.Success)
                         {
                             string safeErr = SecretSanitizer.Sanitize(applyResp.ErrorMessage ?? applyResp.ErrorCode.ToString());
-                            RunOnUiThreadIfAvailable(() => RequestShowNotification?.Invoke("Firewall Error", safeErr, 0));
+                            RunOnUiThreadIfAvailable(() => RequestShowNotification?.Invoke(GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"), safeErr, 0));
                             throw new InvalidOperationException(safeErr);
                         }
                     }
@@ -3455,8 +3455,8 @@ namespace ProxyControl.ViewModels
             }
             else if (log != null)
             {
-                ModalProcessName = log.ProcessName;
-                ModalHost = log.Host;
+                ModalProcessName = !string.IsNullOrWhiteSpace(log.ProcessPath) ? log.ProcessPath : log.ProcessName;
+                ModalHost = WfpPathAndEndpointHelper.SplitEndpoint(log.Host).Destination;
                 ModalAction = RuleAction.Proxy;
                 ModalBlockDirection = BlockDirection.Both;
                 ModalGroupName = _selectedGroupName ?? "General";
@@ -3929,7 +3929,13 @@ namespace ProxyControl.ViewModels
                 RunOnUiThreadIfAvailable(() => UpdateFirewallServiceStatusFromApplyResponse(applyResp));
                 if (!applyResp.Success)
                 {
-                    RequestShowNotification?.Invoke("Firewall Apply Warning", applyResp.ErrorMessage ?? applyResp.State?.LastError ?? "Policy apply returned unsuccessful status.", 4000);
+                    string rawError = applyResp.ErrorMessage
+                        ?? applyResp.State?.LastError
+                        ?? GetLocalizedString("MainVm_FirewallApplyUnsuccessful", "Policy apply returned unsuccessful status.");
+                    RequestShowNotification?.Invoke(
+                        GetLocalizedString("MainVm_FirewallApplyWarningTitle", "Firewall Apply Warning"),
+                        SecretSanitizer.Sanitize(rawError),
+                        4000);
                 }
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
             }
@@ -5218,6 +5224,27 @@ namespace ProxyControl.ViewModels
             bool shouldShutdown = true;
             try
             {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                bool needsCoreStopOnly = keepWfp;
+                if (!keepWfp)
+                {
+                    var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                    {
+                        KeepWfpPolicy = false,
+                        FullCleanup = false
+                    }, cancellationToken: cts.Token).ConfigureAwait(true);
+
+                    if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                    {
+                        if (ShouldAbortExitOnWfpCleanupFailure(stopState!.LastError))
+                        {
+                            shouldShutdown = false;
+                            return;
+                        }
+                        needsCoreStopOnly = true;
+                    }
+                }
+
                 _proxyService.Stop();
                 _dnsProxyService.Stop();
                 if (IsTunMode) await _tunService.StopAsync().ConfigureAwait(true);
@@ -5227,45 +5254,21 @@ namespace ProxyControl.ViewModels
                     _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl();
                 }
 
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                if (needsCoreStopOnly)
                 {
-                    KeepWfpPolicy = keepWfp,
-                    FullCleanup = false
-                }, cancellationToken: cts.Token).ConfigureAwait(true);
-
-                if (!keepWfp && !string.IsNullOrWhiteSpace(stopState?.LastError))
-                {
-                    string safeCleanupErr = SecretSanitizer.Sanitize(stopState!.LastError!);
-                    AppLoggerService.Instance.Warning("Lifecycle", $"Exit WFP cleanup returned error: {safeCleanupErr}");
-                    var confirmExit = _lifecycleOps.ShowExitPrompt(
-                        string.Format(
-                            GetLocalizedString("Loc_Exit_WfpCleanupFailedMessageFormat", "Could not remove WFP firewall rules because Firewall.Service returned an error ({0}).\n\nExit anyway (Yes) or stay open (No/Cancel)?"),
-                            safeCleanupErr),
-                        GetLocalizedString("Loc_Exit_WfpCleanupFailedTitle", "WFP Cleanup Warning"));
-                    if (confirmExit != MessageBoxResult.Yes)
+                    await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                     {
-                        shouldShutdown = false;
-                        return;
-                    }
+                        KeepWfpPolicy = true,
+                        FullCleanup = false
+                    }, cancellationToken: cts.Token).ConfigureAwait(true);
                 }
             }
             catch (Exception ex)
             {
-                string safeEx = SecretSanitizer.Sanitize(ex.Message);
-                AppLoggerService.Instance.Warning("Lifecycle", $"Exit cleanup warning: {safeEx}");
-                if (!keepWfp)
+                if (!keepWfp && ShouldAbortExitOnWfpCleanupFailure(ex.Message))
                 {
-                    var confirmExit = _lifecycleOps.ShowExitPrompt(
-                        string.Format(
-                            GetLocalizedString("Loc_Exit_WfpCleanupFailedMessageFormat", "Could not remove WFP firewall rules because Firewall.Service returned an error ({0}).\n\nExit anyway (Yes) or stay open (No/Cancel)?"),
-                            safeEx),
-                        GetLocalizedString("Loc_Exit_WfpCleanupFailedTitle", "WFP Cleanup Warning"));
-                    if (confirmExit != MessageBoxResult.Yes)
-                    {
-                        shouldShutdown = false;
-                        return;
-                    }
+                    shouldShutdown = false;
+                    return;
                 }
             }
             finally
@@ -5276,6 +5279,23 @@ namespace ProxyControl.ViewModels
                     _lifecycleOps.ShutdownApplication();
                 }
             }
+        }
+
+        private bool ShouldAbortExitOnWfpCleanupFailure(string? cleanupError)
+        {
+            if (string.IsNullOrWhiteSpace(cleanupError))
+            {
+                return false;
+            }
+
+            string safeCleanupErr = SecretSanitizer.Sanitize(cleanupError!);
+            AppLoggerService.Instance.Warning("Lifecycle", $"Exit WFP cleanup returned error: {safeCleanupErr}");
+            var confirmExit = _lifecycleOps.ShowExitPrompt(
+                string.Format(
+                    GetLocalizedString("Loc_Exit_WfpCleanupFailedMessageFormat", "Could not remove WFP firewall rules because Firewall.Service returned an error ({0}).\n\nExit anyway (Yes) or stay open (No/Cancel)?"),
+                    safeCleanupErr),
+                GetLocalizedString("Loc_Exit_WfpCleanupFailedTitle", "WFP Cleanup Warning"));
+            return confirmExit != MessageBoxResult.Yes;
         }
 
         public async Task RefreshWfpBlockedEventsAsync()
@@ -5350,12 +5370,7 @@ namespace ProxyControl.ViewModels
             if (log == null) return;
             try
             {
-                var hostOnly = log.Host;
-                var colonIdx = hostOnly.LastIndexOf(':');
-                if (colonIdx > 0 && int.TryParse(hostOnly.Substring(colonIdx + 1), out _))
-                {
-                    hostOnly = hostOnly.Substring(0, colonIdx);
-                }
+                var (hostOnly, _) = WfpPathAndEndpointHelper.SplitEndpoint(log.Host);
 
                 var rule = new TrafficRule
                 {

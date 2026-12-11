@@ -259,4 +259,7 @@
   <data name="Loc_Exit_WfpCleanupFailedMessageFormat" xml:space="preserve"><value>Не удалось удалить правила WFP: Firewall.Service вернул ошибку ({0}).
 
 Всё равно выйти (Да) или остаться (Нет/Отмена)?</value></data>
+  <data name="MainVm_FirewallErrorTitle" xml:space="preserve"><value>Ошибка фаервола</value></data>
+  <data name="MainVm_FirewallApplyWarningTitle" xml:space="preserve"><value>Предупреждение применения фаервола</value></data>
+  <data name="MainVm_FirewallApplyUnsuccessful" xml:space="preserve"><value>Применение политики завершилось с ошибкой.</value></data>
 </root>

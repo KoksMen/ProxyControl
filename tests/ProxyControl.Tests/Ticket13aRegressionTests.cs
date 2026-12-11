@@ -430,11 +430,31 @@ public sealed class Ticket13aRegressionTests
                 Assert.True(vm.FirewallMonitorVm.ShowFirewallServiceWarning);
                 Assert.Contains(notifications, n => n.Contains("Error", StringComparison.OrdinalIgnoreCase));
 
-                // Exit with KeepWfpOnExit == false: cleanup failure triggers prompt; returning No aborts shutdown
+                // Verify DeleteRuleAsync / DeleteAllFirewallRulesAsync propagate failure when Firewall.Service is offline
+                var applier = new CoordinatorFirewallMonitorRuleApplier(coordinator);
+                await Assert.ThrowsAsync<InvalidOperationException>(() => applier.DeleteRuleAsync("r-direct-1"));
+                await Assert.ThrowsAsync<InvalidOperationException>(() => applier.DeleteAllFirewallRulesAsync());
+
+                // Verify ConnectionLog modal preserves ProcessPath + strips IPv6 brackets/port
+                var connLog = new ConnectionLog
+                {
+                    ProcessName = "exited-tool.exe",
+                    ProcessPath = @"C:\Temp\exited-tool.exe",
+                    Host = "[2001:db8::1]:443"
+                };
+                MethodInfo openRuleModal = typeof(MainViewModel).GetMethod("OpenRuleModal", BindingFlags.NonPublic | BindingFlags.Instance)!;
+                Assert.NotNull(openRuleModal);
+                openRuleModal.Invoke(vm, new object?[] { connLog });
+                Assert.Equal(@"C:\Temp\exited-tool.exe", vm.ModalProcessName);
+                Assert.Equal("2001:db8::1", vm.ModalHost);
+
+                // Exit with KeepWfpOnExit == false: cleanup failure triggers prompt; returning No aborts shutdown without tearing down proxy
+                Assert.Equal(0, lifecycle.RestoreProxyCalls);
                 vm.KeepWfpOnExit = false;
                 vm.AskWfpOnExit = false;
                 await vm.ExitApplicationAsync();
                 Assert.True(lifecycle.ShowExitPromptCalls >= 1);
+                Assert.Equal(0, lifecycle.RestoreProxyCalls);
                 Assert.Equal(0, lifecycle.ShutdownCalls);
             }
             finally
@@ -516,6 +536,13 @@ public sealed class Ticket13aRegressionTests
                 var blockedDto = JsonSerializer.Deserialize<HostsStatusDto>(blockedStatusResp.PayloadJson!, IpcFraming.JsonOptions)!;
                 Assert.False(blockedDto.IsLocked);
 
+                // Blocking process modifies hosts content while holding exclusive lock before releasing
+                FileStream blockingWrite = blockingLock;
+                byte[] tampered = System.Text.Encoding.UTF8.GetBytes("127.0.0.1 evil-tampered.invalid\r\n");
+                blockingWrite.SetLength(0);
+                blockingWrite.Write(tampered, 0, tampered.Length);
+                blockingWrite.Flush();
+
                 blockingLock.Dispose();
                 blockingLock = null;
 
@@ -527,7 +554,7 @@ public sealed class Ticket13aRegressionTests
                     if (pollResp.Success && pollResp.PayloadJson != null)
                     {
                         var dto = JsonSerializer.Deserialize<HostsStatusDto>(pollResp.PayloadJson, IpcFraming.JsonOptions)!;
-                        if (dto.IsLocked)
+                        if (dto.IsLocked && dto.MatchesBaseline)
                         {
                             reLocked = true;
                             break;
@@ -535,7 +562,7 @@ public sealed class Ticket13aRegressionTests
                     }
                 }
 
-                Assert.True(reLocked, "HostsProtectionEngine should automatically re-acquire FileShare.Read lock after external conflict clears.");
+                Assert.True(reLocked, "HostsProtectionEngine should restore baseline and re-acquire FileShare.Read lock after external conflict clears.");
             }
             finally
             {
@@ -581,9 +608,10 @@ public sealed class Ticket13aRegressionTests
         public bool IsAdministrator { get; set; } = true;
         public MessageBoxResult ExitPromptResult { get; set; } = MessageBoxResult.Yes;
         public int ShowExitPromptCalls { get; private set; }
+        public int RestoreProxyCalls { get; private set; }
         public int ShutdownCalls { get; private set; }
         public void DisableSafetyNet() { }
-        public void RestoreSystemProxy() { }
+        public void RestoreSystemProxy() => RestoreProxyCalls++;
         public void RestoreSystemDnsIfManagedByProxyControl() { }
         public void FlushSystemDnsCache() { }
         public void StopOrphanedManagedProcesses() { }

@@ -863,7 +863,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         try
         {
             _lastError = null;
-            _coreManager.Stop();
+            bool cleanupSucceeded = true;
 
             if (fullCleanup || !keepWfpPolicy)
             {
@@ -872,6 +872,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     IpcResponse cleanupResp = await _firewallClient.SendAsync(IpcCommands.FirewallCleanup, correlationId: correlationId, cancellationToken: cancellationToken).ConfigureAwait(false);
                     if (!cleanupResp.Success)
                     {
+                        cleanupSucceeded = false;
                         string err = SecretSanitizer.Sanitize($"Failed to remove WFP rules from Firewall Service: {cleanupResp.ErrorMessage ?? cleanupResp.ErrorCode.ToString()}");
                         _lastError = err;
                         _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
@@ -883,10 +884,16 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 }
                 catch (Exception ex)
                 {
+                    cleanupSucceeded = false;
                     string err = SecretSanitizer.Sanitize($"Failed to remove WFP rules from Firewall Service: {ex.Message}");
                     _lastError = err;
                     _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
                 }
+            }
+
+            if (fullCleanup || keepWfpPolicy || cleanupSucceeded)
+            {
+                _coreManager.Stop();
             }
 
             if (fullCleanup)
@@ -1008,7 +1015,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         string? resolvedProxyControlExe = !string.IsNullOrWhiteSpace(proxyControlExePath)
             ? proxyControlExePath
             : Environment.ProcessPath;
-        bool preferCurrentProxyControl = !string.IsNullOrWhiteSpace(proxyControlExePath)
+        bool preferCurrentRuntimePaths = !string.IsNullOrWhiteSpace(proxyControlExePath)
             || IsProxyControlProcessExecutable(resolvedProxyControlExe);
         bool hasExplicitProxyControlEssential = policy.Rules.Any(r =>
             r.IsEnabled && string.Equals(r.RuleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase));
@@ -1143,7 +1150,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
 
             string? scopeAppPath = r.ScopeKind == RuleScopeKind.App
-                ? (ResolveEssentialAppPath(r.RuleId, r.ScopeId, policy.ActiveCore, resolvedProxyControlExe, activeCoreExePath, preferCurrentProxyControl)
+                ? (ResolveEssentialAppPath(r.RuleId, r.ScopeId, policy.ActiveCore, resolvedProxyControlExe, activeCoreExePath, preferCurrentRuntimePaths)
                     ?? ResolveRuleAppPath(r.ScopeId, policy))
                 : r.ScopeId;
 
@@ -1204,7 +1211,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             policy,
             resolvedProxyControlExe,
             activeCoreExePath,
-            preferCurrentProxyControl);
+            preferCurrentRuntimePaths);
 
         return new FirewallPlanDto
         {
@@ -1490,7 +1497,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         PolicyDocument policy,
         string? resolvedProxyControlExe,
         string? activeCoreExePath,
-        bool preferCurrentProxyControl)
+        bool preferCurrentRuntimePaths)
     {
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1512,7 +1519,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             policy.ActiveCore,
             resolvedProxyControlExe,
             activeCoreExePath,
-            preferCurrentProxyControl));
+            preferCurrentRuntimePaths));
         TryAdd(resolvedProxyControlExe);
 
         foreach (CoreEngineKind core in new[] { CoreEngineKind.SingBox, CoreEngineKind.Xray })
@@ -1536,7 +1543,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 policy.ActiveCore,
                 resolvedProxyControlExe,
                 activeCoreExePath,
-                preferCurrentProxyControl);
+                preferCurrentRuntimePaths);
             TryAdd(resolved);
         }
 
@@ -1556,13 +1563,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         CoreEngineKind activeCore,
         string? resolvedProxyControlExe,
         string? activeCoreExePath,
-        bool preferCurrentProxyControl = false)
+        bool preferCurrentRuntimePaths = false)
     {
         if (string.Equals(ruleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase))
         {
             if (!string.IsNullOrWhiteSpace(resolvedProxyControlExe)
                 && Path.IsPathRooted(resolvedProxyControlExe)
-                && (preferCurrentProxyControl || string.IsNullOrWhiteSpace(ruleScopeId) || !File.Exists(ruleScopeId)))
+                && (preferCurrentRuntimePaths || string.IsNullOrWhiteSpace(ruleScopeId) || !File.Exists(ruleScopeId)))
             {
                 return resolvedProxyControlExe;
             }
@@ -1584,10 +1591,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         string expectedExeName = EssentialRuleConventions.GetCoreExecutableName(targetCore);
 
-        string? siblingFromActiveCore = FindSiblingCoreExecutable(activeCoreExePath, expectedExeName);
-        string? siblingFromProxyControl = FindSiblingCoreExecutable(resolvedProxyControlExe, expectedExeName);
-
-        if (preferCurrentProxyControl)
+        string? ResolveFromCurrentRuntime()
         {
             if (targetCore == activeCore
                 && !string.IsNullOrWhiteSpace(activeCoreExePath)
@@ -1597,14 +1601,16 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 return activeCoreExePath;
             }
 
-            if (siblingFromActiveCore != null)
-            {
-                return siblingFromActiveCore;
-            }
+            return FindSiblingCoreExecutable(activeCoreExePath, expectedExeName)
+                ?? FindSiblingCoreExecutable(resolvedProxyControlExe, expectedExeName);
+        }
 
-            if (siblingFromProxyControl != null)
+        if (preferCurrentRuntimePaths)
+        {
+            string? runtimePath = ResolveFromCurrentRuntime();
+            if (runtimePath != null)
             {
-                return siblingFromProxyControl;
+                return runtimePath;
             }
         }
 
@@ -1615,22 +1621,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             return ruleScopeId;
         }
 
-        if (targetCore == activeCore
-            && !string.IsNullOrWhiteSpace(activeCoreExePath)
-            && Path.IsPathRooted(activeCoreExePath)
-            && string.Equals(Path.GetFileName(activeCoreExePath), expectedExeName, StringComparison.OrdinalIgnoreCase))
+        string? fallbackRuntimePath = ResolveFromCurrentRuntime();
+        if (fallbackRuntimePath != null)
         {
-            return activeCoreExePath;
-        }
-
-        if (siblingFromActiveCore != null)
-        {
-            return siblingFromActiveCore;
-        }
-
-        if (siblingFromProxyControl != null)
-        {
-            return siblingFromProxyControl;
+            return fallbackRuntimePath;
         }
 
         string? discovered = EssentialRuleConventions.FindCoreExecutable(expectedExeName);
