@@ -66,7 +66,8 @@ public sealed record PolicyGroup(
     string Name,
     string? ParentGroupId = null,
     RouteDecision? DefaultRoute = null,
-    TransportMode? TransportOverride = null);
+    TransportMode? TransportOverride = null,
+    TrafficDirection DefaultRouteDirection = TrafficDirection.Both);
 
 public sealed record AppPolicyEntry(
     string AppId,
@@ -74,7 +75,8 @@ public sealed record AppPolicyEntry(
     IReadOnlyList<string> PoliticalParentGroupIds,
     RouteDecision? DefaultRoute = null,
     TransportMode? TransportOverride = null,
-    bool SupportsProxyProtocol = true);
+    bool SupportsProxyProtocol = true,
+    TrafficDirection DefaultRouteDirection = TrafficDirection.Both);
 
 public sealed record PolicyRule(
     string RuleId,
@@ -100,7 +102,8 @@ public sealed record BlockOverlayEntry(
     string DestinationPattern,
     DateTimeOffset AppliedAtUtc,
     string Reason = "ImmediateBlockOverlay",
-    TrafficDirection Direction = TrafficDirection.Both);
+    TrafficDirection Direction = TrafficDirection.Both,
+    DateTimeOffset? ExpiresAtUtc = null);
 
 public sealed record PolicyConflict(
     string ConflictId,

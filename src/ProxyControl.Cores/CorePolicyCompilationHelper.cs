@@ -50,9 +50,9 @@ internal static class CorePolicyCompilationHelper
     private const int RankGroupDestBase = 600;
     private const int RankGroupAnyBase = 700;
     private const int RankGroupDefaultBase = 705;
-    private const int RankGlobalLanOnlyBase = 790;
-    private const int RankGlobalAllowBase = 800;
     private const int RankModeDefault = 850;
+    private const int RankGlobalLanOnlyBase = 900;
+    private const int RankGlobalAllowBase = 920;
 
     public static readonly string[] DefaultCoreBypassProcesses =
     {
@@ -199,6 +199,7 @@ internal static class CorePolicyCompilationHelper
         // Immediate BlockOverlays (App=150, Global=400, Group=595+depth*10)
         foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
         {
+            if (overlay.ExpiresAtUtc.HasValue && effectiveNow >= overlay.ExpiresAtUtc.Value) continue;
             if (overlay.Direction == TrafficDirection.Inbound) continue;
 
             if (overlay.ScopeKind == RuleScopeKind.Group)
@@ -355,17 +356,20 @@ internal static class CorePolicyCompilationHelper
 
                 if (app.DefaultRoute != null)
                 {
-                    string outboundTag = ResolveOutboundTag(app.DefaultRoute, policy, profileTagMap, "block");
-                    preAuth.Add(new CompiledCoreRuleSpec(
-                        Rank: RankAppDefault,
-                        ScopeKind: RuleScopeKind.App,
-                        AppTargets: new[] { app.AppId },
-                        MatchKind: DestinationMatchKind.Any,
-                        DestinationPattern: "*",
-                        OutboundTag: outboundTag,
-                        LanOnly: app.DefaultRoute.LanOnly,
-                        IsGlobalPostAuth: false));
-                    continue;
+                    if (app.DefaultRouteDirection != TrafficDirection.Inbound)
+                    {
+                        string outboundTag = ResolveOutboundTag(app.DefaultRoute, policy, profileTagMap, "block");
+                        preAuth.Add(new CompiledCoreRuleSpec(
+                            Rank: RankAppDefault,
+                            ScopeKind: RuleScopeKind.App,
+                            AppTargets: new[] { app.AppId },
+                            MatchKind: DestinationMatchKind.Any,
+                            DestinationPattern: "*",
+                            OutboundTag: outboundTag,
+                            LanOnly: app.DefaultRoute.LanOnly,
+                            IsGlobalPostAuth: false));
+                        continue;
+                    }
                 }
 
                 (RouteDecision Decision, int Depth)? groupDefault = FindNearestGroupDefaultRoute(app, groupsById);
@@ -384,13 +388,18 @@ internal static class CorePolicyCompilationHelper
                     continue;
                 }
 
-                // Mode-derived default for explicitly listed apps (ADR 0007: BlackList -> Proxy, WhiteList -> Direct)
+                if (app.DefaultRoute != null || HasAnyGroupDefaultRoute(app, groupsById))
+                {
+                    continue;
+                }
+
+                // Mode-derived default for explicitly listed apps without an explicit DefaultRoute (ADR 0002 Level 5 > Level 8, ADR 0007: BlackList -> Proxy, WhiteList -> Direct)
                 RouteDecision modeDecision = policy.ListMode == PolicyListMode.BlackList
                     ? new RouteDecision(RouteAction.Proxy, policy.DefaultProxyProfileId ?? policy.GlobalDefaultRoute?.ProfileId)
                     : new RouteDecision(RouteAction.Direct);
                 string modeOutbound = ResolveOutboundTag(modeDecision, policy, profileTagMap, "block");
 
-                postAuth.Add(new CompiledCoreRuleSpec(
+                preAuth.Add(new CompiledCoreRuleSpec(
                     Rank: RankModeDefault,
                     ScopeKind: RuleScopeKind.App,
                     AppTargets: new[] { app.AppId },
@@ -398,7 +407,7 @@ internal static class CorePolicyCompilationHelper
                     DestinationPattern: "*",
                     OutboundTag: modeOutbound,
                     LanOnly: false,
-                    IsGlobalPostAuth: true));
+                    IsGlobalPostAuth: false));
             }
         }
 
@@ -432,7 +441,7 @@ internal static class CorePolicyCompilationHelper
             && visited.Add(currentGroupId!)
             && groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
         {
-            if (group.DefaultRoute != null)
+            if (group.DefaultRoute != null && group.DefaultRouteDirection != TrafficDirection.Inbound)
             {
                 return (group.DefaultRoute, depth);
             }
@@ -442,6 +451,26 @@ internal static class CorePolicyCompilationHelper
         }
 
         return null;
+    }
+
+    private static bool HasAnyGroupDefaultRoute(
+        AppPolicyEntry app,
+        IReadOnlyDictionary<string, PolicyGroup> groupsById)
+    {
+        if (app.PoliticalParentGroupIds.Count != 1) return false;
+
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? currentGroupId = app.PoliticalParentGroupIds[0];
+
+        while (!string.IsNullOrWhiteSpace(currentGroupId)
+            && visited.Add(currentGroupId!)
+            && groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
+        {
+            if (group.DefaultRoute != null) return true;
+            currentGroupId = group.ParentGroupId;
+        }
+
+        return false;
     }
 
     private static IReadOnlyList<(int Depth, List<string> AppIds)> GetGroupDescendantAppsByDepth(

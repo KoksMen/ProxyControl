@@ -195,11 +195,14 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     {
         if (string.IsNullOrWhiteSpace(domain)) return RouteAction.Direct;
 
+        DateTimeOffset effectiveNow = DateTimeOffset.Now;
+
         // DNS proxy operates without per-app attribution, so only explicit Global Block / Global BlockOverlay
         // rules that apply to outbound traffic should synthesize NXDOMAIN; app-scoped or Inbound-only rules
         // still need outbound DNS resolution to succeed.
         foreach (BlockOverlayEntry overlay in _activePolicy.BlockOverlays)
         {
+            if (overlay.ExpiresAtUtc.HasValue && effectiveNow >= overlay.ExpiresAtUtc.Value) continue;
             if (overlay.Direction != TrafficDirection.Inbound &&
                 overlay.ScopeKind == RuleScopeKind.Global &&
                 DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, domain))
@@ -210,7 +213,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         foreach (PolicyRule rule in _activePolicy.Rules)
         {
-            if (rule.IsEnabled &&
+            if (PolicyRuleSchedule.IsActiveAt(rule, effectiveNow) &&
                 rule.Direction != TrafficDirection.Inbound &&
                 rule.ScopeKind == RuleScopeKind.Global &&
                 rule.Decision.Action == RouteAction.Block &&
@@ -255,17 +258,19 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            PolicyChangeClassification diff = PolicyEvaluator.ClassifyChanges(_activePolicy, proposed);
+            DateTimeOffset effectiveNow = DateTimeOffset.Now;
+            PolicyChangeClassification diff = PolicyEvaluator.ClassifyChanges(_activePolicy, proposed, effectiveNow);
 
-            // 1. Reconcile immediate BlockOverlays: add newly added/changed Block rules, AND remove overlays whose Block rule was deleted/disabled/changed to non-Block!
+            // 1. Reconcile immediate BlockOverlays: add newly added/changed Block rules, AND remove overlays whose Block rule was deleted/disabled/scheduled/expired/changed to non-Block!
             var proposedBlockOverlayIds = new HashSet<string>(
                 proposed.Rules
-                    .Where(r => r.IsEnabled && r.Decision.Action == RouteAction.Block)
+                    .Where(r => PolicyEvaluator.IsEligibleForBlockOverlay(r, effectiveNow))
                     .Select(r => $"overlay-{r.RuleId}"),
                 StringComparer.OrdinalIgnoreCase);
 
             List<BlockOverlayEntry> reconciledOverlays = _activePolicy.BlockOverlays
-                .Where(o => proposedBlockOverlayIds.Contains(o.OverlayId))
+                .Where(o => proposedBlockOverlayIds.Contains(o.OverlayId)
+                    && (!o.ExpiresAtUtc.HasValue || effectiveNow < o.ExpiresAtUtc.Value))
                 .Concat(diff.ImmediateBlockChanges)
                 .GroupBy(o => o.OverlayId, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.Last())
@@ -938,8 +943,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         IReadOnlyList<SystemExceptionKind>? enabledSystemExceptions = null,
         int? coreInternalMixedPort = null,
         string? proxyControlExePath = null,
-        Func<string, System.Net.IPAddress[]>? hostResolver = null)
+        Func<string, System.Net.IPAddress[]>? hostResolver = null,
+        DateTimeOffset? now = null)
     {
+        DateTimeOffset effectiveNow = now ?? DateTimeOffset.Now;
         var rules = new List<FirewallRuleEntryDto>();
         string activeCoreExeName = policy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
         string coreAppPath = !string.IsNullOrWhiteSpace(activeCoreExePath)
@@ -1136,20 +1143,69 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
         }
 
-        // User policy rules
-        foreach (PolicyRule r in policy.Rules.Where(r => r.IsEnabled))
+        Dictionary<string, ProxyProfile> profilesById = policy.Profiles
+            .GroupBy(p => p.ProfileId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, PolicyGroup> groupsById = policy.Groups
+            .GroupBy(g => g.GroupId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        string? defaultProxyProfileId = ResolveDefaultProxyProfileId(policy);
+
+        var loserRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var unresolvedConflictRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<PolicyConflict> conflicts = new PolicyEvaluator(policy, new FixedTimeProvider(effectiveNow)).Validate().Conflicts;
+        foreach (PolicyConflict conflict in conflicts)
         {
+            if (!string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)) continue;
+            if (!string.IsNullOrWhiteSpace(conflict.ManualWinnerRuleId))
+            {
+                foreach (string id in conflict.ConflictingRuleIds)
+                {
+                    if (!string.Equals(id, conflict.ManualWinnerRuleId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        loserRuleIds.Add(id);
+                    }
+                }
+            }
+            else
+            {
+                foreach (string id in conflict.ConflictingRuleIds)
+                {
+                    unresolvedConflictRuleIds.Add(id);
+                }
+            }
+        }
+
+        // User policy rules
+        foreach (PolicyRule r in policy.Rules.Where(r => PolicyRuleSchedule.IsActiveAt(r, effectiveNow)))
+        {
+            if (loserRuleIds.Contains(r.RuleId)) continue;
+
             if (r.ScopeKind == RuleScopeKind.Group)
             {
                 if (string.IsNullOrWhiteSpace(r.ScopeId)) continue;
                 bool includeMultiParent = r.Decision.Action == RouteAction.Block;
                 foreach (AppPolicyEntry app in ExpandGroupApps(r.ScopeId!, policy, includeMultiParent))
                 {
+                    TransportMode appTransport = ResolveAppEffectiveTransport(app, policy, groupsById);
+                    if (!TryMapDecisionToFirewallAction(
+                        r.Decision,
+                        appTransport,
+                        app.SupportsProxyProtocol,
+                        policy.ProtectionMode,
+                        profilesById,
+                        defaultProxyProfileId,
+                        isUnresolvedConflict: unresolvedConflictRuleIds.Contains(r.RuleId),
+                        out FirewallRuleAction fwAction))
+                    {
+                        continue;
+                    }
+
                     string appTarget = ResolveRuleAppPath(app.AppId, policy) ?? app.AppId;
                     rules.Add(new FirewallRuleEntryDto
                     {
                         RuleId = $"{r.RuleId}@{app.AppId}",
-                        Action = r.Decision.Action == RouteAction.Block ? FirewallRuleAction.Block : FirewallRuleAction.Allow,
+                        Action = fwAction,
                         Direction = r.Direction,
                         ScopeKind = FirewallRuleScopeKind.App,
                         AppPathOrId = appTarget,
@@ -1161,6 +1217,27 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 continue;
             }
 
+            AppPolicyEntry? matchedApp = r.ScopeKind == RuleScopeKind.App
+                ? ResolveAppPolicyEntry(r.ScopeId, policy)
+                : null;
+            TransportMode effectiveTransport = matchedApp != null
+                ? ResolveAppEffectiveTransport(matchedApp, policy, groupsById)
+                : policy.GlobalTransportMode;
+            bool supportsProxy = matchedApp?.SupportsProxyProtocol ?? true;
+
+            if (!TryMapDecisionToFirewallAction(
+                r.Decision,
+                effectiveTransport,
+                supportsProxy,
+                policy.ProtectionMode,
+                profilesById,
+                defaultProxyProfileId,
+                isUnresolvedConflict: unresolvedConflictRuleIds.Contains(r.RuleId),
+                out FirewallRuleAction ruleFwAction))
+            {
+                continue;
+            }
+
             string? scopeAppPath = r.ScopeKind == RuleScopeKind.App
                 ? (ResolveEssentialAppPath(r.RuleId, r.ScopeId, policy.ActiveCore, resolvedProxyControlExe, activeCoreExePath, preferCurrentRuntimePaths)
                     ?? ResolveRuleAppPath(r.ScopeId, policy))
@@ -1169,7 +1246,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             rules.Add(new FirewallRuleEntryDto
             {
                 RuleId = r.RuleId,
-                Action = r.Decision.Action == RouteAction.Block ? FirewallRuleAction.Block : FirewallRuleAction.Allow,
+                Action = ruleFwAction,
                 Direction = r.Direction,
                 ScopeKind = MapScopeKind(r.ScopeKind),
                 AppPathOrId = scopeAppPath,
@@ -1180,27 +1257,38 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         }
 
         // AppPolicyEntry.DefaultRoute & recursive PolicyGroup.DefaultRoute (Level 5 > Level 7)
-        Dictionary<string, PolicyGroup> groupsById = policy.Groups
-            .GroupBy(g => g.GroupId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
         foreach (AppPolicyEntry app in policy.Apps)
         {
-            var resolvedDefault = FindEffectiveDefaultRoute(app, policy, groupsById);
-            if (resolvedDefault == null) continue;
-
-            var (defaultRoute, reason, ruleId) = resolvedDefault.Value;
+            TransportMode appTransport = ResolveAppEffectiveTransport(app, policy, groupsById);
             string appTarget = ResolveRuleAppPath(app.AppId, policy) ?? app.AppId;
-            rules.Add(new FirewallRuleEntryDto
+
+            foreach (var (defaultRoute, direction, reason, ruleId) in FindEffectiveDefaultRoutes(app, groupsById))
             {
-                RuleId = ruleId,
-                Action = defaultRoute.Action == RouteAction.Block ? FirewallRuleAction.Block : FirewallRuleAction.Allow,
-                ScopeKind = FirewallRuleScopeKind.App,
-                AppPathOrId = appTarget,
-                DestinationPattern = "*",
-                NetworkZone = defaultRoute.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
-                Reason = reason
-            });
+                if (!TryMapDecisionToFirewallAction(
+                    defaultRoute,
+                    appTransport,
+                    app.SupportsProxyProtocol,
+                    policy.ProtectionMode,
+                    profilesById,
+                    defaultProxyProfileId,
+                    isUnresolvedConflict: false,
+                    out FirewallRuleAction defaultFwAction))
+                {
+                    continue;
+                }
+
+                rules.Add(new FirewallRuleEntryDto
+                {
+                    RuleId = ruleId,
+                    Action = defaultFwAction,
+                    Direction = direction,
+                    ScopeKind = FirewallRuleScopeKind.App,
+                    AppPathOrId = appTarget,
+                    DestinationPattern = "*",
+                    NetworkZone = defaultRoute.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
+                    Reason = reason
+                });
+            }
         }
 
         List<SystemExceptionKind> resolvedExceptions = enabledSystemExceptions != null
@@ -1235,7 +1323,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             SvchostExePath = WfpFilterPlanCompiler.ResolveSystem32SvchostPath(),
             DnsAllowedAppPaths = dnsAllowedAppPaths,
             Rules = rules,
-            BlockOverlayRules = CompileBlockOverlays(policy)
+            BlockOverlayRules = CompileBlockOverlays(policy, effectiveNow)
         };
     }
 
@@ -1280,22 +1368,168 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         }
     }
 
-    private static (RouteDecision Decision, string Reason, string RuleId)? FindEffectiveDefaultRoute(
+    private sealed class FixedTimeProvider(DateTimeOffset localNow) : TimeProvider
+    {
+        private readonly TimeZoneInfo _tz = TimeZoneInfo.CreateCustomTimeZone("Fixed", localNow.Offset, "Fixed", "Fixed");
+        public override DateTimeOffset GetUtcNow() => localNow.ToUniversalTime();
+        public override TimeZoneInfo LocalTimeZone => _tz;
+    }
+
+    private static bool TryMapDecisionToFirewallAction(
+        RouteDecision decision,
+        TransportMode effectiveTransport,
+        bool supportsProxyProtocol,
+        FirewallProtectionMode protectionMode,
+        IReadOnlyDictionary<string, ProxyProfile> profilesById,
+        string? defaultProxyProfileId,
+        bool isUnresolvedConflict,
+        out FirewallRuleAction action)
+    {
+        if (decision.Action == RouteAction.Block)
+        {
+            action = FirewallRuleAction.Block;
+            return true;
+        }
+
+        if (isUnresolvedConflict)
+        {
+            action = FirewallRuleAction.Block;
+            return protectionMode == FirewallProtectionMode.AllowOutgoing;
+        }
+
+        if (decision.LanOnly || decision.Action == RouteAction.Direct)
+        {
+            action = FirewallRuleAction.Allow;
+            return true;
+        }
+
+        // RouteAction.Proxy (non-LanOnly):
+        // 1. Missing/disabled/unpinned proxy profile is Conflict (Block) in policy -> NEVER emit Allow *.
+        if (!IsProxyProfileValid(decision, profilesById, defaultProxyProfileId))
+        {
+            action = FirewallRuleAction.Block;
+            return protectionMode == FirewallProtectionMode.AllowOutgoing;
+        }
+
+        // 2. ProxyOnly mode routes via local proxy (127.0.0.1:LocalProxyPort) -> NEVER open direct Internet bypass in WFP.
+        if (effectiveTransport == TransportMode.ProxyOnly)
+        {
+            action = FirewallRuleAction.Block;
+            return !supportsProxyProtocol && protectionMode == FirewallProtectionMode.AllowOutgoing;
+        }
+
+        action = FirewallRuleAction.Allow;
+        return true;
+    }
+
+    private static bool IsProxyProfileValid(
+        RouteDecision decision,
+        IReadOnlyDictionary<string, ProxyProfile> profilesById,
+        string? defaultProxyProfileId)
+    {
+        string? targetProfileId = !string.IsNullOrWhiteSpace(decision.ProfileId)
+            ? decision.ProfileId
+            : defaultProxyProfileId;
+        if (string.IsNullOrWhiteSpace(targetProfileId)
+            || !profilesById.TryGetValue(targetProfileId!, out ProxyProfile? profile)
+            || !profile.IsEnabled)
+        {
+            return false;
+        }
+
+        return string.IsNullOrEmpty(profile.SubscriptionId) || profile.IsPinned;
+    }
+
+    private static string? ResolveDefaultProxyProfileId(PolicyDocument policy)
+    {
+        if (!string.IsNullOrWhiteSpace(policy.DefaultProxyProfileId))
+        {
+            return policy.DefaultProxyProfileId;
+        }
+
+        if (policy.GlobalDefaultRoute?.Action == RouteAction.Proxy
+            && !string.IsNullOrWhiteSpace(policy.GlobalDefaultRoute.ProfileId))
+        {
+            return policy.GlobalDefaultRoute.ProfileId;
+        }
+
+        return policy.Profiles.FirstOrDefault(p =>
+            p.IsEnabled && (string.IsNullOrEmpty(p.SubscriptionId) || p.IsPinned))?.ProfileId;
+    }
+
+    private static AppPolicyEntry? ResolveAppPolicyEntry(string? scopeId, PolicyDocument policy)
+    {
+        if (string.IsNullOrWhiteSpace(scopeId)) return null;
+        if (AppPathMatcher.IsRootedPath(scopeId))
+        {
+            string normalized = AppPathMatcher.NormalizeFullPath(scopeId);
+            AppPolicyEntry? rooted = policy.Apps.FirstOrDefault(a =>
+                AppPathMatcher.IsRootedPath(a.AppId)
+                && string.Equals(AppPathMatcher.NormalizeFullPath(a.AppId), normalized, StringComparison.OrdinalIgnoreCase));
+            if (rooted != null) return rooted;
+        }
+
+        string legacy = AppPathMatcher.NormalizeLegacyName(scopeId);
+        return policy.Apps.FirstOrDefault(a =>
+            !AppPathMatcher.IsRootedPath(a.AppId)
+            && string.Equals(AppPathMatcher.NormalizeLegacyName(a.AppId), legacy, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static TransportMode ResolveAppEffectiveTransport(
         AppPolicyEntry app,
         PolicyDocument policy,
         IReadOnlyDictionary<string, PolicyGroup> groupsById)
     {
-        if (app.PoliticalParentGroupIds.Count > 1)
+        if (app.TransportOverride.HasValue)
         {
-            return null;
+            return app.TransportOverride.Value;
         }
 
+        if (app.PoliticalParentGroupIds.Count == 1)
+        {
+            string? currentGroupId = app.PoliticalParentGroupIds[0];
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (!string.IsNullOrWhiteSpace(currentGroupId)
+                && visited.Add(currentGroupId!)
+                && groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
+            {
+                if (group.TransportOverride.HasValue)
+                {
+                    return group.TransportOverride.Value;
+                }
+                currentGroupId = group.ParentGroupId;
+            }
+        }
+
+        return policy.GlobalTransportMode;
+    }
+
+    private static IEnumerable<(RouteDecision Decision, TrafficDirection Direction, string Reason, string RuleId)> FindEffectiveDefaultRoutes(
+        AppPolicyEntry app,
+        IReadOnlyDictionary<string, PolicyGroup> groupsById)
+    {
+        if (app.PoliticalParentGroupIds.Count > 1)
+        {
+            yield break;
+        }
+
+        TrafficDirection? remainingDirection = TrafficDirection.Both;
         if (app.DefaultRoute != null)
         {
-            return (
+            yield return (
                 app.DefaultRoute,
+                app.DefaultRouteDirection,
                 $"App default route {app.AppId} ({app.DefaultRoute.Action})",
                 $"app-default-{app.AppId}");
+
+            if (app.DefaultRouteDirection == TrafficDirection.Both)
+            {
+                yield break;
+            }
+
+            remainingDirection = app.DefaultRouteDirection == TrafficDirection.Outbound
+                ? TrafficDirection.Inbound
+                : TrafficDirection.Outbound;
         }
 
         string? currentGroupId = app.PoliticalParentGroupIds.FirstOrDefault();
@@ -1307,18 +1541,32 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 break;
             }
 
-            if (group.DefaultRoute != null)
+            if (group.DefaultRoute != null
+                && (group.DefaultRouteDirection == TrafficDirection.Both
+                    || remainingDirection == TrafficDirection.Both
+                    || group.DefaultRouteDirection == remainingDirection))
             {
-                return (
+                TrafficDirection effectiveDirection = remainingDirection == TrafficDirection.Both
+                    ? group.DefaultRouteDirection
+                    : remainingDirection!.Value;
+                yield return (
                     group.DefaultRoute,
+                    effectiveDirection,
                     $"Group default route {group.GroupId} ({group.DefaultRoute.Action}) for {app.AppId}",
                     $"group-default-{group.GroupId}@{app.AppId}");
+
+                if (effectiveDirection == TrafficDirection.Both || remainingDirection != TrafficDirection.Both)
+                {
+                    yield break;
+                }
+
+                remainingDirection = effectiveDirection == TrafficDirection.Outbound
+                    ? TrafficDirection.Inbound
+                    : TrafficDirection.Outbound;
             }
 
             currentGroupId = group.ParentGroupId;
         }
-
-        return null;
     }
 
     private static System.Net.IPAddress[] ResolveHostAddressesSafe(string host, Func<string, System.Net.IPAddress[]>? resolver)
@@ -1426,11 +1674,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         _ => FirewallRuleScopeKind.Global
     };
 
-    private static List<FirewallRuleEntryDto> CompileBlockOverlays(PolicyDocument policy)
+    private static List<FirewallRuleEntryDto> CompileBlockOverlays(PolicyDocument policy, DateTimeOffset? now = null)
     {
+        DateTimeOffset effectiveNow = now ?? DateTimeOffset.Now;
         var compiled = new List<FirewallRuleEntryDto>();
         foreach (BlockOverlayEntry o in policy.BlockOverlays)
         {
+            if (o.ExpiresAtUtc.HasValue && effectiveNow >= o.ExpiresAtUtc.Value) continue;
             if (o.ScopeKind == RuleScopeKind.Group)
             {
                 if (string.IsNullOrWhiteSpace(o.ScopeId)) continue;

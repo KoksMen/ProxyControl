@@ -796,7 +796,7 @@ public sealed class Ticket13bDualCoreRoutingTests
             },
             Rules = new[]
             {
-                new PolicyRule("r-global-dir", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("r-app-dir", RuleScopeKind.App, @"C:\Apps\Chrome\chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
             },
             ActiveCore = core
         };

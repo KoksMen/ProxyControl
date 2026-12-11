@@ -45,7 +45,7 @@ public sealed class PolicyEvaluator
             .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
         _rulesById = ToFirstWinsDictionary(policy.Rules, r => r.RuleId);
-        _conflicts = DetectConflicts(policy);
+        _conflicts = DetectConflicts(policy, _timeProvider.GetLocalNow());
     }
 
     public PolicyValidationResult Validate() => new(_conflicts, _conflicts.Count > 0);
@@ -93,7 +93,8 @@ public sealed class PolicyEvaluator
             groupChain,
             transport,
             PriorityLevel.ConflictBlock,
-            hasPendingRestart);
+            hasPendingRestart,
+            effectiveNow);
         if (appOverlay != null)
         {
             return appOverlay;
@@ -140,7 +141,8 @@ public sealed class PolicyEvaluator
             groupChain,
             transport,
             PriorityLevel.GlobalBlockDestination,
-            hasPendingRestart);
+            hasPendingRestart,
+            effectiveNow);
         if (globalOverlay != null)
         {
             return globalOverlay;
@@ -188,7 +190,7 @@ public sealed class PolicyEvaluator
             return FinalizeDecision(appAny.Rule.Decision, transport, PriorityLevel.AppDefault, appAny.Rule.RuleId, "AppAnyRule", query, app, hasPendingRestart);
         }
 
-        if (app?.DefaultRoute != null)
+        if (app?.DefaultRoute != null && DirectionMatches(app.DefaultRouteDirection, query.Direction))
         {
             return FinalizeDecision(app.DefaultRoute, transport, PriorityLevel.AppDefault, $"app:{app.AppId}:default", "AppDefaultRoute", query, app, hasPendingRestart);
         }
@@ -200,7 +202,8 @@ public sealed class PolicyEvaluator
                 group.GroupId,
                 query,
                 transport,
-                hasPendingRestart);
+                hasPendingRestart,
+                effectiveNow);
             if (groupOverlay != null)
             {
                 return groupOverlay;
@@ -243,32 +246,14 @@ public sealed class PolicyEvaluator
                 return FinalizeDecision(groupAny.Rule.Decision, transport, PriorityLevel.GroupDefault, groupAny.Rule.RuleId, $"GroupAnyRule:{group.GroupId}", query, app, hasPendingRestart);
             }
 
-            if (group.DefaultRoute != null)
+            if (group.DefaultRoute != null && DirectionMatches(group.DefaultRouteDirection, query.Direction))
             {
                 return FinalizeDecision(group.DefaultRoute, transport, PriorityLevel.GroupDefault, $"group:{group.GroupId}:default", $"GroupDefault:{group.GroupId}", query, app, hasPendingRestart);
             }
         }
 
-        // Level 8: Global Direct / Proxy destination (weaker than App default and Group rules)
-        var globalAllow = FindWinningRuleBySpecificity(
-            RuleScopeKind.Global,
-            null,
-            query.Destination,
-            r => r.Decision.Action != RouteAction.Block,
-            includeAny: true,
-            effectiveNow,
-            query.Direction);
-        if (globalAllow.Conflict != null)
-        {
-            return BlockConflict(transport, globalAllow.Conflict.Code, globalAllow.Conflict.Description, hasPendingRestart, globalAllow.Conflict.ConflictId);
-        }
-        if (globalAllow.Rule != null)
-        {
-            return FinalizeDecision(globalAllow.Rule.Decision, transport, PriorityLevel.GlobalDirectOrProxyDestination, globalAllow.Rule.RuleId, "GlobalDirectOrProxyDestination", query, app, hasPendingRestart);
-        }
-
-        // Mode-derived default for explicitly allowed apps (ADR 0007: BlackList -> Proxy, WhiteList -> Direct over Default Deny)
-        if (app != null)
+        // Mode-derived default for explicitly allowed apps without an explicit App or Group DefaultRoute (ADR 0002 Level 5 > Level 8, ADR 0007: BlackList -> Proxy, WhiteList -> Direct)
+        if (app != null && app.DefaultRoute == null && !groupChain.Any(g => g.DefaultRoute != null))
         {
             if (_policy.ListMode == PolicyListMode.BlackList)
             {
@@ -293,6 +278,24 @@ public sealed class PolicyEvaluator
                 query,
                 app,
                 hasPendingRestart);
+        }
+
+        // Level 8: Global Direct / Proxy destination (weaker than App default and Group rules)
+        var globalAllow = FindWinningRuleBySpecificity(
+            RuleScopeKind.Global,
+            null,
+            query.Destination,
+            r => r.Decision.Action != RouteAction.Block,
+            includeAny: true,
+            effectiveNow,
+            query.Direction);
+        if (globalAllow.Conflict != null)
+        {
+            return BlockConflict(transport, globalAllow.Conflict.Code, globalAllow.Conflict.Description, hasPendingRestart, globalAllow.Conflict.ConflictId);
+        }
+        if (globalAllow.Rule != null)
+        {
+            return FinalizeDecision(globalAllow.Rule.Decision, transport, PriorityLevel.GlobalDirectOrProxyDestination, globalAllow.Rule.RuleId, "GlobalDirectOrProxyDestination", query, app, hasPendingRestart);
         }
 
         // Level 9: Global default route (only when not in strict Default Deny / BlockAll)
@@ -339,11 +342,21 @@ public sealed class PolicyEvaluator
             IsLanOnly: false);
     }
 
-    public static PolicyChangeClassification ClassifyChanges(PolicyDocument active, PolicyDocument proposed)
+    public static bool IsEligibleForBlockOverlay(PolicyRule rule, DateTimeOffset now) =>
+        rule.IsEnabled
+        && rule.Decision.Action == RouteAction.Block
+        && !rule.IsScheduleEnabled
+        && (!rule.ExpiresAtUtc.HasValue || now < rule.ExpiresAtUtc.Value);
+
+    public static PolicyChangeClassification ClassifyChanges(PolicyDocument active, PolicyDocument proposed) =>
+        ClassifyChanges(active, proposed, now: null);
+
+    public static PolicyChangeClassification ClassifyChanges(PolicyDocument active, PolicyDocument proposed, DateTimeOffset? now)
     {
         ArgumentNullException.ThrowIfNull(active);
         ArgumentNullException.ThrowIfNull(proposed);
 
+        DateTimeOffset effectiveNow = now ?? DateTimeOffset.Now;
         var immediateBlocks = new List<BlockOverlayEntry>();
         var pendingReasons = new List<string>();
 
@@ -392,6 +405,16 @@ public sealed class PolicyEvaluator
             pendingReasons.Add("DNS / IPv6 configuration changed (requires tunnel restart).");
         }
 
+        if (!SystemExceptionsEqual(active.EnabledSystemExceptions, proposed.EnabledSystemExceptions))
+        {
+            pendingReasons.Add("EnabledSystemExceptions changed (requires tunnel restart).");
+        }
+
+        if (!ConflictWinnersEqual(active.ManualConflictWinners, proposed.ManualConflictWinners))
+        {
+            pendingReasons.Add("Manual conflict resolutions changed (requires tunnel restart).");
+        }
+
         var activeRulesById = active.Rules
             .GroupBy(r => r.RuleId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -414,20 +437,50 @@ public sealed class PolicyEvaluator
                 || !PolicyRulesEqual(oldRule, rule);
             if (!isNewOrChanged) continue;
 
+            bool isExpired = rule.ExpiresAtUtc.HasValue && effectiveNow >= rule.ExpiresAtUtc.Value;
+            bool wasActive = oldRule != null
+                && oldRule.IsEnabled
+                && (!oldRule.ExpiresAtUtc.HasValue || effectiveNow < oldRule.ExpiresAtUtc.Value);
+
             if (rule.Decision.Action == RouteAction.Block)
             {
+                if (isExpired)
+                {
+                    if (wasActive)
+                    {
+                        pendingReasons.Add($"Rule '{rule.RuleId}' expired (requires tunnel restart).");
+                    }
+                    continue;
+                }
+
+                if (rule.IsScheduleEnabled)
+                {
+                    pendingReasons.Add($"Scheduled block rule '{rule.RuleId}' requires tunnel restart.");
+                    continue;
+                }
+
                 immediateBlocks.Add(new BlockOverlayEntry(
                     $"overlay-{rule.RuleId}",
                     rule.ScopeKind,
                     rule.ScopeId,
                     rule.MatchKind,
                     rule.DestinationPattern,
-                    DateTimeOffset.UtcNow,
+                    effectiveNow.ToUniversalTime(),
                     $"ImmediateBlock:{rule.RuleId}",
-                    rule.Direction));
+                    rule.Direction,
+                    rule.ExpiresAtUtc));
             }
             else
             {
+                if (isExpired)
+                {
+                    if (wasActive)
+                    {
+                        pendingReasons.Add($"Rule '{rule.RuleId}' expired (requires tunnel restart).");
+                    }
+                    continue;
+                }
+
                 pendingReasons.Add($"Rule '{rule.RuleId}' ({rule.Decision.Action}) requires tunnel restart.");
             }
         }
@@ -441,12 +494,12 @@ public sealed class PolicyEvaluator
             }
         }
 
-        // Detect Profiles / Groups changes
-        if (active.Profiles.Count != proposed.Profiles.Count || !active.Profiles.SequenceEqual(proposed.Profiles))
+        // Detect Profiles / Groups changes (order-independent)
+        if (!UnorderedEqual(active.Profiles, proposed.Profiles, p => p.ProfileId))
         {
             pendingReasons.Add("Proxy profiles changed (requires tunnel restart).");
         }
-        if (active.Groups.Count != proposed.Groups.Count || !active.Groups.SequenceEqual(proposed.Groups))
+        if (!UnorderedEqual(active.Groups, proposed.Groups, g => g.GroupId))
         {
             pendingReasons.Add("Policy groups changed (requires tunnel restart).");
         }
@@ -494,15 +547,70 @@ public sealed class PolicyEvaluator
         && a.ScheduleStart == b.ScheduleStart
         && a.ScheduleEnd == b.ScheduleEnd
         && a.ExpiresAtUtc == b.ExpiresAtUtc
-        && (a.ScheduleDays ?? Array.Empty<DayOfWeek>()).SequenceEqual(b.ScheduleDays ?? Array.Empty<DayOfWeek>());
+        && (a.ScheduleDays ?? Array.Empty<DayOfWeek>()).ToHashSet()
+            .SetEquals(b.ScheduleDays ?? Array.Empty<DayOfWeek>());
 
     private static bool AppEntriesEqual(AppPolicyEntry a, AppPolicyEntry b) =>
         string.Equals(a.AppId, b.AppId, StringComparison.OrdinalIgnoreCase)
         && string.Equals(a.DisplayName, b.DisplayName, StringComparison.Ordinal)
         && a.DefaultRoute == b.DefaultRoute
+        && a.DefaultRouteDirection == b.DefaultRouteDirection
         && a.TransportOverride == b.TransportOverride
         && a.SupportsProxyProtocol == b.SupportsProxyProtocol
-        && a.PoliticalParentGroupIds.SequenceEqual(b.PoliticalParentGroupIds, StringComparer.OrdinalIgnoreCase);
+        && a.PoliticalParentGroupIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .SequenceEqual(b.PoliticalParentGroupIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+
+    private static bool SystemExceptionsEqual(
+        IReadOnlyList<FirewallSystemException>? a,
+        IReadOnlyList<FirewallSystemException>? b)
+    {
+        var setA = new HashSet<FirewallSystemException>(a ?? Array.Empty<FirewallSystemException>());
+        var setB = new HashSet<FirewallSystemException>(b ?? Array.Empty<FirewallSystemException>());
+        return setA.SetEquals(setB);
+    }
+
+    private static bool ConflictWinnersEqual(
+        IReadOnlyDictionary<string, string>? a,
+        IReadOnlyDictionary<string, string>? b)
+    {
+        var normA = NormalizeConflictWinners(a);
+        var normB = NormalizeConflictWinners(b);
+        if (normA.Count != normB.Count) return false;
+        foreach (var kv in normA)
+        {
+            if (!normB.TryGetValue(kv.Key, out string? otherWinner)
+                || !string.Equals(kv.Value, otherWinner, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Dictionary<string, string> NormalizeConflictWinners(IReadOnlyDictionary<string, string>? source)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (source == null) return result;
+        foreach (var kv in source)
+        {
+            if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+            {
+                result[kv.Key.Trim()] = kv.Value.Trim();
+            }
+        }
+        return result;
+    }
+
+    private static bool UnorderedEqual<T>(
+        IReadOnlyList<T> a,
+        IReadOnlyList<T> b,
+        Func<T, string> keySelector)
+    {
+        if (a.Count != b.Count) return false;
+        if (a.Count == 0) return true;
+        return a.OrderBy(keySelector, StringComparer.OrdinalIgnoreCase)
+            .SequenceEqual(b.OrderBy(keySelector, StringComparer.OrdinalIgnoreCase));
+    }
 
     private PolicyEvaluationResult FinalizeDecision(
         RouteDecision decision,
@@ -903,9 +1011,11 @@ public sealed class PolicyEvaluator
         }
 
         string trimmed = scopeId!.Trim();
-        if (scopeKind == RuleScopeKind.App && AppPathMatcher.IsRootedPath(trimmed))
+        if (scopeKind == RuleScopeKind.App)
         {
-            return AppPathMatcher.NormalizeFullPath(trimmed).ToLowerInvariant();
+            return AppPathMatcher.IsRootedPath(trimmed)
+                ? AppPathMatcher.NormalizeFullPath(trimmed).ToLowerInvariant()
+                : AppPathMatcher.NormalizeLegacyName(trimmed).ToLowerInvariant();
         }
 
         return trimmed.ToLowerInvariant();
@@ -920,10 +1030,12 @@ public sealed class PolicyEvaluator
         string groupId,
         ConnectionQuery query,
         TransportMode transport,
-        bool hasPendingRestart)
+        bool hasPendingRestart,
+        DateTimeOffset now)
     {
         foreach (BlockOverlayEntry overlay in _policy.BlockOverlays)
         {
+            if (overlay.ExpiresAtUtc.HasValue && now >= overlay.ExpiresAtUtc.Value) continue;
             if (overlay.ScopeKind == RuleScopeKind.Group
                 && string.Equals(overlay.ScopeId, groupId, StringComparison.OrdinalIgnoreCase)
                 && DirectionMatches(overlay.Direction, query.Direction)
@@ -953,10 +1065,12 @@ public sealed class PolicyEvaluator
         IReadOnlyList<PolicyGroup> groupChain,
         TransportMode transport,
         PriorityLevel winningLevel,
-        bool hasPendingRestart)
+        bool hasPendingRestart,
+        DateTimeOffset now)
     {
         foreach (BlockOverlayEntry overlay in _policy.BlockOverlays)
         {
+            if (overlay.ExpiresAtUtc.HasValue && now >= overlay.ExpiresAtUtc.Value) continue;
             if (overlay.ScopeKind == scopeKind && OverlayMatches(overlay, query, groupChain))
             {
                 return new PolicyEvaluationResult(
@@ -1038,7 +1152,7 @@ public sealed class PolicyEvaluator
         }
     }
 
-    private static List<PolicyConflict> DetectConflicts(PolicyDocument policy)
+    private static List<PolicyConflict> DetectConflicts(PolicyDocument policy, DateTimeOffset now)
     {
         var conflicts = new List<PolicyConflict>();
         var profiles = ToFirstWinsDictionary(policy.Profiles, p => p.ProfileId);
@@ -1059,9 +1173,9 @@ public sealed class PolicyEvaluator
             }
         }
 
-        // 2. Duplicate exact same scope + matchKind + pattern with different decisions
+        // 2. Duplicate exact same scope + matchKind + pattern with different decisions and overlapping active schedules/lifetimes
         var groups = policy.Rules
-            .Where(r => r.IsEnabled)
+            .Where(r => r.IsEnabled && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value))
             .GroupBy(r => (
                 r.ScopeKind,
                 ScopeId: r.ScopeKind == RuleScopeKind.Global ? string.Empty : NormalizeScopeIdForKey(r.ScopeKind, r.ScopeId),
@@ -1074,27 +1188,31 @@ public sealed class PolicyEvaluator
             var items = grp.ToList();
             if (items.Count <= 1) continue;
 
-            RouteDecision first = items[0].Decision;
-            if (items.All(i => i.Decision == first)) continue;
+            foreach (List<PolicyRule> cluster in FindOverlappingConflictClusters(items, now))
+            {
+                string key = BuildConflictKey(grp.Key.ScopeKind, grp.Key.ScopeId, cluster.Select(i => i.RuleId));
+                string? winner = null;
+                policy.ManualConflictWinners?.TryGetValue(key, out winner);
 
-            string key = BuildConflictKey(grp.Key.ScopeKind, grp.Key.ScopeId, items.Select(i => i.RuleId));
-            string? winner = null;
-            policy.ManualConflictWinners?.TryGetValue(key, out winner);
-
-            conflicts.Add(new PolicyConflict(
-                key,
-                grp.Key.ScopeKind,
-                string.IsNullOrEmpty(grp.Key.ScopeId) ? null : grp.Key.ScopeId,
-                grp.Key.Pattern,
-                "DuplicateRuleDifferentDecision",
-                $"Rules ({string.Join(", ", items.Select(i => i.RuleId))}) conflict on '{grp.Key.Pattern}'.",
-                items.Select(i => i.RuleId).ToArray(),
-                winner));
+                conflicts.Add(new PolicyConflict(
+                    key,
+                    grp.Key.ScopeKind,
+                    string.IsNullOrEmpty(grp.Key.ScopeId) ? null : grp.Key.ScopeId,
+                    grp.Key.Pattern,
+                    "DuplicateRuleDifferentDecision",
+                    $"Rules ({string.Join(", ", cluster.Select(i => i.RuleId))}) conflict on '{grp.Key.Pattern}'.",
+                    cluster.Select(i => i.RuleId).ToArray(),
+                    winner));
+            }
         }
 
         // 3. Missing or disabled profile references (Rules, App.DefaultRoute, Group.DefaultRoute)
         string? defaultProfileId = ResolveDefaultProxyProfileId(policy);
-        foreach (PolicyRule rule in policy.Rules.Where(r => r.IsEnabled && r.Decision.Action == RouteAction.Proxy && !r.Decision.LanOnly))
+        foreach (PolicyRule rule in policy.Rules.Where(r =>
+            r.IsEnabled
+            && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
+            && r.Decision.Action == RouteAction.Proxy
+            && !r.Decision.LanOnly))
         {
             CheckProxyProfileConflict(
                 conflicts,
@@ -1196,6 +1314,47 @@ public sealed class PolicyEvaluator
                 $"{sourceLabel} references unpinned subscription proxy profile '{profile.Name}' ('{effectiveProfileId}').",
                 conflictingRuleIds));
         }
+    }
+
+    private static List<List<PolicyRule>> FindOverlappingConflictClusters(List<PolicyRule> items, DateTimeOffset now)
+    {
+        int n = items.Count;
+        var visited = new bool[n];
+        var clusters = new List<List<PolicyRule>>();
+
+        for (int start = 0; start < n; start++)
+        {
+            if (visited[start]) continue;
+
+            var component = new List<PolicyRule>();
+            var queue = new Queue<int>();
+            visited[start] = true;
+            queue.Enqueue(start);
+
+            while (queue.Count > 0)
+            {
+                int i = queue.Dequeue();
+                component.Add(items[i]);
+
+                for (int j = 0; j < n; j++)
+                {
+                    if (visited[j]) continue;
+                    if (items[i].Decision != items[j].Decision
+                        && PolicyRuleSchedule.RulesOverlap(items[i], items[j], now))
+                    {
+                        visited[j] = true;
+                        queue.Enqueue(j);
+                    }
+                }
+            }
+
+            if (component.Count > 1)
+            {
+                clusters.Add(component);
+            }
+        }
+
+        return clusters;
     }
 
     public static string BuildConflictKey(RuleScopeKind scopeKind, string? scopeId, IEnumerable<string> ruleIds)

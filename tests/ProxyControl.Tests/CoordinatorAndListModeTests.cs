@@ -31,7 +31,7 @@ public sealed class CoordinatorAndListModeTests
             Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), DefaultRoute: null) },
             Rules = new[]
             {
-                new PolicyRule("r-global-direct", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("r-app-direct", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
             }
         };
 
@@ -78,7 +78,7 @@ public sealed class CoordinatorAndListModeTests
             Apps = new[] { new AppPolicyEntry("firefox.exe", "Firefox", Array.Empty<string>(), DefaultRoute: null) },
             Rules = new[]
             {
-                new PolicyRule("r-proxy-site", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "blocked-by-isp.test", new RouteDecision(RouteAction.Proxy, "proxy-main"))
+                new PolicyRule("r-proxy-site", RuleScopeKind.App, "firefox.exe", DestinationMatchKind.ExactDomain, "blocked-by-isp.test", new RouteDecision(RouteAction.Proxy, "proxy-main"))
             }
         };
 
