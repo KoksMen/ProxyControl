@@ -102,19 +102,8 @@ public static class XrayConfigGenerator
             throw new InvalidOperationException($"Xray profile validation failed: {string.Join("; ", validationErrors)}");
         }
 
-        bool hasExplicitDefault = !string.IsNullOrWhiteSpace(defaultProfileId);
-        ProxyProfile? defaultProfile = hasExplicitDefault
-            ? validProfiles.FirstOrDefault(p => string.Equals(p.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase))
-            : (policy == null ? validProfiles[0] : null);
-
-        if (hasExplicitDefault && defaultProfile == null)
-        {
-            string? specificError = validationErrors.FirstOrDefault(e =>
-                enabledProfiles.Any(ep => string.Equals(ep.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase) && e.StartsWith(ep.Name + ":", StringComparison.Ordinal)));
-            throw new InvalidOperationException(specificError != null
-                ? $"Selected server is not supported by Xray ({specificError})."
-                : $"Selected default profile '{defaultProfileId}' is not available in enabled Xray profiles.");
-        }
+        ProxyProfile? defaultProfile = CorePolicyCompilationHelper.ResolveDefaultProfile(
+            validProfiles, enabledProfiles, validationErrors, "Xray", policy, defaultProfileId);
 
         var profileTagMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var outbounds = new JsonArray();

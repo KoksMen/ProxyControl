@@ -95,19 +95,8 @@ public static class SingBoxConfigGenerator
             throw new InvalidOperationException($"sing-box profile validation failed: {string.Join("; ", validationErrors)}");
         }
 
-        bool hasExplicitDefault = !string.IsNullOrWhiteSpace(defaultProfileId);
-        ProxyProfile? defaultProfile = hasExplicitDefault
-            ? validProfiles.FirstOrDefault(p => string.Equals(p.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase))
-            : (policy == null ? validProfiles[0] : null);
-
-        if (hasExplicitDefault && defaultProfile == null)
-        {
-            string? specificError = validationErrors.FirstOrDefault(e =>
-                enabledProfiles.Any(ep => string.Equals(ep.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase) && e.StartsWith(ep.Name + ":", StringComparison.Ordinal)));
-            throw new InvalidOperationException(specificError != null
-                ? $"Selected server is not supported by sing-box ({specificError})."
-                : $"Selected default profile '{defaultProfileId}' is not available in enabled sing-box profiles.");
-        }
+        ProxyProfile? defaultProfile = CorePolicyCompilationHelper.ResolveDefaultProfile(
+            validProfiles, enabledProfiles, validationErrors, "sing-box", policy, defaultProfileId);
 
         var profileTagMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var outbounds = new JsonArray();

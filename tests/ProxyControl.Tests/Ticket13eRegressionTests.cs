@@ -160,7 +160,19 @@ public sealed class Ticket13eRegressionTests
 
     private static void CleanupDir(string dir)
     {
-        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); } catch { }
+        try
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     [Fact]
@@ -1010,5 +1022,142 @@ public sealed class Ticket13eRegressionTests
         Assert.False(ProxyControl.Views.RulesNextView.ShouldCommitTransportSelection(isLoaded: true, isDropDownOpen: true, isKeyboardFocusWithin: true, removedItemsCount: 0));
         Assert.True(ProxyControl.Views.RulesNextView.ShouldCommitTransportSelection(isLoaded: true, isDropDownOpen: true, isKeyboardFocusWithin: false, removedItemsCount: 1));
         Assert.True(ProxyControl.Views.RulesNextView.ShouldCommitTransportSelection(isLoaded: true, isDropDownOpen: false, isKeyboardFocusWithin: true, removedItemsCount: 1));
+    }
+
+    [Fact]
+    public async Task DirectSubscriptionsVmRefresh_AndInitialSetupStartup_PreserveSyncAndTransportInvariants()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-13e-rev-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var sub = new SubscriptionSource("sub-1", "Provider", "https://sub.example.invalid/tok", LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow);
+            var srv1 = new ProxyProfile("p-s1", "Node1", ProfileProtocol.VLess, "203.0.113.10", 443, IsEnabled: true, SubscriptionId: "sub-1", IsPinned: true);
+            var srv2 = new ProxyProfile("p-s2", "Node2", ProfileProtocol.VLess, "203.0.113.11", 443, IsEnabled: true, SubscriptionId: "sub-1", IsPinned: true);
+
+            // 1. Direct call to SubscriptionsVm.RefreshSubscriptionAsync when DefaultProxyProfileId was already cleared on refresh
+            // must STILL transition implicit Proxy(null) Group/App/Rule entries to Block AND reconcile UI rules & FastRuleIndex.
+            var settingsPath1 = Path.Combine(tempDir, "settings1.json");
+            var svc1 = new SettingsService(settingsPath1);
+            svc1.Save(new AppSettings
+            {
+                Config = new AppConfig
+                {
+                    CurrentMode = RuleMode.BlackList,
+                    DefaultProxyProfileId = "p-s1",
+                    BlackListRules = new List<TrafficRule>
+                    {
+                        new()
+                        {
+                            Id = "r-implicit",
+                            IsEnabled = true,
+                            Action = RuleAction.Proxy,
+                            ProxyId = null,
+                            TargetApps = new List<string> { "app1.exe" },
+                            TargetHosts = new List<string> { "implicit-sub.test" }
+                        }
+                    },
+                    LocalProxyPort = TestPortAllocator.AllocateConsecutiveCoreBasePort()
+                }
+            });
+
+            var doc1 = PolicyDocument.CreateEmpty() with
+            {
+                Generation = 1,
+                Subscriptions = new[] { sub },
+                Profiles = new[] { srv1, srv2 },
+                DefaultProxyProfileId = "p-s1",
+                Groups = new[] { new PolicyGroup("g1", "Work", DefaultRoute: new RouteDecision(RouteAction.Proxy, null)) },
+                Apps = new[] { new AppPolicyEntry("app1.exe", "App1", new[] { "g1" }, DefaultRoute: new RouteDecision(RouteAction.Proxy, null)) },
+                Rules = new[] { new PolicyRule("ui-BlackList-r-implicit", RuleScopeKind.App, "app1.exe", DestinationMatchKind.ExactDomain, "implicit-sub.test", new RouteDecision(RouteAction.Proxy, null)) }
+            };
+
+            var coord1 = new FakeCoordinator(doc1);
+            var notifications = new List<string>();
+            coord1.OnAddAndFetchUrl = _ =>
+            {
+                // Simulate coordinator clearing DefaultProxyProfileId first before returning state
+                var clearedDoc = coord1.DraftDoc with
+                {
+                    Profiles = new[] { srv2 },
+                    DefaultProxyProfileId = null
+                };
+                return new CoordinatorActionResultDto
+                {
+                    Success = true,
+                    State = new PolicyStateEnvelopeDto
+                    {
+                        DraftPolicyJson = JsonSerializer.Serialize(clearedDoc, PolicyStore.JsonOptions),
+                        ActivePolicyJson = JsonSerializer.Serialize(coord1.ActiveDoc, PolicyStore.JsonOptions),
+                        ConflictCount = new ProxyControl.Policy.PolicyEvaluator(clearedDoc).Validate().Conflicts.Count
+                    }
+                };
+            };
+
+            var vm1 = new MainViewModel(coord1, svc1, new FakeLifecycleOps(), skipStartupSideEffects: true);
+            vm1.SubscriptionsVm.NotificationRequested += msg => notifications.Add(msg);
+            try
+            {
+                await vm1.SubscriptionsVm.ReloadAsync();
+                vm1.SyncSubscriptionsToProxies();
+
+                SubscriptionGroupItem subGroup = Assert.Single(vm1.SubscriptionsVm.Subscriptions);
+                bool ok = await vm1.SubscriptionsVm.RefreshSubscriptionAsync(subGroup);
+                Assert.True(ok);
+
+                // Implicit Proxy(null) rules in coordinator draft & UI & FastRuleIndex must all be Block now
+                Assert.Equal(RouteAction.Block, Assert.Single(coord1.DraftDoc.Groups).DefaultRoute!.Action);
+                Assert.Equal(RouteAction.Block, Assert.Single(coord1.DraftDoc.Apps).DefaultRoute!.Action);
+                Assert.Equal(RouteAction.Block, Assert.Single(coord1.DraftDoc.Rules).Decision.Action);
+                Assert.Contains(notifications, n => n.Contains("Conflict (Block)", StringComparison.OrdinalIgnoreCase));
+
+                Assert.Equal(RuleAction.Block, Assert.Single(vm1.RulesList).Action);
+                Assert.True(vm1.TryMatchFastRule("app1.exe", "implicit-sub.test", out TrafficRule? matched));
+                Assert.Equal(RuleAction.Block, matched!.Action);
+            }
+            finally
+            {
+                vm1.Cleanup();
+            }
+
+            // 2. Startup with IsInitialSetupRequired=true and coordinator GlobalTransportMode=ProxyOnly must NOT overwrite persisted Mixed mode
+            var settingsPath2 = Path.Combine(tempDir, "settings2.json");
+            var svc2 = new SettingsService(settingsPath2);
+            svc2.Save(new AppSettings
+            {
+                Config = new AppConfig
+                {
+                    CurrentMode = RuleMode.BlackList,
+                    IsTunMode = true,
+                    RoutingMode = ProxyRoutingMode.Mixed,
+                    DefaultProxyProfileId = "p-s2",
+                    LocalProxyPort = TestPortAllocator.AllocateConsecutiveCoreBasePort()
+                }
+            });
+
+            var firstRunDoc = PolicyDocument.CreateEmpty() with
+            {
+                Generation = 0,
+                GlobalTransportMode = TransportMode.ProxyOnly,
+                Subscriptions = new[] { sub },
+                Profiles = new[] { srv2 }
+            };
+            var coord2 = new FakeCoordinator(firstRunDoc);
+            var vm2 = new MainViewModel(coord2, svc2, new FakeLifecycleOps(), skipStartupSideEffects: true);
+            try
+            {
+                await InvokePrivateAsync(vm2, "InitializeCoordinatorAsync");
+                Assert.Equal(ProxyRoutingMode.Mixed, vm2.RoutingMode);
+                Assert.True(vm2.IsTunMode);
+            }
+            finally
+            {
+                vm2.Cleanup();
+            }
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
     }
 }

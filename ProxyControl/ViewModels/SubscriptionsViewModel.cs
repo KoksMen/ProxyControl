@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -11,6 +12,7 @@ using System.Windows.Input;
 using ProxyControl.Contracts;
 using ProxyControl.Diagnostics;
 using ProxyControl.Domain;
+using ProxyControl.Policy;
 
 namespace ProxyControl.ViewModels;
 
@@ -241,6 +243,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             .Select(s => s.ProfileId)
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? previousDefaultProxyId = await GetCurrentDefaultProxyProfileIdAsync().ConfigureAwait(false);
         try
         {
             CoordinatorActionResultDto res = await _coordinator.AddAndFetchSubscriptionUrlAsync(
@@ -258,10 +261,9 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 var currentIds = Subscriptions
                     .FirstOrDefault(s => string.Equals(s.SubscriptionId, item.SubscriptionId, StringComparison.OrdinalIgnoreCase))
                     ?.Servers.Select(s => s.ProfileId)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
-                    ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var disappearedIds = previousProfileIds.Where(id => !currentIds.Contains(id)).ToList();
-                await ReconcileDisappearedProfilesInDraftAsync(res.State, disappearedIds);
+                    ?? Enumerable.Empty<string>();
+                var disappearedIds = FindDisappearedProfileIds(previousProfileIds, currentIds);
+                await ReconcileDisappearedProfilesInDraftAsync(res.State, disappearedIds, previousDefaultProxyId);
                 NotifyIfConflicts(res.State);
             }
 
@@ -289,17 +291,16 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             .SelectMany(s => s.Servers.Select(srv => srv.ProfileId))
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string? previousDefaultProxyId = await GetCurrentDefaultProxyProfileIdAsync().ConfigureAwait(false);
         try
         {
             CoordinatorActionResultDto res = await _coordinator.RefreshAllSubscriptionsAsync();
             if (res.State != null)
             {
                 ApplyState(res.State);
-                var currentIds = Subscriptions
-                    .SelectMany(s => s.Servers.Select(srv => srv.ProfileId))
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var disappearedIds = previousProfileIds.Where(id => !currentIds.Contains(id)).ToList();
-                await ReconcileDisappearedProfilesInDraftAsync(res.State, disappearedIds);
+                var currentIds = Subscriptions.SelectMany(s => s.Servers.Select(srv => srv.ProfileId));
+                var disappearedIds = FindDisappearedProfileIds(previousProfileIds, currentIds);
+                await ReconcileDisappearedProfilesInDraftAsync(res.State, disappearedIds, previousDefaultProxyId);
                 NotifyIfConflicts(res.State);
             }
 
@@ -344,9 +345,18 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 Subscriptions = nextSubs,
                 Profiles = nextProfiles
             };
-            updated = TransitionReferencingRulesToConflictBlock(updated, removedProfileIds);
+            updated = PolicyEvaluator.TransitionReferencingRulesToConflictBlock(updated, removedProfileIds, out int affectedCount);
+            if (affectedCount > 0 || (!string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId) && string.IsNullOrWhiteSpace(updated.DefaultProxyProfileId)))
+            {
+                NotificationRequested?.Invoke(
+                    LocFormat("Sub_ConflictUnpinnedFormat", "Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.", Math.Max(1, affectedCount)));
+            }
 
             await SaveAndApplyDraftAsync(updated);
+            if (removedProfileIds.Count > 0 && ProfilesRemovedAsync != null)
+            {
+                await ProfilesRemovedAsync.Invoke(removedProfileIds);
+            }
             StatusMessage = LocFormat("Sub_RemovedFormat", "Removed subscription '{0}'.", item.Name);
         }
         catch (Exception ex)
@@ -411,10 +421,19 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             PolicyDocument updatedDraft = draft with { Profiles = updatedProfiles };
             if (unpinned)
             {
-                updatedDraft = TransitionReferencingRulesToConflictBlock(updatedDraft, new[] { profileId });
+                updatedDraft = PolicyEvaluator.TransitionReferencingRulesToConflictBlock(updatedDraft, new[] { profileId }, out int affectedCount);
+                if (affectedCount > 0 || (!string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId) && string.IsNullOrWhiteSpace(updatedDraft.DefaultProxyProfileId)))
+                {
+                    NotificationRequested?.Invoke(
+                        LocFormat("Sub_ConflictUnpinnedFormat", "Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.", Math.Max(1, affectedCount)));
+                }
             }
 
             await SaveAndApplyDraftAsync(updatedDraft);
+            if (unpinned && ProfilesRemovedAsync != null)
+            {
+                await ProfilesRemovedAsync.Invoke(new[] { profileId });
+            }
         }
         catch (Exception ex)
         {
@@ -504,7 +523,31 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
     private IEnumerable<string?> GetKnownSubscriptionUrls(params string?[] extraUrls) =>
         extraUrls.Concat(Subscriptions.Select(s => s.Url));
 
-    private async Task ReconcileDisappearedProfilesInDraftAsync(PolicyStateEnvelopeDto state, IReadOnlyCollection<string> disappearedIds)
+    public event Func<IReadOnlyCollection<string>, Task>? ProfilesRemovedAsync;
+
+    private async Task<string?> GetCurrentDefaultProxyProfileIdAsync(CancellationToken cancellationToken = default)
+    {
+        PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync(cancellationToken).ConfigureAwait(false);
+        string? raw = !string.IsNullOrWhiteSpace(state.DraftPolicyJson) ? state.DraftPolicyJson : state.ActivePolicyJson;
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return JsonSerializer.Deserialize<PolicyDocument>(raw, JsonOpts)?.DefaultProxyProfileId;
+    }
+
+    private static List<string> FindDisappearedProfileIds(IEnumerable<string> previousIds, IEnumerable<string> currentIds)
+    {
+        var currentSet = currentIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return previousIds
+            .Where(id => !string.IsNullOrWhiteSpace(id) && !currentSet.Contains(id))
+            .ToList();
+    }
+
+    private async Task ReconcileDisappearedProfilesInDraftAsync(
+        PolicyStateEnvelopeDto state,
+        IReadOnlyCollection<string> disappearedIds,
+        string? previousDefaultProxyId = null,
+        CancellationToken cancellationToken = default)
     {
         if (disappearedIds.Count == 0 || string.IsNullOrWhiteSpace(state.DraftPolicyJson))
             return;
@@ -512,72 +555,40 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson, JsonOpts);
         if (draft == null) return;
 
-        PolicyDocument reconciled = TransitionReferencingRulesToConflictBlock(draft, disappearedIds);
+        bool defaultWasClearedBeforeReconcile = !string.IsNullOrWhiteSpace(previousDefaultProxyId)
+            && disappearedIds.Any(id => string.Equals(id, previousDefaultProxyId, StringComparison.OrdinalIgnoreCase))
+            && string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId);
+
+        PolicyDocument reconciled = PolicyEvaluator.TransitionReferencingRulesToConflictBlock(
+            draft,
+            disappearedIds,
+            out int affectedCount,
+            includeImplicitDefault: defaultWasClearedBeforeReconcile);
+
+        if (affectedCount > 0 || defaultWasClearedBeforeReconcile || (!string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId) && string.IsNullOrWhiteSpace(reconciled.DefaultProxyProfileId)))
+        {
+            NotificationRequested?.Invoke(
+                LocFormat("Sub_ConflictUnpinnedFormat", "Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.", Math.Max(1, affectedCount)));
+        }
+
         if (!ReferenceEquals(reconciled, draft))
         {
-            await SaveAndApplyDraftAsync(reconciled);
+            await SaveAndApplyDraftAsync(reconciled, cancellationToken);
+        }
+
+        if (ProfilesRemovedAsync != null)
+        {
+            await ProfilesRemovedAsync.Invoke(disappearedIds);
         }
     }
 
-    private async Task SaveAndApplyDraftAsync(PolicyDocument updatedDraft)
+    private async Task SaveAndApplyDraftAsync(PolicyDocument updatedDraft, CancellationToken cancellationToken = default)
     {
         PolicyStateEnvelopeDto savedState = await _coordinator.SaveDraftAsync(
-            new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) });
+            new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(updatedDraft, JsonOpts) },
+            cancellationToken: cancellationToken);
         ApplyState(savedState);
         NotifyIfConflicts(savedState);
-    }
-
-    private PolicyDocument TransitionReferencingRulesToConflictBlock(PolicyDocument draft, IEnumerable<string> removedOrUnpinnedProfileIds)
-    {
-        var ids = new HashSet<string>(removedOrUnpinnedProfileIds, StringComparer.OrdinalIgnoreCase);
-        if (ids.Count == 0) return draft;
-
-        int affectedCount = 0;
-        bool defaultProxyAffected = !string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId)
-            && ids.Contains(draft.DefaultProxyProfileId);
-
-        RouteDecision? TryBlockDecision(RouteDecision? decision)
-        {
-            bool isAffected = decision?.Action == RouteAction.Proxy
-                && ((decision.ProfileId != null && ids.Contains(decision.ProfileId))
-                    || (string.IsNullOrWhiteSpace(decision.ProfileId) && defaultProxyAffected));
-            if (!isAffected) return null;
-            affectedCount++;
-            return new RouteDecision(RouteAction.Block, null, decision!.LanOnly);
-        }
-
-        var updatedGroups = (draft.Groups ?? Array.Empty<PolicyGroup>())
-            .Select(g => TryBlockDecision(g.DefaultRoute) is RouteDecision blocked ? g with { DefaultRoute = blocked } : g)
-            .ToArray();
-
-        var updatedApps = (draft.Apps ?? Array.Empty<AppPolicyEntry>())
-            .Select(a => TryBlockDecision(a.DefaultRoute) is RouteDecision blocked ? a with { DefaultRoute = blocked } : a)
-            .ToArray();
-
-        var updatedRules = (draft.Rules ?? Array.Empty<PolicyRule>())
-            .Select(r => r.IsEnabled && TryBlockDecision(r.Decision) is RouteDecision blocked ? r with { Decision = blocked } : r)
-            .ToArray();
-
-        RouteDecision nextGlobalDefault = TryBlockDecision(draft.GlobalDefaultRoute) ?? draft.GlobalDefaultRoute!;
-        string? nextDefaultProxyId = defaultProxyAffected ? null : draft.DefaultProxyProfileId;
-
-        if (affectedCount == 0 && !defaultProxyAffected)
-        {
-            return draft;
-        }
-
-        int reportedCount = affectedCount > 0 ? affectedCount : 1;
-        NotificationRequested?.Invoke(
-            LocFormat("Sub_ConflictUnpinnedFormat", "Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.", reportedCount));
-
-        return draft with
-        {
-            Groups = updatedGroups,
-            Apps = updatedApps,
-            Rules = updatedRules,
-            DefaultProxyProfileId = nextDefaultProxyId,
-            GlobalDefaultRoute = draft.GlobalDefaultRoute == null ? null : nextGlobalDefault
-        };
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)

@@ -2514,6 +2514,7 @@ namespace ProxyControl.ViewModels
             _lifecycleOps = lifecycleOps ?? new DefaultLifecycleSystemOperations();
             SubscriptionsVm = new SubscriptionsViewModel(_networkCoordinator);
             SubscriptionsVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
+            SubscriptionsVm.ProfilesRemovedAsync += ids => ReconcileRemovedOrUnpinnedProfilesInUiAsync(ids, resyncSubscriptions: true);
             RulesNextVm = new RulesNextViewModel(_networkCoordinator, RefreshProxyAndDnsFastRuleIndexes);
             FirewallMonitorVm = new FirewallMonitorViewModel(
                 new CoordinatorFirewallMonitorRuleApplier(
@@ -3287,7 +3288,8 @@ namespace ProxyControl.ViewModels
 
         private async Task ReconcileRemovedOrUnpinnedProfilesInUiAsync(
             IReadOnlyCollection<string> removedOrUnpinnedIds,
-            bool resyncSubscriptions)
+            bool resyncSubscriptions,
+            CancellationToken cancellationToken = default)
         {
             if (resyncSubscriptions)
             {
@@ -3315,7 +3317,9 @@ namespace ProxyControl.ViewModels
             TransitionUiRulesToBlockOnProfileLoss(idSet, wasDefaultProxy);
             ReloadRulesForCurrentMode(preserveSelection: true);
             RefreshProxyAndDnsFastRuleIndexes();
-            RequestSaveSettings();
+            PersistSettingsWithoutCoordinatorSync();
+            await SyncUiPolicyToCoordinatorAsync(CreateRuntimeConfig(), Proxies.ToList()).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             if (RulesNextVm != null)
             {
                 await RulesNextVm.LoadAsync();
@@ -5729,6 +5733,33 @@ namespace ProxyControl.ViewModels
             return $"{ordered.Count}|{first.TimestampUtc.UtcTicks}|{first.AppId}|{first.Destination}:{first.Port}|{last.TimestampUtc.UtcTicks}|{last.Destination}:{last.Port}";
         }
 
+        private async Task ShowLocalizedNotificationAsync(string titleKey, string fallbackTitle, string message)
+        {
+            string title = GetLocalizedString(titleKey, fallbackTitle);
+            await RunOnUiThreadAsync(() => RequestShowNotification?.Invoke(title, message, 0));
+        }
+
+        private bool TryEnsureSelectableDefaultProxy(ProxyItem proxy, string titleKey, string fallbackTitle)
+        {
+            if (CanSelectAsDefaultProxy(proxy))
+                return true;
+
+            ShowMessage(
+                GetLocalizedString(titleKey, fallbackTitle),
+                GetLocalizedString("MainVm_PinServerFirstMessage", "Pin this subscription server first before setting it as the default proxy."));
+            return false;
+        }
+
+        private void AddRegularProxiesFromSettings(IEnumerable<ProxyItem>? source)
+        {
+            if (source == null) return;
+            var regularProxies = source
+                .Where(p => !p.IsSubscription && !p.Id.StartsWith("sub:", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            EnsureProxyNames(regularProxies);
+            regularProxies.ForEach(p => { SubscribeToItem(p); Proxies.Add(p); });
+        }
+
         internal async Task QuickCreateRuleFromLogAsync(ConnectionLog? log, bool viaProxy)
         {
             if (log == null) return;
@@ -5767,29 +5798,13 @@ namespace ProxyControl.ViewModels
                 RefreshProxyAndDnsFastRuleIndexes();
 
                 string message = $"{targetApp} -> {hostOnly} ({(viaProxy ? "Proxy" : "Direct")})";
-                var dispatcher = Application.Current?.Dispatcher;
-                if (dispatcher != null && !dispatcher.CheckAccess())
-                {
-                    await dispatcher.InvokeAsync(() => RequestShowNotification?.Invoke("Rule Added", message, 0));
-                }
-                else
-                {
-                    RequestShowNotification?.Invoke("Rule Added", message, 0);
-                }
+                await ShowLocalizedNotificationAsync("MainVm_RuleAddedTitle", "Rule Added", message);
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Error("Rules", $"Quick rule creation failed: {sanitized}");
-                var dispatcher = Application.Current?.Dispatcher;
-                if (dispatcher != null && !dispatcher.CheckAccess())
-                {
-                    await dispatcher.InvokeAsync(() => RequestShowNotification?.Invoke("Error", sanitized, 0));
-                }
-                else
-                {
-                    RequestShowNotification?.Invoke("Error", sanitized, 0);
-                }
+                await ShowLocalizedNotificationAsync("MainVm_ErrorTitle", "Error", sanitized);
             }
         }
 
@@ -6860,12 +6875,8 @@ namespace ProxyControl.ViewModels
                                 SelectedProxy.Name),
                             () => _ = RunBackgroundSafeAsync(async () =>
                             {
-                                var removedServerIds = group.Servers
-                                    .Select(s => s.ProfileId)
-                                    .Where(id => !string.IsNullOrWhiteSpace(id))
-                                    .ToList();
                                 await SubscriptionsVm.RemoveSubscriptionAsync(group);
-                                await ReconcileRemovedOrUnpinnedProfilesInUiAsync(removedServerIds, resyncSubscriptions: true);
+                                SyncSubscriptionsToProxies();
                             }, "Subscriptions", "Sub_RemoveErrorFormat", "Remove error: {0}"));
                     }
                     return;
@@ -6981,33 +6992,23 @@ namespace ProxyControl.ViewModels
 
         private void SetAsMainProxy(ProxyItem? proxy)
         {
-            if (proxy == null) return;
-            if (!CanSelectAsDefaultProxy(proxy))
-            {
-                ShowMessage(
-                    GetLocalizedString("MainProxyTitle", "Main Proxy"),
-                    GetLocalizedString("MainVm_PinServerFirstMessage", "Pin this subscription server first before setting it as the default proxy."));
-                return;
-            }
+            if (proxy == null || !TryEnsureSelectableDefaultProxy(proxy, "MainProxyTitle", "Main Proxy")) return;
             SelectedBlackListMainProxy = proxy;
             RequestSaveSettings();
-            ShowMessage("Main Proxy", $"'{proxy.Name}' ({proxy.Endpoint}) is now the default BlackList proxy.");
+            ShowMessage(
+                GetLocalizedString("MainProxyTitle", "Main Proxy"),
+                string.Format(System.Globalization.CultureInfo.CurrentCulture, GetLocalizedString("MainVm_MainProxySetFormat", "'{0}' ({1}) is now the default BlackList proxy."), proxy.Name, proxy.Endpoint));
         }
 
         private void SetAsTunProxy(ProxyItem? proxy)
         {
-            if (proxy == null) return;
-            if (!CanSelectAsDefaultProxy(proxy))
-            {
-                ShowMessage(
-                    GetLocalizedString("TunProxyTitle", "TUN Proxy"),
-                    GetLocalizedString("MainVm_PinServerFirstMessage", "Pin this subscription server first before setting it as the default proxy."));
-                return;
-            }
+            if (proxy == null || !TryEnsureSelectableDefaultProxy(proxy, "TunProxyTitle", "TUN Proxy")) return;
             TunProxy = proxy;
             SelectedBlackListMainProxy = proxy;
             RequestSaveSettings();
-            ShowMessage("TUN Proxy", $"'{proxy.Name}' ({proxy.Endpoint}) is now the default & TUN proxy.");
+            ShowMessage(
+                GetLocalizedString("TunProxyTitle", "TUN Proxy"),
+                string.Format(System.Globalization.CultureInfo.CurrentCulture, GetLocalizedString("MainVm_TunProxySetFormat", "'{0}' ({1}) is now the default & TUN proxy."), proxy.Name, proxy.Endpoint));
         }
 
         private void CopyProxyEndpoint(ProxyItem? proxy)
@@ -7047,15 +7048,19 @@ namespace ProxyControl.ViewModels
             RemoveProxy();
         }
 
-        private async Task<(bool Ok, long PingMs)> ProbeSubscriptionServerTcpAsync(ProxyItem p)
+        private async Task<(bool Ok, long PingMs)> ProbeSubscriptionServerTcpAsync(ProxyItem p, CancellationToken cancellationToken = default)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             bool ok = false;
             try
             {
                 using var tcp = new System.Net.Sockets.TcpClient();
-                await tcp.ConnectAsync(p.IpAddress, p.Port).WaitAsync(TimeSpan.FromSeconds(5));
+                await tcp.ConnectAsync(p.IpAddress, p.Port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
                 ok = tcp.Connected;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -7107,11 +7112,6 @@ namespace ProxyControl.ViewModels
                 s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
             if (group == null) return;
 
-            var prevServerIds = group.Servers
-                .Select(s => s.ProfileId)
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
             IsProxyCheckInProgress = true;
             ProxyCheckStatus = "Checking";
             ProxyCheckSummary = string.Format(
@@ -7124,14 +7124,9 @@ namespace ProxyControl.ViewModels
                 bool refreshed = await SubscriptionsVm.RefreshSubscriptionAsync(group);
                 if (refreshed)
                 {
+                    SyncSubscriptionsToProxies();
                     var updatedGroup = SubscriptionsVm.Subscriptions.FirstOrDefault(
                         s => string.Equals(s.SubscriptionId, proxy.SubscriptionId, StringComparison.OrdinalIgnoreCase));
-                    var currentIds = updatedGroup?.Servers
-                        .Select(s => s.ProfileId)
-                        .ToHashSet(StringComparer.OrdinalIgnoreCase)
-                        ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    var disappearedIds = prevServerIds.Where(id => !currentIds.Contains(id)).ToList();
-                    await ReconcileRemovedOrUnpinnedProfilesInUiAsync(disappearedIds, resyncSubscriptions: true);
 
                     int serverCount = updatedGroup?.Servers.Count ?? group.Servers.Count;
                     ProxyCheckStatus = "Online";
@@ -7495,14 +7490,7 @@ namespace ProxyControl.ViewModels
                 IsAutoStart = d.IsAutoStart;
                 CheckUpdateOnStartup = d.CheckUpdateOnStartup;
                 Proxies.Clear();
-                if (d.Proxies != null)
-                {
-                    var regularProxies = d.Proxies
-                        .Where(p => !p.IsSubscription && !p.Id.StartsWith("sub:", StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-                    EnsureProxyNames(regularProxies);
-                    regularProxies.ForEach(p => { SubscribeToItem(p); Proxies.Add(p); });
-                }
+                AddRegularProxiesFromSettings(d.Proxies);
                 LoadProfilesFromSettings(d);
                 OnPropertyChanged(nameof(SelectedBlackListMainProxy));
                 ReloadRulesForCurrentMode();
@@ -7578,14 +7566,7 @@ namespace ProxyControl.ViewModels
                 CheckUpdateOnStartup = d.CheckUpdateOnStartup;
 
                 Proxies.Clear();
-                if (d.Proxies != null)
-                {
-                    var regularProxies = d.Proxies
-                        .Where(p => !p.IsSubscription && !p.Id.StartsWith("sub:", StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-                    EnsureProxyNames(regularProxies);
-                    regularProxies.ForEach(p => { SubscribeToItem(p); Proxies.Add(p); });
-                }
+                AddRegularProxiesFromSettings(d.Proxies);
 
                 LoadProfilesFromSettings(d);
 
@@ -8399,7 +8380,10 @@ namespace ProxyControl.ViewModels
                     TransportMode.Mixed => ProxyRoutingMode.Mixed,
                     _ => ProxyRoutingMode.SystemProxy
                 };
-                if (RoutingMode != docRoutingMode && !UsesTun(docRoutingMode) || (UsesTun(docRoutingMode) && CanEnableTunMode && RoutingMode != docRoutingMode))
+                bool shouldApplyDocRoutingMode = UsesTun(docRoutingMode)
+                    ? CanEnableTunMode && RoutingMode != docRoutingMode
+                    : !state.IsInitialSetupRequired && RoutingMode != docRoutingMode;
+                if (shouldApplyDocRoutingMode)
                 {
                     _config.RoutingMode = docRoutingMode;
                     SynchronizeLegacyRoutingFlags(docRoutingMode);

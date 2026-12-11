@@ -515,4 +515,29 @@ internal static class CorePolicyCompilationHelper
             .Select(kv => (kv.Key, kv.Value))
             .ToList();
     }
+
+    public static ProxyProfile? ResolveDefaultProfile(
+        IReadOnlyList<ProxyProfile> validProfiles,
+        IReadOnlyList<ProxyProfile> enabledProfiles,
+        IReadOnlyList<string> validationErrors,
+        string coreName,
+        PolicyDocument? policy,
+        string? defaultProfileId)
+    {
+        bool hasExplicitDefault = !string.IsNullOrWhiteSpace(defaultProfileId);
+        ProxyProfile? defaultProfile = hasExplicitDefault
+            ? validProfiles.FirstOrDefault(p => string.Equals(p.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase))
+            : (policy == null ? validProfiles[0] : null);
+
+        if (hasExplicitDefault && defaultProfile == null)
+        {
+            string? specificError = validationErrors.FirstOrDefault(e =>
+                enabledProfiles.Any(ep => string.Equals(ep.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase) && e.StartsWith(ep.Name + ":", StringComparison.Ordinal)));
+            throw new InvalidOperationException(specificError != null
+                ? $"Selected server is not supported by {coreName} ({specificError})."
+                : $"Selected default profile '{defaultProfileId}' is not available in enabled {coreName} profiles.");
+        }
+
+        return defaultProfile;
+    }
 }

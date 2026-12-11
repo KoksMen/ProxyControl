@@ -852,10 +852,23 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             subs.Add(updatedSource);
 
             PolicyDocument nextPolicy = importRes.ResultingPolicy with { Subscriptions = subs };
+            var previousSubProfileIds = _draftPolicy.Profiles
+                .Where(p => string.Equals(p.SubscriptionId, subId, StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.ProfileId)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var nextSubProfileIds = nextPolicy.Profiles
+                .Where(p => string.Equals(p.SubscriptionId, subId, StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.ProfileId)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var disappearedIds = previousSubProfileIds.Where(id => !nextSubProfileIds.Contains(id)).ToList();
             if (!string.IsNullOrWhiteSpace(nextPolicy.DefaultProxyProfileId)
                 && !nextPolicy.Profiles.Any(p => string.Equals(p.ProfileId, nextPolicy.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase)))
             {
-                nextPolicy = nextPolicy with { DefaultProxyProfileId = null };
+                disappearedIds.Add(nextPolicy.DefaultProxyProfileId);
+            }
+            if (disappearedIds.Count > 0)
+            {
+                nextPolicy = PolicyEvaluator.TransitionReferencingRulesToConflictBlock(nextPolicy, disappearedIds, out _);
             }
             PolicyStateEnvelopeDto state = await SaveDraftAsync(nextPolicy, correlationId, cancellationToken).ConfigureAwait(false);
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Subscription '{subName}' ({subId}) imported {importRes.ImportedCount} servers.");

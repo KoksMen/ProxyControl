@@ -273,4 +273,7 @@
   <data name="MainProxyTitle" xml:space="preserve"><value>Основной прокси</value></data>
   <data name="TunProxyTitle" xml:space="preserve"><value>TUN-прокси</value></data>
   <data name="MainVm_PinServerFirstMessage" xml:space="preserve"><value>Сначала закрепите этот сервер подписки, чтобы выбрать его основным прокси.</value></data>
+  <data name="MainVm_RuleAddedTitle" xml:space="preserve"><value>Правило добавлено</value></data>
+  <data name="MainVm_MainProxySetFormat" xml:space="preserve"><value>'{0}' ({1}) теперь выбран основным прокси для BlackList.</value></data>
+  <data name="MainVm_TunProxySetFormat" xml:space="preserve"><value>'{0}' ({1}) теперь выбран основным и TUN-прокси.</value></data>
 </root>

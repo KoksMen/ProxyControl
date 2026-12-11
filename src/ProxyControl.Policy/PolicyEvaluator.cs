@@ -1398,4 +1398,71 @@ public sealed class PolicyEvaluator
         string normScope = NormalizeScopeIdForKey(scopeKind, scopeId);
         return $"{scopeKind}:{normScope}:{sortedIds}";
     }
+
+    /// <summary>
+    /// Transitions any rule/group/app/global-default referencing removed or unpinned profile IDs
+    /// (and any implicit <see cref="RouteAction.Proxy"/> route when the default proxy profile is removed)
+    /// into <see cref="RouteAction.Block"/> (ConflictBlock semantics), clearing stale
+    /// <see cref="PolicyDocument.DefaultProxyProfileId"/> when affected.
+    /// </summary>
+    public static PolicyDocument TransitionReferencingRulesToConflictBlock(
+        PolicyDocument draft,
+        IEnumerable<string> removedOrUnpinnedProfileIds,
+        out int affectedCount,
+        bool includeImplicitDefault = false)
+    {
+        var ids = new HashSet<string>(
+            removedOrUnpinnedProfileIds.Where(id => !string.IsNullOrWhiteSpace(id)),
+            StringComparer.OrdinalIgnoreCase);
+
+        bool defaultProxyAffected = includeImplicitDefault
+            || (!string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId) && ids.Contains(draft.DefaultProxyProfileId));
+
+        affectedCount = 0;
+        if (ids.Count == 0 && !defaultProxyAffected)
+        {
+            return draft;
+        }
+
+        int count = 0;
+        RouteDecision? TryBlockDecision(RouteDecision? decision)
+        {
+            bool isAffected = decision?.Action == RouteAction.Proxy
+                && ((decision.ProfileId != null && ids.Contains(decision.ProfileId))
+                    || (string.IsNullOrWhiteSpace(decision.ProfileId) && defaultProxyAffected));
+            if (!isAffected) return null;
+            count++;
+            return new RouteDecision(RouteAction.Block, null, decision!.LanOnly);
+        }
+
+        var updatedGroups = (draft.Groups ?? Array.Empty<PolicyGroup>())
+            .Select(g => TryBlockDecision(g.DefaultRoute) is RouteDecision blocked ? g with { DefaultRoute = blocked } : g)
+            .ToArray();
+
+        var updatedApps = (draft.Apps ?? Array.Empty<AppPolicyEntry>())
+            .Select(a => TryBlockDecision(a.DefaultRoute) is RouteDecision blocked ? a with { DefaultRoute = blocked } : a)
+            .ToArray();
+
+        var updatedRules = (draft.Rules ?? Array.Empty<PolicyRule>())
+            .Select(r => r.IsEnabled && TryBlockDecision(r.Decision) is RouteDecision blocked ? r with { Decision = blocked } : r)
+            .ToArray();
+
+        RouteDecision nextGlobalDefault = TryBlockDecision(draft.GlobalDefaultRoute) ?? draft.GlobalDefaultRoute!;
+        string? nextDefaultProxyId = defaultProxyAffected ? null : draft.DefaultProxyProfileId;
+
+        affectedCount = count;
+        if (affectedCount == 0 && !defaultProxyAffected)
+        {
+            return draft;
+        }
+
+        return draft with
+        {
+            Groups = updatedGroups,
+            Apps = updatedApps,
+            Rules = updatedRules,
+            DefaultProxyProfileId = nextDefaultProxyId,
+            GlobalDefaultRoute = draft.GlobalDefaultRoute == null ? null : nextGlobalDefault
+        };
+    }
 }

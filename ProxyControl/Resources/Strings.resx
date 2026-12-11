@@ -273,4 +273,7 @@ Exit anyway (Yes) or stay open (No/Cancel)?</value></data>
   <data name="MainProxyTitle" xml:space="preserve"><value>Main Proxy</value></data>
   <data name="TunProxyTitle" xml:space="preserve"><value>TUN Proxy</value></data>
   <data name="MainVm_PinServerFirstMessage" xml:space="preserve"><value>Pin this subscription server first before setting it as the default proxy.</value></data>
+  <data name="MainVm_RuleAddedTitle" xml:space="preserve"><value>Rule Added</value></data>
+  <data name="MainVm_MainProxySetFormat" xml:space="preserve"><value>'{0}' ({1}) is now the default BlackList proxy.</value></data>
+  <data name="MainVm_TunProxySetFormat" xml:space="preserve"><value>'{0}' ({1}) is now the default &amp; TUN proxy.</value></data>
 </root>
