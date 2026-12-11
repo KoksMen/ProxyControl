@@ -26,11 +26,28 @@ public partial class RulesNextView : UserControl
         if (e.AddedItems.Count == 0 || sender is not ComboBox combo)
             return;
 
+        if (!ShouldCommitTransportSelection(
+                combo.IsLoaded,
+                combo.IsDropDownOpen,
+                combo.IsKeyboardFocusWithin,
+                e.RemovedItems.Count))
+        {
+            return;
+        }
+
         if (DataContext is RulesNextViewModel vm &&
             combo.DataContext is AppPolicyItemViewModel appVm &&
-            combo.SelectedItem is TransportMode mode)
+            combo.SelectedItem is TransportMode mode &&
+            appVm.TransportOverride != mode)
         {
             _ = vm.UpdateAppTransportAsync(appVm, mode);
         }
     }
+
+    internal static bool ShouldCommitTransportSelection(
+        bool isLoaded,
+        bool isDropDownOpen,
+        bool isKeyboardFocusWithin,
+        int removedItemsCount) =>
+        isLoaded && removedItemsCount > 0 && (isDropDownOpen || isKeyboardFocusWithin);
 }

@@ -270,4 +270,7 @@
   <data name="Loc_Settings_DohUse" xml:space="preserve"><value>Исп.</value></data>
   <data name="Loc_Settings_DohEndpointTooltip" xml:space="preserve"><value>Адрес DoH, например https://cloudflare-dns.com/dns-query</value></data>
   <data name="Loc_Settings_DohFallbackTooltip" xml:space="preserve"><value>Запасной адрес DoH, например https://dns.google/dns-query</value></data>
+  <data name="MainProxyTitle" xml:space="preserve"><value>Основной прокси</value></data>
+  <data name="TunProxyTitle" xml:space="preserve"><value>TUN-прокси</value></data>
+  <data name="MainVm_PinServerFirstMessage" xml:space="preserve"><value>Сначала закрепите этот сервер подписки, чтобы выбрать его основным прокси.</value></data>
 </root>

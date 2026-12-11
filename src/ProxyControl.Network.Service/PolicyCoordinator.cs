@@ -60,10 +60,25 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         _activePolicy = loaded.Policy;
         _draftPolicy = _store.LoadDraft() ?? _activePolicy;
         _isInitialSetupRequired = loaded.IsFirstRun;
-        _status = loaded.IsDegraded ? PolicyGenerationStatus.Degraded : PolicyGenerationStatus.Active;
         _lastError = loaded.Error;
         _ruleApplicationMode = _activePolicy.RuleApplicationMode;
         _localProxyPort = NormalizePort(_activePolicy.LocalProxyPort, DefaultLocalProxyPort);
+
+        if (!_isInitialSetupRequired && !loaded.IsDegraded)
+        {
+            PolicyChangeClassification startupDiff = PolicyEvaluator.ClassifyChanges(_activePolicy, _draftPolicy);
+            _hasPendingRestart = startupDiff.RequiresTunnelRestart;
+            _pendingRestartReasons = startupDiff.PendingRestartReasons.ToList();
+        }
+        else
+        {
+            _hasPendingRestart = false;
+            _pendingRestartReasons = new List<string>();
+        }
+
+        _status = loaded.IsDegraded
+            ? PolicyGenerationStatus.Degraded
+            : (_hasPendingRestart ? PolicyGenerationStatus.PendingRestart : PolicyGenerationStatus.Active);
 
         if (!string.IsNullOrWhiteSpace(loaded.Error))
         {
@@ -837,6 +852,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             subs.Add(updatedSource);
 
             PolicyDocument nextPolicy = importRes.ResultingPolicy with { Subscriptions = subs };
+            if (!string.IsNullOrWhiteSpace(nextPolicy.DefaultProxyProfileId)
+                && !nextPolicy.Profiles.Any(p => string.Equals(p.ProfileId, nextPolicy.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase)))
+            {
+                nextPolicy = nextPolicy with { DefaultProxyProfileId = null };
+            }
             PolicyStateEnvelopeDto state = await SaveDraftAsync(nextPolicy, correlationId, cancellationToken).ConfigureAwait(false);
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Subscription '{subName}' ({subId}) imported {importRes.ImportedCount} servers.");
             return (true, null, state);
@@ -1686,7 +1706,15 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         int coreInternalMixedPort = CoreInternalMixedPort,
         string? coreInternalAuthPassword = null)
     {
-        string? defaultProfileId = doc.DefaultProxyProfileId ?? doc.GlobalDefaultRoute?.ProfileId;
+        string? requestedDefaultId = !string.IsNullOrWhiteSpace(doc.DefaultProxyProfileId)
+            ? doc.DefaultProxyProfileId
+            : (doc.GlobalDefaultRoute?.Action == RouteAction.Proxy ? doc.GlobalDefaultRoute.ProfileId : null);
+        ProxyProfile? defaultProfileObj = !string.IsNullOrWhiteSpace(requestedDefaultId)
+            ? enabledProfiles.FirstOrDefault(p => string.Equals(p.ProfileId, requestedDefaultId, StringComparison.OrdinalIgnoreCase))
+            : null;
+        string? defaultProfileId = defaultProfileObj != null && (string.IsNullOrEmpty(defaultProfileObj.SubscriptionId) || defaultProfileObj.IsPinned)
+            ? defaultProfileObj.ProfileId
+            : null;
         int localProxyPort = NormalizePort(doc.LocalProxyPort, DefaultLocalProxyPort);
         int localDnsPort = NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
         var (effectiveSocksPort, effectiveHttpPort) = ResolveEffectiveCorePorts(doc, coreInternalMixedPort);

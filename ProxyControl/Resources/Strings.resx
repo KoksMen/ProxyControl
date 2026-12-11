@@ -270,4 +270,7 @@ Exit anyway (Yes) or stay open (No/Cancel)?</value></data>
   <data name="Loc_Settings_DohUse" xml:space="preserve"><value>Use</value></data>
   <data name="Loc_Settings_DohEndpointTooltip" xml:space="preserve"><value>DoH endpoint, e.g. https://cloudflare-dns.com/dns-query</value></data>
   <data name="Loc_Settings_DohFallbackTooltip" xml:space="preserve"><value>Fallback DoH endpoint, e.g. https://dns.google/dns-query</value></data>
+  <data name="MainProxyTitle" xml:space="preserve"><value>Main Proxy</value></data>
+  <data name="TunProxyTitle" xml:space="preserve"><value>TUN Proxy</value></data>
+  <data name="MainVm_PinServerFirstMessage" xml:space="preserve"><value>Pin this subscription server first before setting it as the default proxy.</value></data>
 </root>

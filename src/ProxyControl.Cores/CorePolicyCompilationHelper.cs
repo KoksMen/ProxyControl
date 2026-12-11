@@ -146,21 +146,32 @@ internal static class CorePolicyCompilationHelper
 
         if (decision.Action == RouteAction.Proxy)
         {
-            if (!string.IsNullOrWhiteSpace(decision.ProfileId))
+            string? resolvedProfileId = !string.IsNullOrWhiteSpace(decision.ProfileId)
+                ? decision.ProfileId
+                : (!string.IsNullOrWhiteSpace(policy?.DefaultProxyProfileId)
+                    ? policy!.DefaultProxyProfileId
+                    : (policy?.GlobalDefaultRoute?.Action == RouteAction.Proxy && !string.IsNullOrWhiteSpace(policy.GlobalDefaultRoute.ProfileId)
+                        ? policy.GlobalDefaultRoute.ProfileId
+                        : null));
+
+            if (!string.IsNullOrWhiteSpace(resolvedProfileId))
             {
-                return profileTagMap.TryGetValue(decision.ProfileId!, out string? mappedTag)
+                if (policy != null)
+                {
+                    ProxyProfile? profile = policy.Profiles.FirstOrDefault(p =>
+                        string.Equals(p.ProfileId, resolvedProfileId, StringComparison.OrdinalIgnoreCase));
+                    if (profile != null && !string.IsNullOrEmpty(profile.SubscriptionId) && !profile.IsPinned)
+                    {
+                        return "block";
+                    }
+                }
+
+                return profileTagMap.TryGetValue(resolvedProfileId!, out string? mappedTag)
                     ? mappedTag
                     : "block"; // Fail-closed when requested profile is missing/disabled/unsupported
             }
 
-            if (policy != null && !string.IsNullOrWhiteSpace(policy.DefaultProxyProfileId))
-            {
-                return profileTagMap.TryGetValue(policy.DefaultProxyProfileId!, out string? defaultMapped)
-                    ? defaultMapped
-                    : "block";
-            }
-
-            return "proxy";
+            return policy != null ? "block" : "proxy";
         }
 
         return fallbackOutbound;

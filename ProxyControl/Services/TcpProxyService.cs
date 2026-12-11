@@ -186,20 +186,7 @@ namespace ProxyControl.Services
             bool hadActiveConnections = !_activeClients.IsEmpty;
             bool wasSystemProxyEnabled = _isSystemProxyEnabled;
 
-            var newProxies = proxies.Select(p => new ProxyItem
-            {
-                Id = p.Id,
-                Name = p.Name,
-                IpAddress = p.IpAddress,
-                Port = p.Port,
-                Username = p.Username,
-                Password = p.Password,
-                IsEnabled = p.IsEnabled,
-                CountryCode = p.CountryCode,
-                UseTls = p.UseTls,
-                UseSsl = p.UseSsl,
-                Type = p.Type // Add Type copy
-            }).ToList();
+            var newProxies = CloneAndFlattenProxies(proxies);
 
             var newBlackList = config.BlackListRules?.ToList() ?? new List<TrafficRule>();
             var newWhiteList = config.WhiteListRules?.ToList() ?? new List<TrafficRule>();
@@ -217,7 +204,9 @@ namespace ProxyControl.Services
             _fastBlackIndex = newFastBlackIndex;
             _fastWhiteIndex = newFastWhiteIndex;
 
-            _blackListProxyId = config.BlackListSelectedProxyId.ToString();
+            _blackListProxyId = !string.IsNullOrWhiteSpace(config.DefaultProxyProfileId)
+                ? config.DefaultProxyProfileId
+                : config.BlackListSelectedProxyId?.ToString();
             _currentMode = config.CurrentMode;
             _isWebRtcBlockingEnabled = config.IsWebRtcBlockingEnabled;
             _isTunMode = config.IsTunMode;
@@ -271,21 +260,43 @@ namespace ProxyControl.Services
 
         public void SyncProxies(List<ProxyItem> proxies)
         {
-            _localProxies = proxies.Select(p => new ProxyItem
-            {
-                Id = p.Id,
-                Name = p.Name,
-                IpAddress = p.IpAddress,
-                Port = p.Port,
-                Username = p.Username,
-                Password = p.Password,
-                IsEnabled = p.IsEnabled,
-                CountryCode = p.CountryCode,
-                UseTls = p.UseTls,
-                UseSsl = p.UseSsl,
-                Type = p.Type
-            }).ToList();
+            _localProxies = CloneAndFlattenProxies(proxies);
         }
+
+        private static List<ProxyItem> CloneAndFlattenProxies(IEnumerable<ProxyItem> proxies)
+        {
+            var result = new List<ProxyItem>();
+            foreach (var p in proxies)
+            {
+                if (p.IsSubscription)
+                {
+                    foreach (var srv in p.SubscriptionServers)
+                    {
+                        result.Add(CloneProxyItem(srv));
+                    }
+                    continue;
+                }
+                result.Add(CloneProxyItem(p));
+            }
+            return result;
+        }
+
+        private static ProxyItem CloneProxyItem(ProxyItem p) => new()
+        {
+            Id = p.Id,
+            Name = p.Name,
+            IpAddress = p.IpAddress,
+            Port = p.Port,
+            Username = p.Username,
+            Password = p.Password,
+            IsEnabled = p.IsEnabled,
+            CountryCode = p.CountryCode,
+            UseTls = p.UseTls,
+            UseSsl = p.UseSsl,
+            Type = p.Type,
+            SubscriptionId = p.SubscriptionId,
+            IsPinned = p.IsPinned
+        };
 
         public void UpdatePortOnly(int newPort)
         {
@@ -484,7 +495,7 @@ namespace ProxyControl.Services
         {
             var sb = new StringBuilder(8192);
             sb.Append("mode=").Append(config.CurrentMode).Append('|');
-            sb.Append("main=").Append(config.BlackListSelectedProxyId?.ToString() ?? "").Append('|');
+            sb.Append("main=").Append(config.DefaultProxyProfileId ?? config.BlackListSelectedProxyId?.ToString() ?? "").Append('|');
             sb.Append("webrtc=").Append(config.IsWebRtcBlockingEnabled).Append('|');
             sb.Append("tun=").Append(config.IsTunMode).Append('|');
             sb.Append("proxies=").Append(proxies.Count).Append('|');
@@ -1606,11 +1617,19 @@ namespace ProxyControl.Services
             return "Internet";
         }
 
+        private static bool IsSelectableRuleProxy(ProxyItem p) =>
+            !p.IsSubscription && p.IsEnabled && (string.IsNullOrEmpty(p.SubscriptionId) || p.IsPinned);
+
         private ProxyItem? GetMainProxy()
         {
-            return _localProxies.FirstOrDefault(p => p.IsEnabled &&
-                       string.Equals(p.Id, _blackListProxyId, StringComparison.OrdinalIgnoreCase))
-                   ?? _localProxies.FirstOrDefault(p => p.IsEnabled);
+            if (string.IsNullOrWhiteSpace(_blackListProxyId))
+            {
+                return null;
+            }
+
+            return _localProxies.FirstOrDefault(p =>
+                IsSelectableRuleProxy(p)
+                && string.Equals(p.Id, _blackListProxyId, StringComparison.OrdinalIgnoreCase));
         }
 
 
@@ -1624,10 +1643,10 @@ namespace ProxyControl.Services
             if (rule.ProxyId != null)
             {
                 var p = _localProxies.FirstOrDefault(x => x.Id.Equals(rule.ProxyId, StringComparison.OrdinalIgnoreCase));
-                if (p != null && p.IsEnabled)
+                if (p != null && IsSelectableRuleProxy(p))
                     return (RuleAction.Proxy, p, BlockDirection.Both);
 
-                // Fail-closed: specific proxy is missing or disabled (never fall back to Direct or another proxy)
+                // Fail-closed: specific proxy is missing, disabled, or unpinned (never fall back to Direct or another proxy)
                 return (RuleAction.Block, null, BlockDirection.Both);
             }
 

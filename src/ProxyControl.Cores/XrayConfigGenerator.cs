@@ -102,11 +102,12 @@ public static class XrayConfigGenerator
             throw new InvalidOperationException($"Xray profile validation failed: {string.Join("; ", validationErrors)}");
         }
 
-        ProxyProfile? defaultProfile = !string.IsNullOrWhiteSpace(defaultProfileId)
+        bool hasExplicitDefault = !string.IsNullOrWhiteSpace(defaultProfileId);
+        ProxyProfile? defaultProfile = hasExplicitDefault
             ? validProfiles.FirstOrDefault(p => string.Equals(p.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase))
-            : validProfiles[0];
+            : (policy == null ? validProfiles[0] : null);
 
-        if (defaultProfile == null)
+        if (hasExplicitDefault && defaultProfile == null)
         {
             string? specificError = validationErrors.FirstOrDefault(e =>
                 enabledProfiles.Any(ep => string.Equals(ep.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase) && e.StartsWith(ep.Name + ":", StringComparison.Ordinal)));
@@ -118,8 +119,11 @@ public static class XrayConfigGenerator
         var profileTagMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var outbounds = new JsonArray();
 
-        profileTagMap[defaultProfile.ProfileId] = "proxy";
-        outbounds.Add(BuildOutbound(defaultProfile, "proxy"));
+        if (defaultProfile != null)
+        {
+            profileTagMap[defaultProfile.ProfileId] = "proxy";
+            outbounds.Add(BuildOutbound(defaultProfile, "proxy"));
+        }
 
         foreach (ProxyProfile p in validProfiles)
         {

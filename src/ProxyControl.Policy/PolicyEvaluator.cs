@@ -790,7 +790,7 @@ public sealed class PolicyEvaluator
             return policy.GlobalDefaultRoute.ProfileId;
         }
 
-        return policy.Profiles.FirstOrDefault(p => p.IsEnabled && !IsUnpinnedSubscriptionProfile(p))?.ProfileId;
+        return null;
     }
 
     private static bool IsUnpinnedSubscriptionProfile(ProxyProfile profile) =>

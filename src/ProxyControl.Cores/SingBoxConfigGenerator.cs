@@ -95,11 +95,12 @@ public static class SingBoxConfigGenerator
             throw new InvalidOperationException($"sing-box profile validation failed: {string.Join("; ", validationErrors)}");
         }
 
-        ProxyProfile? defaultProfile = !string.IsNullOrWhiteSpace(defaultProfileId)
+        bool hasExplicitDefault = !string.IsNullOrWhiteSpace(defaultProfileId);
+        ProxyProfile? defaultProfile = hasExplicitDefault
             ? validProfiles.FirstOrDefault(p => string.Equals(p.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase))
-            : validProfiles[0];
+            : (policy == null ? validProfiles[0] : null);
 
-        if (defaultProfile == null)
+        if (hasExplicitDefault && defaultProfile == null)
         {
             string? specificError = validationErrors.FirstOrDefault(e =>
                 enabledProfiles.Any(ep => string.Equals(ep.ProfileId, defaultProfileId, StringComparison.OrdinalIgnoreCase) && e.StartsWith(ep.Name + ":", StringComparison.Ordinal)));
@@ -113,11 +114,14 @@ public static class SingBoxConfigGenerator
 
         (string bootstrapServer, bool bootstrapIsIp) = NormalizeBootstrapDns(options);
 
-        // Default profile always uses tag "proxy"; additional profiles get deterministic "proxy-<profileId>" tags
-        profileTagMap[defaultProfile.ProfileId] = "proxy";
-        JsonObject defaultOutbound = BuildOutbound(defaultProfile, "proxy");
-        defaultOutbound["domain_resolver"] = "bootstrap-dns";
-        outbounds.Add(defaultOutbound);
+        // Explicit default profile uses tag "proxy"; additional (or policy-without-default) profiles get deterministic "proxy-<profileId>" tags
+        if (defaultProfile != null)
+        {
+            profileTagMap[defaultProfile.ProfileId] = "proxy";
+            JsonObject defaultOutbound = BuildOutbound(defaultProfile, "proxy");
+            defaultOutbound["domain_resolver"] = "bootstrap-dns";
+            outbounds.Add(defaultOutbound);
+        }
 
         foreach (ProxyProfile p in validProfiles)
         {

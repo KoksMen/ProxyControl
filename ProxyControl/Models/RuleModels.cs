@@ -67,6 +67,7 @@ namespace ProxyControl.Models
         // Backing fields for lists
         private List<string> _targetApps = new List<string>();
         private List<string> _targetHosts = new List<string>();
+        private Dictionary<string, BlockDirection> _expandedDirections = new(StringComparer.OrdinalIgnoreCase);
 
         public string Id
         {
@@ -189,6 +190,18 @@ namespace ProxyControl.Models
             set
             {
                 _targetHosts = value ?? new List<string>();
+                OnPropertyChanged();
+            }
+        }
+
+        public Dictionary<string, BlockDirection> ExpandedDirections
+        {
+            get => _expandedDirections;
+            set
+            {
+                _expandedDirections = value != null
+                    ? new Dictionary<string, BlockDirection>(value, StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, BlockDirection>(StringComparer.OrdinalIgnoreCase);
                 OnPropertyChanged();
             }
         }

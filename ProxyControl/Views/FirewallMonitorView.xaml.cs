@@ -13,7 +13,11 @@ public partial class FirewallMonitorView : UserControl
 
     private async void ActiveRuleDirection_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.RemovedItems.Count == 0 || e.AddedItems.Count == 0 || sender is not ComboBox combo || !combo.IsLoaded)
+        if (e.RemovedItems.Count == 0
+            || e.AddedItems.Count == 0
+            || sender is not ComboBox combo
+            || !combo.IsLoaded
+            || !(combo.IsDropDownOpen || combo.IsKeyboardFocusWithin))
             return;
 
         if (DataContext is FirewallMonitorViewModel vm &&

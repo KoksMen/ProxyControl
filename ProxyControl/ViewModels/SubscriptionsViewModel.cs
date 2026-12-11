@@ -237,6 +237,10 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         if (item == null || IsBusy) return false;
         IsBusy = true;
         StatusMessage = LocFormat("Sub_RefreshingFormat", "Refreshing '{0}'...", item.Name);
+        var previousProfileIds = item.Servers
+            .Select(s => s.ProfileId)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         try
         {
             CoordinatorActionResultDto res = await _coordinator.AddAndFetchSubscriptionUrlAsync(
@@ -251,6 +255,13 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             if (res.State != null)
             {
                 ApplyState(res.State);
+                var currentIds = Subscriptions
+                    .FirstOrDefault(s => string.Equals(s.SubscriptionId, item.SubscriptionId, StringComparison.OrdinalIgnoreCase))
+                    ?.Servers.Select(s => s.ProfileId)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase)
+                    ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var disappearedIds = previousProfileIds.Where(id => !currentIds.Contains(id)).ToList();
+                await ReconcileDisappearedProfilesInDraftAsync(res.State, disappearedIds);
                 NotifyIfConflicts(res.State);
             }
 
@@ -274,12 +285,21 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         IsBusy = true;
         StatusMessage = "Refreshing all subscriptions...";
         string[] knownUrls = Subscriptions.Select(s => s.Url).ToArray();
+        var previousProfileIds = Subscriptions
+            .SelectMany(s => s.Servers.Select(srv => srv.ProfileId))
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         try
         {
             CoordinatorActionResultDto res = await _coordinator.RefreshAllSubscriptionsAsync();
             if (res.State != null)
             {
                 ApplyState(res.State);
+                var currentIds = Subscriptions
+                    .SelectMany(s => s.Servers.Select(srv => srv.ProfileId))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var disappearedIds = previousProfileIds.Where(id => !currentIds.Contains(id)).ToList();
+                await ReconcileDisappearedProfilesInDraftAsync(res.State, disappearedIds);
                 NotifyIfConflicts(res.State);
             }
 
@@ -308,6 +328,10 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(current.DraftPolicyJson, JsonOpts);
             if (draft == null) return;
+            var removedProfileIds = draft.Profiles
+                .Where(p => string.Equals(p.SubscriptionId, item.SubscriptionId, StringComparison.OrdinalIgnoreCase))
+                .Select(p => p.ProfileId)
+                .ToList();
             List<SubscriptionSource> nextSubs = (draft.Subscriptions ?? Array.Empty<SubscriptionSource>())
                 .Where(s => !string.Equals(s.SubscriptionId, item.SubscriptionId, StringComparison.OrdinalIgnoreCase))
                 .ToList();
@@ -320,6 +344,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 Subscriptions = nextSubs,
                 Profiles = nextProfiles
             };
+            updated = TransitionReferencingRulesToConflictBlock(updated, removedProfileIds);
 
             await SaveAndApplyDraftAsync(updated);
             StatusMessage = LocFormat("Sub_RemovedFormat", "Removed subscription '{0}'.", item.Name);
@@ -479,6 +504,21 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
     private IEnumerable<string?> GetKnownSubscriptionUrls(params string?[] extraUrls) =>
         extraUrls.Concat(Subscriptions.Select(s => s.Url));
 
+    private async Task ReconcileDisappearedProfilesInDraftAsync(PolicyStateEnvelopeDto state, IReadOnlyCollection<string> disappearedIds)
+    {
+        if (disappearedIds.Count == 0 || string.IsNullOrWhiteSpace(state.DraftPolicyJson))
+            return;
+
+        PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson, JsonOpts);
+        if (draft == null) return;
+
+        PolicyDocument reconciled = TransitionReferencingRulesToConflictBlock(draft, disappearedIds);
+        if (!ReferenceEquals(reconciled, draft))
+        {
+            await SaveAndApplyDraftAsync(reconciled);
+        }
+    }
+
     private async Task SaveAndApplyDraftAsync(PolicyDocument updatedDraft)
     {
         PolicyStateEnvelopeDto savedState = await _coordinator.SaveDraftAsync(
@@ -521,12 +561,14 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         RouteDecision nextGlobalDefault = TryBlockDecision(draft.GlobalDefaultRoute) ?? draft.GlobalDefaultRoute!;
         string? nextDefaultProxyId = defaultProxyAffected ? null : draft.DefaultProxyProfileId;
 
-        if (affectedCount > 0 || defaultProxyAffected)
+        if (affectedCount == 0 && !defaultProxyAffected)
         {
-            int reportedCount = affectedCount > 0 ? affectedCount : 1;
-            NotificationRequested?.Invoke(
-                LocFormat("Sub_ConflictUnpinnedFormat", "Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.", reportedCount));
+            return draft;
         }
+
+        int reportedCount = affectedCount > 0 ? affectedCount : 1;
+        NotificationRequested?.Invoke(
+            LocFormat("Sub_ConflictUnpinnedFormat", "Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.", reportedCount));
 
         return draft with
         {

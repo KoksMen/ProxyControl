@@ -190,7 +190,7 @@
                                                                   Margin="8,0"/>
                                                         <ComboBox ItemsSource="{Binding DataContext.AvailableTransports, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                                   ItemTemplate="{StaticResource TransportComboBoxItemTemplate}"
-                                                                  SelectedItem="{Binding TransportOverride, Mode=TwoWay}"
+                                                                  SelectedItem="{Binding TransportOverride, Mode=OneWay}"
                                                                   SelectionChanged="AppTransport_SelectionChanged"
                                                                   Width="125"
                                                                   Margin="6,0,0,0"/>
@@ -258,7 +258,7 @@
                                                   Margin="8,0"/>
                                         <ComboBox ItemsSource="{Binding DataContext.AvailableTransports, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                   ItemTemplate="{StaticResource TransportComboBoxItemTemplate}"
-                                                  SelectedItem="{Binding TransportOverride, Mode=TwoWay}"
+                                                  SelectedItem="{Binding TransportOverride, Mode=OneWay}"
                                                   SelectionChanged="AppTransport_SelectionChanged"
                                                   Width="125"
                                                   Margin="6,0,0,0"/>

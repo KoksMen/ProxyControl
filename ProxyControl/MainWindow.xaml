@@ -1497,7 +1497,7 @@
 
                         <MenuItem
                             Header="Select Main Proxy"
-                            ItemsSource="{Binding Proxies}"
+                            ItemsSource="{Binding AvailableRuleProxies}"
                             Visibility="{Binding IsBlackListMode, Converter={StaticResource BoolToVis}}">
                             <MenuItem.Template>
                                 <ControlTemplate TargetType="MenuItem">

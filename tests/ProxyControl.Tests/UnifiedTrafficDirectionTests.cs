@@ -740,10 +740,11 @@ public sealed class UnifiedTrafficDirectionTests
 
                 Assert.True(vm.SaveSettingsCore());
                 TrafficRule persistedRule = Assert.Single(settingsSvc.Load().Config.BlackListRules, r => r.Id == "multi-rule-1");
-                Assert.Equal(BlockDirection.Inbound, persistedRule.BlockDirection);
+                Assert.Equal(BlockDirection.Both, persistedRule.BlockDirection);
 
                 PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), settingsSvc.Load().Config, new List<ProxyItem>());
-                Assert.Contains(rebuilt.Rules, r => r.RuleId.StartsWith("ui-BlackList-multi-rule-1-", StringComparison.OrdinalIgnoreCase) && r.Direction == TrafficDirection.Inbound);
+                Assert.Contains(rebuilt.Rules, r => string.Equals(r.RuleId, multiItem.RuleId, StringComparison.OrdinalIgnoreCase) && r.Direction == TrafficDirection.Inbound);
+                Assert.Contains(rebuilt.Rules, r => r.RuleId.StartsWith("ui-BlackList-multi-rule-1-", StringComparison.OrdinalIgnoreCase) && !string.Equals(r.RuleId, multiItem.RuleId, StringComparison.OrdinalIgnoreCase) && r.Direction == TrafficDirection.Both);
             }
             finally
             {

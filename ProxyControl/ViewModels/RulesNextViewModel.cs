@@ -663,6 +663,11 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         if (_currentDocument == null || string.IsNullOrWhiteSpace(appId))
             return Task.CompletedTask;
 
+        AppPolicyEntry? existing = _currentDocument.Apps.FirstOrDefault(a =>
+            string.Equals(a.AppId, appId, StringComparison.OrdinalIgnoreCase));
+        if (existing == null || existing.TransportOverride == mode)
+            return Task.CompletedTask;
+
         return RunSafeAsync(async () =>
         {
             var updatedApps = _currentDocument.Apps.Select(a =>
