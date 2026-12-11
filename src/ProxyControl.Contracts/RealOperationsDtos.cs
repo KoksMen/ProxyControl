@@ -14,6 +14,7 @@ public sealed class FirewallRuleEntryDto
     public FirewallNetworkZone NetworkZone { get; set; } = FirewallNetworkZone.Any;
     public bool IsCoreBootstrapRule { get; set; }
     public bool IsLoopbackProxyRule { get; set; }
+    public bool IsProxyOnlyBypassBlock { get; set; }
     public bool IsBlockOverlay { get; set; }
     public string Reason { get; set; } = string.Empty;
 }

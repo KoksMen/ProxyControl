@@ -50,6 +50,41 @@ public sealed class PolicyEvaluator
 
     public PolicyValidationResult Validate() => new(_conflicts, _conflicts.Count > 0);
 
+    public TransportMode ResolveEffectiveTransport(string? appId)
+    {
+        AppPolicyEntry? app = ResolveAppEntry(appId);
+        IReadOnlyList<PolicyGroup> groupChain = ResolveGroupChain(app, out _);
+        return ResolveTransport(app, groupChain);
+    }
+
+    public TransportMode ResolveEffectiveTransport(AppPolicyEntry app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        IReadOnlyList<PolicyGroup> groupChain = ResolveGroupChain(app, out _);
+        return ResolveTransport(app, groupChain);
+    }
+
+    public bool AppSupportsProxyProtocol(string? appId) =>
+        ResolveAppEntry(appId)?.SupportsProxyProtocol ?? true;
+
+    public bool IsProxyDecisionValid(RouteDecision decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        if (decision.Action != RouteAction.Proxy || decision.LanOnly)
+        {
+            return true;
+        }
+
+        string? resolvedProfileId = !string.IsNullOrWhiteSpace(decision.ProfileId)
+            ? decision.ProfileId
+            : ResolveDefaultProxyProfileId();
+
+        return !string.IsNullOrWhiteSpace(resolvedProfileId)
+            && _profilesById.TryGetValue(resolvedProfileId!, out ProxyProfile? profile)
+            && profile.IsEnabled
+            && !IsUnpinnedSubscriptionProfile(profile);
+    }
+
     public PolicyEvaluationResult Evaluate(ConnectionQuery query, bool hasPendingRestart = false, DateTimeOffset? now = null)
     {
         ArgumentNullException.ThrowIfNull(query);

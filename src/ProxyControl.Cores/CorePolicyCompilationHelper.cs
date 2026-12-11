@@ -388,7 +388,7 @@ internal static class CorePolicyCompilationHelper
                     continue;
                 }
 
-                if (app.DefaultRoute != null || HasAnyGroupDefaultRoute(app, groupsById))
+                if (app.DefaultRoute != null || FindNearestGroupDefaultRoute(app, groupsById, includeInbound: true) != null)
                 {
                     continue;
                 }
@@ -429,7 +429,8 @@ internal static class CorePolicyCompilationHelper
 
     private static (RouteDecision Decision, int Depth)? FindNearestGroupDefaultRoute(
         AppPolicyEntry app,
-        IReadOnlyDictionary<string, PolicyGroup> groupsById)
+        IReadOnlyDictionary<string, PolicyGroup> groupsById,
+        bool includeInbound = false)
     {
         if (app.PoliticalParentGroupIds.Count != 1) return null;
 
@@ -441,7 +442,8 @@ internal static class CorePolicyCompilationHelper
             && visited.Add(currentGroupId!)
             && groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
         {
-            if (group.DefaultRoute != null && group.DefaultRouteDirection != TrafficDirection.Inbound)
+            if (group.DefaultRoute != null
+                && (includeInbound || group.DefaultRouteDirection != TrafficDirection.Inbound))
             {
                 return (group.DefaultRoute, depth);
             }
@@ -451,26 +453,6 @@ internal static class CorePolicyCompilationHelper
         }
 
         return null;
-    }
-
-    private static bool HasAnyGroupDefaultRoute(
-        AppPolicyEntry app,
-        IReadOnlyDictionary<string, PolicyGroup> groupsById)
-    {
-        if (app.PoliticalParentGroupIds.Count != 1) return false;
-
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string? currentGroupId = app.PoliticalParentGroupIds[0];
-
-        while (!string.IsNullOrWhiteSpace(currentGroupId)
-            && visited.Add(currentGroupId!)
-            && groupsById.TryGetValue(currentGroupId!, out PolicyGroup? group))
-        {
-            if (group.DefaultRoute != null) return true;
-            currentGroupId = group.ParentGroupId;
-        }
-
-        return false;
     }
 
     private static IReadOnlyList<(int Depth, List<string> AppIds)> GetGroupDescendantAppsByDepth(

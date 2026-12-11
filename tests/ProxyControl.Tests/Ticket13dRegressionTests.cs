@@ -585,6 +585,15 @@ public sealed class Ticket13dRegressionTests
                 && string.Equals(f.AppPath, appPath, StringComparison.OrdinalIgnoreCase));
         }
 
+        // Also verify Normal mode emits explicit Block at WeightBlockRule for ConflictBlock (beating any lower-priority Group/Global Allow)
+        foreach (string appPath in policy.Apps.Select(a => a.AppId))
+        {
+            Assert.Contains(compiled.Filters, f =>
+                f.Action == FirewallRuleAction.Block
+                && f.Weight == WfpFilterPlanCompiler.WeightBlockRule
+                && string.Equals(f.AppPath, appPath, StringComparison.OrdinalIgnoreCase));
+        }
+
         // Also verify AllowOutgoing emits explicit Block for broken/unpinned defaults
         FirewallPlanDto allowOutPlan = PolicyCoordinator.CompileFirewallPlan(
             policy with { ProtectionMode = FirewallProtectionMode.AllowOutgoing },
@@ -597,6 +606,42 @@ public sealed class Ticket13dRegressionTests
                 f.Action == FirewallRuleAction.Block
                 && string.Equals(f.AppPath, appPath, StringComparison.OrdinalIgnoreCase));
         }
+    }
+
+    [Fact]
+    public void CompileFirewallPlan_AllowOutgoing_ProxyOnly_BlocksDirectInternetBypass_WhileAllowingLoopbackLocalProxy()
+    {
+        var validProfile = ValidProfile("p1");
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.AllowOutgoing,
+            GlobalTransportMode = TransportMode.ProxyOnly,
+            DefaultProxyProfileId = "p1",
+            Profiles = new[] { validProfile },
+            Apps = new[]
+            {
+                new AppPolicyEntry(@"C:\Apps\proxyonly-app.exe", "ProxyOnlyApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1"))
+            }
+        };
+
+        FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(policy, simulateFailure: false, activeCoreExePath: @"C:\Cores\sing-box.exe");
+        WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, fileExists: _ => true);
+
+        WfpFilterSpec bypassBlock = Assert.Single(compiled.Filters, f =>
+            f.Layer == WfpLayerKind.AleAuthConnectV4
+            && f.Action == FirewallRuleAction.Block
+            && string.Equals(f.AppPath, @"C:\Apps\proxyonly-app.exe", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(WfpFilterPlanCompiler.WeightProxyOnlyBypassBlock, bypassBlock.Weight);
+        Assert.True(bypassBlock.Weight > WfpFilterPlanCompiler.WeightAllowRule);
+
+        WfpFilterSpec loopbackAllow = Assert.Single(compiled.Filters, f =>
+            f.Layer == WfpLayerKind.AleAuthConnectV4
+            && f.Action == FirewallRuleAction.Allow
+            && f.RemoteAddress == "127.0.0.1"
+            && f.RemotePort == 8000);
+        Assert.Equal(WfpFilterPlanCompiler.WeightLoopbackProxyAllow, loopbackAllow.Weight);
+        Assert.True(loopbackAllow.Weight > bypassBlock.Weight);
     }
 
     [Fact]
