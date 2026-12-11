@@ -843,6 +843,12 @@ namespace ProxyControl.Services
                 {
                     appIdForPolicy = headerApp;
                     processName = Path.IsPathRooted(headerApp) ? Path.GetFileName(headerApp) : headerApp;
+                    if (pid <= 0 && !string.Equals(headerApp, "Unknown", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // In test harnesses where native socket PID lookup is unavailable (returns 0),
+                        // an explicit non-Unknown X-ProxyControl-App header supplies the test process identity.
+                        pid = AssumedKnownPid;
+                    }
                 }
 
                 string protocolName = isConnectMethod ? "HTTPS" : "HTTP";

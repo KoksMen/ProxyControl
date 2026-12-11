@@ -856,16 +856,32 @@ public sealed class Ticket13cRegressionTests
                 vm.SyncSubscriptionsToProxies();
                 var subProxy = Assert.Single(vm.Proxies, p => p.IsSubscription);
 
-                int logStartIndex = AppLoggerService.Instance.LogEntries.Count;
-                await vm.CheckSelectedSubscriptionAsync(subProxy);
-                await Task.Delay(150);
+                var capturedLogs = new List<LogEntry>();
+                void OnEntry(LogEntry entry)
+                {
+                    lock (capturedLogs) capturedLogs.Add(entry);
+                }
+
+                AppLoggerService.Instance.EntryLogged += OnEntry;
+                try
+                {
+                    await vm.CheckSelectedSubscriptionAsync(subProxy);
+                }
+                finally
+                {
+                    AppLoggerService.Instance.EntryLogged -= OnEntry;
+                }
 
                 Assert.Equal("Error", vm.ProxyCheckStatus);
                 Assert.DoesNotContain("custom3xui", vm.ProxyCheckDetails, StringComparison.OrdinalIgnoreCase);
                 Assert.DoesNotContain("top-secret-path-token", vm.ProxyCheckDetails, StringComparison.OrdinalIgnoreCase);
                 Assert.Contains("https://panel.example.invalid:2096/***REDACTED***", vm.ProxyCheckDetails, StringComparison.Ordinal);
 
-                var newLogs = AppLoggerService.Instance.LogEntries.Skip(logStartIndex).ToList();
+                List<LogEntry> newLogs;
+                lock (capturedLogs)
+                {
+                    newLogs = capturedLogs.ToList();
+                }
                 Assert.Contains(newLogs, e => string.Equals(e.Source, "Subscriptions", StringComparison.Ordinal));
                 Assert.All(newLogs, e =>
                 {

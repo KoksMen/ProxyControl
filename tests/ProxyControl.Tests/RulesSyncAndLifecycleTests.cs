@@ -926,6 +926,13 @@ public sealed class RulesSyncAndLifecycleTests
                 $"Disk write error for {secretUrl}");
             var vm = new MainViewModel(coord, failingSettings, new FakeLifecycleSystemOperations(), skipStartupSideEffects: true);
 
+            var capturedLogs = new List<LogEntry>();
+            void OnEntry(LogEntry entry)
+            {
+                lock (capturedLogs) capturedLogs.Add(entry);
+            }
+
+            AppLoggerService.Instance.EntryLogged += OnEntry;
             try
             {
                 // 1. Synchronous SaveSettingsCore failure
@@ -947,14 +954,11 @@ public sealed class RulesSyncAndLifecycleTests
                 Assert.DoesNotContain("secret-token-xyz", vm.ConfirmMessage, StringComparison.Ordinal);
 
                 // Verify AppLoggerService recorded sanitized error without leaking secret
-                var deadline = DateTime.UtcNow.AddSeconds(2);
-                LogEntry? logged = null;
-                while (DateTime.UtcNow < deadline)
+                LogEntry? logged;
+                lock (capturedLogs)
                 {
-                    logged = AppLoggerService.Instance.LogEntries
+                    logged = capturedLogs
                         .LastOrDefault(e => e.Level == LogLevel.Error && e.Source == "Settings" && e.Message.Contains("Disk write error", StringComparison.Ordinal));
-                    if (logged != null) break;
-                    await Task.Delay(25);
                 }
                 Assert.NotNull(logged);
                 Assert.DoesNotContain("super-secret-pass", logged!.Message, StringComparison.Ordinal);
@@ -962,6 +966,7 @@ public sealed class RulesSyncAndLifecycleTests
             }
             finally
             {
+                AppLoggerService.Instance.EntryLogged -= OnEntry;
                 vm.Cleanup();
             }
         }

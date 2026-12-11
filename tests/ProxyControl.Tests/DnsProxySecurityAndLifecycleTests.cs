@@ -233,7 +233,7 @@ public sealed class DnsProxySecurityAndLifecycleTests
 
             await Task.Delay(250);
             Assert.Empty(observedCtsDisposed);
-            Assert.DoesNotContain(AppLoggerService.Instance.LogEntries, e =>
+            Assert.DoesNotContain(AppLoggerService.Instance.GetLogEntriesSnapshot(), e =>
                 string.Equals(e.Source, "DNS", StringComparison.Ordinal) &&
                 e.Message.Contains("ObjectDisposed", StringComparison.OrdinalIgnoreCase));
 

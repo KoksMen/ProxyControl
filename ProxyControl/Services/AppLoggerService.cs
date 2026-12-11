@@ -49,6 +49,8 @@ namespace ProxyControl.Services
 
         public ObservableCollection<LogEntry> LogEntries { get; } = new ObservableCollection<LogEntry>();
 
+        internal event Action<LogEntry>? EntryLogged;
+
         public int MaxLogEntries { get; set; } = 1000;
         public LogLevel MinLevel { get; set; } = LogLevel.Debug;
 
@@ -114,6 +116,15 @@ namespace ProxyControl.Services
             };
 
             _logChannel.Writer.TryWrite(entry);
+            EntryLogged?.Invoke(entry);
+        }
+
+        internal IReadOnlyList<LogEntry> GetLogEntriesSnapshot()
+        {
+            lock (_uiLock)
+            {
+                return new System.Collections.Generic.List<LogEntry>(LogEntries);
+            }
         }
 
         internal Task StopAndFlushAsync()

@@ -697,6 +697,109 @@ public sealed class RealTrafficProxyTests
         }
     }
 
+    [Fact]
+    public async Task TcpProxyService_AllowHeaderAppOverride_ResolvesExplicitHeader_WhenPidLookupUnavailable_AndPreservesFailClosedWithoutValidHeader()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hdr-ov-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        using var backend = new TcpListener(IPAddress.Loopback, 0);
+        backend.Start();
+        int backendPort = ((IPEndPoint)backend.LocalEndpoint).Port;
+        using var backendCts = new CancellationTokenSource();
+        Task backendTask = Task.Run(async () =>
+        {
+            while (!backendCts.Token.IsCancellationRequested)
+            {
+                try
+                {
+                    using TcpClient c = await backend.AcceptTcpClientAsync(backendCts.Token);
+                    using NetworkStream s = c.GetStream();
+                    byte[] reqBuf = new byte[1024];
+                    _ = await s.ReadAsync(reqBuf, backendCts.Token);
+                    byte[] body = Encoding.UTF8.GetBytes("HEADER_OVERRIDE_DIRECT_OK");
+                    byte[] resp = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n");
+                    await s.WriteAsync(resp, backendCts.Token);
+                    await s.WriteAsync(body, backendCts.Token);
+                }
+                catch { break; }
+            }
+        });
+
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            Rules = new[]
+            {
+                new PolicyRule("r-allow-browser", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
+            }
+        };
+
+        var store = new PolicyStore(tempDir);
+        store.SaveEffective(policy);
+
+        using INetworkCoordinator coordinator = new PolicyCoordinator(
+            store,
+            new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
+            new InMemoryDiagnosticSink(),
+            coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
+        await coordinator.InitializeAsync();
+
+        var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
+        var proxy = new TcpProxyService(monitor)
+        {
+            BindAddress = IPAddress.Loopback,
+            LocalPort = 0,
+            EnableSystemProxyManagement = false,
+            AllowHeaderAppOverride = true,
+            PidLookupOverride = _ => Task.FromResult(0) // Simulate isolated environment where native PID lookup returns 0
+        };
+        proxy.AttachCoordinator(coordinator);
+        proxy.UpdateConfig(new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false }, new List<ProxyItem>());
+        proxy.Start();
+
+        try
+        {
+            // 1. Explicit X-ProxyControl-App header with AllowHeaderAppOverride=true bypasses UnknownPidFailClosed and matches policy
+            string allowedResp = await SendRawHttpAsync(
+                proxy.ListeningPort,
+                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: browser.exe\r\nConnection: close\r\n\r\n");
+            Assert.Contains("200 OK", allowedResp);
+            Assert.Contains("HEADER_OVERRIDE_DIRECT_OK", allowedResp);
+
+            // 2. Missing X-ProxyControl-App header with pid=0 MUST still fail-closed with UnknownPidFailClosed
+            string missingHdrResp = await SendRawHttpAsync(
+                proxy.ListeningPort,
+                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nConnection: close\r\n\r\n");
+            Assert.Contains("403 Forbidden", missingHdrResp);
+            Assert.Contains("UnknownPidFailClosed", missingHdrResp);
+
+            // 3. Explicit X-ProxyControl-App: Unknown with pid=0 MUST still fail-closed with UnknownPidFailClosed
+            string unknownHdrResp = await SendRawHttpAsync(
+                proxy.ListeningPort,
+                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: Unknown\r\nConnection: close\r\n\r\n");
+            Assert.Contains("403 Forbidden", unknownHdrResp);
+            Assert.Contains("UnknownPidFailClosed", unknownHdrResp);
+
+            // 4. Production mode (AllowHeaderAppOverride=false) MUST ignore header and fail-closed with UnknownPidFailClosed
+            proxy.AllowHeaderAppOverride = false;
+            string prodResp = await SendRawHttpAsync(
+                proxy.ListeningPort,
+                $"GET http://127.0.0.1:{backendPort}/test HTTP/1.1\r\nHost: 127.0.0.1:{backendPort}\r\nX-ProxyControl-App: browser.exe\r\nConnection: close\r\n\r\n");
+            Assert.Contains("403 Forbidden", prodResp);
+            Assert.Contains("UnknownPidFailClosed", prodResp);
+        }
+        finally
+        {
+            proxy.Stop();
+            backendCts.Cancel();
+            backend.Stop();
+            try { await backendTask; } catch { }
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
     private static async Task<string> SendRawHttpAsync(int port, string rawRequest)
     {
         using var client = new TcpClient();
