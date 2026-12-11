@@ -437,8 +437,9 @@ public static class ProxyControlMigrator
             string text = File.ReadAllText(path);
             return !string.IsNullOrWhiteSpace(text) && JsonSerializer.Deserialize<PolicyDocument>(text, WriteOptions) != null;
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Trace.WriteLine($"[Migrator] Policy validity check failed '{path}': {ex.Message}");
             return false;
         }
     }
@@ -452,8 +453,9 @@ public static class ProxyControlMigrator
             if (string.IsNullOrWhiteSpace(json)) return null;
             return JsonSerializer.Deserialize<LegacySettingsFile>(json, ReadOptions);
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Trace.WriteLine($"[Migrator] Legacy settings read failed '{path}': {ex.Message}");
             return null;
         }
     }

@@ -22,6 +22,7 @@ internal interface ILifecycleSystemOperations
     void ShutdownApplication();
     bool RestartAsAdmin();
     Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default);
+    Task<int> UnregisterFirewallServiceAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
 }
 
 internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperations
@@ -142,15 +143,27 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
             allowUacElevation: allowUacElevation);
     }
 
+    public async Task<int> UnregisterFirewallServiceAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await RunElevatedAsync("sc.exe", $"stop {FirewallServiceInstaller.ServiceName}", cancellationToken).ConfigureAwait(false);
+        return await RunElevatedAsync("sc.exe", $"delete {FirewallServiceInstaller.ServiceName}", cancellationToken).ConfigureAwait(false);
+    }
+
     private static bool IsReparsePoint(string path)
     {
         if (!File.Exists(path)) return false;
         try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
-        catch { return true; }
+        catch (Exception ex)
+        {
+            AppLoggerService.Instance.Debug("Hosts", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Reparse check failed for '{path}': {ex.Message}"));
+            return true;
+        }
     }
 
-    private static async Task<int> RunElevatedAsync(string fileName, string args)
+    private static async Task<int> RunElevatedAsync(string fileName, string args, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         bool isAdmin = SystemProxyHelper.IsAdministrator();
         var psi = new ProcessStartInfo(fileName, args)
         {
@@ -161,7 +174,7 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
         };
         using Process? proc = Process.Start(psi);
         if (proc == null) return -1;
-        await proc.WaitForExitAsync().ConfigureAwait(false);
+        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         return proc.ExitCode;
     }
 }

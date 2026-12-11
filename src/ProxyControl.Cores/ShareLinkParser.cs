@@ -717,8 +717,9 @@ public static class ShareLinkParser
             if (mod > 0) s = s.PadRight(s.Length + (4 - mod), '=');
             return Encoding.UTF8.GetString(Convert.FromBase64String(s));
         }
-        catch
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
         {
+            System.Diagnostics.Trace.WriteLine($"[ShareLinkParser] Base64 decode failed: {ex.Message}");
             return null;
         }
     }

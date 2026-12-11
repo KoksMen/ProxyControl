@@ -61,8 +61,8 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
     public SubscriptionsViewModel(INetworkCoordinator coordinator)
     {
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
-        AddSubscriptionCommand = new SubAsyncCommand(() => AddSubscriptionAsync(), () => !IsBusy);
-        RefreshAllCommand = new SubAsyncCommand(() => RefreshAllAsync(), () => !IsBusy);
+        AddSubscriptionCommand = new SubAsyncCommand(() => AddSubscriptionAsync(), () => !IsBusy, HandleCommandError);
+        RefreshAllCommand = new SubAsyncCommand(() => RefreshAllAsync(), () => !IsBusy, HandleCommandError);
         RefreshSubscriptionCommand = new SubParamCommand<SubscriptionGroupItem>(item =>
         {
             if (item != null) _ = RefreshSubscriptionAsync(item);
@@ -113,9 +113,9 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
     public ICommand RefreshSubscriptionCommand { get; }
     public ICommand RemoveSubscriptionCommand { get; }
 
-    public async Task ReloadAsync()
+    public async Task ReloadAsync(CancellationToken cancellationToken = default)
     {
-        PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync();
+        PolicyStateEnvelopeDto state = await _coordinator.GetPolicyStateAsync(cancellationToken);
         ApplyState(state);
     }
 
@@ -134,12 +134,12 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             var group = new SubscriptionGroupItem
             {
                 SubscriptionId = sub.SubscriptionId,
-                Name = string.IsNullOrWhiteSpace(sub.Name) ? "Subscription" : sub.Name,
+                Name = string.IsNullOrWhiteSpace(sub.Name) ? Loc("Sub_DefaultName", "Subscription") : sub.Name,
                 Url = sub.Url,
                 MaskedUrl = SecretSanitizer.MaskSubscriptionUrl(sub.Url),
                 LastUpdatedText = sub.LastSuccessfulUpdateUtc.HasValue
-                    ? $"Updated {sub.LastSuccessfulUpdateUtc.Value.ToLocalTime():HH:mm}"
-                    : "Not yet updated",
+                    ? LocFormat("Sub_LastUpdatedFormat", "Updated {0}", sub.LastSuccessfulUpdateUtc.Value.ToLocalTime().ToString("HH:mm"))
+                    : Loc("Sub_NotYetUpdated", "Not yet updated"),
                 LastError = string.IsNullOrWhiteSpace(sub.LastError) ? null : SecretSanitizer.Sanitize(sub.LastError, sources.Select(s => s.Url))
             };
 
@@ -181,7 +181,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         return true;
     }
 
-    public async Task<bool> AddSubscriptionAsync()
+    public async Task<bool> AddSubscriptionAsync(CancellationToken cancellationToken = default)
     {
         string rawUrl = (SubscriptionUrlInput ?? string.Empty).Trim();
         if (!TryValidateSubscriptionUrl(rawUrl, out Uri? uri, out string? validationError) || uri == null)
@@ -199,7 +199,8 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         try
         {
             CoordinatorActionResultDto res = await _coordinator.AddAndFetchSubscriptionUrlAsync(
-                new AddSubscriptionUrlRequestDto { Name = requestedName, Url = rawUrl });
+                new AddSubscriptionUrlRequestDto { Name = requestedName, Url = rawUrl },
+                cancellationToken: cancellationToken);
 
             if (!res.Success)
             {
@@ -234,7 +235,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task<bool> RefreshSubscriptionAsync(SubscriptionGroupItem item)
+    public async Task<bool> RefreshSubscriptionAsync(SubscriptionGroupItem item, CancellationToken cancellationToken = default)
     {
         if (item == null || IsBusy) return false;
         IsBusy = true;
@@ -247,7 +248,8 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         try
         {
             CoordinatorActionResultDto res = await _coordinator.AddAndFetchSubscriptionUrlAsync(
-                new AddSubscriptionUrlRequestDto { Name = item.Name, Url = item.Url });
+                new AddSubscriptionUrlRequestDto { Name = item.Name, Url = item.Url },
+                cancellationToken: cancellationToken);
 
             if (!res.Success)
             {
@@ -281,11 +283,11 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task RefreshAllAsync()
+    public async Task RefreshAllAsync(CancellationToken cancellationToken = default)
     {
         if (IsBusy) return;
         IsBusy = true;
-        StatusMessage = "Refreshing all subscriptions...";
+        StatusMessage = Loc("Sub_RefreshingAll", "Refreshing all subscriptions...");
         string[] knownUrls = Subscriptions.Select(s => s.Url).ToArray();
         var previousProfileIds = Subscriptions
             .SelectMany(s => s.Servers.Select(srv => srv.ProfileId))
@@ -294,7 +296,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         string? previousDefaultProxyId = await GetCurrentDefaultProxyProfileIdAsync().ConfigureAwait(false);
         try
         {
-            CoordinatorActionResultDto res = await _coordinator.RefreshAllSubscriptionsAsync();
+            CoordinatorActionResultDto res = await _coordinator.RefreshAllSubscriptionsAsync(cancellationToken: cancellationToken);
             if (res.State != null)
             {
                 ApplyState(res.State);
@@ -305,8 +307,12 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             }
 
             StatusMessage = res.Success
-                ? "All subscriptions refreshed."
+                ? Loc("Sub_AllRefreshed", "All subscriptions refreshed.")
                 : SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_RefreshAllFailed", "Some subscriptions failed to refresh."), knownUrls.Concat(Subscriptions.Select(s => s.Url)));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("Subscriptions", "RefreshAllSubscriptions cancelled.");
         }
         catch (Exception ex)
         {
@@ -318,13 +324,20 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task RemoveSubscriptionAsync(SubscriptionGroupItem item)
+    private void HandleCommandError(Exception ex)
+    {
+        string safeMessage = SecretSanitizer.Sanitize(ex.Message, Subscriptions.Select(s => s.Url));
+        ProxyControl.Services.AppLoggerService.Instance.Error("Subscriptions", $"Subscription command failed: {safeMessage}");
+        StatusMessage = safeMessage;
+    }
+
+    public async Task RemoveSubscriptionAsync(SubscriptionGroupItem item, CancellationToken cancellationToken = default)
     {
         if (item == null || IsBusy) return;
         IsBusy = true;
         try
         {
-            PolicyStateEnvelopeDto current = await _coordinator.GetPolicyStateAsync();
+            PolicyStateEnvelopeDto current = await _coordinator.GetPolicyStateAsync(cancellationToken);
             if (string.IsNullOrWhiteSpace(current.DraftPolicyJson)) return;
 
             PolicyDocument? draft = JsonSerializer.Deserialize<PolicyDocument>(current.DraftPolicyJson, JsonOpts);
@@ -352,7 +365,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                     LocFormat("Sub_ConflictUnpinnedFormat", "Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.", Math.Max(1, affectedCount)));
             }
 
-            await SaveAndApplyDraftAsync(updated);
+            await SaveAndApplyDraftAsync(updated, cancellationToken);
             if (removedProfileIds.Count > 0 && ProfilesRemovedAsync != null)
             {
                 await ProfilesRemovedAsync.Invoke(removedProfileIds);
@@ -598,17 +611,35 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
     {
         private readonly Func<Task> _execute;
         private readonly Func<bool> _canExecute;
+        private readonly Action<Exception>? _onError;
 
-        public SubAsyncCommand(Func<Task> execute, Func<bool> canExecute)
+        public SubAsyncCommand(Func<Task> execute, Func<bool> canExecute, Action<Exception>? onError = null)
         {
             _execute = execute;
             _canExecute = canExecute;
+            _onError = onError;
         }
 
         public event EventHandler? CanExecuteChanged;
         public bool CanExecute(object? parameter) => _canExecute();
-        public async void Execute(object? parameter) => await _execute();
+        public void Execute(object? parameter) => _ = ExecuteSafeAsync();
         public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+
+        private async Task ExecuteSafeAsync()
+        {
+            try
+            {
+                await _execute();
+            }
+            catch (OperationCanceledException)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Debug("Subscriptions", "Subscription async command cancelled.");
+            }
+            catch (Exception ex)
+            {
+                _onError?.Invoke(ex);
+            }
+        }
     }
 
     private sealed class SubParamCommand<T> : ICommand

@@ -170,7 +170,8 @@ namespace ProxyControl
         {
             if (_mutex != null)
             {
-                try { _mutex.ReleaseMutex(); } catch { }
+                try { _mutex.ReleaseMutex(); }
+                catch (Exception ex) { ProxyControl.Services.AppLoggerService.Instance.Debug("App", $"Mutex release skipped: {ex.Message}"); }
                 _mutex.Dispose();
             }
             // --- TUN Cleanup ---

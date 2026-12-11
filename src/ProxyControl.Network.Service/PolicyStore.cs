@@ -121,8 +121,9 @@ public sealed class PolicyStore
             if (string.IsNullOrWhiteSpace(text)) return null;
             return JsonSerializer.Deserialize<PolicyDocument>(text, JsonOptions);
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Trace.WriteLine($"[PolicyStore] Failed reading policy '{path}': {ex.Message}");
             return null;
         }
     }

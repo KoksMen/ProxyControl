@@ -78,4 +78,52 @@ public class LocalizationParityTests
             Assert.True(ru.ContainsKey(key), $"Key '{key}' referenced by RulesNextView is missing in Strings.ru.resx");
         }
     }
+
+    [Theory]
+    [InlineData("MainWindow.xaml")]
+    [InlineData("Views\\FirewallMonitorView.xaml")]
+    [InlineData("Views\\RulesNextView.xaml")]
+    [InlineData("Views\\StatusToast.xaml")]
+    [InlineData("Views\\UpdateToast.xaml")]
+    public void ViewDynamicResourceKeys_ExistInLocalResourcesOrBothLocalizationResxFiles(string relativeViewPath)
+    {
+        var root = FindRepoRoot();
+        var en = LoadResx(Path.Combine(root, "ProxyControl", "Resources", "Strings.resx"));
+        var ru = LoadResx(Path.Combine(root, "ProxyControl", "Resources", "Strings.ru.resx"));
+
+        var localKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string resSource in new[]
+        {
+            Path.Combine(root, "ProxyControl", "App.xaml"),
+            Path.Combine(root, "ProxyControl", "Themes", "DarkTheme.xaml"),
+            Path.Combine(root, "ProxyControl", "MainWindow.xaml"),
+            Path.Combine(root, "ProxyControl", relativeViewPath)
+        })
+        {
+            if (!File.Exists(resSource)) continue;
+            string xml = File.ReadAllText(resSource);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(xml, @"x:Key=""([A-Za-z0-9_]+)"""))
+            {
+                localKeys.Add(m.Groups[1].Value);
+            }
+        }
+
+        string viewXaml = File.ReadAllText(Path.Combine(root, "ProxyControl", relativeViewPath));
+        var refs = System.Text.RegularExpressions.Regex.Matches(viewXaml, @"\{DynamicResource\s+([A-Za-z0-9_]+)\}")
+            .Select(m => m.Groups[1].Value)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var missingEn = new List<string>();
+        var missingRu = new List<string>();
+        foreach (string key in refs)
+        {
+            if (localKeys.Contains(key)) continue;
+            if (!en.ContainsKey(key)) missingEn.Add(key);
+            if (!ru.ContainsKey(key)) missingRu.Add(key);
+        }
+
+        Assert.True(missingEn.Count == 0, $"{relativeViewPath} keys missing in Strings.resx: {string.Join(", ", missingEn)}");
+        Assert.True(missingRu.Count == 0, $"{relativeViewPath} keys missing in Strings.ru.resx: {string.Join(", ", missingRu)}");
+    }
 }

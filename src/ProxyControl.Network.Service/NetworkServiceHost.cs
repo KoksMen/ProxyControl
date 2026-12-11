@@ -88,7 +88,7 @@ public sealed class NetworkServiceHost : IDisposable
         await _ipcServer.StopAsync().ConfigureAwait(false);
     }
 
-    private async Task ForwardBlockedEventSafeAsync(BlockedConnectionEventDto ev)
+    private async Task ForwardBlockedEventSafeAsync(BlockedConnectionEventDto ev, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -96,10 +96,16 @@ public sealed class NetworkServiceHost : IDisposable
                 IpcCommands.FirewallRecordBlockedEvent,
                 ev,
                 connectTimeout: TimeSpan.FromSeconds(1),
-                requestTimeout: TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                requestTimeout: TimeSpan.FromSeconds(2),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            _diagnostics.Record("Debug", ComponentName, "firewall-forward", "Blocked event forward cancelled.");
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Record("Warning", ComponentName, "firewall-forward", SecretSanitizer.Sanitize($"Blocked event forward skipped: {ex.Message}"));
         }
     }
 

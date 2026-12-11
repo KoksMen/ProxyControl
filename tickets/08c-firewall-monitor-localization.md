@@ -1,5 +1,6 @@
 # Тикет 08c: Полная RU/EN-локализация `FirewallMonitorView` и статусов
 
+- **Статус:** `done` *(закрыт в рамках тикета [13f](13f-l10n-async-hygiene-feed-perf-docs-sync.md))*
 - **Спецификация:** [spec-firewall-v1.md](../docs/spec-firewall-v1.md)
 - **Зависимости:** нет.
 
@@ -7,5 +8,5 @@
 Все элементы интерфейса монитора соединений и блокировок (вкладка, баннер, фильтры, контекстное меню, статусы) корректно переключаются между русским и английским языками.
 
 ## Критерии приёмки
-- В `FirewallMonitorView.xaml` и `FirewallMonitorViewModel.cs` отсутствуют захардкоженные пользовательские строки.
-- Все ключи добавлены в `Resources/Strings.resx` и `Resources/Strings.ru.resx`, переключение `RU` ↔ `EN` работает без смешанных надписей.
+- [x] В `FirewallMonitorView.xaml` и `FirewallMonitorViewModel.cs` отсутствуют захардкоженные пользовательские строки.
+- [x] Все ключи добавлены в `Resources/Strings.resx` и `Resources/Strings.ru.resx`, переключение `RU` ↔ `EN` работает без смешанных надписей.

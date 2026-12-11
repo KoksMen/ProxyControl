@@ -195,8 +195,9 @@ namespace ProxyControl
                     Left = Math.Max(workArea.Left, workArea.Left + (workArea.Width - Width) / 2);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ProxyControl.Services.AppLoggerService.Instance.Debug("UI", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Window bounds restore fallback: {ex.Message}"));
                 var workArea = SystemParameters.WorkArea;
                 if (Height > workArea.Height) Height = Math.Max(MinHeight, workArea.Height * 0.95);
                 if (Width > workArea.Width) Width = Math.Max(MinWidth, workArea.Width * 0.95);

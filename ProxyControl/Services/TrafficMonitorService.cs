@@ -657,18 +657,20 @@ namespace ProxyControl.Services
                         var destFile = Path.Combine(newDir, Path.GetFileName(file));
                         if (!File.Exists(destFile))
                         {
-                            try { File.Move(file, destFile); } catch { }
+                            try { File.Move(file, destFile); }
+                            catch (Exception moveEx) { AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Legacy traffic move skipped: {moveEx.Message}")); }
                         }
                     }
                     if (Directory.GetFiles(oldDir).Length == 0 && Directory.GetDirectories(oldDir).Length == 0)
                     {
-                        try { Directory.Delete(oldDir); } catch { }
+                        try { Directory.Delete(oldDir); }
+                        catch (Exception delEx) { AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Legacy traffic dir cleanup skipped: {delEx.Message}")); }
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore migration errors (e.g. read-only legacy directory)
+                AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Legacy traffic migration skipped: {ex.Message}"));
             }
         }
 
@@ -703,7 +705,10 @@ namespace ProxyControl.Services
                                 File.Delete(file);
                             }
                         }
-                        catch { }
+                        catch (Exception fileEx)
+                        {
+                            AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Old JSONL cleanup skipped '{file}': {fileEx.Message}"));
+                        }
                     }
                 }
             }
@@ -739,7 +744,10 @@ namespace ProxyControl.Services
                                 var item = JsonSerializer.Deserialize<ConnectionHistoryItem>(line);
                                 if (item != null) items.Add(item);
                             }
-                            catch { }
+                            catch (Exception lineEx)
+                            {
+                                AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Corrupt legacy traffic JSONL line skipped: {lineEx.Message}"));
+                            }
                         }
 
                         if (items.Count > 0)
@@ -786,11 +794,12 @@ namespace ProxyControl.Services
                             tx.Commit();
                         }
 
-                        try { File.Delete(file); } catch { }
+                        try { File.Delete(file); }
+                        catch (Exception delEx) { AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Migrated JSONL delete skipped '{file}': {delEx.Message}")); }
                     }
                     catch (Exception ex)
                     {
-                        AppLoggerService.Instance.Warning("TrafficMonitor", $"Migration of {file} failed: {ex.Message}");
+                        AppLoggerService.Instance.Warning("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Migration of {file} failed: {ex.Message}"));
                     }
                 }
 

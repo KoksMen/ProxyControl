@@ -205,7 +205,8 @@ namespace ProxyControl.Services
 
                 if (!process.WaitForExit(5000))
                 {
-                    try { process.Kill(); } catch { }
+                    try { process.Kill(); }
+                    catch (Exception killEx) { AppLoggerService.Instance.Debug("DoH", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DoH powershell process kill skipped: {killEx.Message}")); }
                     return new DohLookupResult(false, string.Empty, "Windows DoH lookup timed out.", DateTime.UtcNow);
                 }
 
@@ -320,8 +321,9 @@ namespace ProxyControl.Services
                     return true;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLoggerService.Instance.Debug("DoH", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Windows DoH DNS resolution fallback for '{normalized}': {ex.Message}"));
             }
 
             error = "DNS host could not be resolved to an IPv4 DNS server address.";
@@ -446,8 +448,9 @@ namespace ProxyControl.Services
                     return new DohLookupResult(true, normalizedEndpoint, string.Empty, DateTime.UtcNow);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLoggerService.Instance.Debug("DoH", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DDR DoH probe skipped for '{serverAddress}': {ex.Message}"));
             }
 
             return new DohLookupResult(false, string.Empty, "DDR lookup did not return a DoH endpoint.", DateTime.UtcNow);

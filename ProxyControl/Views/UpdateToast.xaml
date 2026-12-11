@@ -103,12 +103,12 @@
                     FontSize="14"
                     FontWeight="Bold"
                     Foreground="White"
-                    Text="Update Available" />
+                    Text="{DynamicResource Update_ToastAvailableTitle}" />
                 <TextBlock
                     Margin="0,2,0,0"
                     FontSize="12"
                     Foreground="#A1A1AA"
-                    Text="{Binding LatestVersion, StringFormat='Version {0} is ready'}" />
+                    Text="{Binding UpdateToastVersionText}" />
             </StackPanel>
 
             <!--  Actions  -->
@@ -119,7 +119,7 @@
                 <Button
                     Margin="0,0,8,0"
                     Click="OnUpdateClick"
-                    Content="Update"
+                    Content="{DynamicResource Update_ToastUpdateButton}"
                     Style="{StaticResource ToastBtn}" />
                 <Button
                     Width="24"

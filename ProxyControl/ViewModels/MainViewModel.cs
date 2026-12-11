@@ -43,6 +43,7 @@ namespace ProxyControl.ViewModels
         private readonly TunService _tunService;
         private readonly SettingsService _settingsService;
         private readonly ILifecycleSystemOperations _lifecycleOps;
+        private readonly IProcessCatalogService _processCatalog;
         private readonly GithubUpdateService _updateService;
         private readonly TrafficMonitorService _trafficMonitorService;
         private readonly SiteIconCacheService _siteIconCacheService;
@@ -55,7 +56,7 @@ namespace ProxyControl.ViewModels
         private CancellationTokenSource? _saveDebounceCts;
         private CancellationTokenSource? _dohStatusRefreshCts;
         private bool _suppressSave = false;
-        private string _dohSaveStatus = "Saved";
+        private string _dohSaveStatus = GetLocalizedString("MainVm_DohSaved", "Saved");
         private string _dohTransportStatus = string.Empty;
         private string _primaryDnsStatus = "Unknown";
         private string _primaryDnsStatusDetails = "Not checked";
@@ -185,7 +186,9 @@ namespace ProxyControl.ViewModels
                 if (RoutingMode == value) return;
                 if (UsesTun(value) && !CanEnableTunMode)
                 {
-                    ShowMessage("TUN requires a proxy", "Add and enable at least one proxy before selecting TUN or Mixed mode.");
+                    ShowMessage(
+                        GetLocalizedString("MainVm_TunRequiresProxyTitle", "TUN requires a proxy"),
+                        GetLocalizedString("MainVm_TunRequiresProxyMsg", "Add and enable at least one proxy before selecting TUN or Mixed mode."));
                     return;
                 }
 
@@ -472,7 +475,7 @@ namespace ProxyControl.ViewModels
         public string LogSearchText
         {
             get => _logSearchText;
-            set { _logSearchText = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _logSearchText = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _logTypeFilter = "All";
@@ -493,35 +496,35 @@ namespace ProxyControl.ViewModels
         public string LogProcessFilter
         {
             get => _logProcessFilter;
-            set { _logProcessFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _logProcessFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _logHostFilter = "";
         public string LogHostFilter
         {
             get => _logHostFilter;
-            set { _logHostFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _logHostFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _logResultTextFilter = "";
         public string LogResultTextFilter
         {
             get => _logResultTextFilter;
-            set { _logResultTextFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _logResultTextFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _logCountryFilter = "";
         public string LogCountryFilter
         {
             get => _logCountryFilter;
-            set { _logCountryFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _logCountryFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _monitorSearchText = "";
         public string MonitorSearchText
         {
             get => _monitorSearchText;
-            set { _monitorSearchText = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _monitorSearchText = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _monitorTypeFilter = "All";
@@ -543,35 +546,49 @@ namespace ProxyControl.ViewModels
         public string MonitorProcessFilter
         {
             get => _monitorProcessFilter;
-            set { _monitorProcessFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _monitorProcessFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         public string MonitorHostFilter
         {
             get => _monitorHostFilter;
-            set { _monitorHostFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _monitorHostFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _monitorStatusFilter = "";
         public string MonitorStatusFilter
         {
             get => _monitorStatusFilter;
-            set { _monitorStatusFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _monitorStatusFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _monitorDetailsFilter = "";
         public string MonitorDetailsFilter
         {
             get => _monitorDetailsFilter;
-            set { _monitorDetailsFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _monitorDetailsFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
 
         private string _monitorCountryFilter = "";
         public string MonitorCountryFilter
         {
             get => _monitorCountryFilter;
-            set { _monitorCountryFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+            set { _monitorCountryFilter = value; OnPropertyChanged(); ScheduleConnectionLogFilterRefresh(); }
         }
+
+        private ConnectionLog? _selectedLog;
+        public ConnectionLog? SelectedLog
+        {
+            get => _selectedLog;
+            set { _selectedLog = value; OnPropertyChanged(); }
+        }
+
+        private CancellationTokenSource? _logFilterDebounceCts;
+        private long _queuedConnectionIconCount;
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ConnectionLog, object> _queuedConnectionIconLogs = new();
+        internal int LogFilterDebounceDelayMs { get; set; } = 250;
+        internal int ConnectionLogFilterRefreshCount { get; private set; }
+        internal long QueuedConnectionIconCount => Interlocked.Read(ref _queuedConnectionIconCount);
 
         public ObservableCollection<RulePreset> Presets { get; set; } = new ObservableCollection<RulePreset>();
         private RulePreset? _selectedPreset;
@@ -1024,7 +1041,10 @@ namespace ProxyControl.ViewModels
 
         public string HeaderDownloadSpeedText => $"⬇️ {TrafficMonitorService.FormatSpeed(_trafficMonitorService.TotalCurrentDownloadSpeed)}";
         public string HeaderUploadSpeedText => $"⬆️ {TrafficMonitorService.FormatSpeed(_trafficMonitorService.TotalCurrentUploadSpeed)}";
-        public string HeaderActiveConnectionsText => $"⚡ {_trafficMonitorService.TotalActiveConnections} conn";
+        public string HeaderActiveConnectionsText => string.Format(
+            System.Globalization.CultureInfo.CurrentUICulture,
+            GetLocalizedString("MainVm_ActiveConnectionsFormat", "⚡ {0} conn"),
+            _trafficMonitorService.TotalActiveConnections);
 
         // Group/App Management Commands
         public ICommand EditGroupCommand { get; }
@@ -1248,7 +1268,7 @@ namespace ProxyControl.ViewModels
         private TrafficPeriodMode _selectedPeriodMode = TrafficPeriodMode.LiveSession;
         private CancellationTokenSource? _monitorPeriodCts;
         private bool _isMonitorPeriodLoading;
-        private string _monitorPeriodStatus = "Live traffic";
+        private string _monitorPeriodStatus = GetLocalizedString("MainVm_MonitorLiveTraffic", "Live traffic");
 
         public TrafficPeriodMode SelectedPeriodMode
         {
@@ -1372,7 +1392,9 @@ namespace ProxyControl.ViewModels
         public ICollectionView LogsView { get; private set; }
         public ICollectionView MonitorConnectionsView { get; private set; }
 
-        public string ToggleProxyMenuText => IsProxyRunning ? "Turn Proxy OFF" : "Turn Proxy ON";
+        public string ToggleProxyMenuText => IsProxyRunning
+            ? GetLocalizedString("Tray_TurnProxyOff", "Turn Proxy OFF")
+            : GetLocalizedString("Tray_TurnProxyOn", "Turn Proxy ON");
         public string AppVersion => "v" + Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
 
         private bool _isUpdateModalVisible;
@@ -1389,7 +1411,7 @@ namespace ProxyControl.ViewModels
             set { _updateProgress = value; OnPropertyChanged(); }
         }
 
-        private string _updateStatusText = "Initializing...";
+        private string _updateStatusText = GetLocalizedString("MainVm_UpdateInitializing", "Initializing...");
         public string UpdateStatusText
         {
             get => _updateStatusText;
@@ -1634,14 +1656,18 @@ namespace ProxyControl.ViewModels
         private string? _modalTitle;
         public string ModalTitle
         {
-            get => _modalTitle ?? (IsEditMode ? "✏️ Edit Rule" : "✨ New Rule");
+            get => _modalTitle ?? (IsEditMode
+                ? GetLocalizedString("Rules_CtxEditRule", "✏️ Edit Rule")
+                : GetLocalizedString("Modal_NewRuleTitle", "✨ New Rule"));
             set { _modalTitle = value; OnPropertyChanged(); }
         }
 
         private string? _modalSubtitle;
         public string ModalSubtitle
         {
-            get => _modalSubtitle ?? (IsEditMode ? "Modify an existing traffic rule" : "Create a routing rule for an application");
+            get => _modalSubtitle ?? (IsEditMode
+                ? GetLocalizedString("Modal_EditRuleSubtitle", "Modify an existing traffic rule")
+                : GetLocalizedString("Modal_NewRuleSubtitle", "Create a routing rule for an application"));
             set { _modalSubtitle = value; OnPropertyChanged(); }
         }
 
@@ -1659,7 +1685,7 @@ namespace ProxyControl.ViewModels
             set { _isProxyModalVisible = value; OnPropertyChanged(); }
         }
 
-        private string _proxyModalTitle = "Add Proxy";
+        private string _proxyModalTitle = GetLocalizedString("MainVm_AddProxyTitle", "Add Proxy");
         public string ProxyModalTitle
         {
             get => _proxyModalTitle;
@@ -2507,15 +2533,18 @@ namespace ProxyControl.ViewModels
             INetworkCoordinator? coordinator,
             SettingsService? settingsService,
             ILifecycleSystemOperations? lifecycleOps,
-            bool skipStartupSideEffects)
+            bool skipStartupSideEffects,
+            IProcessCatalogService? processCatalog = null)
         {
             _skipStartupSideEffects = skipStartupSideEffects;
             _networkCoordinator = coordinator ?? NetworkCoordinatorFactory.CreateInProcess();
             _lifecycleOps = lifecycleOps ?? new DefaultLifecycleSystemOperations();
+            _processCatalog = processCatalog ?? new DefaultProcessCatalogService();
             SubscriptionsVm = new SubscriptionsViewModel(_networkCoordinator);
             SubscriptionsVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
             SubscriptionsVm.ProfilesRemovedAsync += ids => ReconcileRemovedOrUnpinnedProfilesInUiAsync(ids, resyncSubscriptions: true);
             RulesNextVm = new RulesNextViewModel(_networkCoordinator, RefreshProxyAndDnsFastRuleIndexes);
+            App.LocalizationReloaded += OnLocalizationReloaded;
             FirewallMonitorVm = new FirewallMonitorViewModel(
                 new CoordinatorFirewallMonitorRuleApplier(
                     _networkCoordinator,
@@ -3040,13 +3069,18 @@ namespace ProxyControl.ViewModels
                 await _trafficMonitorService.LoadHistoryAsync(start, end, timeStart, timeEnd, token);
                 token.ThrowIfCancellationRequested();
                 foreach (var connection in _trafficMonitorService.DisplayedProcessList.SelectMany(p => p.Connections))
-                    QueueConnectionSiteIcon(connection);
+                {
+                    if (!FeedProcessFilterHelper.MatchesHiddenProcess(_hiddenProcessSet, connection.ProcessName, connection.ProcessPath))
+                    {
+                        QueueConnectionSiteIcon(connection);
+                    }
+                }
                 MonitorPeriodStatus = SelectedPeriodMode switch
                 {
-                    TrafficPeriodMode.Today => "Today's history",
-                    TrafficPeriodMode.Yesterday => "Yesterday's history",
+                    TrafficPeriodMode.Today => GetLocalizedString("MainVm_MonitorTodayHistory", "Today's history"),
+                    TrafficPeriodMode.Yesterday => GetLocalizedString("MainVm_MonitorYesterdayHistory", "Yesterday's history"),
                     TrafficPeriodMode.CustomRange => $"{start:dd.MM.yyyy} – {end:dd.MM.yyyy}",
-                    _ => "Connection history"
+                    _ => GetLocalizedString("MainVm_MonitorConnectionHistory", "Connection history")
                 };
             }
             catch (OperationCanceledException)
@@ -3055,7 +3089,7 @@ namespace ProxyControl.ViewModels
             }
             catch (Exception ex)
             {
-                MonitorPeriodStatus = "History loading failed";
+                MonitorPeriodStatus = GetLocalizedString("MainVm_MonitorHistoryFailed", "History loading failed");
                 AppLoggerService.Instance.Error("Monitor", $"Period filter failed: {ex.Message}");
             }
             finally
@@ -3242,8 +3276,8 @@ namespace ProxyControl.ViewModels
                    },
                    () =>
                    {
-                       UpdateStatusText = "Update complete!";
-                       UpdateDetailText = "Restarting...";
+                       UpdateStatusText = GetLocalizedString("MainVm_UpdateComplete", "Update complete!");
+                       UpdateDetailText = GetLocalizedString("MainVm_UpdateRestarting", "Restarting...");
                        UpdateProgress = 100;
                    });
         }
@@ -3428,7 +3462,7 @@ namespace ProxyControl.ViewModels
             OnPropertyChanged(nameof(CanChangeProxyModalKind));
             if (item == null)
             {
-                ProxyModalTitle = "Add Proxy"; ProxyModalIp = ""; ProxyModalPort = 8080;
+                ProxyModalTitle = GetLocalizedString("MainVm_AddProxyTitle", "Add Proxy"); ProxyModalIp = ""; ProxyModalPort = 8080;
                 ProxyModalName = "";
                 ProxyModalSubscriptionUrl = "";
                 ProxyModalUser = ""; ProxyModalPass = ""; ProxyModalUseTls = false; ProxyModalUseSsl = false;
@@ -3436,14 +3470,14 @@ namespace ProxyControl.ViewModels
             }
             else if (item.IsSubscription)
             {
-                ProxyModalTitle = "Edit Subscription";
+                ProxyModalTitle = GetLocalizedString("MainVm_EditSubscriptionTitle", "Edit Subscription");
                 ProxyModalName = item.Name;
                 ProxyModalSubscriptionUrl = item.SubscriptionUrl ?? "";
                 SelectedProxyModalKind = "Подписка";
             }
             else
             {
-                ProxyModalTitle = "Edit Proxy"; ProxyModalIp = item.IpAddress; ProxyModalPort = item.Port;
+                ProxyModalTitle = GetLocalizedString("MainVm_EditProxyTitle", "Edit Proxy"); ProxyModalIp = item.IpAddress; ProxyModalPort = item.Port;
                 ProxyModalName = item.Name;
                 ProxyModalUser = item.Username; ProxyModalPass = item.Password; ProxyModalUseTls = item.UseTls; ProxyModalUseSsl = item.UseSsl;
                 SelectedProxyModalKind = item.Type == ProxyType.Socks5 ? "SOCKS5" : "HTTP";
@@ -4291,45 +4325,13 @@ namespace ProxyControl.ViewModels
                    process.FilePath.Contains(search, StringComparison.OrdinalIgnoreCase);
         }
 
-        private async Task RefreshActiveProcessesAsync(CancellationToken cancellationToken = default)
+        internal async Task RefreshActiveProcessesAsync(CancellationToken cancellationToken = default)
         {
             try
             {
-                var processes = await Task.Run(() =>
-                {
-                    var result = new Dictionary<string, ActiveProcessInfo>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var process in Process.GetProcesses())
-                    {
-                        try
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            string name = process.ProcessName + ".exe";
-                            string path = "";
-                            try
-                            {
-                                path = process.MainModule?.FileName ?? "";
-                            }
-                            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or UnauthorizedAccessException)
-                            {
-                                // Protected/exited processes may deny MainModule access; keep process name entry.
-                            }
-                            string key = name + "|" + path;
-                            if (!result.ContainsKey(key))
-                            {
-                                result[key] = new ActiveProcessInfo { ProcessName = name, FilePath = path };
-                            }
-                        }
-                        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-                        {
-                            // Process exited during enumeration; skip it.
-                        }
-                        finally { process.Dispose(); }
-                    }
-                    return result.Values
-                        .OrderBy(p => p.ProcessName, StringComparer.OrdinalIgnoreCase)
-                        .ThenBy(p => p.FilePath, StringComparer.OrdinalIgnoreCase)
-                        .ToList();
-                }, cancellationToken);
+                IReadOnlyList<ActiveProcessInfo> processes = await _processCatalog
+                    .GetActiveProcessesAsync(cancellationToken)
+                    .ConfigureAwait(false);
 
                 await RunOnUiThreadAsync(() =>
                 {
@@ -4415,7 +4417,9 @@ namespace ProxyControl.ViewModels
             set { _isCheckingAllProxies = value; OnPropertyChanged(); OnPropertyChanged(nameof(PingAllButtonText)); }
         }
 
-        public string PingAllButtonText => _isCheckingAllProxies ? "Checking..." : "Ping All";
+        public string PingAllButtonText => _isCheckingAllProxies
+            ? GetLocalizedString("Proxies_CheckingButton", "Checking...")
+            : GetLocalizedString("Proxies_PingAllAction", "Ping All");
 
         private List<ProxyItem> GetCheckableProxies(IReadOnlyList<ProxyItem>? explicitProxies = null)
         {
@@ -4441,7 +4445,9 @@ namespace ProxyControl.ViewModels
             var proxyList = GetCheckableProxies(proxies);
             if (proxyList.Count == 0)
             {
-                ShowMessage("Ping All", "No proxies found in the list. Please add proxies first.");
+                ShowMessage(
+                    GetLocalizedString("Proxies_PingAllAction", "Ping All"),
+                    GetLocalizedString("Proxies_NoProxiesFound", "No proxies found in the list. Please add proxies first."));
                 return;
             }
 
@@ -4617,8 +4623,32 @@ namespace ProxyControl.ViewModels
             };
         }
 
+        private void ScheduleConnectionLogFilterRefresh()
+        {
+            int delayMs = LogFilterDebounceDelayMs;
+            if (delayMs <= 0)
+            {
+                RefreshConnectionLogFilters();
+                return;
+            }
+
+            _logFilterDebounceCts?.Cancel();
+            _logFilterDebounceCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _logFilterDebounceCts = cts;
+            CancellationToken token = cts.Token;
+
+            _ = Task.Delay(delayMs, token).ContinueWith(t =>
+            {
+                if (t.IsCanceled || token.IsCancellationRequested) return;
+                RunOnUiThreadIfAvailable(RefreshConnectionLogFilters);
+            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
         private void RefreshConnectionLogFilters()
         {
+            _logFilterDebounceCts?.Cancel();
+            ConnectionLogFilterRefreshCount++;
             LogsView?.Refresh();
             MonitorConnectionsView?.Refresh();
         }
@@ -4862,22 +4892,25 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private async Task ManageFirewallServiceAsync(bool register)
+        internal async Task ManageFirewallServiceAsync(bool register, CancellationToken cancellationToken = default)
         {
             if (register)
             {
-                await EnableFirewallServiceFromUiAsync().ConfigureAwait(false);
+                await EnableFirewallServiceFromUiAsync(cancellationToken).ConfigureAwait(false);
                 return;
             }
 
             try
             {
-                await RunScAsync($"stop {FirewallServiceInstaller.ServiceName}").ConfigureAwait(false);
-                var exitCode = await RunScAsync($"delete {FirewallServiceInstaller.ServiceName}").ConfigureAwait(false);
+                int exitCode = await _lifecycleOps.UnregisterFirewallServiceAsync(cancellationToken).ConfigureAwait(false);
                 var removedStatus = exitCode == 0
                     ? GetLocalizedString("Loc_Cleanup_RemovedStatus", "Removed")
                     : $"Exit code {exitCode}";
                 await RunOnUiThreadAsync(() => FirewallServiceStatusText = removedStatus).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                AppLoggerService.Instance.Debug("Firewall", "Service removal cancelled.");
             }
             catch (Exception ex)
             {
@@ -5125,22 +5158,6 @@ namespace ProxyControl.ViewModels
                     ? GetLocalizedString("Fw_AdminRequiredStatus", FirewallServiceInstaller.AdminRequiredStatus)
                     : GetLocalizedString("Fw_ServiceOfflineStatus", "Offline (Firewall.Service unavailable)");
             }
-        }
-
-        private static async Task<int> RunScAsync(string args)
-        {
-            var isAdmin = SystemProxyHelper.IsAdministrator();
-            var psi = new ProcessStartInfo("sc.exe", args)
-            {
-                UseShellExecute = !isAdmin,
-                Verb = isAdmin ? "" : "runas",
-                CreateNoWindow = isAdmin,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-            using var proc = Process.Start(psi);
-            if (proc == null) return -1;
-            await proc.WaitForExitAsync().ConfigureAwait(false);
-            return proc.ExitCode;
         }
 
         private void StartHostsStatusPolling()
@@ -5823,7 +5840,6 @@ namespace ProxyControl.ViewModels
         internal void OnLogReceived(ConnectionLog log)
         {
             if (log == null) return;
-            QueueConnectionSiteIcon(log);
             _pendingConnectionLogs.Enqueue(log);
             int count = Interlocked.Increment(ref _pendingConnectionLogCount);
             while (count > MaxPendingConnectionLogs && _pendingConnectionLogs.TryDequeue(out _))
@@ -5999,7 +6015,45 @@ namespace ProxyControl.ViewModels
                 }
             }
 
+            ConnectionLog? previousSelection = _selectedLog;
             batchLogs.ReplaceAll(items);
+
+            if (previousSelection != null)
+            {
+                ConnectionLog? restored = items.FirstOrDefault(l => ReferenceEquals(l, previousSelection))
+                    ?? items.FirstOrDefault(l =>
+                        l.Type == previousSelection.Type &&
+                        string.Equals(l.ProcessName, previousSelection.ProcessName, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(l.Host, previousSelection.Host, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(l.Result, previousSelection.Result, StringComparison.OrdinalIgnoreCase));
+                SelectedLog = restored;
+            }
+
+            EnqueueVisibleConnectionSiteIcons(items);
+        }
+
+        private void EnqueueVisibleConnectionSiteIcons(IEnumerable<ConnectionLog> items)
+        {
+            foreach (ConnectionLog item in items)
+            {
+                if (item.SiteIcon != null || string.IsNullOrWhiteSpace(item.Host))
+                {
+                    continue;
+                }
+
+                if (FeedProcessFilterHelper.MatchesHiddenProcess(_hiddenProcessSet, item.ProcessName, item.ProcessPath))
+                {
+                    continue;
+                }
+
+                if (_queuedConnectionIconLogs.TryGetValue(item, out _))
+                {
+                    continue;
+                }
+
+                _queuedConnectionIconLogs.AddOrUpdate(item, item);
+                QueueConnectionSiteIcon(item);
+            }
         }
 
         private void HideProcessFromFeed(object? parameter)
@@ -6192,8 +6246,14 @@ namespace ProxyControl.ViewModels
             };
         }
 
-        private void OnMonitorConnectionCreated(ConnectionHistoryItem connection) =>
-            QueueConnectionSiteIcon(connection);
+        private void OnMonitorConnectionCreated(ConnectionHistoryItem connection)
+        {
+            if (connection == null) return;
+            if (!FeedProcessFilterHelper.MatchesHiddenProcess(_hiddenProcessSet, connection.ProcessName, connection.ProcessPath))
+            {
+                QueueConnectionSiteIcon(connection);
+            }
+        }
 
         private void OnOverallStatsUpdated()
         {
@@ -6208,6 +6268,7 @@ namespace ProxyControl.ViewModels
         private void QueueConnectionSiteIcon(ConnectionLog log)
         {
             string host = log.Host;
+            Interlocked.Increment(ref _queuedConnectionIconCount);
             _connectionIconQueue.Writer.TryWrite(new ConnectionIconRequest(host, icon =>
             {
                 if (string.Equals(log.Host, host, StringComparison.Ordinal))
@@ -6233,7 +6294,7 @@ namespace ProxyControl.ViewModels
                     _connectionIconQueue.Reader.ReadAllAsync(token).ConfigureAwait(false))
                 {
                     ImageSource? icon = await _siteIconCacheService
-                        .GetFirstIconAsync(new[] { request.Host })
+                        .GetFirstIconAsync(new[] { request.Host }, token)
                         .ConfigureAwait(false);
 
                     if (Application.Current == null || token.IsCancellationRequested)
@@ -6589,12 +6650,12 @@ namespace ProxyControl.ViewModels
         private void MarkDohSettingsChanged()
         {
             if (_suppressSave) return;
-            DohSaveStatus = "Unsaved changes";
+            DohSaveStatus = GetLocalizedString("MainVm_DohUnsaved", "Unsaved changes");
         }
 
         private async Task SaveDohSettingsNowAsync()
         {
-            DohSaveStatus = "Saving DNS...";
+            DohSaveStatus = GetLocalizedString("MainVm_DohSaving", "Saving DNS...");
             if (await _settingsService.SaveDnsAsync(_config))
             {
                 // Apply the new upstreams to the already running DNS service before
@@ -6603,7 +6664,7 @@ namespace ProxyControl.ViewModels
 
                 if (IsDnsProtectionEnabled)
                 {
-                    DohSaveStatus = "Applying...";
+                    DohSaveStatus = GetLocalizedString("MainVm_DohApplying", "Applying...");
                     var validationResult = await Task.Run(() =>
                     {
                         SystemProxyHelper.SetSystemDns(_config);
@@ -6624,11 +6685,11 @@ namespace ProxyControl.ViewModels
                     await Task.Run(SystemProxyHelper.FlushSystemDnsCache);
                 }
 
-                DohSaveStatus = "Saved · DNS cache cleared";
+                DohSaveStatus = GetLocalizedString("MainVm_DohSavedCleared", "Saved · DNS cache cleared");
             }
             else
             {
-                DohSaveStatus = "Save failed";
+                DohSaveStatus = GetLocalizedString("MainVm_DohSaveFailed", "Save failed");
                 ReportSettingsSaveFailure("MainVm_SettingsSaveFailedFormat", "Failed to save settings: {0}", _settingsService.LastSaveError);
             }
         }
@@ -6639,9 +6700,9 @@ namespace ProxyControl.ViewModels
 
             IsDnsCheckInProgress = true;
             PrimaryDnsStatus = "Checking...";
-            PrimaryDnsStatusDetails = "Sending DNS request...";
+            PrimaryDnsStatusDetails = GetLocalizedString("MainVm_DnsSending", "Sending DNS request...");
             FallbackDnsStatus = "Checking...";
-            FallbackDnsStatusDetails = "Sending DNS request...";
+            FallbackDnsStatusDetails = GetLocalizedString("MainVm_DnsSending", "Sending DNS request...");
 
             try
             {
@@ -6883,8 +6944,12 @@ namespace ProxyControl.ViewModels
                 }
 
                 ShowConfirmation(
-                    "Delete Proxy?",
-                    $"Are you sure you want to delete proxy '{SelectedProxy.Name}' ({SelectedProxy.Endpoint})?",
+                    GetLocalizedString("MainVm_DeleteProxyTitle", "Delete Proxy?"),
+                    string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("MainVm_DeleteProxyConfirmFormat", "Are you sure you want to delete proxy '{0}' ({1})?"),
+                        SelectedProxy.Name,
+                        SelectedProxy.Endpoint),
                     () =>
                     {
                         string pid = SelectedProxy.Id;
@@ -6942,7 +7007,12 @@ namespace ProxyControl.ViewModels
             SelectedRule = clone;
             RequestSaveSettings();
             string ruleDesc = clone.TargetHosts.Count > 0 ? string.Join(", ", clone.TargetHosts) : (clone.TargetApps.Count > 0 ? string.Join(", ", clone.TargetApps) : "Rule");
-            ShowMessage("Rule Duplicated", $"Rule for '{ruleDesc}' has been duplicated.");
+            ShowMessage(
+                GetLocalizedString("MainVm_RuleDuplicatedTitle", "Rule Duplicated"),
+                string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_RuleDuplicatedFormat", "Rule for '{0}' has been duplicated."),
+                    ruleDesc));
         }
 
         private void ToggleRuleEnabled(TrafficRule? rule)
@@ -7662,7 +7732,12 @@ namespace ProxyControl.ViewModels
                     }
                     catch (Exception ex)
                     {
-                        ShowMessage("Error", $"Failed to start local proxy service: {ex.Message}");
+                        ShowMessage(
+                            GetLocalizedString("MainVm_ErrorTitle", "Error"),
+                            string.Format(
+                                System.Globalization.CultureInfo.CurrentUICulture,
+                                GetLocalizedString("MainVm_LocalProxyStartErrorFormat", "Failed to start local proxy service: {0}"),
+                                SecretSanitizer.Sanitize(ex.Message)));
                         IsTunMode = false; // Revert
                         return;
                     }
@@ -7725,8 +7800,11 @@ namespace ProxyControl.ViewModels
             if (target == "Group")
             {
                 IsRenameGroupMode = true;
-                ModalTitle = $"Rename Group";
-                ModalSubtitle = $"Enter a new name for '{value}'";
+                ModalTitle = GetLocalizedString("MainVm_RenameGroupTitle", "Rename Group");
+                ModalSubtitle = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_RenameGroupSubtitleFormat", "Enter a new name for '{0}'"),
+                    value);
                 ModalGroupName = value;
                 OnPropertyChanged(nameof(ModalGroupName));
                 OnPropertyChanged(nameof(IsRenameGroupMode));
@@ -7738,8 +7816,12 @@ namespace ProxyControl.ViewModels
             else
             {
                 IsRenameGroupMode = false;
-                ModalTitle = $"Batch Edit {target}: {value}";
-                ModalSubtitle = "Apply changes to all rules in this group/app";
+                ModalTitle = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_BatchEditTitleFormat", "Batch Edit {0}: {1}"),
+                    target,
+                    value);
+                ModalSubtitle = GetLocalizedString("MainVm_BatchEditSubtitle", "Apply changes to all rules in this group/app");
 
                 OnPropertyChanged(nameof(IsRenameGroupMode));
 
@@ -7795,7 +7877,14 @@ namespace ProxyControl.ViewModels
         {
             _batchEditTarget = target;
             _batchEditValue = value;
-            ShowConfirmation("Delete Rules", $"Are you sure you want to delete all rules for {target} '{value}'?", () => ExecuteConfirmAction());
+            ShowConfirmation(
+                GetLocalizedString("MainVm_DeleteRulesTitle", "Delete Rules"),
+                string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_DeleteRulesConfirmFormat", "Are you sure you want to delete all rules for {0} '{1}'?"),
+                    target,
+                    value),
+                () => ExecuteConfirmAction());
         }
 
         private void ExecuteConfirmAction()
@@ -7833,8 +7922,18 @@ namespace ProxyControl.ViewModels
         public string LatestVersion
         {
             get => _latestVersion;
-            set { _latestVersion = value; OnPropertyChanged(); }
+            set
+            {
+                _latestVersion = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(UpdateToastVersionText));
+            }
         }
+
+        public string UpdateToastVersionText => string.Format(
+            System.Globalization.CultureInfo.CurrentUICulture,
+            GetLocalizedString("Update_ToastVersionFormat", "Version {0} is ready"),
+            LatestVersion);
 
         private static T DeepClone<T>(T value)
         {
@@ -7887,7 +7986,9 @@ namespace ProxyControl.ViewModels
             string name = ProfileName.Trim();
             if (name.Length == 0)
             {
-                ShowMessage("Profile Name Required", "Enter a name for the profile.");
+                ShowMessage(
+                    GetLocalizedString("MainVm_ProfileNameRequiredTitle", "Profile Name Required"),
+                    GetLocalizedString("MainVm_ProfileNameRequiredMsg", "Enter a name for the profile."));
                 return;
             }
 
@@ -7906,7 +8007,15 @@ namespace ProxyControl.ViewModels
             _activeProfileId = snapshot.Id;
             OnPropertyChanged(nameof(ActiveProfileName));
             RequestSaveSettings();
-            ShowMessage("Profile Saved", $"Profile '{name}' now contains {snapshot.Proxies.Count} proxies, {snapshot.BlackListRules.Count + snapshot.WhiteListRules.Count} rules and {snapshot.Presets.Count} presets.");
+            ShowMessage(
+                GetLocalizedString("MainVm_ProfileSavedTitle", "Profile Saved"),
+                string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_ProfileSavedFormat", "Profile '{0}' now contains {1} proxies, {2} rules and {3} presets."),
+                    name,
+                    snapshot.Proxies.Count,
+                    snapshot.BlackListRules.Count + snapshot.WhiteListRules.Count,
+                    snapshot.Presets.Count));
         }
 
         private void CreateEmptyProfile()
@@ -7940,8 +8049,11 @@ namespace ProxyControl.ViewModels
             var selected = SelectedProfile;
             if (selected == null) return;
             ShowConfirmation(
-                "Activate Profile",
-                $"Activate profile '{selected.Name}'? Current proxies, rules and presets will be replaced.",
+                GetLocalizedString("MainVm_ActivateProfileTitle", "Activate Profile"),
+                string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_ActivateProfileConfirmFormat", "Activate profile '{0}'? Current proxies, rules and presets will be replaced."),
+                    selected.Name),
                 () => ApplyProfile(selected));
         }
 
@@ -8029,14 +8141,25 @@ namespace ProxyControl.ViewModels
             }
 
             RequestSaveSettings();
-            ShowMessage("Profile Activated", $"Profile '{source.Name}' is active.");
+            ShowMessage(
+                GetLocalizedString("MainVm_ProfileActivatedTitle", "Profile Activated"),
+                string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_ProfileActivatedFormat", "Profile '{0}' is active."),
+                    source.Name));
         }
 
         private void DeleteProfile()
         {
             var selected = SelectedProfile;
             if (selected == null) return;
-            ShowConfirmation("Delete Profile", $"Delete profile '{selected.Name}'?", () =>
+            ShowConfirmation(
+                GetLocalizedString("MainVm_DeleteProfileTitle", "Delete Profile"),
+                string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_DeleteProfileConfirmFormat", "Delete profile '{0}'?"),
+                    selected.Name),
+                () =>
             {
                 Profiles.Remove(selected);
                 if (_activeProfileId == selected.Id) _activeProfileId = null;
@@ -8097,7 +8220,12 @@ namespace ProxyControl.ViewModels
             // Sync with Config
             _config.Presets = Presets.ToList();
             RequestSaveSettings();
-            ShowMessage("Preset Saved", $"Rules saved to preset '{PresetName}'");
+            ShowMessage(
+                GetLocalizedString("MainVm_PresetSavedTitle", "Preset Saved"),
+                string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_PresetSavedFormat", "Rules saved to preset '{0}'"),
+                    PresetName));
         }
 
         private void LoadPreset()
@@ -8105,13 +8233,26 @@ namespace ProxyControl.ViewModels
             if (SelectedPreset == null) return;
 
             bool modeMismatch = SelectedPreset.Mode != _config.CurrentMode;
-            string currentModeLabel = _config.CurrentMode == RuleMode.BlackList ? "Blacklist" : "Whitelist";
-            string presetModeLabel = SelectedPreset.Mode == RuleMode.BlackList ? "Blacklist" : "Whitelist";
+            string currentModeLabel = _config.CurrentMode == RuleMode.BlackList
+                ? GetLocalizedString("Loc_Val_BlackList", "Blacklist")
+                : GetLocalizedString("Loc_Val_WhiteList", "Whitelist");
+            string presetModeLabel = SelectedPreset.Mode == RuleMode.BlackList
+                ? GetLocalizedString("Loc_Val_BlackList", "Blacklist")
+                : GetLocalizedString("Loc_Val_WhiteList", "Whitelist");
             string message = modeMismatch
-                ? $"Preset '{SelectedPreset.Name}' is for {presetModeLabel} mode (currently {currentModeLabel}). Loading it will switch mode to {presetModeLabel} and replace current {presetModeLabel} rules. Continue?"
-                : $"Load preset '{SelectedPreset.Name}'? This will replace current {currentModeLabel} rules.";
+                ? string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_LoadPresetMismatchFormat", "Preset '{0}' is for {1} mode (currently {2}). Loading it will switch mode to {1} and replace current {1} rules. Continue?"),
+                    SelectedPreset.Name,
+                    presetModeLabel,
+                    currentModeLabel)
+                : string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_LoadPresetConfirmFormat", "Load preset '{0}'? This will replace current {1} rules."),
+                    SelectedPreset.Name,
+                    currentModeLabel);
 
-            ShowConfirmation("Load Preset", message, () =>
+            ShowConfirmation(GetLocalizedString("MainVm_LoadPresetTitle", "Load Preset"), message, () =>
             {
                 bool modeChanged = SelectedPreset.Mode != _config.CurrentMode;
                 if (modeChanged)
@@ -8145,7 +8286,13 @@ namespace ProxyControl.ViewModels
         private void DeletePreset(RulePreset? preset)
         {
             if (preset == null) return;
-            ShowConfirmation("Delete Preset", $"Are you sure you want to delete preset '{preset.Name}'?", () =>
+            ShowConfirmation(
+                GetLocalizedString("MainVm_DeletePresetTitle", "Delete Preset"),
+                string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("MainVm_DeletePresetConfirmFormat", "Are you sure you want to delete preset '{0}'?"),
+                    preset.Name),
+                () =>
             {
                 Presets.Remove(preset);
                 _config.Presets = Presets.ToList();
@@ -8775,7 +8922,7 @@ namespace ProxyControl.ViewModels
                     TunStatusDescription = safeError;
                     OnPropertyChanged(nameof(TunModeStatus));
                     AppLoggerService.Instance.Warning("Coordinator", $"ApplyAndRestart failed: {safeError}");
-                    ShowMessage("Apply & Restart", safeError);
+                    ShowMessage(GetLocalizedString("MainVm_ApplyRestartTitle", "Apply & Restart"), safeError);
                 }
             }
             catch (Exception ex)
@@ -8785,8 +8932,20 @@ namespace ProxyControl.ViewModels
                 TunStatusDescription = safeError;
                 OnPropertyChanged(nameof(TunModeStatus));
                 AppLoggerService.Instance.Error("Coordinator", $"ApplyAndRestart exception: {safeError}");
-                ShowMessage("Apply & Restart", safeError);
+                ShowMessage(GetLocalizedString("MainVm_ApplyRestartTitle", "Apply & Restart"), safeError);
             }
+        }
+
+        private void OnLocalizationReloaded()
+        {
+            OnPropertyChanged(nameof(ToggleProxyMenuText));
+            OnPropertyChanged(nameof(PingAllButtonText));
+            OnPropertyChanged(nameof(HeaderActiveConnectionsText));
+            OnPropertyChanged(nameof(UpdateToastVersionText));
+            OnPropertyChanged(nameof(ModalTitle));
+            OnPropertyChanged(nameof(ModalSubtitle));
+            OnPropertyChanged(nameof(LocalProxyPortLabel));
+            OnPropertyChanged(nameof(LocalProxyPortTooltip));
         }
 
         public void Cleanup()
@@ -8803,6 +8962,7 @@ namespace ProxyControl.ViewModels
                 _hostsPollCts?.Cancel();
                 _hostsPollCts = null;
                 _uiBatchTimer.Stop();
+                App.LocalizationReloaded -= OnLocalizationReloaded;
                 _networkCoordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
                 _proxyService.AttachCoordinator(null);
                 _dnsProxyService.AttachCoordinator(null);

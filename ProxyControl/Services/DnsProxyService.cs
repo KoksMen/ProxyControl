@@ -316,8 +316,10 @@ namespace ProxyControl.Services
 
             public void Dispose()
             {
-                try { Stream?.Dispose(); } catch { }
-                try { Client?.Close(); } catch { }
+                try { Stream?.Dispose(); }
+                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DNS stream dispose skipped: {ex.Message}")); }
+                try { Client?.Close(); }
+                catch (Exception ex) { AppLoggerService.Instance.Debug("DNS", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DNS client close skipped: {ex.Message}")); }
             }
 
             public bool IsConnected()

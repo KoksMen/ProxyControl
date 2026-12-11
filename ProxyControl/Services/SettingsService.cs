@@ -128,7 +128,8 @@ namespace ProxyControl.Services
                         if (backupSettings != null)
                         {
                             AppLoggerService.Instance.Info("Settings", "Successfully recovered configuration from settings.json.bak");
-                            try { File.Copy(backupPath, targetPath, overwrite: true); } catch { }
+                            try { File.Copy(backupPath, targetPath, overwrite: true); }
+                            catch (Exception copyEx) { AppLoggerService.Instance.Debug("Settings", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Backup restore copy skipped: {copyEx.Message}")); }
                             return backupSettings;
                         }
                     }
@@ -161,7 +162,10 @@ namespace ProxyControl.Services
                     RunSchtasks(BuildAutoStartTaskDeleteArguments());
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Settings", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"SetAutoStart({enable}) failed: {ex.Message}"));
+            }
         }
 
         public bool IsAutoStartEnabled()
@@ -344,7 +348,10 @@ namespace ProxyControl.Services
                     key.DeleteValue(AppName, false);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("Settings", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"RemoveLegacyRunEntry skipped: {ex.Message}"));
+            }
         }
 
         private static bool HasEnabledRunEntry()

@@ -1540,8 +1540,9 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 : System.Net.Dns.GetHostAddresses(host);
             return ips.Distinct().ToArray();
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Trace.WriteLine(SecretSanitizer.Sanitize($"[PolicyCoordinator] DNS resolution failed for '{host}': {ex.Message}"));
             return Array.Empty<System.Net.IPAddress>();
         }
     }
@@ -1579,14 +1580,20 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         return fn;
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.WriteLine(SecretSanitizer.Sanitize($"[PolicyCoordinator] MainModule skipped for '{baseName}': {ex.Message}"));
+                }
                 finally
                 {
                     proc.Dispose();
                 }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine(SecretSanitizer.Sanitize($"[PolicyCoordinator] Process lookup failed for '{targetFileName}': {ex.Message}"));
+        }
 
         return trimmed;
     }

@@ -532,15 +532,15 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
                 Decision = MonitorDecision.BlockedWfp
             });
         });
-        AllowDomainProxyCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowDomainProxy));
-        AllowDomainDirectCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowDomainDirect));
-        AllowWildcardDomainProxyCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowWildcardDomainProxy));
-        AllowWildcardDomainDirectCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowWildcardDomainDirect));
-        AllowAppProxyCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowAppProxy));
-        AllowAppDirectCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowAppDirect));
-        AllowLanOnlyCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.AllowLanOnly));
+        AllowDomainProxyCommand = new RulesRelayCommand(p => _ = ExecuteOneClickAsync(p, OneClickRuleActionKind.AllowDomainProxy));
+        AllowDomainDirectCommand = new RulesRelayCommand(p => _ = ExecuteOneClickAsync(p, OneClickRuleActionKind.AllowDomainDirect));
+        AllowWildcardDomainProxyCommand = new RulesRelayCommand(p => _ = ExecuteOneClickAsync(p, OneClickRuleActionKind.AllowWildcardDomainProxy));
+        AllowWildcardDomainDirectCommand = new RulesRelayCommand(p => _ = ExecuteOneClickAsync(p, OneClickRuleActionKind.AllowWildcardDomainDirect));
+        AllowAppProxyCommand = new RulesRelayCommand(p => _ = ExecuteOneClickAsync(p, OneClickRuleActionKind.AllowAppProxy));
+        AllowAppDirectCommand = new RulesRelayCommand(p => _ = ExecuteOneClickAsync(p, OneClickRuleActionKind.AllowAppDirect));
+        AllowLanOnlyCommand = new RulesRelayCommand(p => _ = ExecuteOneClickAsync(p, OneClickRuleActionKind.AllowLanOnly));
         AllowEssentialsCommand = new RulesRelayCommand(_ => _ = ExecuteAllowEssentialsSafeAsync());
-        BlockForeverCommand = new RulesRelayCommand(p => ExecuteOneClick(p, OneClickRuleActionKind.BlockForeverOverlay));
+        BlockForeverCommand = new RulesRelayCommand(p => _ = ExecuteOneClickAsync(p, OneClickRuleActionKind.BlockForeverOverlay));
         HideProcessCommand = new RulesRelayCommand(p => HideProcess(p));
         UnhideProcessCommand = new RulesRelayCommand(p =>
         {
@@ -548,23 +548,31 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         });
         ClearHiddenProcessesCommand = new RulesRelayCommand(_ => ClearHiddenProcesses());
         ClearCommand = new RulesRelayCommand(_ => ClearEvents());
-        DeleteRuleCommand = new RulesRelayCommand(p => ExecuteDeleteRule(p));
-        DeleteAllFirewallRulesCommand = new RulesRelayCommand(_ => ExecuteDeleteAllFirewallRules());
+        DeleteRuleCommand = new RulesRelayCommand(p => _ = ExecuteDeleteRuleAsync(p));
+        DeleteAllFirewallRulesCommand = new RulesRelayCommand(_ => _ = ExecuteDeleteAllFirewallRulesAsync());
         RefreshCommand = new RulesRelayCommand(_ =>
         {
-            _ = LoadActiveRulesAsync();
+            _ = RunSafeFireAndForgetAsync(() => LoadActiveRulesAsync(), nameof(LoadActiveRulesAsync));
             if (_refreshCallback != null)
             {
-                _ = _refreshCallback();
+                _ = RunSafeFireAndForgetAsync(() => _refreshCallback(), "RefreshCallback");
             }
         });
         EnableFirewallServiceCommand = new RulesRelayCommand(_ =>
         {
             if (_enableFirewallServiceCallback != null)
             {
-                _ = _enableFirewallServiceCallback();
+                _ = RunSafeFireAndForgetAsync(() => _enableFirewallServiceCallback(), "EnableFirewallService");
             }
         });
+        App.LocalizationReloaded += OnLocalizationReloaded;
+    }
+
+    private void OnLocalizationReloaded()
+    {
+        OnPropertyChanged(nameof(AllowEssentialsButtonText));
+        OnPropertyChanged(nameof(AllowEssentialsTooltipText));
+        OnPropertyChanged(nameof(HiddenProcessesButtonText));
     }
 
     public ObservableCollection<FirewallMonitorEvent> FilteredEvents => _filteredEvents;
@@ -724,14 +732,14 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
 
     public ICommand AllowEssentialsCommand { get; }
 
-    internal async Task ExecuteAllowEssentialsSafeAsync()
+    internal async Task ExecuteAllowEssentialsSafeAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             if (_allowEssentialsCallback != null)
             {
                 await _allowEssentialsCallback();
-                await LoadActiveRulesAsync();
+                await LoadActiveRulesAsync(cancellationToken);
 
                 var allowedTargets = new List<string>();
                 if (_allActiveRules.Any(r => r.IsEnabled && string.Equals(r.RuleId, ProxyControl.Domain.EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase)))
@@ -772,12 +780,18 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
                 LastActionStatus = status;
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", "Allow essentials cancelled.");
+        }
         catch (Exception ex)
         {
+            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Failed to allow essentials: {safeMessage}");
             LastActionStatus = string.Format(
                 System.Globalization.CultureInfo.CurrentUICulture,
                 GetLocalizedString("Fw_AllowEssentialsFailedFormat", "Failed to allow essentials: {0}"),
-                ex.Message);
+                safeMessage);
         }
     }
     public ICommand BlockForeverCommand { get; }
@@ -804,7 +818,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         {
             if (SetProperty(ref _selectedProtectionMode, value))
             {
-                LastActionStatus = $"Firewall mode: {value}";
+                LastActionStatus = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("Fw_ModeChangedFormat", "Firewall mode: {0}"),
+                    value);
                 if (_setProtectionModeCallback != null && !string.IsNullOrWhiteSpace(value))
                 {
                     _ = ApplyProtectionModeSafeAsync(value);
@@ -813,16 +830,30 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         }
     }
 
-    private async Task ApplyProtectionModeSafeAsync(string mode)
+    private async Task ApplyProtectionModeSafeAsync(string mode, CancellationToken cancellationToken = default)
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             await _setProtectionModeCallback!(mode);
-            LastActionStatus = $"Firewall mode applied: {mode}";
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_ModeAppliedFormat", "Firewall mode applied: {0}"),
+                mode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", $"Applying mode {mode} cancelled.");
         }
         catch (Exception ex)
         {
-            LastActionStatus = $"Error applying mode {mode}: {ex.Message}";
+            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Error applying mode {mode}: {safeMessage}");
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_ModeApplyErrorFormat", "Error applying mode {0}: {1}"),
+                mode,
+                safeMessage);
         }
     }
 
@@ -1109,7 +1140,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         var filtered = _allActiveRules
             .Where(r => _showProxySyncedRules || !r.IsProxySynced)
             .Where(r => string.Equals(actionFilter, "All", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(r.ActionDisplay, actionFilter, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(r.ActionDisplay, actionFilter, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(r.Action, actionFilter, StringComparison.OrdinalIgnoreCase))
             .Where(r => string.IsNullOrEmpty(q)
                 || r.Scope.Contains(q, StringComparison.OrdinalIgnoreCase)
                 || r.Pattern.Contains(q, StringComparison.OrdinalIgnoreCase)
@@ -1120,52 +1152,104 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         _activeRules.ReplaceAll(filtered);
     }
 
-    private async void ExecuteDeleteAllFirewallRules()
+    private static async Task RunSafeFireAndForgetAsync(Func<Task> action, string operationName)
     {
         try
         {
-            LastActionStatus = "Deleting all Firewall rules...";
-            await _ruleApplier.DeleteAllFirewallRulesAsync();
-            await LoadActiveRulesAsync();
-            LastActionStatus = "Deleted all Firewall rules (Proxy rules preserved)";
+            await action().ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", $"{operationName} cancelled.");
         }
         catch (Exception ex)
         {
-            LastActionStatus = $"Error deleting firewall rules: {ex.Message}";
+            ProxyControl.Services.AppLoggerService.Instance.Warning(
+                "FirewallMonitor",
+                ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"{operationName} failed: {ex.Message}"));
         }
     }
 
-    private async void ExecuteDeleteRule(object? parameter)
+    private async Task ExecuteDeleteAllFirewallRulesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            LastActionStatus = GetLocalizedString("Fw_DeletingAllRules", "Deleting all Firewall rules...");
+            await _ruleApplier.DeleteAllFirewallRulesAsync(cancellationToken);
+            await LoadActiveRulesAsync(cancellationToken);
+            LastActionStatus = GetLocalizedString("Fw_DeletedAllRules", "Deleted all Firewall rules (Proxy rules preserved)");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", "Delete all firewall rules cancelled.");
+        }
+        catch (Exception ex)
+        {
+            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Error deleting firewall rules: {safeMessage}");
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_ErrorDeletingRulesFormat", "Error deleting firewall rules: {0}"),
+                safeMessage);
+        }
+    }
+
+    private async Task ExecuteDeleteRuleAsync(object? parameter, CancellationToken cancellationToken = default)
     {
         if (parameter is not ActiveRuleItem rule)
             return;
 
         try
         {
-            LastActionStatus = $"Deleting rule {rule.RuleId}...";
-            await _ruleApplier.DeleteRuleAsync(rule.RuleId);
-            await LoadActiveRulesAsync();
-            LastActionStatus = $"Deleted rule: {rule.Pattern} ({rule.Scope})";
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_DeletingRuleFormat", "Deleting rule {0}..."),
+                rule.RuleId);
+            await _ruleApplier.DeleteRuleAsync(rule.RuleId, cancellationToken);
+            await LoadActiveRulesAsync(cancellationToken);
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_DeletedRuleFormat", "Deleted rule: {0} ({1})"),
+                rule.Pattern,
+                rule.Scope);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", "Delete rule cancelled.");
         }
         catch (Exception ex)
         {
-            LastActionStatus = $"Error deleting rule: {ex.Message}";
+            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Error deleting rule {rule.RuleId}: {safeMessage}");
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_ErrorDeletingRuleFormat", "Error deleting rule: {0}"),
+                safeMessage);
         }
     }
 
-    private async void ExecuteOneClick(object? parameter, OneClickRuleActionKind actionKind)
+    private async Task ExecuteOneClickAsync(object? parameter, OneClickRuleActionKind actionKind, CancellationToken cancellationToken = default)
     {
         if (parameter is not FirewallMonitorEvent evt)
             return;
 
         try
         {
-            LastActionStatus = $"Applying {actionKind}...";
-            await ApplyOneClickActionAsync(evt, actionKind);
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_ApplyingActionFormat", "Applying {0}..."),
+                actionKind);
+            await ApplyOneClickActionAsync(evt, actionKind, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", $"One-click action {actionKind} cancelled.");
         }
         catch (Exception ex)
         {
-            LastActionStatus = $"Error ({actionKind}): {ex.Message}";
+            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Error ({actionKind}): {safeMessage}");
+            LastActionStatus = $"Error ({actionKind}): {safeMessage}";
         }
     }
 
@@ -1254,6 +1338,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
     private void RefreshFilter()
     {
         FilterRecalculationCount++;
+        FirewallMonitorEvent? previousSelected = _selectedEvent;
         var query = _searchText.Trim();
         IEnumerable<FirewallMonitorEvent> source = BuildVisibleEventSource();
         var filtered = source
@@ -1271,6 +1356,19 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
             .ToList();
 
         _filteredEvents.ReplaceAll(filtered);
+
+        if (previousSelected != null)
+        {
+            FirewallMonitorEvent? restored = filtered.FirstOrDefault(e => ReferenceEquals(e, previousSelected))
+                ?? filtered.FirstOrDefault(e => string.Equals(e.Id, previousSelected.Id, StringComparison.Ordinal))
+                ?? filtered.FirstOrDefault(e =>
+                    e.Transport == previousSelected.Transport &&
+                    e.Decision == previousSelected.Decision &&
+                    e.Port == previousSelected.Port &&
+                    string.Equals(e.ProcessName, previousSelected.ProcessName, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(e.Destination, previousSelected.Destination, StringComparison.OrdinalIgnoreCase));
+            SelectedEvent = restored;
+        }
     }
 
     private IEnumerable<FirewallMonitorEvent> BuildVisibleEventSource()
@@ -1330,49 +1428,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject
         return ordered;
     }
 
-    public static string? ResolveProcessPath(string? processName, string? processPath)
-    {
-        if (!string.IsNullOrWhiteSpace(processPath) && System.IO.Path.IsPathRooted(processPath))
-            return processPath.Trim();
-
-        if (string.IsNullOrWhiteSpace(processName))
-            return null;
-
-        var trimmed = processName.Trim();
-        if (System.IO.Path.IsPathRooted(trimmed))
-            return trimmed;
-
-        try
-        {
-            var baseName = System.IO.Path.GetFileNameWithoutExtension(trimmed);
-            if (!string.IsNullOrWhiteSpace(baseName))
-            {
-                foreach (var proc in System.Diagnostics.Process.GetProcessesByName(baseName))
-                {
-                    try
-                    {
-                        var path = proc.MainModule?.FileName;
-                        if (!string.IsNullOrWhiteSpace(path))
-                            return path;
-                    }
-                    catch
-                    {
-                        // Ignore access denied for protected/system processes
-                    }
-                    finally
-                    {
-                        proc.Dispose();
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Ignore process enumeration failures
-        }
-
-        return null;
-    }
+    public static string? ResolveProcessPath(string? processName, string? processPath) =>
+        ProxyControl.Services.DefaultProcessCatalogService.ResolveExecutablePath(processName, processPath);
 
     private static string ToWildcardDomain(string destination)
     {

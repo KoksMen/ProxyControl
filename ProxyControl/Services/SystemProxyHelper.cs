@@ -229,7 +229,10 @@ namespace ProxyControl.Services
                     }
                     RefreshSettings();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"SetSystemProxy({enable}) failed: {ex.Message}"));
+                }
             }
         }
 
@@ -253,7 +256,10 @@ namespace ProxyControl.Services
                         RefreshSettings();
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"EnforceSystemProxy failed: {ex.Message}"));
+                }
             }
         }
 
@@ -358,7 +364,10 @@ namespace ProxyControl.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DisableSafetyNet failed: {ex.Message}"));
+            }
         }
 
         public static void SetSystemDns(bool useLocalProxy)
@@ -494,7 +503,10 @@ namespace ProxyControl.Services
                         return true;
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DNS verify skipped on '{iface}': {ex.Message}"));
+                }
             }
 
             return false;
@@ -559,7 +571,10 @@ namespace ProxyControl.Services
                         RunNetsh($"interface ip set dns name=\"{iface}\" source=dhcp");
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"RestoreSystemDnsIfManaged skipped on '{iface}': {ex.Message}"));
+                }
             }
             lock (ManagedDnsLock) _localDnsApplied = false;
         }
@@ -574,7 +589,10 @@ namespace ProxyControl.Services
                 {
                     RunNetsh($"interface ip set dns name=\"{iface}\" source=dhcp");
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"RestoreSystemDns skipped on '{iface}': {ex.Message}"));
+                }
             }
             lock (ManagedDnsLock) _localDnsApplied = false;
         }
@@ -605,7 +623,10 @@ namespace ProxyControl.Services
                 using var process = Process.Start(psi);
                 process?.WaitForExit(5000);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"netsh failed: {ex.Message}"));
+            }
         }
 
         private static void RunPowerShell(string command)
@@ -626,7 +647,10 @@ namespace ProxyControl.Services
                 using var process = Process.Start(psi);
                 process?.WaitForExit(5000);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"powershell invocation failed: {ex.Message}"));
+            }
         }
 
         private static string RunPowerShellWithOutput(string command)
@@ -655,7 +679,8 @@ namespace ProxyControl.Services
 
                 if (!process.WaitForExit(5000))
                 {
-                    try { process.Kill(); } catch { }
+                    try { process.Kill(); }
+                    catch (Exception killEx) { AppLoggerService.Instance.Debug("SystemProxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"powershell kill skipped: {killEx.Message}")); }
                     return string.Empty;
                 }
 

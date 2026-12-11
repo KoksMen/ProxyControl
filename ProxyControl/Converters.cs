@@ -194,4 +194,35 @@ namespace ProxyControl
             return value is bool b && b ? parameter : Binding.DoNothing;
         }
     }
+
+    public class LocalizedDisplayConverter : IValueConverter
+    {
+        private static readonly System.Resources.ResourceManager StringsRes =
+            new("ProxyControl.Resources.Strings", typeof(LocalizedDisplayConverter).Assembly);
+
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (value == null) return string.Empty;
+            string raw = value.ToString() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+
+            string keySuffix = raw.Trim()
+                .Replace("...", string.Empty, StringComparison.Ordinal)
+                .Replace(" ", "_", StringComparison.Ordinal);
+
+            string resourceKey = "Loc_Val_" + keySuffix;
+            if (Application.Current?.TryFindResource(resourceKey) is string resStr && !string.IsNullOrEmpty(resStr))
+            {
+                return resStr;
+            }
+
+            string? fallback = StringsRes.GetString(resourceKey, CultureInfo.CurrentUICulture);
+            return string.IsNullOrEmpty(fallback) ? raw : fallback;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
+    }
 }

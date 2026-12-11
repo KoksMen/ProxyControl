@@ -35,7 +35,7 @@ public partial class FirewallMonitorView : UserControl
             {
                 ProxyControl.Services.AppLoggerService.Instance.Warning(
                     "FirewallMonitor",
-                    $"Failed to update rule direction ({rule.RuleId}): {ex.Message}");
+                    ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Failed to update rule direction ({rule.RuleId}): {ex.Message}"));
             }
         }
     }

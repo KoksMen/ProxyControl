@@ -131,7 +131,8 @@ public static class SafeUpdateManager
                         string rel = Path.GetRelativePath(targetDirectory, f);
                         if (!originalFiles.Contains(rel))
                         {
-                            try { File.Delete(f); } catch { }
+                            try { File.Delete(f); }
+                            catch (Exception delEx) { System.Diagnostics.Trace.WriteLine($"[SafeUpdateManager] Rollback delete skipped for '{f}': {delEx.Message}"); }
                         }
                     }
                     CopyDirectory(backupDir, targetDirectory, excludeFullPath: null);
@@ -151,7 +152,8 @@ public static class SafeUpdateManager
         {
             if (Directory.Exists(stageDir))
             {
-                try { Directory.Delete(stageDir, recursive: true); } catch { }
+                try { Directory.Delete(stageDir, recursive: true); }
+                catch (Exception cleanupEx) { System.Diagnostics.Trace.WriteLine($"[SafeUpdateManager] Stage dir cleanup skipped '{stageDir}': {cleanupEx.Message}"); }
             }
         }
     }

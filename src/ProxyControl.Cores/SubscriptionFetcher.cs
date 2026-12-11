@@ -257,10 +257,11 @@ public static class SubscriptionFetcher
         {
             throw;
         }
-        catch
+        catch (Exception ex)
         {
             // In production (no custom test handler), fail-closed when DNS resolution fails;
             // offline StubHttpHandler tests with synthetic *.example.invalid domains pass through.
+            System.Diagnostics.Trace.WriteLine($"[SubscriptionFetcher] SSRF DNS resolution check failed for '{host}': {ex.Message}");
             return !hasCustomHandler;
         }
     }

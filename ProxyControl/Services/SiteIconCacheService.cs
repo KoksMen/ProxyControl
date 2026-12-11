@@ -40,7 +40,7 @@ namespace ProxyControl.Services
                 "Favicons");
 
             try { Directory.CreateDirectory(_cacheDirectory); }
-            catch { }
+            catch (Exception ex) { AppLoggerService.Instance.Debug("Icons", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Favicon cache dir init skipped: {ex.Message}")); }
 
             var handler = new HttpClientHandler
             {
@@ -56,7 +56,7 @@ namespace ProxyControl.Services
             _httpClient.DefaultRequestHeaders.Accept.ParseAdd("image/*");
         }
 
-        public async Task<ImageSource?> GetFirstIconAsync(IEnumerable<string>? targets)
+        public async Task<ImageSource?> GetFirstIconAsync(IEnumerable<string>? targets, CancellationToken cancellationToken = default)
         {
             if (targets == null)
                 return null;
@@ -68,9 +68,10 @@ namespace ProxyControl.Services
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Take(3))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 foreach (string candidateHost in GetIconHostCandidates(host))
                 {
-                    ImageSource? icon = await GetIconAsync(candidateHost).ConfigureAwait(false);
+                    ImageSource? icon = await GetIconAsync(candidateHost).WaitAsync(cancellationToken).ConfigureAwait(false);
                     if (icon != null)
                         return icon;
                 }
@@ -123,7 +124,10 @@ namespace ProxyControl.Services
                     DateTime.UtcNow - File.GetLastWriteTimeUtc(missingPath) < MissingCacheLifetime)
                     return null;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("Icons", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Favicon missing-marker check skipped '{host}': {ex.Message}"));
+            }
 
             await _networkGate.WaitAsync(_shutdown.Token).ConfigureAwait(false);
             try
@@ -154,15 +158,19 @@ namespace ProxyControl.Services
                     await File.WriteAllTextAsync(missingPath, string.Empty, _shutdown.Token)
                         .ConfigureAwait(false);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("Icons", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Favicon missing-marker write skipped '{host}': {ex.Message}"));
+                }
                 return null;
             }
             catch (OperationCanceledException)
             {
                 return null;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLoggerService.Instance.Debug("Icons", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Favicon download skipped '{host}': {ex.Message}"));
                 return null;
             }
             finally
@@ -257,7 +265,10 @@ namespace ProxyControl.Services
                 await File.WriteAllBytesAsync(temporaryPath, bytes, _shutdown.Token).ConfigureAwait(false);
                 File.Move(temporaryPath, path, overwrite: true);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("Icons", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Favicon cache write skipped '{path}': {ex.Message}"));
+            }
         }
 
         private static string? NormalizeHost(string? target)
@@ -289,7 +300,7 @@ namespace ProxyControl.Services
         private static void TryDelete(string path)
         {
             try { File.Delete(path); }
-            catch { }
+            catch (Exception ex) { AppLoggerService.Instance.Debug("Icons", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Favicon cleanup skipped '{path}': {ex.Message}")); }
         }
 
         public void Dispose()

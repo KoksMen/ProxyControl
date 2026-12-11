@@ -46,6 +46,7 @@
         <local:EqualityConverter x:Key="EqualityConverter" />
         <local:StringEqualsConverter x:Key="StringEqualsConverter" />
         <local:ActionToProxyVisConverter x:Key="ActionToProxyVisConverter" />
+        <local:LocalizedDisplayConverter x:Key="LocalizedDisplayConverter" />
 
         <!--  Loading Spinner Rotation Style  -->
         <Style x:Key="SpinningLoaderStyle" TargetType="Grid">
@@ -1243,14 +1244,14 @@
                             x:Name="PinButton"
                             Click="PinButton_Click"
                             Style="{StaticResource TitleBarActionButtonStyle}"
-                            ToolTip="Keep window always on top">
+                            ToolTip="{DynamicResource Ui_PinTooltip}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock FontSize="11" Text="📌" />
                                 <TextBlock
                                     Margin="4,0,0,0"
                                     FontSize="11"
                                     FontWeight="Medium"
-                                    Text="Pin" />
+                                    Text="{DynamicResource Ui_PinLabel}" />
                             </StackPanel>
                         </Button>
 
@@ -1258,7 +1259,7 @@
                         <Button
                             Command="{Binding CheckAllProxiesCommand}"
                             Style="{StaticResource TitleBarActionButtonStyle}"
-                            ToolTip="Test speed and ping for all proxies">
+                            ToolTip="{DynamicResource Ui_QuickPingTooltip}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock FontSize="11" Text="⚡" />
                                 <TextBlock
@@ -1273,14 +1274,14 @@
                         <Button
                             Click="TrayButton_Click"
                             Style="{StaticResource TitleBarActionButtonStyle}"
-                            ToolTip="Hide to system tray">
+                            ToolTip="{DynamicResource Ui_ToTrayTooltip}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock FontSize="11" Text="📥" />
                                 <TextBlock
                                     Margin="4,0,0,0"
                                     FontSize="11"
                                     FontWeight="Medium"
-                                    Text="To Tray" />
+                                    Text="{DynamicResource Ui_ToTrayLabel}" />
                             </StackPanel>
                         </Button>
 
@@ -1296,7 +1297,7 @@
                         <Button
                             Click="MinimizeButton_Click"
                             Style="{StaticResource TitleBarButtonStyle}"
-                            ToolTip="Minimize">
+                            ToolTip="{DynamicResource Ui_MinimizeTooltip}">
                             <TextBlock
                                 FontSize="12"
                                 Foreground="{DynamicResource ForegroundBrush}"
@@ -1308,7 +1309,7 @@
                             x:Name="MaximizeButton"
                             Click="MaximizeButton_Click"
                             Style="{StaticResource TitleBarButtonStyle}"
-                            ToolTip="Maximize">
+                            ToolTip="{DynamicResource Ui_MaximizeTooltip}">
                             <TextBlock
                                 x:Name="MaximizeGlyph"
                                 FontSize="12"
@@ -1320,7 +1321,7 @@
                         <Button
                             Click="CloseButton_Click"
                             Style="{StaticResource TitleBarCloseButtonStyle}"
-                            ToolTip="Close">
+                            ToolTip="{DynamicResource Ui_CloseTooltip}">
                             <TextBlock FontSize="12" Text="✕" />
                         </Button>
                     </StackPanel>
@@ -1431,11 +1432,11 @@
                             </ControlTemplate>
                         </ContextMenu.Template>
 
-                        <MenuItem Command="{Binding ShowWindowCommand}" Header="Open" />
+                        <MenuItem Command="{Binding ShowWindowCommand}" Header="{DynamicResource Tray_Open}" />
                         <MenuItem Command="{Binding ToggleProxyCommand}" Header="{Binding ToggleProxyMenuText}" />
                         <Separator />
 
-                        <MenuItem Header="Routing Mode">
+                        <MenuItem Header="{DynamicResource Tray_RoutingMode}">
                             <MenuItem.Template>
                                 <ControlTemplate TargetType="MenuItem">
                                     <Border
@@ -1483,12 +1484,12 @@
                             </MenuItem.Template>
                             <MenuItem
                                 Command="{Binding TraySetBlackListModeCommand}"
-                                Header="BlackList Mode"
+                                Header="{DynamicResource Tray_BlackListMode}"
                                 IsCheckable="True"
                                 IsChecked="{Binding IsBlackListMode}" />
                             <MenuItem
                                 Command="{Binding TraySetWhiteListModeCommand}"
-                                Header="WhiteList Mode"
+                                Header="{DynamicResource Tray_WhiteListMode}"
                                 IsCheckable="True"
                                 IsChecked="{Binding IsBlackListMode, Converter={StaticResource InvBool}}" />
                         </MenuItem>
@@ -1496,7 +1497,7 @@
 
 
                         <MenuItem
-                            Header="Select Main Proxy"
+                            Header="{DynamicResource Tray_SelectMainProxy}"
                             ItemsSource="{Binding AvailableRuleProxies}"
                             Visibility="{Binding IsBlackListMode, Converter={StaticResource BoolToVis}}">
                             <MenuItem.Template>
@@ -1604,7 +1605,7 @@
                         </MenuItem>
 
                         <Separator />
-                        <MenuItem Command="{Binding ExitAppCommand}" Header="Exit" />
+                        <MenuItem Command="{Binding ExitAppCommand}" Header="{DynamicResource TrayExit}" />
                     </ContextMenu>
                 </tb:TaskbarIcon.ContextMenu>
             </tb:TaskbarIcon>
@@ -1633,7 +1634,7 @@
                             FontSize="11"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="PROXIES"
+                            Text="{DynamicResource Proxies_Header}"
                             Visibility="{Binding IsProxyPanelExpanded, Converter={StaticResource BoolToVis}}" />
                         <Button
                             Grid.Column="1"
@@ -1645,7 +1646,7 @@
                             Command="{Binding ToggleProxyPanelCommand}"
                             Content="{Binding ProxyPanelToggleGlyph}"
                             FontSize="13"
-                            ToolTip="Expand or collapse the proxy panel" />
+                            ToolTip="{DynamicResource Proxies_ToggleSidebarTooltip}" />
                     </Grid>
 
                     <ListBox
@@ -1687,42 +1688,42 @@
                                     <Border.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem
-                                                Header="⚡ Check / Ping Proxy"
+                                                Header="{DynamicResource Proxies_CtxCheckPing}"
                                                 Command="{Binding PlacementTarget.Tag.CheckSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                             <MenuItem
-                                                Header="✏️ Edit Proxy"
+                                                Header="{DynamicResource Proxies_CtxEdit}"
                                                 Command="{Binding PlacementTarget.Tag.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                             <Separator />
                                             <MenuItem
-                                                Header="🛡️ Set as BlackList Default Proxy"
+                                                Header="{DynamicResource Proxies_CtxSetMain}"
                                                 Command="{Binding PlacementTarget.Tag.SetAsMainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                             <MenuItem
-                                                Header="🚀 Set as TUN Mode Proxy"
+                                                Header="{DynamicResource Proxies_CtxSetTun}"
                                                 Command="{Binding PlacementTarget.Tag.SetAsTunProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                             <Separator />
                                             <MenuItem
-                                                Header="📋 Copy IP:Port"
+                                                Header="{DynamicResource Proxies_CtxCopyEndpoint}"
                                                 Command="{Binding PlacementTarget.Tag.CopyProxyEndpointCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                             <MenuItem
-                                                Header="📋 Copy IP Address"
+                                                Header="{DynamicResource Proxies_CtxCopyIp}"
                                                 Command="{Binding PlacementTarget.Tag.CopyProxyIpCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                             <MenuItem
-                                                Header="📋 Copy Full URL / Credentials"
+                                                Header="{DynamicResource Proxies_CtxCopyUrl}"
                                                 Command="{Binding PlacementTarget.Tag.CopyProxyFullCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                             <Separator />
                                             <MenuItem
-                                                Header="🔄 Enable / Disable"
+                                                Header="{DynamicResource Proxies_CtxToggle}"
                                                 Command="{Binding PlacementTarget.Tag.ToggleProxyEnabledCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                             <MenuItem
-                                                Header="🗑️ Delete Proxy"
+                                                Header="{DynamicResource Proxies_CtxDelete}"
                                                 Command="{Binding PlacementTarget.Tag.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding}" />
                                         </ContextMenu>
@@ -2011,7 +2012,7 @@
                                                         Content="📌"
                                                         Cursor="Hand"
                                                         FontSize="12"
-                                                        ToolTip="Закрепить / открепить сервер">
+                                                        ToolTip="{DynamicResource Proxies_PinServerTooltip}">
                                                         <Button.Style>
                                                             <Style TargetType="Button">
                                                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -2099,14 +2100,14 @@
                             <Button
                                 Margin="0,0,5,0"
                                 Command="{Binding OpenAddProxyModalCommand}"
-                                Content="➕ Add"
+                                Content="{DynamicResource Proxies_AddButton}"
                                 Style="{StaticResource AccentBtn}"
-                                ToolTip="Add New Proxy" />
+                                ToolTip="{DynamicResource Proxies_AddTooltip}" />
                             <Button
                                 Grid.Column="1"
                                 Command="{Binding PasteProxyCommand}"
-                                Content="📋 Paste"
-                                ToolTip="Paste Proxy from Clipboard" />
+                                Content="{DynamicResource Proxies_PasteButton}"
+                                ToolTip="{DynamicResource Proxies_PasteTooltip}" />
                         </Grid>
                         <Grid Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
@@ -2117,16 +2118,16 @@
                                 Margin="0,0,5,0"
                                 Command="{Binding OpenEditProxyModalCommand}"
                                 CommandParameter="{Binding SelectedProxy}"
-                                Content="✏ Edit Selected"
+                                Content="{DynamicResource Proxies_EditSelectedButton}"
                                 IsEnabled="{Binding CanCheckSelectedProxy}"
-                                ToolTip="Edit the selected proxy" />
+                                ToolTip="{DynamicResource Proxies_EditSelectedTooltip}" />
                             <Button
                                 Grid.Column="1"
                                 Command="{Binding CheckProxyCommand}"
                                 Content="{Binding ProxyCheckButtonText}"
                                 IsEnabled="{Binding CanCheckSelectedProxy}"
                                 Style="{StaticResource AccentBtn}"
-                                ToolTip="Check Selected Proxy Connectivity" />
+                                ToolTip="{DynamicResource Proxies_CheckSelectedTooltip}" />
                         </Grid>
                         <Grid Margin="0,0,0,6">
                             <Grid.ColumnDefinitions>
@@ -2136,13 +2137,13 @@
                             <Button
                                 Margin="0,0,5,0"
                                 Command="{Binding CheckAllProxiesCommand}"
-                                Content="⚡ Ping All"
-                                ToolTip="Test speed and ping for all proxies" />
+                                Content="{DynamicResource Proxies_PingAllButton}"
+                                ToolTip="{DynamicResource Ui_QuickPingTooltip}" />
                             <Button
                                 Grid.Column="1"
                                 Background="#7F1D1D"
                                 Command="{Binding RemoveProxyCommand}"
-                                Content="🗑 Remove Selected"
+                                Content="{DynamicResource Proxies_RemoveSelectedButton}"
                                 IsEnabled="{Binding CanCheckSelectedProxy}" />
                         </Grid>
                     </StackPanel>
@@ -2216,27 +2217,27 @@
                         <RadioButton
                             Command="{Binding NavigateCommand}"
                             CommandParameter="Rules"
-                            Content="📋 Rules"
+                            Content="{DynamicResource Tab_Rules}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Rules', Mode=OneWay}" />
                         <RadioButton
                             Command="{Binding NavigateCommand}"
                             CommandParameter="Monitor"
-                            Content="📈 Monitor"
+                            Content="{DynamicResource Tab_Monitor}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Monitor', Mode=OneWay}" />
                         <RadioButton
                             Command="{Binding NavigateCommand}"
                             CommandParameter="Logs"
-                            Content="📜 Logs"
+                            Content="{DynamicResource Tab_Logs}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Logs', Mode=OneWay}" />
                         <RadioButton
                             Command="{Binding NavigateCommand}"
                             CommandParameter="FirewallMonitor"
-                            Content="🛡️ Firewall"
+                            Content="{DynamicResource Tab_Firewall}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='FirewallMonitor', Mode=OneWay}" />
                         <RadioButton
                             Command="{Binding NavigateCommand}"
                             CommandParameter="Settings"
-                            Content="⚙️ Settings"
+                            Content="{DynamicResource Tab_Settings}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Settings', Mode=OneWay}" />
                     </StackPanel>
                 </Border>
@@ -2297,7 +2298,7 @@
                         </Style>
                     </TabControl.ItemContainerStyle>
 
-                    <TabItem Header="RULES" Tag="Rules">
+                    <TabItem Header="{DynamicResource Rules_Header}" Tag="Rules">
                         <Grid Margin="10">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -2331,7 +2332,7 @@
                                                 FontSize="11"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="🧭 ROUTING MODE" />
+                                                Text="{DynamicResource Rules_RoutingModeHeader}" />
                                             <Border
                                                 Margin="0,5,0,0"
                                                 Padding="2"
@@ -2378,11 +2379,11 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <RadioButton
-                                                        Content="BlackList"
+                                                        Content="{DynamicResource Loc_Val_BlackList}"
                                                         IsChecked="{Binding IsBlackListMode}" />
                                                     <RadioButton
                                                         Grid.Column="1"
-                                                        Content="WhiteList"
+                                                        Content="{DynamicResource Loc_Val_WhiteList}"
                                                         IsChecked="{Binding IsBlackListMode, Converter={StaticResource InvBool}}" />
                                                 </Grid>
                                             </Border>
@@ -2467,22 +2468,22 @@
                                                     <RadioButton
                                                         GroupName="RoutingMode"
                                                         IsChecked="{Binding IsSystemProxyMode}"
-                                                        ToolTip="Use Windows HTTP(S) proxy settings (browsers and apps).">
-                                                        <TextBlock Text="System proxy" />
+                                                        ToolTip="{DynamicResource Rules_TransportProxyTooltip}">
+                                                        <TextBlock Text="{DynamicResource Rules_TransportProxyLabel}" />
                                                     </RadioButton>
                                                     <RadioButton
                                                         Grid.Column="1"
                                                         GroupName="RoutingMode"
                                                         IsChecked="{Binding IsTunOnlyMode}"
-                                                        ToolTip="Route all network traffic through the virtual TUN adapter.">
-                                                        <TextBlock Text="TUN" />
+                                                        ToolTip="{DynamicResource Rules_TransportTunTooltip}">
+                                                        <TextBlock Text="{DynamicResource Rules_TransportTunLabel}" />
                                                     </RadioButton>
                                                     <RadioButton
                                                         Grid.Column="2"
                                                         GroupName="RoutingMode"
                                                         IsChecked="{Binding IsMixedMode}"
-                                                        ToolTip="Keep Windows HTTP(S) proxy and TUN active together.">
-                                                        <TextBlock Text="Mixed" />
+                                                        ToolTip="{DynamicResource Rules_TransportMixedTooltip}">
+                                                        <TextBlock Text="{DynamicResource Rules_TransportMixedLabel}" />
                                                     </RadioButton>
                                                 </Grid>
                                             </Border>
@@ -2499,13 +2500,13 @@
                                         BorderBrush="{DynamicResource BorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="8"
-                                        ToolTip="Master toggle for local proxy and routing service">
+                                        ToolTip="{DynamicResource Rules_ProxyServiceTooltip}">
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock
                                                 FontSize="11"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="⚡ PROXY SERVICE" />
+                                                Text="{DynamicResource Rules_ProxyServiceHeader}" />
                                             <Grid Height="28" Margin="0,5,0,0">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
@@ -2544,13 +2545,13 @@
                                         BorderBrush="{DynamicResource BorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="8"
-                                        ToolTip="Real-time aggregate network speed and active connections">
+                                        ToolTip="{DynamicResource Rules_LiveNetworkTooltip}">
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock
                                                 FontSize="11"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="📊 LIVE NETWORK" />
+                                                Text="{DynamicResource Rules_LiveNetworkHeader}" />
                                             <Border
                                                 Height="28"
                                                 Margin="0,5,0,0"
@@ -2610,7 +2611,7 @@
                                                     FontSize="11"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="🛡️ DEFAULT PROXY" />
+                                                    Text="{DynamicResource Rules_DefaultProxyHeader}" />
                                                 <ComboBox
                                                     Width="180"
                                                     Height="28"
@@ -2669,7 +2670,7 @@
                                                     FontSize="11"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="🛡️ ROUTING BEHAVIOR" />
+                                                    Text="{DynamicResource Rules_RoutingBehaviorHeader}" />
                                                 <Border
                                                     Height="28"
                                                     Padding="8,0"
@@ -2688,11 +2689,11 @@
                                                                 FontSize="10"
                                                                 FontWeight="SemiBold"
                                                                 Foreground="{DynamicResource PrimaryAccentBrush}"
-                                                                Text="Rules-Only Routing" />
+                                                                Text="{DynamicResource Rules_RulesOnlyTitle}" />
                                                             <TextBlock
                                                                 FontSize="8.5"
                                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                                Text="Unmatched is Direct" />
+                                                                Text="{DynamicResource Rules_RulesOnlyDesc}" />
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
@@ -2736,7 +2737,7 @@
                                             BorderBrush="{DynamicResource BorderBrush}"
                                             BorderThickness="1"
                                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                                            ToolTip="Search rules by application name or host/domain (Esc to clear)" />
+                                            ToolTip="{DynamicResource Rules_SearchTooltip}" />
                                     </Grid>
 
                                     <!-- Divider -->
@@ -2760,7 +2761,7 @@
                                             Margin="0,0,8,0"
                                             VerticalAlignment="Center"
                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                            Text="⚡ Presets" />
+                                            Text="{DynamicResource Rules_PresetsLabel}" />
                                         <ComboBox
                                             Grid.Column="1"
                                             MinHeight="26"
@@ -2777,9 +2778,9 @@
                                                 Margin="0,0,4,0"
                                                 Padding="8,4"
                                                 Command="{Binding LoadPresetCommand}"
-                                                Content="Load"
+                                                Content="{DynamicResource Rules_LoadPresetButton}"
                                                 FontSize="11"
-                                                ToolTip="Load Selected Preset" />
+                                                ToolTip="{DynamicResource Rules_LoadPresetTooltip}" />
                                             <Button
                                                 Padding="7,4"
                                                 Background="#7F1D1D"
@@ -2787,7 +2788,7 @@
                                                 CommandParameter="{Binding SelectedPreset}"
                                                 Content="🗑️"
                                                 FontSize="11"
-                                                ToolTip="Delete Preset" />
+                                                ToolTip="{DynamicResource Rules_DeletePresetTooltip}" />
                                         </StackPanel>
 
                                         <TextBox
@@ -2799,12 +2800,12 @@
                                             BorderBrush="{DynamicResource BorderBrush}"
                                             BorderThickness="1"
                                             Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}"
-                                            ToolTip="Name for New Preset" />
+                                            ToolTip="{DynamicResource Rules_NewPresetTooltip}" />
                                         <Button
                                             Grid.Column="4"
                                             Padding="10,4"
                                             Command="{Binding SavePresetCommand}"
-                                            Content="💾 Save"
+                                            Content="{DynamicResource Rules_SavePresetButton}"
                                             FontSize="11"
                                             Style="{StaticResource AccentBtn}" />
                                     </Grid>
@@ -2818,7 +2819,7 @@
                                 helpers:TabContentCache.IsCached="True"
                                 Background="Transparent"
                                 BorderThickness="0">
-                                <TabItem Header="📋 Правила и расписания (v3.5.0)">
+                                <TabItem Header="{DynamicResource Rules_RulesAndSchedulesTab}">
                                     <Grid Margin="0,6,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="0.8*" MinWidth="130" />
@@ -2848,7 +2849,7 @@
                                             FontSize="14"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
-                                            Text="📁 Groups" />
+                                            Text="{DynamicResource Rules_GroupsTitle}" />
                                         <ListBox
                                             Grid.Row="1"
                                             Background="Transparent"
@@ -2874,24 +2875,24 @@
                                                             <Border.ContextMenu>
                                                                 <ContextMenu>
                                                                     <MenuItem
-                                                                        Header="➕ Add rule to group"
+                                                                        Header="{DynamicResource Rules_CtxAddRuleGroup}"
                                                                         Command="{Binding PlacementTarget.Tag.AddRuleToGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <MenuItem
-                                                                        Header="⚡ Toggle all rules"
+                                                                        Header="{DynamicResource Rules_CtxToggleAllRules}"
                                                                         Command="{Binding PlacementTarget.Tag.ToggleGroupRulesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <Separator />
                                                                     <MenuItem
-                                                                        Header="📋 Copy group name"
+                                                                        Header="{DynamicResource Rules_CtxCopyGroupName}"
                                                                         Command="{Binding PlacementTarget.Tag.CopyTextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding GroupName}" />
                                                                     <MenuItem
-                                                                        Header="✏️ Rename group"
+                                                                        Header="{DynamicResource Rules_CtxRenameGroup}"
                                                                         Command="{Binding PlacementTarget.Tag.EditGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding GroupName}" />
                                                                     <MenuItem
-                                                                        Header="🗑️ Delete group"
+                                                                        Header="{DynamicResource Rules_CtxDeleteGroup}"
                                                                         Command="{Binding PlacementTarget.Tag.RemoveGroupCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding GroupName}" />
                                                                 </ContextMenu>
@@ -2984,7 +2985,7 @@
                                                                     IsChecked="{Binding IsScopeEnabled, Mode=OneWay}"
                                                                     Command="{Binding DataContext.ToggleGroupRulesCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}"
-                                                                    ToolTip="Toggle all rules in this group" />
+                                                                    ToolTip="{DynamicResource Rules_ToggleGroupTooltip}" />
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>
@@ -3000,8 +3001,8 @@
                                                 Padding="8,5"
                                                 Command="{Binding EditGroupCommand}"
                                                 CommandParameter="{Binding SelectedGroupName}"
-                                                Content="✏ Edit"
-                                                ToolTip="Rename the selected group"
+                                                Content="{DynamicResource Rules_EditShort}"
+                                                ToolTip="{DynamicResource Rules_RenameGroupTooltip}"
                                                 IsEnabled="{Binding IsGroupSelected}" />
                                             <Button
                                                 Grid.Column="1"
@@ -3010,7 +3011,7 @@
                                                 Background="#7F1D1D"
                                                 Command="{Binding RemoveGroupCommand}"
                                                 CommandParameter="{Binding SelectedGroupName}"
-                                                Content="🗑 Delete"
+                                                Content="{DynamicResource Rules_DeleteShort}"
                                                 Foreground="White"
                                                 IsEnabled="{Binding IsGroupSelected}" />
                                         </Grid>
@@ -3041,7 +3042,7 @@
                                                 FontSize="14"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="💻 Apps" />
+                                                Text="{DynamicResource Rules_AppsTitle}" />
                                             <TextBlock
                                                 Margin="6,0,0,0"
                                                 VerticalAlignment="Center"
@@ -3075,24 +3076,24 @@
                                                             <Border.ContextMenu>
                                                                 <ContextMenu>
                                                                     <MenuItem
-                                                                        Header="➕ Add rule to app"
+                                                                        Header="{DynamicResource Rules_CtxAddRuleApp}"
                                                                         Command="{Binding PlacementTarget.Tag.AddRuleToAppCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <MenuItem
-                                                                        Header="⚡ Toggle rules for app"
+                                                                        Header="{DynamicResource Rules_CtxToggleAppRules}"
                                                                         Command="{Binding PlacementTarget.Tag.ToggleAppRulesCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <Separator />
                                                                     <MenuItem
-                                                                        Header="📋 Copy app name"
+                                                                        Header="{DynamicResource Rules_CtxCopyAppName}"
                                                                         Command="{Binding PlacementTarget.Tag.CopyTextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding AppName}" />
                                                                     <MenuItem
-                                                                        Header="✏️ Batch edit app"
+                                                                        Header="{DynamicResource Rules_CtxBatchEditApp}"
                                                                         Command="{Binding PlacementTarget.Tag.EditAppCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding AppName}" />
                                                                     <MenuItem
-                                                                        Header="🗑️ Delete all app rules"
+                                                                        Header="{DynamicResource Rules_CtxDeleteAppRules}"
                                                                         Command="{Binding PlacementTarget.Tag.RemoveAppCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding AppName}" />
                                                                 </ContextMenu>
@@ -3214,14 +3215,14 @@
                                                     FontSize="12"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="No applications found" />
+                                                    Text="{DynamicResource Rules_NoAppsTitle}" />
                                                 <TextBlock
                                                     Margin="0,3,0,0"
                                                     HorizontalAlignment="Center"
                                                     FontSize="11"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
                                                     Opacity="0.7"
-                                                    Text="Select a group or add a rule" />
+                                                    Text="{DynamicResource Rules_NoAppsSubtitle}" />
                                             </StackPanel>
                                         </Border>
                                         </Grid>
@@ -3235,8 +3236,8 @@
                                                 Padding="8,5"
                                                 Command="{Binding EditAppCommand}"
                                                 CommandParameter="{Binding SelectedAppName}"
-                                                Content="✏ Edit"
-                                                ToolTip="Edit all rules for the selected app"
+                                                Content="{DynamicResource Rules_EditShort}"
+                                                ToolTip="{DynamicResource Rules_BatchEditAppTooltip}"
                                                 IsEnabled="{Binding IsAppSelected}" />
                                             <Button
                                                 Grid.Column="1"
@@ -3245,7 +3246,7 @@
                                                 Background="#7F1D1D"
                                                 Command="{Binding RemoveAppCommand}"
                                                 CommandParameter="{Binding SelectedAppName}"
-                                                Content="🗑 Delete"
+                                                Content="{DynamicResource Rules_DeleteShort}"
                                                 Foreground="White"
                                                 IsEnabled="{Binding IsAppSelected}" />
                                         </Grid>
@@ -3275,7 +3276,7 @@
                                                 FontSize="14"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="📋 Rules" />
+                                                Text="{DynamicResource Rules_RulesListTitle}" />
                                             <TextBlock
                                                 Margin="6,0,0,0"
                                                 VerticalAlignment="Center"
@@ -3309,42 +3310,42 @@
                                                             <Border.ContextMenu>
                                                                 <ContextMenu>
                                                                     <MenuItem
-                                                                        Header="✏️ Edit Rule"
+                                                                        Header="{DynamicResource Rules_CtxEditRule}"
                                                                         Command="{Binding PlacementTarget.Tag.EditRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <MenuItem
-                                                                        Header="📋 Duplicate Rule"
+                                                                        Header="{DynamicResource Rules_CtxDuplicateRule}"
                                                                         Command="{Binding PlacementTarget.Tag.DuplicateRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <MenuItem
-                                                                        Header="🔄 Enable / Disable"
+                                                                        Header="{DynamicResource Rules_CtxToggleRule}"
                                                                         Command="{Binding PlacementTarget.Tag.ToggleRuleEnabledCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <Separator />
                                                                     <MenuItem
-                                                                        Header="🛡️ Set Action: Proxy"
+                                                                        Header="{DynamicResource Rules_CtxSetProxy}"
                                                                         Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="Proxy" />
                                                                     <MenuItem
-                                                                        Header="⚡ Set Action: Direct"
+                                                                        Header="{DynamicResource Rules_CtxSetDirect}"
                                                                         Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="Direct" />
                                                                     <MenuItem
-                                                                        Header="🚫 Set Action: Block"
+                                                                        Header="{DynamicResource Rules_CtxSetBlock}"
                                                                         Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="Block" />
                                                                     <Separator />
                                                                     <MenuItem
-                                                                        Header="📋 Copy Target Hosts"
+                                                                        Header="{DynamicResource Rules_CtxCopyHosts}"
                                                                         Command="{Binding PlacementTarget.Tag.CopyRuleHostsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <MenuItem
-                                                                        Header="📋 Copy Target Apps"
+                                                                        Header="{DynamicResource Rules_CtxCopyApps}"
                                                                         Command="{Binding PlacementTarget.Tag.CopyRuleAppsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                     <Separator />
                                                                     <MenuItem
-                                                                        Header="🗑️ Delete Rule"
+                                                                        Header="{DynamicResource Rules_CtxDeleteRule}"
                                                                         Command="{Binding PlacementTarget.Tag.RemoveRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                                         CommandParameter="{Binding}" />
                                                                 </ContextMenu>
@@ -3456,10 +3457,15 @@
                                                                     Grid.Column="3"
                                                                     Margin="8,0"
                                                                     VerticalAlignment="Center"
-                                                                    DisplayMemberPath="."
                                                                     ItemsSource="{Binding DataContext.ActionTypes, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     SelectedItem="{Binding Action, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                    ToolTip="Change rule action" />
+                                                                    ToolTip="{DynamicResource Rules_ChangeActionTooltip}">
+                                                                    <ComboBox.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                                        </DataTemplate>
+                                                                    </ComboBox.ItemTemplate>
+                                                                </ComboBox>
 
                                                                 <ComboBox
                                                                     Grid.Column="4"
@@ -3469,7 +3475,7 @@
                                                                     ItemsSource="{Binding DataContext.AvailableRuleProxies, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     SelectedValue="{Binding ProxyId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                                     SelectedValuePath="Id"
-                                                                    ToolTip="Change proxy for this rule"
+                                                                    ToolTip="{DynamicResource Rules_ChangeProxyTooltip}"
                                                                     Visibility="{Binding Action, Converter={StaticResource ActionToProxyVisConverter}}" />
 
                                                                 <ComboBox
@@ -3477,7 +3483,13 @@
                                                                     VerticalAlignment="Center"
                                                                     ItemsSource="{Binding DataContext.BlockDirectionTypes, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     SelectedItem="{Binding BlockDirection, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                    ToolTip="{DynamicResource Modal_TrafficDirectionTooltip}" />
+                                                                    ToolTip="{DynamicResource Modal_TrafficDirectionTooltip}">
+                                                                    <ComboBox.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                                        </DataTemplate>
+                                                                    </ComboBox.ItemTemplate>
+                                                                </ComboBox>
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>
@@ -3500,14 +3512,14 @@
                                                     FontSize="12"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="No rules match your view" />
+                                                    Text="{DynamicResource Rules_NoRulesTitle}" />
                                                 <TextBlock
                                                     Margin="0,3,0,0"
                                                     HorizontalAlignment="Center"
                                                     FontSize="11"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
                                                     Opacity="0.7"
-                                                    Text="Click '+ Add Rule' below to create one" />
+                                                    Text="{DynamicResource Rules_NoRulesSubtitle}" />
                                             </StackPanel>
                                         </Border>
                                         </Grid>
@@ -3521,7 +3533,7 @@
                                                 Padding="10,5"
                                                 Command="{Binding EditRuleCommand}"
                                                 CommandParameter="{Binding SelectedRule}"
-                                                Content="✏ Edit Selected"
+                                                Content="{DynamicResource Rules_EditSelectedButton}"
                                                 IsEnabled="{Binding HasSelectedRule}" />
                                             <Button
                                                 Grid.Column="1"
@@ -3530,7 +3542,7 @@
                                                 Background="#7F1D1D"
                                                 Command="{Binding RemoveRuleCommand}"
                                                 CommandParameter="{Binding SelectedRule}"
-                                                Content="🗑 Delete"
+                                                Content="{DynamicResource Rules_DeleteShort}"
                                                 Foreground="White"
                                                 IsEnabled="{Binding HasSelectedRule}" />
                                         </Grid>
@@ -3561,11 +3573,11 @@
                                             FontSize="12"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
-                                            Text="Rule management" />
+                                            Text="{DynamicResource Rules_MgmtTitle}" />
                                         <TextBlock
                                             FontSize="10"
                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                            Text="Create a rule or remove several existing rules" />
+                                            Text="{DynamicResource Rules_MgmtDesc}" />
                                     </StackPanel>
                                 <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal">
                                     <Button
@@ -3578,7 +3590,7 @@
                                                 Margin="0,0,8,0"
                                                 FontSize="12"
                                                 Text="➕" />
-                                            <TextBlock FontSize="12" Text="Add Rule" />
+                                            <TextBlock FontSize="12" Text="{DynamicResource Rules_AddRuleLabel}" />
                                         </StackPanel>
                                     </Button>
                                     <Button
@@ -3586,7 +3598,7 @@
                                         Padding="14,8"
                                         Background="#A03333"
                                         Command="{Binding OpenBulkDeleteModalCommand}"
-                                        Content="🗑 Delete All..."
+                                        Content="{DynamicResource Rules_DeleteAllButton}"
                                         Foreground="White" />
                                 </StackPanel>
                                 </Grid>
@@ -3595,7 +3607,7 @@
 
                     </TabItem>
 
-                    <TabItem Header="SETTINGS" Tag="Settings">
+                    <TabItem Header="{DynamicResource Settings_PageHeader}" Tag="Settings">
                         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                             <Border Padding="16,14,16,28">
                                 <StackPanel
@@ -3627,12 +3639,12 @@
                                                     FontSize="16"
                                                     FontWeight="Bold"
                                                     Foreground="{DynamicResource ForegroundBrush}"
-                                                    Text="SETTINGS" />
+                                                    Text="{DynamicResource Settings_PageHeader}" />
                                                 <TextBlock
                                                     Margin="0,2,0,0"
                                                     FontSize="11.5"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Configure application profiles, system preferences, DNS protection, and updates" />
+                                                    Text="{DynamicResource Settings_PageSubtitle}" />
                                             </StackPanel>
                                             <StackPanel
                                                 Grid.Column="2"
@@ -3680,12 +3692,12 @@
                                                 FontSize="13.5"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="Active Network Core" />
+                                                Text="{DynamicResource Settings_ActiveCoreTitle}" />
                                             <TextBlock
                                                 Margin="0,2,0,10"
                                                 FontSize="11.5"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="Explicitly switch between sing-box and Xray (only the selected core runs, including TUN)" />
+                                                Text="{DynamicResource Settings_ActiveCoreDesc}" />
                                             <StackPanel Orientation="Horizontal">
                                                 <RadioButton
                                                     Margin="0,0,20,0"
@@ -3694,7 +3706,7 @@
                                                     GroupName="ActiveCoreEngineGroup"
                                                     IsChecked="{Binding IsSingBoxCoreSelected}" />
                                                 <RadioButton
-                                                    Content="Xray (Proxy + TUN + XHTTP / mKCP)"
+                                                    Content="{DynamicResource Settings_XrayLabel}"
                                                     Foreground="{DynamicResource ForegroundBrush}"
                                                     GroupName="ActiveCoreEngineGroup"
                                                     IsChecked="{Binding IsXrayCoreSelected}" />
@@ -3737,11 +3749,11 @@
                                                         FontSize="14"
                                                         FontWeight="SemiBold"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="Profile Management" />
+                                                        Text="{DynamicResource Settings_ProfilesTitle}" />
                                                     <TextBlock
                                                         FontSize="11"
                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                        Text="Save and switch between isolated collections of proxies and rules" />
+                                                        Text="{DynamicResource Settings_ProfilesDesc}" />
                                                 </StackPanel>
 
                                                 <!-- Active Profile Pill Badge -->
@@ -3801,14 +3813,14 @@
                                                             FontSize="10.5"
                                                             FontWeight="Bold"
                                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                            Text="SELECT &amp; ACTIVATE PROFILE" />
+                                                            Text="{DynamicResource Settings_SelectProfileLabel}" />
 
                                                         <ComboBox
                                                             Height="32"
                                                             DisplayMemberPath="Name"
                                                             ItemsSource="{Binding Profiles}"
                                                             SelectedItem="{Binding SelectedProfile}"
-                                                            ToolTip="Choose a saved profile to activate or delete" />
+                                                            ToolTip="{DynamicResource Settings_ProfileComboTooltip}" />
 
                                                         <Grid Margin="0,10,0,0">
                                                             <Grid.ColumnDefinitions>
@@ -3820,11 +3832,11 @@
                                                                 Grid.Column="0"
                                                                 Height="32"
                                                                 Command="{Binding LoadProfileCommand}"
-                                                                Content="⚡ Activate"
+                                                                Content="{DynamicResource Settings_ActivateProfileButton}"
                                                                 Cursor="Hand"
                                                                 IsEnabled="{Binding HasSelectedProfile}"
                                                                 Style="{StaticResource AccentBtn}"
-                                                                ToolTip="Apply this profile's proxies and rules" />
+                                                                ToolTip="{DynamicResource Settings_ActivateProfileTooltip}" />
                                                             <Button
                                                                 Grid.Column="2"
                                                                 Height="32"
@@ -3832,11 +3844,11 @@
                                                                 BorderBrush="#7F1D1D"
                                                                 BorderThickness="1"
                                                                 Command="{Binding DeleteProfileCommand}"
-                                                                Content="🗑 Delete"
+                                                                Content="{DynamicResource Rules_DeleteShort}"
                                                                 Cursor="Hand"
                                                                 Foreground="#FCA5A5"
                                                                 IsEnabled="{Binding HasSelectedProfile}"
-                                                                ToolTip="Delete the selected profile" />
+                                                                ToolTip="{DynamicResource Settings_DeleteProfileTooltip}" />
                                                         </Grid>
                                                     </StackPanel>
                                                 </Border>
@@ -3855,7 +3867,7 @@
                                                             FontSize="10.5"
                                                             FontWeight="Bold"
                                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                            Text="SAVE CURRENT SETUP AS PROFILE" />
+                                                            Text="{DynamicResource Settings_SaveProfileLabel}" />
 
                                                         <TextBox
                                                             Height="34"
@@ -3864,7 +3876,7 @@
                                                             CaretBrush="{DynamicResource ForegroundBrush}"
                                                             Background="{DynamicResource SurfaceLightBrush}"
                                                             Text="{Binding ProfileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                            ToolTip="Enter name to save current setup as a profile" />
+                                                            ToolTip="{DynamicResource Settings_SaveProfileNameTooltip}" />
 
                                                         <Grid Margin="0,10,0,0">
                                                             <Grid.ColumnDefinitions>
@@ -3876,17 +3888,17 @@
                                                                 Grid.Column="0"
                                                                 Height="32"
                                                                 Command="{Binding SaveProfileCommand}"
-                                                                Content="💾 Save Current"
+                                                                Content="{DynamicResource Settings_SaveCurrentButton}"
                                                                 Cursor="Hand"
                                                                 Style="{StaticResource AccentBtn}"
-                                                                ToolTip="Save current proxies and rules under this profile name" />
+                                                                ToolTip="{DynamicResource Settings_SaveCurrentTooltip}" />
                                                             <Button
                                                                 Grid.Column="2"
                                                                 Height="32"
                                                                 Command="{Binding CreateEmptyProfileCommand}"
-                                                                Content="＋ New Blank"
+                                                                Content="{DynamicResource Settings_NewBlankButton}"
                                                                 Cursor="Hand"
-                                                                ToolTip="Create and activate a fresh blank profile" />
+                                                                ToolTip="{DynamicResource Settings_NewBlankTooltip}" />
                                                         </Grid>
                                                     </StackPanel>
                                                 </Border>
@@ -3908,7 +3920,7 @@
                                                 FontSize="12"
                                                 FontWeight="Bold"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="GENERAL &amp; SYSTEM" />
+                                                Text="{DynamicResource Settings_GeneralSection}" />
 
                                             <!-- Autostart -->
                                             <Grid Margin="0,0,0,12">
@@ -3927,11 +3939,11 @@
                                                         FontSize="13.5"
                                                         FontWeight="SemiBold"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="Autostart with Windows" />
+                                                        Text="{DynamicResource Settings_AutostartTitle}" />
                                                     <TextBlock
                                                         FontSize="11"
                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                        Text="Launch Proxy Control automatically in background when Windows starts" />
+                                                        Text="{DynamicResource Settings_AutostartDesc}" />
                                                 </StackPanel>
                                                 <CheckBox
                                                     Grid.Column="2"
@@ -3959,11 +3971,11 @@
                                                         FontSize="13.5"
                                                         FontWeight="SemiBold"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="Check for Updates on Startup" />
+                                                        Text="{DynamicResource Settings_AutoUpdateTitle}" />
                                                     <TextBlock
                                                         FontSize="11"
                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                        Text="Automatically query GitHub releases when application starts" />
+                                                        Text="{DynamicResource Settings_AutoUpdateDesc}" />
                                                 </StackPanel>
                                                 <CheckBox
                                                     Grid.Column="2"
@@ -3988,7 +4000,7 @@
                                                 FontSize="12"
                                                 FontWeight="Bold"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="LOCAL PROXY &amp; RULE APPLICATION" />
+                                                Text="{DynamicResource Settings_LocalProxySection}" />
 
                                             <!-- Local Proxy Port -->
                                             <Grid Margin="0,0,0,12">
@@ -4076,7 +4088,7 @@
                                                 FontSize="12"
                                                 FontWeight="Bold"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="PROXY CONNECTIVITY &amp; SPEED BENCHMARK" />
+                                                Text="{DynamicResource Settings_BenchmarkSection}" />
 
                                             <Grid Margin="0,0,0,12">
                                                 <Grid.ColumnDefinitions>
@@ -4093,11 +4105,11 @@
                                                         FontSize="13.5"
                                                         FontWeight="SemiBold"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="Benchmark &amp; Health-Check Targets" />
+                                                        Text="{DynamicResource Settings_BenchmarkTitle}" />
                                                     <TextBlock
                                                         FontSize="11"
                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                        Text="Configure target endpoints used for proxy health check, latency (ping), and speed test" />
+                                                        Text="{DynamicResource Settings_BenchmarkDesc}" />
                                                 </StackPanel>
                                             </Grid>
 
@@ -4117,13 +4129,13 @@
                                                         FontSize="12"
                                                         FontWeight="SemiBold"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="Availability &amp; Ping Check URL" />
+                                                        Text="{DynamicResource Settings_PingUrlLabel}" />
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                         <TextBlock
                                                             VerticalAlignment="Center"
                                                             FontSize="11"
                                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                            Text="Presets:"
+                                                            Text="{DynamicResource Settings_PresetsLabel}"
                                                             Margin="0,0,6,0" />
                                                         <Button
                                                             Content="Google 204"
@@ -4149,7 +4161,7 @@
                                                     Height="34"
                                                     Padding="10,6"
                                                     Text="{Binding ProxyCheckUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                    ToolTip="URL queried through proxy to measure ping and check status" />
+                                                    ToolTip="{DynamicResource Settings_PingUrlTooltip}" />
                                             </Grid>
 
                                             <!-- Proxy Speed Test URL -->
@@ -4168,13 +4180,13 @@
                                                         FontSize="12"
                                                         FontWeight="SemiBold"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="Speed Benchmark URL" />
+                                                        Text="{DynamicResource Settings_SpeedUrlLabel}" />
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                         <TextBlock
                                                             VerticalAlignment="Center"
                                                             FontSize="11"
                                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                            Text="Presets:"
+                                                            Text="{DynamicResource Settings_PresetsLabel}"
                                                             Margin="0,0,6,0" />
                                                         <Button
                                                             Content="Cloudflare 10MB"
@@ -4200,7 +4212,7 @@
                                                     Height="34"
                                                     Padding="10,6"
                                                     Text="{Binding ProxySpeedTestUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                    ToolTip="Direct file URL downloaded through proxy to measure speed in MB/s" />
+                                                    ToolTip="{DynamicResource Settings_SpeedUrlTooltip}" />
                                             </Grid>
                                         </StackPanel>
                                     </Border>
@@ -4230,11 +4242,11 @@
                                                         FontSize="14"
                                                         FontWeight="SemiBold"
                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="DNS Protection" />
+                                                        Text="{DynamicResource Settings_DnsTitle}" />
                                                     <TextBlock
                                                         FontSize="11"
                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                        Text="Intercept and forward DNS queries through chosen DNS servers (Requires Administrator)" />
+                                                        Text="{DynamicResource Settings_DnsDesc}" />
                                                 </StackPanel>
                                                 <CheckBox
                                                     Grid.Column="2"
@@ -4256,7 +4268,7 @@
                                                             Margin="0,0,0,5"
                                                             FontSize="11"
                                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                            Text="DNS Provider" />
+                                                            Text="{DynamicResource Settings_DnsProviderLabel}" />
                                                         <ComboBox
                                                             Height="32"
                                                             DisplayMemberPath="."
@@ -4268,39 +4280,39 @@
                                                             Margin="0,0,0,5"
                                                             FontSize="11"
                                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                            Text="Primary DNS Server" />
+                                                            Text="{DynamicResource Settings_PrimaryDnsLabel}" />
                                                         <TextBox
                                                             Height="32"
                                                             Padding="8,5"
                                                             IsEnabled="{Binding IsDnsCustom}"
                                                             Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}"
-                                                            ToolTip="e.g. 8.8.8.8, 1.1.1.1, or dns.google" />
+                                                            ToolTip="{DynamicResource Settings_PrimaryDnsTooltip}" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2" Margin="10,0,0,0">
                                                         <TextBlock
                                                             Margin="0,0,0,5"
                                                             FontSize="11"
                                                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                            Text="Alternative DNS Server" />
+                                                            Text="{DynamicResource Settings_AltDnsLabel}" />
                                                         <TextBox
                                                             Height="32"
                                                             Padding="8,5"
                                                             IsEnabled="{Binding IsDnsCustom}"
                                                             Text="{Binding DnsFallbackHost, UpdateSourceTrigger=PropertyChanged}"
-                                                            ToolTip="e.g. 1.0.0.1 or 8.8.4.4" />
+                                                            ToolTip="{DynamicResource Settings_AltDnsTooltip}" />
                                                     </StackPanel>
                                                 </Grid>
 
                                                 <CheckBox
                                                     Margin="0,4,0,6"
                                                     VerticalAlignment="Center"
-                                                    Content="Use alternative DNS only when primary server fails or times out"
+                                                    Content="{DynamicResource Settings_PreferPrimaryDns}"
                                                     IsChecked="{Binding PreferPrimaryDns}" />
 
                                                 <CheckBox
                                                     Margin="0,0,0,10"
                                                     VerticalAlignment="Center"
-                                                    Content="Disable IPv6 in DNS (IPv4-Only / Fast AAAA Drop to eliminate timeouts)"
+                                                    Content="{DynamicResource Settings_DisableIpv6Dns}"
                                                     IsChecked="{Binding DisableIpv6Dns}" />
 
                                                 <!-- DNS over HTTPS (DoH) -->
@@ -4437,10 +4449,10 @@
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
                                                             <StackPanel>
-                                                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Primary DNS Server" />
+                                                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{DynamicResource Settings_PrimaryDnsLabel}" />
                                                                 <TextBlock Margin="0,2,0,0" FontSize="10" Foreground="{DynamicResource ForegroundMutedBrush}" Text="{Binding PrimaryDnsStatusDetails}" TextTrimming="CharacterEllipsis" />
                                                             </StackPanel>
-                                                            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" FontWeight="Bold" Foreground="{Binding PrimaryDnsStatus, Converter={StaticResource StatusColor}}" Text="{Binding PrimaryDnsStatus}" />
+                                                            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" FontWeight="Bold" Foreground="{Binding PrimaryDnsStatus, Converter={StaticResource StatusColor}}" Text="{Binding PrimaryDnsStatus, Converter={StaticResource LocalizedDisplayConverter}}" />
                                                         </Grid>
                                                     </Border>
                                                     <Border
@@ -4457,10 +4469,10 @@
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
                                                             <StackPanel>
-                                                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Alternative DNS Server" />
+                                                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{DynamicResource Settings_AltDnsLabel}" />
                                                                 <TextBlock Margin="0,2,0,0" FontSize="10" Foreground="{DynamicResource ForegroundMutedBrush}" Text="{Binding FallbackDnsStatusDetails}" TextTrimming="CharacterEllipsis" />
                                                             </StackPanel>
-                                                            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" FontWeight="Bold" Foreground="{Binding FallbackDnsStatus, Converter={StaticResource StatusColor}}" Text="{Binding FallbackDnsStatus}" />
+                                                            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11" FontWeight="Bold" Foreground="{Binding FallbackDnsStatus, Converter={StaticResource StatusColor}}" Text="{Binding FallbackDnsStatus, Converter={StaticResource LocalizedDisplayConverter}}" />
                                                         </Grid>
                                                     </Border>
                                                 </Grid>
@@ -4483,7 +4495,7 @@
                                                         Margin="0,0,8,0"
                                                         Padding="16,0"
                                                         Command="{Binding CheckDnsCommand}"
-                                                        Content="Check DNS"
+                                                        Content="{DynamicResource Settings_CheckDnsButton}"
                                                         Cursor="Hand"
                                                         IsEnabled="{Binding IsDnsCheckInProgress, Converter={StaticResource InvBool}}" />
                                                     <Button
@@ -4491,7 +4503,7 @@
                                                         Height="32"
                                                         Padding="18,0"
                                                         Command="{Binding SaveChangesCommand}"
-                                                        Content="Save DNS"
+                                                        Content="{DynamicResource Settings_SaveDnsButton}"
                                                         Cursor="Hand"
                                                         Style="{StaticResource AccentBtn}" />
                                                 </Grid>
@@ -4517,11 +4529,11 @@
                                                     FontSize="14"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundBrush}"
-                                                    Text="Configuration Backup" />
+                                                    Text="{DynamicResource Settings_BackupTitle}" />
                                                 <TextBlock
                                                     FontSize="11"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Import or export rules, proxies, and profile configurations to JSON file" />
+                                                    Text="{DynamicResource Settings_BackupDesc}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                                 <Button
@@ -4529,13 +4541,13 @@
                                                     Margin="0,0,8,0"
                                                     Padding="14,0"
                                                     Command="{Binding ImportConfigCommand}"
-                                                    Content="📥 Import Settings"
+                                                    Content="{DynamicResource Settings_ImportButton}"
                                                     Cursor="Hand" />
                                                 <Button
                                                     Height="32"
                                                     Padding="14,0"
                                                     Command="{Binding ExportConfigCommand}"
-                                                    Content="📤 Export Settings"
+                                                    Content="{DynamicResource Settings_ExportButton}"
                                                     Cursor="Hand" />
                                             </StackPanel>
                                         </Grid>
@@ -4831,7 +4843,7 @@
                                                     Margin="0,2,0,0"
                                                     FontSize="11"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Smart application-level proxy and traffic router" />
+                                                    Text="{DynamicResource Settings_AppSubtitle}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                 <Button
@@ -4839,14 +4851,14 @@
                                                     Margin="0,0,8,0"
                                                     Padding="14,0"
                                                     Command="{Binding OpenWhatsNewModalCommand}"
-                                                    Content="📋 What's New"
+                                                    Content="{DynamicResource Settings_WhatsNewButton}"
                                                     Cursor="Hand"
-                                                    ToolTip="View release notes and newly added features" />
+                                                    ToolTip="{DynamicResource Settings_WhatsNewTooltip}" />
                                                 <Button
                                                     Height="32"
                                                     Padding="14,0"
                                                     Command="{Binding CheckUpdateCommand}"
-                                                    Content="🔄 Check Updates"
+                                                    Content="{DynamicResource Settings_CheckUpdatesButton}"
                                                     Cursor="Hand"
                                                     Style="{StaticResource AccentBtn}" />
                                             </StackPanel>
@@ -4910,7 +4922,7 @@
                                             Grid.Column="2"
                                             Height="38"
                                             Command="{Binding ExitAppCommand}"
-                                            Content="🚪 EXIT APPLICATION"
+                                            Content="{DynamicResource Settings_ExitAppButton}"
                                             FontSize="13"
                                             FontWeight="SemiBold"
                                             Style="{StaticResource DangerBtn}" />
@@ -4920,7 +4932,7 @@
                         </ScrollViewer>
                     </TabItem>
 
-                    <TabItem Header="MONITOR" Tag="Monitor">
+                    <TabItem Header="{DynamicResource Monitor_PageHeader}" Tag="Monitor">
                         <Grid Margin="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="0.9*" MinWidth="200" />
@@ -4952,12 +4964,12 @@
                                                     FontSize="17"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundBrush}"
-                                                    Text="Traffic Monitor" />
+                                                    Text="{DynamicResource Monitor_Title}" />
                                                 <TextBlock
                                                     Margin="0,3,0,0"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Live activity grouped by application" />
+                                                    Text="{DynamicResource Monitor_Subtitle}" />
                                             </StackPanel>
                                             <Border
                                                 Grid.Column="1"
@@ -4990,13 +5002,19 @@
                                                     MinWidth="120"
                                                     Margin="0,0,8,0"
                                                     ItemsSource="{Binding TrafficPeriodModes}"
-                                                    SelectedItem="{Binding SelectedPeriodMode}" />
+                                                    SelectedItem="{Binding SelectedPeriodMode}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                                 <Button
                                                     Grid.Column="1"
                                                     MinWidth="72"
                                                     Padding="12,6"
                                                     Command="{Binding ApplyFilterCommand}"
-                                                    Content="Apply"
+                                                    Content="{DynamicResource Monitor_ApplyButton}"
                                                     IsEnabled="{Binding IsMonitorPeriodLoading, Converter={StaticResource InvBool}}"
                                                     Style="{StaticResource AccentBtn}" />
                                             </Grid>
@@ -5031,7 +5049,7 @@
                                         FontSize="11"
                                         FontWeight="SemiBold"
                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                        Text="APPLICATIONS" />
+                                        Text="{DynamicResource Monitor_AppsHeader}" />
 
                                     <!--  Process Cards  -->
                                     <ListBox
@@ -5208,12 +5226,12 @@
                                                 FontSize="17"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="Connections" />
+                                                Text="{DynamicResource Monitor_ConnectionsTitle}" />
                                             <TextBlock
                                                 Margin="0,3,0,0"
                                                 FontSize="10"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="Inspect destinations and create routing rules" />
+                                                Text="{DynamicResource Monitor_ConnectionsSubtitle}" />
                                         </StackPanel>
                                         <Border
                                             Grid.Column="1"
@@ -5268,18 +5286,18 @@
                                                     FontSize="10"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="CONNECTION FILTERS" />
+                                                    Text="{DynamicResource Monitor_FiltersHeader}" />
                                                 <CheckBox
                                                     Grid.Column="1"
                                                     Margin="0,0,8,0"
-                                                    Content="Advanced filters"
+                                                    Content="{DynamicResource Filter_AdvancedCheck}"
                                                     IsChecked="{Binding UseAdvancedLogFilters}"
                                                     Style="{StaticResource FilterModeButtonStyle}" />
                                                 <Button
                                                     Grid.Column="2"
                                                     Padding="9,4"
                                                     Command="{Binding ClearMonitorFiltersCommand}"
-                                                    Content="Reset" />
+                                                    Content="{DynamicResource Filter_ResetButton}" />
                                             </Grid>
                                         <WrapPanel Visibility="{Binding UseAdvancedLogFilters, Converter={StaticResource InvBoolToVis}}">
                                             <StackPanel Width="260" Margin="0,0,8,8">
@@ -5287,34 +5305,46 @@
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Search" />
+                                                    Text="{DynamicResource Filter_SearchLabel}" />
                                                 <TextBox
                                                 Width="260"
                                                 Padding="8,5"
-                                                Text="{Binding MonitorSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Search process, host, status, details" />
+                                                Text="{Binding MonitorSearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                                ToolTip="{DynamicResource Monitor_SearchTooltip}" />
                                             </StackPanel>
                                             <StackPanel Width="120" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Type" />
+                                                    Text="{DynamicResource Filter_TypeLabel}" />
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogTypeFilters}"
-                                                SelectedItem="{Binding MonitorTypeFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                                SelectedItem="{Binding MonitorTypeFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                             </StackPanel>
                                             <StackPanel Width="120" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Result" />
+                                                    Text="{DynamicResource Filter_ResultLabel}" />
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogResultFilters}"
-                                                SelectedItem="{Binding MonitorResultFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                                SelectedItem="{Binding MonitorResultFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                             </StackPanel>
                                         </WrapPanel>
 
@@ -5324,82 +5354,94 @@
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Process" />
+                                                    Text="{DynamicResource Filter_ProcessLabel}" />
                                                 <TextBox
                                                 Width="140"
                                                 Padding="8,5"
                                                 Text="{Binding MonitorProcessFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Process" />
+                                                ToolTip="{DynamicResource Filter_ProcessLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="160" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Host" />
+                                                    Text="{DynamicResource Filter_HostLabel}" />
                                                 <TextBox
                                                 Width="160"
                                                 Padding="8,5"
                                                 Text="{Binding MonitorHostFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Host" />
+                                                ToolTip="{DynamicResource Filter_HostLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="130" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Status" />
+                                                    Text="{DynamicResource Filter_StatusLabel}" />
                                                 <TextBox
                                                 Width="130"
                                                 Padding="8,5"
                                                 Text="{Binding MonitorStatusFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Status" />
+                                                ToolTip="{DynamicResource Filter_StatusLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="150" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Details" />
+                                                    Text="{DynamicResource Filter_DetailsLabel}" />
                                                 <TextBox
                                                 Width="150"
                                                 Padding="8,5"
                                                 Text="{Binding MonitorDetailsFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Details" />
+                                                ToolTip="{DynamicResource Filter_DetailsLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="110" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Country" />
+                                                    Text="{DynamicResource Filter_CountryLabel}" />
                                                 <TextBox
                                                 Width="110"
                                                 Padding="8,5"
                                                 Text="{Binding MonitorCountryFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Country" />
+                                                ToolTip="{DynamicResource Filter_CountryLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="120" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Type" />
+                                                    Text="{DynamicResource Filter_TypeLabel}" />
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogTypeFilters}"
-                                                SelectedItem="{Binding MonitorTypeFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                                SelectedItem="{Binding MonitorTypeFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                             </StackPanel>
                                             <StackPanel Width="120" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Result" />
+                                                    Text="{DynamicResource Filter_ResultLabel}" />
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogResultFilters}"
-                                                SelectedItem="{Binding MonitorResultFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                                SelectedItem="{Binding MonitorResultFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                             </StackPanel>
                                         </WrapPanel>
                                         </StackPanel>
@@ -5409,6 +5451,7 @@
                                     <ListBox
                                         x:Name="MonitorConnectionsListBox"
                                         Grid.Row="2"
+                                        helpers:ScrollAndSelectionPreserver.PreserveScrollOnReset="True"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         HorizontalContentAlignment="Stretch"
@@ -5549,10 +5592,10 @@
                                                                 VerticalAlignment="Center"
                                                                 Command="{Binding DataContext.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                 CommandParameter="{Binding}"
-                                                                Content="+ Add rule"
+                                                                Content="{DynamicResource Monitor_AddRuleButton}"
                                                                 FontSize="10"
                                                                 Style="{StaticResource AccentBtn}"
-                                                                ToolTip="Create Rule" />
+                                                                ToolTip="{DynamicResource Monitor_CreateRuleTooltip}" />
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>
@@ -5591,7 +5634,7 @@
                                                 FontSize="12"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                                Text="Loading connections..." />
+                                                Text="{DynamicResource Monitor_LoadingConnections}" />
                                         </StackPanel>
                                     </Border>
 
@@ -5616,12 +5659,12 @@
                                                 FontSize="12"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="No application selected" />
+                                                Text="{DynamicResource Monitor_NoAppTitle}" />
                                             <TextBlock
                                                 Margin="0,3,0,0"
                                                 FontSize="10"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="Choose an application on the left to inspect its connections" />
+                                                Text="{DynamicResource Monitor_NoAppSubtitle}" />
                                         </StackPanel>
                                      </Border>
                                 </Grid>
@@ -5659,13 +5702,13 @@
                                         FontSize="12"
                                         FontWeight="SemiBold"
                                         Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                        Text="Loading monitor..." />
+                                        Text="{DynamicResource Monitor_LoadingMonitor}" />
                                 </StackPanel>
                             </Border>
                         </Grid>
                     </TabItem>
 
-                    <TabItem Header="CONNECTION LOGS" Tag="Logs">
+                    <TabItem Header="{DynamicResource Logs_PageHeader}" Tag="Logs">
                         <Grid Margin="10">
                             <Border
                                 Style="{StaticResource WorkspaceCardStyle}">
@@ -5690,12 +5733,12 @@
                                                 FontSize="17"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="Connection history" />
+                                                Text="{DynamicResource Logs_Title}" />
                                             <TextBlock
                                                 Margin="0,3,0,0"
                                                 FontSize="10"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="Review routing decisions and create rules from traffic" />
+                                                Text="{DynamicResource Logs_Subtitle}" />
                                         </StackPanel>
                                         <Border
                                             Grid.Column="1"
@@ -5717,7 +5760,7 @@
                                             VerticalAlignment="Center"
                                             Padding="12,6"
                                             Command="{Binding ClearLogsCommand}"
-                                            Content="Clear all">
+                                            Content="{DynamicResource Logs_ClearAllButton}">
                                             <Button.Style>
                                                 <Style TargetType="Button">
                                                     <Setter Property="Background" Value="#7F1D1D" />
@@ -5761,7 +5804,7 @@
                                                     FontSize="10"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="LOG FILTERS" />
+                                                    Text="{DynamicResource Logs_FiltersHeader}" />
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                                                     <CheckBox
                                                         Margin="0,0,10,0"
@@ -5846,7 +5889,7 @@
                                                     </Grid>
                                                     <CheckBox
                                                         VerticalAlignment="Center"
-                                                        Content="Advanced filters"
+                                                        Content="{DynamicResource Filter_AdvancedCheck}"
                                                         IsChecked="{Binding UseAdvancedLogFilters}"
                                                         Style="{StaticResource FilterModeButtonStyle}" />
                                                 </StackPanel>
@@ -5854,7 +5897,7 @@
                                                     Grid.Column="2"
                                                     Padding="9,4"
                                                     Command="{Binding ClearLogFiltersCommand}"
-                                                    Content="Reset" />
+                                                    Content="{DynamicResource Filter_ResetButton}" />
                                             </Grid>
                                         <WrapPanel Visibility="{Binding UseAdvancedLogFilters, Converter={StaticResource InvBoolToVis}}">
                                             <StackPanel Width="280" Margin="0,0,8,8">
@@ -5862,34 +5905,46 @@
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Search" />
+                                                    Text="{DynamicResource Filter_SearchLabel}" />
                                                 <TextBox
                                                 Width="280"
                                                 Padding="8,5"
-                                                Text="{Binding LogSearchText, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Search process, host, result, type" />
+                                                Text="{Binding LogSearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                                ToolTip="{DynamicResource Logs_SearchTooltip}" />
                                             </StackPanel>
                                             <StackPanel Width="120" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Type" />
+                                                    Text="{DynamicResource Filter_TypeLabel}" />
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogTypeFilters}"
-                                                SelectedItem="{Binding LogTypeFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                                SelectedItem="{Binding LogTypeFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                             </StackPanel>
                                             <StackPanel Width="120" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Result" />
+                                                    Text="{DynamicResource Filter_ResultLabel}" />
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogResultFilters}"
-                                                SelectedItem="{Binding LogResultFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                                SelectedItem="{Binding LogResultFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                             </StackPanel>
                                         </WrapPanel>
 
@@ -5899,70 +5954,82 @@
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Process" />
+                                                    Text="{DynamicResource Filter_ProcessLabel}" />
                                                 <TextBox
                                                 Width="150"
                                                 Padding="8,5"
                                                 Text="{Binding LogProcessFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Process" />
+                                                ToolTip="{DynamicResource Filter_ProcessLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="180" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Host" />
+                                                    Text="{DynamicResource Filter_HostLabel}" />
                                                 <TextBox
                                                 Width="180"
                                                 Padding="8,5"
                                                 Text="{Binding LogHostFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Host" />
+                                                ToolTip="{DynamicResource Filter_HostLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="140" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Result text" />
+                                                    Text="{DynamicResource Filter_ResultTextLabel}" />
                                                 <TextBox
                                                 Width="140"
                                                 Padding="8,5"
                                                 Text="{Binding LogResultTextFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Result" />
+                                                ToolTip="{DynamicResource Filter_ResultLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="110" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Country" />
+                                                    Text="{DynamicResource Filter_CountryLabel}" />
                                                 <TextBox
                                                 Width="110"
                                                 Padding="8,5"
                                                 Text="{Binding LogCountryFilter, UpdateSourceTrigger=PropertyChanged}"
-                                                ToolTip="Country" />
+                                                ToolTip="{DynamicResource Filter_CountryLabel}" />
                                             </StackPanel>
                                             <StackPanel Width="120" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Type" />
+                                                    Text="{DynamicResource Filter_TypeLabel}" />
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogTypeFilters}"
-                                                SelectedItem="{Binding LogTypeFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                                SelectedItem="{Binding LogTypeFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                             </StackPanel>
                                             <StackPanel Width="120" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text="Result" />
+                                                    Text="{DynamicResource Filter_ResultLabel}" />
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogResultFilters}"
-                                                SelectedItem="{Binding LogResultFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                                SelectedItem="{Binding LogResultFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
                                             </StackPanel>
                                         </WrapPanel>
                                         </StackPanel>
@@ -5972,6 +6039,8 @@
                                     <ListBox
                                         x:Name="ConnectionLogsListBox"
                                         Grid.Row="2"
+                                        helpers:ScrollAndSelectionPreserver.PreserveScrollOnReset="True"
+                                        SelectedItem="{Binding SelectedLog, Mode=TwoWay}"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         HorizontalContentAlignment="Stretch"
@@ -6155,7 +6224,7 @@
                                                                         HorizontalAlignment="Center"
                                                                         FontSize="9"
                                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                                        Text="ROUTE" />
+                                                                        Text="{DynamicResource Logs_RouteLabel}" />
                                                                     <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
                                                                     <Image
                                                                         Width="20"
@@ -6182,10 +6251,10 @@
                                                                     VerticalAlignment="Center"
                                                                     Command="{Binding DataContext.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                     CommandParameter="{Binding}"
-                                                                    Content="+ Add rule"
+                                                                    Content="{DynamicResource Monitor_AddRuleButton}"
                                                                     FontSize="11"
                                                                     Style="{StaticResource AccentBtn}"
-                                                                    ToolTip="Create Traffic Rule" />
+                                                                    ToolTip="{DynamicResource Logs_CreateRuleTooltip}" />
                                                                 <Button
                                                                     Margin="6,0,0,0"
                                                                     Padding="9,6"
@@ -6234,7 +6303,7 @@
                                                 FontSize="12"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                                Text="Loading connection history..." />
+                                                Text="{DynamicResource Logs_LoadingHistory}" />
                                         </StackPanel>
                                     </Border>
                                 </Grid>
@@ -6242,7 +6311,7 @@
                         </Grid>
                     </TabItem>
 
-                    <TabItem Header="FIREWALL MONITOR" Tag="FirewallMonitor">
+                    <TabItem Header="{DynamicResource Fw_PageHeader}" Tag="FirewallMonitor">
                         <views:FirewallMonitorView DataContext="{Binding FirewallMonitorVm}" />
                     </TabItem>
 
@@ -6463,11 +6532,11 @@
                             </Grid.ColumnDefinitions>
                             <RadioButton Grid.Column="0"
                                          GroupName="ModalRuleTarget"
-                                         Content="🌐 Proxy Rule (+ Firewall)"
+                                         Content="{DynamicResource Modal_RuleModeProxy}"
                                          IsChecked="{Binding IsModalProxyMode}" />
                             <RadioButton Grid.Column="2"
                                          GroupName="ModalRuleTarget"
-                                         Content="🛡️ Firewall Rule (Allow/Block/LAN)"
+                                         Content="{DynamicResource Modal_RuleModeFirewall}"
                                          IsChecked="{Binding ModalSaveAsFirewallOnly}" />
                         </Grid>
 
@@ -6478,7 +6547,7 @@
                                 FontSize="12"
                                 FontWeight="Medium"
                                 Foreground="#A1A1AA"
-                                Text="PROCESS NAME" />
+                                Text="{DynamicResource Modal_ProcessNameLabel}" />
                             <Grid Margin="0,0,0,16">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -6495,17 +6564,17 @@
                                     Margin="8,0,0,0"
                                     Padding="12,8"
                                     Command="{Binding BrowseAppCommand}"
-                                    Content="📁 Browse"
+                                    Content="{DynamicResource Modal_BrowseButton}"
                                     FontSize="13"
-                                    ToolTip="Browse .exe or .lnk file" />
+                                    ToolTip="{DynamicResource Modal_BrowseTooltip}" />
                                 <Button
                                     Grid.Column="2"
                                     Margin="8,0,0,0"
                                     Padding="12,8"
                                     Command="{Binding SetModalAllAppsCommand}"
-                                    Content="🌐 Все (*)"
+                                    Content="{DynamicResource Modal_AllWildcardButton}"
                                     FontSize="13"
-                                    ToolTip="Применить ко всем приложениям (*)" />
+                                    ToolTip="{DynamicResource Modal_AllAppsTooltip}" />
                             </Grid>
 
                             <TextBlock
@@ -6513,7 +6582,7 @@
                                 FontSize="12"
                                 FontWeight="Medium"
                                 Foreground="#A1A1AA"
-                                Text="RUNNING PROCESSES" />
+                                Text="{DynamicResource Modal_RunningProcessesLabel}" />
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -6523,13 +6592,13 @@
                                 <TextBox
                                     Padding="12,8"
                                     Text="{Binding ModalProcessSearch, UpdateSourceTrigger=PropertyChanged}"
-                                    ToolTip="Search by process name or executable path" />
+                                    ToolTip="{DynamicResource Modal_ProcessSearchTooltip}" />
                                 <Button
                                     Grid.Column="1"
                                     Margin="8,0,0,0"
                                     Padding="12,8"
                                     Command="{Binding RefreshActiveProcessesCommand}"
-                                    Content="↻ Refresh" />
+                                    Content="{DynamicResource Fw_RefreshRulesButton}" />
                             </Grid>
                             <ComboBox
                                 MaxDropDownHeight="240"
@@ -6558,7 +6627,7 @@
                                 FontSize="12"
                                 FontWeight="Medium"
                                 Foreground="#A1A1AA"
-                                Text="HOST PATTERN" />
+                                Text="{DynamicResource Modal_HostPatternLabel}" />
                             <Grid Margin="0,0,0,16">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -6573,9 +6642,9 @@
                                     Margin="8,0,0,0"
                                     Padding="12,8"
                                     Command="{Binding SetModalAllHostsCommand}"
-                                    Content="🌐 Все (*)"
+                                    Content="{DynamicResource Modal_AllWildcardButton}"
                                     FontSize="13"
-                                    ToolTip="Применить ко всем доменам и IP (*)" />
+                                    ToolTip="{DynamicResource Modal_AllHostsTooltip}" />
                             </Grid>
                         </StackPanel>
 
@@ -6586,7 +6655,7 @@
                                 FontSize="12"
                                 FontWeight="Medium"
                                 Foreground="#A1A1AA"
-                                Text="GROUP" />
+                                Text="{DynamicResource Modal_GroupLabel}" />
                             <TextBox
                                 Margin="0,0,0,16"
                                 Padding="12,10"
@@ -6600,12 +6669,18 @@
                                 FontSize="12"
                                 FontWeight="Medium"
                                 Foreground="#A1A1AA"
-                                Text="FIREWALL ACTION" />
+                                Text="{DynamicResource Modal_FirewallActionLabel}" />
                             <ComboBox
                                 MinHeight="40"
                                 Padding="12,10"
                                 ItemsSource="{Binding FirewallActionTypes}"
-                                SelectedItem="{Binding ModalFirewallAction}" />
+                                SelectedItem="{Binding ModalFirewallAction}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </StackPanel>
 
                         <!--  Action and Mode Row (Proxy mode only)  -->
@@ -6622,12 +6697,18 @@
                                     FontSize="12"
                                     FontWeight="Medium"
                                     Foreground="#A1A1AA"
-                                    Text="ACTION" />
+                                    Text="{DynamicResource Modal_ActionLabel}" />
                                 <ComboBox
                                     MinHeight="40"
                                     Padding="12,10"
                                     ItemsSource="{Binding ActionTypes}"
-                                    SelectedItem="{Binding ModalAction}" />
+                                    SelectedItem="{Binding ModalAction}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">
@@ -6636,12 +6717,18 @@
                                     FontSize="12"
                                     FontWeight="Medium"
                                     Foreground="#A1A1AA"
-                                    Text="TARGET LIST" />
+                                    Text="{DynamicResource Modal_TargetListLabel}" />
                                 <ComboBox
                                     MinHeight="40"
                                     Padding="12,10"
                                     ItemsSource="{Binding ModeTypes}"
-                                    SelectedItem="{Binding ModalTargetMode}" />
+                                    SelectedItem="{Binding ModalTargetMode}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
                             </StackPanel>
                         </Grid>
 
@@ -6658,7 +6745,13 @@
                                 Padding="12,10"
                                 ItemsSource="{Binding BlockDirectionTypes}"
                                 SelectedItem="{Binding ModalBlockDirection}"
-                                ToolTip="{DynamicResource Modal_TrafficDirectionTooltip}" />
+                                ToolTip="{DynamicResource Modal_TrafficDirectionTooltip}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
                         </StackPanel>
 
 
@@ -6668,7 +6761,7 @@
                         <StackPanel Margin="0,0,0,16" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
                             <CheckBox
                                 Margin="0,0,0,8"
-                                Content="Enable Schedule"
+                                Content="{DynamicResource Modal_EnableSchedule}"
                                 Foreground="{DynamicResource ForegroundBrush}"
                                 IsChecked="{Binding ModalIsScheduleEnabled}" />
                             <Grid Visibility="{Binding ModalIsScheduleEnabled, Converter={StaticResource BoolToVis}}">
@@ -6682,32 +6775,32 @@
                                         Margin="0,0,0,4"
                                         FontSize="11"
                                         Foreground="#666"
-                                        Text="Start (HH:mm)" />
+                                        Text="{DynamicResource Modal_ScheduleStartLabel}" />
                                     <TextBox
                                         Padding="10"
                                         Text="{Binding ModalTimeStart, UpdateSourceTrigger=PropertyChanged}"
-                                        ToolTip="Start Time (e.g. 09:00)" />
+                                        ToolTip="{DynamicResource Modal_ScheduleStartTooltip}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock
                                         Margin="0,0,0,4"
                                         FontSize="11"
                                         Foreground="#666"
-                                        Text="End (HH:mm)" />
+                                        Text="{DynamicResource Modal_ScheduleEndLabel}" />
                                     <TextBox
                                         Padding="10"
                                         Text="{Binding ModalTimeEnd, UpdateSourceTrigger=PropertyChanged}"
-                                        ToolTip="End Time (e.g. 17:00)" />
+                                        ToolTip="{DynamicResource Modal_ScheduleEndTooltip}" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
 
                         <CheckBox
                             Margin="0,0,0,16"
-                            Content="Temporary rule (removed when ProxyControl exits)"
+                            Content="{DynamicResource Modal_TempRuleCheck}"
                             Foreground="{DynamicResource ForegroundBrush}"
                             IsChecked="{Binding ModalIsTemporary}"
-                            ToolTip="Temporary rules are kept only in memory and are never written to the configuration file"
+                            ToolTip="{DynamicResource Modal_TempRuleTooltip}"
                             Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}" />
                         </StackPanel>
 
@@ -6719,7 +6812,7 @@
                                     FontSize="12"
                                     FontWeight="Medium"
                                     Foreground="#A1A1AA"
-                                    Text="SELECT PROXY" />
+                                    Text="{DynamicResource Modal_SelectProxyLabel}" />
                                 <ComboBox
                                     MinHeight="40"
                                     Padding="12,10"
@@ -6760,13 +6853,13 @@
                             Margin="0,0,12,0"
                             Padding="16,10"
                             Command="{Binding CloseModalCommand}"
-                            Content="Cancel" />
+                            Content="{DynamicResource Common_Cancel}" />
                         <Button
                             Grid.Column="2"
                             MinWidth="120"
                             Padding="16,10"
                             Command="{Binding SaveModalRuleCommand}"
-                            Content="💾 Save Rule"
+                            Content="{DynamicResource Modal_SaveRuleButton}"
                             Style="{StaticResource AccentBtn}" />
                     </Grid>
                 </Grid>
@@ -6817,13 +6910,19 @@
                             FontSize="11.5"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="Proxy Type" />
+                            Text="{DynamicResource ProxyModal_TypeLabel}" />
                         <ComboBox
                             Margin="0,0,0,15"
                             Padding="8,6"
                             IsEnabled="{Binding CanChangeProxyModalKind}"
                             ItemsSource="{Binding ProxyModalTypeOptions}"
-                            SelectedItem="{Binding SelectedProxyModalKind}" />
+                            SelectedItem="{Binding SelectedProxyModalKind}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
 
                         <!-- Subscription URL (shown only for Подписка) -->
                         <StackPanel Visibility="{Binding IsSubscriptionModalMode, Converter={StaticResource BoolToVis}}">
@@ -6832,12 +6931,12 @@
                                 FontSize="11.5"
                                 FontWeight="SemiBold"
                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                Text="URL" />
+                                Text="{DynamicResource ProxyModal_UrlLabel}" />
                             <TextBox
                                 Margin="0,0,0,15"
                                 Padding="8,6"
                                 Text="{Binding ProxyModalSubscriptionUrl, UpdateSourceTrigger=PropertyChanged}"
-                                ToolTip="https://... или happ://crypt5/..." />
+                                ToolTip="{DynamicResource ProxyModal_UrlTooltip}" />
                         </StackPanel>
 
                         <TextBlock
@@ -6845,12 +6944,12 @@
                             FontSize="11.5"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="Название (опционально)" />
+                            Text="{DynamicResource ProxyModal_NameLabel}" />
                         <TextBox
                             Margin="0,0,0,15"
                             Padding="8,6"
                             Text="{Binding ProxyModalName, UpdateSourceTrigger=PropertyChanged}"
-                            ToolTip="По умолчанию из Profile-Title или домена (для подписки) / ID прокси" />
+                            ToolTip="{DynamicResource ProxyModal_NameTooltip}" />
 
                         <!-- Standard Proxy Fields (hidden for Подписка) -->
                         <StackPanel Visibility="{Binding IsStandardProxyModalMode, Converter={StaticResource BoolToVis}}">
@@ -6866,7 +6965,7 @@
                                     FontSize="11.5"
                                     FontWeight="SemiBold"
                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                    Text="IP Address" />
+                                    Text="{DynamicResource ProxyModal_IpLabel}" />
                                 <TextBox Padding="8,6" Text="{Binding ProxyModalIp}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
@@ -6875,7 +6974,7 @@
                                     FontSize="11.5"
                                     FontWeight="SemiBold"
                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                    Text="Port" />
+                                    Text="{DynamicResource ProxyModal_PortLabel}" />
                                 <TextBox Padding="8,6" Text="{Binding ProxyModalPort}" />
                             </StackPanel>
                         </Grid>
@@ -6885,7 +6984,7 @@
                             FontSize="11.5"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="Username (Optional)" />
+                            Text="{DynamicResource ProxyModal_UsernameLabel}" />
                         <TextBox
                             Margin="0,0,0,15"
                             Padding="8,6"
@@ -6896,7 +6995,7 @@
                             FontSize="11.5"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="Password (Optional)" />
+                            Text="{DynamicResource ProxyModal_PasswordLabel}" />
                         <TextBox
                             Margin="0,0,0,15"
                             Padding="8,6"
@@ -6904,12 +7003,12 @@
 
                         <CheckBox
                             Margin="0,0,0,7"
-                            Content="Use TLS (Modern Secure Proxy)"
+                            Content="{DynamicResource ProxyModal_UseTlsCheck}"
                             Foreground="{DynamicResource ForegroundBrush}"
                             IsChecked="{Binding ProxyModalUseTls}" />
                         <CheckBox
                             Margin="0,0,0,15"
-                            Content="Use SSL (Legacy/Compat Mode)"
+                            Content="{DynamicResource ProxyModal_UseSslCheck}"
                             Foreground="{DynamicResource ForegroundBrush}"
                             IsChecked="{Binding ProxyModalUseSsl}" />
                         </StackPanel>
@@ -6931,13 +7030,13 @@
                             BorderThickness="1"
                             Foreground="{DynamicResource ForegroundBrush}"
                             Command="{Binding CloseProxyModalCommand}"
-                            Content="Cancel" />
+                            Content="{DynamicResource Common_Cancel}" />
                         <Button
                             Width="110"
                             Height="32"
                             Padding="14,0"
                             Command="{Binding SaveProxyModalCommand}"
-                            Content="Save Proxy"
+                            Content="{DynamicResource ProxyModal_SaveButton}"
                             Style="{StaticResource AccentBtn}" />
                     </StackPanel>
                 </Grid>
@@ -6979,12 +7078,12 @@
                             FontSize="20"
                             FontWeight="SemiBold"
                             Foreground="White"
-                            Text="🗑️ Delete Rules" />
+                            Text="{DynamicResource DeleteModal_Title}" />
                         <TextBlock
                             Margin="0,6,0,0"
                             FontSize="13"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="Choose what you want to delete." />
+                            Text="{DynamicResource DeleteModal_Subtitle}" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" Margin="0,0,0,24">
@@ -7002,7 +7101,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="📱" />
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                    <TextBlock FontWeight="SemiBold" Text="Delete App Rules" />
+                                    <TextBlock FontWeight="SemiBold" Text="{DynamicResource DeleteModal_AppRules}" />
                                     <TextBlock
                                         FontSize="11"
                                         Opacity="0.8"
@@ -7027,7 +7126,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="📁" />
                                 <StackPanel Grid.Column="1" Margin="10,0,0,0">
-                                    <TextBlock FontWeight="SemiBold" Text="Delete Group Rules" />
+                                    <TextBlock FontWeight="SemiBold" Text="{DynamicResource DeleteModal_GroupRules}" />
                                     <TextBlock
                                         FontSize="11"
                                         Opacity="0.8"
@@ -7041,7 +7140,7 @@
                         Grid.Row="2"
                         Padding="12,8"
                         Command="{Binding CloseDeleteModalCommand}"
-                        Content="Cancel" />
+                        Content="{DynamicResource Common_Cancel}" />
                 </Grid>
             </Border>
         </Grid>
@@ -7093,7 +7192,7 @@
                             FontSize="18"
                             FontWeight="SemiBold"
                             Foreground="{DynamicResource ForegroundBrush}"
-                            Text="Updating Application" />
+                            Text="{DynamicResource UpdateModal_ProgressTitle}" />
                     </StackPanel>
 
                     <Grid Grid.Row="1" Margin="0,0,0,10">
@@ -7197,7 +7296,7 @@
                                 FontSize="17"
                                 FontWeight="Bold"
                                 Foreground="{DynamicResource ForegroundBrush}"
-                                Text="Доступно обновление!" />
+                                Text="{DynamicResource UpdateModal_AvailableTitle}" />
                             <StackPanel Margin="0,3,0,0" Orientation="Horizontal">
                                 <Border
                                     Padding="6,1.5"
@@ -7232,7 +7331,7 @@
                             Content="✕"
                             Cursor="Hand"
                             Style="{StaticResource TitleBarButtonStyle}"
-                            ToolTip="Close" />
+                            ToolTip="{DynamicResource Common_Close}" />
                     </Grid>
 
                     <!-- Release Title -->
@@ -7337,14 +7436,14 @@
                             Margin="0,0,10,0"
                             Padding="16,0"
                             Command="{Binding DismissUpdateFoundModalCommand}"
-                            Content="Напомнить позже"
+                            Content="{DynamicResource UpdateModal_RemindLater}"
                             Cursor="Hand" />
                         <Button
                             Grid.Column="2"
                             Height="36"
                             Padding="20,0"
                             Command="{Binding ConfirmUpdateCommand}"
-                            Content="🚀 Скачать и обновить"
+                            Content="{DynamicResource UpdateModal_DownloadAndUpdate}"
                             Cursor="Hand"
                             Style="{StaticResource AccentBtn}" />
                     </Grid>
@@ -7409,7 +7508,7 @@
                                     FontSize="17"
                                     FontWeight="Bold"
                                     Foreground="{DynamicResource ForegroundBrush}"
-                                    Text="Что нового в Proxy Control" />
+                                    Text="{DynamicResource WhatsNewModal_Title}" />
                                 <Border
                                     Margin="8,0,0,0"
                                     Padding="6,1.5"
@@ -7426,7 +7525,7 @@
                                 Margin="0,3,0,0"
                                 FontSize="11.5"
                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                Text="Ознакомьтесь со списком добавленных функций и улучшений в этой версии:" />
+                                Text="{DynamicResource WhatsNewModal_Subtitle}" />
                         </StackPanel>
                         <Button
                             Grid.Column="2"
@@ -7437,7 +7536,7 @@
                             Content="✕"
                             Cursor="Hand"
                             Style="{StaticResource TitleBarButtonStyle}"
-                            ToolTip="Close" />
+                            ToolTip="{DynamicResource Common_Close}" />
                     </Grid>
 
                     <!-- Scrollable Category List -->
@@ -7548,7 +7647,7 @@
                         MinWidth="150"
                         HorizontalAlignment="Right"
                         Command="{Binding CloseWhatsNewModalCommand}"
-                        Content="Понятно, отлично! 👍"
+                        Content="{DynamicResource WhatsNewModal_GotItButton}"
                         Cursor="Hand"
                         Style="{StaticResource AccentBtn}" />
                 </Grid>
@@ -7595,12 +7694,12 @@
                         Orientation="Horizontal">
                         <Button
                             Command="{Binding CloseConfirmModalCommand}"
-                            Content="Cancel"
+                            Content="{DynamicResource Common_Cancel}"
                             Visibility="{Binding IsModalCancelVisible, Converter={StaticResource BoolToVis}}" />
                         <Button
                             Margin="10,0,0,0"
                             Command="{Binding ConfirmActionCommand}"
-                            Content="OK"
+                            Content="{DynamicResource Common_Ok}"
                             Style="{StaticResource AccentBtn}" />
                     </StackPanel>
                 </Grid>

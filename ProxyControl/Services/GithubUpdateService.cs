@@ -21,7 +21,7 @@ namespace ProxyControl.Services
         public event Action<UpdateReleaseInfo>? OnUpdateAvailableWithInfo;
 
         // Обновленная сигнатура: Title, Details, Percent
-        public async Task CheckAndInstallUpdate(Action<string, string, int>? onProgress = null, Action? onCompleted = null, bool silent = false)
+        public async Task CheckAndInstallUpdate(Action<string, string, int>? onProgress = null, Action? onCompleted = null, bool silent = false, System.Threading.CancellationToken cancellationToken = default)
         {
             try
             {
@@ -30,7 +30,7 @@ namespace ProxyControl.Services
                     client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ProxyControl", "3.5.0"));
 
                     string url = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
-                    var response = await client.GetStringAsync(url);
+                    var response = await client.GetStringAsync(url, cancellationToken);
 
                     using (JsonDocument doc = JsonDocument.Parse(response))
                     {
@@ -96,11 +96,17 @@ namespace ProxyControl.Services
                     }
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                AppLoggerService.Instance.Debug("Updates", "Update check cancelled.");
+            }
             catch (Exception ex)
             {
+                string safeMsg = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Updates", $"Update check failed: {safeMsg}");
                 if (!silent)
                 {
-                    OnMessage?.Invoke("Error", $"Update check failed: {ex.Message}");
+                    OnMessage?.Invoke("Error", $"Update check failed: {safeMsg}");
                 }
             }
         }
@@ -112,10 +118,14 @@ namespace ProxyControl.Services
                 string cleanVer = tagName.TrimStart('v', 'V');
                 return new Version(cleanVer);
             }
-            catch { return new Version(1, 0, 0); }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("Updates", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Version parse fallback for '{tagName}': {ex.Message}"));
+                return new Version(1, 0, 0);
+            }
         }
 
-        public async Task PerformUpdate(string url, long expectedSize, Action<string, string, int> onProgress, Action onCompleted)
+        public async Task PerformUpdate(string url, long expectedSize, Action<string, string, int> onProgress, Action onCompleted, System.Threading.CancellationToken cancellationToken = default)
         {
             try
             {
@@ -127,14 +137,14 @@ namespace ProxyControl.Services
                     // Шаг 1: Скачивание
                     onProgress?.Invoke("Step 1/3: Initializing download...", "Connecting...", 0);
 
-                    using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+                    using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
                     {
                         response.EnsureSuccessStatusCode();
 
                         var totalBytes = response.Content.Headers.ContentLength ?? expectedSize;
                         if (totalBytes <= 0) totalBytes = 1; // Защита от деления на ноль
 
-                        using (var contentStream = await response.Content.ReadAsStreamAsync())
+                        using (var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken))
                         using (var fileStream = new FileStream(tempExe, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
                         {
                             var buffer = new byte[8192];
@@ -144,9 +154,9 @@ namespace ProxyControl.Services
                             var stopwatch = Stopwatch.StartNew();
                             var lastReportTime = stopwatch.ElapsedMilliseconds;
 
-                            while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                            while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length, cancellationToken)) > 0)
                             {
-                                await fileStream.WriteAsync(buffer, 0, bytesRead);
+                                await fileStream.WriteAsync(buffer, 0, bytesRead, cancellationToken);
                                 totalRead += bytesRead;
 
                                 // Обновляем UI каждые ~50мс, чтобы не фризить интерфейс частыми вызовами
@@ -209,9 +219,15 @@ del ""%~f0""
                 Process.Start(startInfo);
                 Application.Current.Shutdown();
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                AppLoggerService.Instance.Debug("Updates", "Update installation cancelled.");
+            }
             catch (Exception ex)
             {
-                OnMessage?.Invoke("Error", $"Update process failed: {ex.Message}");
+                string safeMsg = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Warning("Updates", $"Update process failed: {safeMsg}");
+                OnMessage?.Invoke("Error", $"Update process failed: {safeMsg}");
             }
         }
 

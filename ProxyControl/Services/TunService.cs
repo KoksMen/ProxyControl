@@ -143,7 +143,8 @@ namespace ProxyControl.Services
                     if (!string.Equals(currentExeHash, ExpectedExeSha256, StringComparison.OrdinalIgnoreCase))
                     {
                         _logger.Warning("TUN", $"sing-box.exe checksum mismatch (hash: {currentExeHash}). Re-downloading official binary...");
-                        try { File.Delete(singBoxPath); } catch { }
+                        try { File.Delete(singBoxPath); }
+                        catch (Exception delEx) { _logger.Debug("TUN", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Delete stale sing-box failed: {delEx.Message}")); }
                         if (!await DownloadSingBoxAsync())
                         {
                             _logger.Error("TUN", "Failed to download sing-box after checksum mismatch");
@@ -273,7 +274,7 @@ namespace ProxyControl.Services
             _ = Task.Run(async () =>
             {
                 try { await StopAsync(); }
-                catch { }
+                catch (Exception ex) { _logger.Debug("TUN", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Async TUN stop skipped: {ex.Message}")); }
             });
         }
 
@@ -292,7 +293,7 @@ namespace ProxyControl.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("TUN", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"StopProcessCore cleanup warning: {ex.Message}")); }
             finally
             {
                 _singBoxProcess?.Dispose();
@@ -361,7 +362,7 @@ namespace ProxyControl.Services
                     trace.OutboundTag ?? string.Empty,
                     trace.OutboundType ?? string.Empty));
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("TUN", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"TUN log line parse skipped: {ex.Message}")); }
         }
 
         private void CleanupOldTrafficTraces()
@@ -721,7 +722,8 @@ namespace ProxyControl.Services
                     }
                 }
 
-                try { File.Delete(zipPath); } catch { }
+                try { File.Delete(zipPath); }
+                catch (Exception delEx) { _logger.Debug("TUN", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Temp zip cleanup skipped: {delEx.Message}")); }
 
                 var targetExe = Path.Combine(_dataDir, SingBoxExe);
                 if (!File.Exists(targetExe))
@@ -735,7 +737,8 @@ namespace ProxyControl.Services
                 if (!string.Equals(exeHash, ExpectedExeSha256, StringComparison.OrdinalIgnoreCase))
                 {
                     _logger.Error("TUN", $"Integrity check failed for extracted sing-box.exe! Expected {ExpectedExeSha256}, got {exeHash}");
-                    try { File.Delete(targetExe); } catch { }
+                    try { File.Delete(targetExe); }
+                    catch (Exception delEx) { _logger.Debug("TUN", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Invalid sing-box cleanup skipped: {delEx.Message}")); }
                     return false;
                 }
 

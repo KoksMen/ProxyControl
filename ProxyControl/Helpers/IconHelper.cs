@@ -36,10 +36,10 @@ namespace ProxyControl.Helpers
                             return GetIconByPath(path, processName);
                         }
                     }
-                    catch { }
+                    catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[IconHelper] MainModule skipped for '{processName}': {ex.Message}"); }
                 }
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[IconHelper] Process icon lookup skipped for '{processName}': {ex.Message}"); }
 
             return null;
         }
@@ -88,7 +88,7 @@ namespace ProxyControl.Helpers
                         return Convert.ToBase64String(ms.ToArray());
                     }
                 }
-                catch { }
+                catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[IconHelper] ImageSource encoding failed: {ex.Message}"); }
             }
             return null;
         }

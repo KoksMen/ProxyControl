@@ -194,18 +194,20 @@ namespace ProxyControl.Services
                         var destFile = Path.Combine(newDir, Path.GetFileName(file));
                         if (!File.Exists(destFile))
                         {
-                            try { File.Move(file, destFile); } catch { }
+                            try { File.Move(file, destFile); }
+                            catch (Exception moveEx) { System.Diagnostics.Trace.WriteLine($"[AppLogger] Legacy log move skipped '{file}': {moveEx.Message}"); }
                         }
                     }
                     if (Directory.GetFiles(oldDir).Length == 0 && Directory.GetDirectories(oldDir).Length == 0)
                     {
-                        try { Directory.Delete(oldDir); } catch { }
+                        try { Directory.Delete(oldDir); }
+                        catch (Exception delEx) { System.Diagnostics.Trace.WriteLine($"[AppLogger] Legacy log dir cleanup skipped '{oldDir}': {delEx.Message}"); }
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore migration errors (e.g. read-only legacy directory)
+                System.Diagnostics.Trace.WriteLine($"[AppLogger] Legacy log migration skipped: {ex.Message}");
             }
         }
         private static void CleanupOldLogs(string logsDir, int retentionDays = 30)
@@ -232,10 +234,10 @@ namespace ProxyControl.Services
                             File.Delete(file);
                         }
                     }
-                    catch { }
+                    catch (Exception fileEx) { System.Diagnostics.Trace.WriteLine($"[AppLogger] Log retention delete skipped '{file}': {fileEx.Message}"); }
                 }
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[AppLogger] Log retention scan failed: {ex.Message}"); }
         }
     }
 }

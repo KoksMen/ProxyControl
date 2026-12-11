@@ -327,7 +327,7 @@ namespace ProxyControl.Services
                     ForceClose(kvp.Value.Client);
                     ForceClose(kvp.Value.Remote);
                 }
-                catch { }
+                catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Client teardown warning: {ex.Message}")); }
             }
             _activeClients.Clear();
         }
@@ -344,12 +344,13 @@ namespace ProxyControl.Services
             {
                 if (client.Connected && client.Client != null)
                 {
-                    try { client.Client.Shutdown(SocketShutdown.Both); } catch { }
+                    try { client.Client.Shutdown(SocketShutdown.Both); }
+                    catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[Proxy] Socket shutdown skipped: {ex.Message}"); }
                 }
                 client.Close();
                 client.Dispose();
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[Proxy] SafeClose skipped: {ex.Message}"); }
         }
 
         private void ConfigureTcpClient(TcpClient client)
@@ -441,7 +442,7 @@ namespace ProxyControl.Services
                         }
                     }
                     catch (OperationCanceledException) { break; }
-                    catch { }
+                    catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"ScheduleEnforcer iteration warning: {ex.Message}")); }
                 }
             }, token);
         }
@@ -571,7 +572,8 @@ namespace ProxyControl.Services
             _scheduleEnforcerCts?.Cancel();
             _processMonitor.Stop();
             DisconnectAllClients();
-            try { _listener?.Stop(); } catch { }
+            try { _listener?.Stop(); }
+            catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Listener stop warning: {ex.Message}")); }
 
             if (EnableSystemProxyManagement)
             {
@@ -789,7 +791,7 @@ namespace ProxyControl.Services
                 await clientStream.WriteAsync(body, 0, body.Length, token);
                 await clientStream.FlushAsync(token);
             }
-            catch { }
+            catch (Exception ex) { AppLoggerService.Instance.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"WriteErrorResponse skipped: {ex.Message}")); }
         }
 
         private async Task HandleClientAsync(TcpClient client)
@@ -1086,7 +1088,7 @@ namespace ProxyControl.Services
                     ? IconHelper.GetIconByPath(processPath, processName)
                     : IconHelper.GetIconByProcessName(processName);
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Icon lookup skipped for '{processName}': {ex.Message}")); }
             return (pid, processName, processPath, icon);
         }
 
@@ -1110,7 +1112,7 @@ namespace ProxyControl.Services
             {
                 while (await source.ReadAsync(buffer.AsMemory(), token) > 0) { }
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DiscardAsync stream read ended: {ex.Message}")); }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
         }
 
@@ -1765,7 +1767,7 @@ namespace ProxyControl.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("GeoIP", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"GeoIP lookup failed for proxy '{proxy.IpAddress}': {ex.Message}")); }
 
             return (connectionSuccess, country, ping, speedMBps, sslError);
         }
@@ -2488,7 +2490,7 @@ namespace ProxyControl.Services
                     byte[] failRep = { 0x05, repCode, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
                     await stream.WriteAsync(failRep, 0, failRep.Length, token);
                 }
-                catch { }
+                catch (Exception repEx) { _logger.Debug("Socks5", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"SOCKS5 error reply write skipped: {repEx.Message}")); }
 
                 SafeClose(remote);
             }
@@ -2841,7 +2843,7 @@ namespace ProxyControl.Services
                     _trafficMonitor.AddLiveTraffic(processName, payload.Length, true);
                 }
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("Socks5", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"ReceiveProxyUdpLoop ended: {ex.Message}")); }
         }
 
         private async Task ReceiveDirectUdpLoop(UdpClient directClient, UdpClient localUdp, Func<IPEndPoint?> getClientEndpoint,
@@ -2862,7 +2864,7 @@ namespace ProxyControl.Services
                     _trafficMonitor.AddLiveTraffic(processName, result.Buffer.Length, true);
                 }
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("Socks5", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"ReceiveDirectUdpLoop ended: {ex.Message}")); }
         }
 
         private async Task<byte[]?> EstablishHttpConnectTunnelAsync(Stream stream, string targetHost, int targetPort, string? user, string? pass, CancellationToken token)
