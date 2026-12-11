@@ -5,17 +5,34 @@ namespace ProxyControl.Tests;
 
 internal static class TestPortAllocator
 {
+    private const int NonEphemeralStart = 28100;
+    private const int NonEphemeralEnd = 47000;
     private static readonly object Gate = new();
     private static readonly HashSet<int> AllocatedPorts = new();
+    private static int _nextPort = NonEphemeralStart;
 
     /// <summary>
     /// Allocates a free loopback TCP port pair (port and port + 1, supporting both sing-box and Xray)
-    /// that is not already reserved by another concurrent test in this process.
+    /// that is outside the Windows ephemeral port range and not reserved by another test in this process.
     /// </summary>
     public static int AllocateConsecutiveCoreBasePort()
     {
         lock (Gate)
         {
+            for (int candidate = _nextPort; candidate <= NonEphemeralEnd; candidate += 2)
+            {
+                _nextPort = candidate + 2;
+                if (!AllocatedPorts.Contains(candidate) &&
+                    !AllocatedPorts.Contains(candidate + 1) &&
+                    CanBindLoopback(candidate) &&
+                    CanBindLoopback(candidate + 1))
+                {
+                    AllocatedPorts.Add(candidate);
+                    AllocatedPorts.Add(candidate + 1);
+                    return candidate;
+                }
+            }
+
             for (int attempt = 0; attempt < 128; attempt++)
             {
                 using var primary = new TcpListener(IPAddress.Loopback, 0);

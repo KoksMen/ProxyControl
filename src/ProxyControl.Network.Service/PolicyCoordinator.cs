@@ -151,13 +151,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                             activeCore, coreExe, generatedJson, "startup-restore", cancellationToken).ConfigureAwait(false);
                         if (cliRes.IsValid)
                         {
-                            _coreManager.Stop();
-                            string? tunName = _activePolicy.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
-                                ? "ProxyControlNextTUN"
-                                : null;
-                            await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, "startup-restore", cancellationToken, tunName).ConfigureAwait(false);
-                            _activeCoreSocksPort = ResolveEffectiveCorePorts(_activePolicy, _coreInternalMixedPort).SocksPort;
-                            _diagnostics.Record("Info", "PolicyCoordinator", "startup-restore", $"Auto-restored managed {activeCore} core on 127.0.0.1:{_activeCoreSocksPort}.");
+                            await StartCoreWithTrackingAsync(_activePolicy, activeCore, coreExe, activeConfigPath, "startup-restore", "Auto-restored managed", cancellationToken).ConfigureAwait(false);
                         }
                         else
                         {
@@ -360,14 +354,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                                 activeCore, coreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
                             if (cliRes.IsValid)
                             {
-                                _coreManager.Stop();
-                                string? tunName = promoted.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
-                                    ? "ProxyControlNextTUN"
-                                    : null;
-                                await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken, tunName).ConfigureAwait(false);
-                                _activeCoreSocksPort = ResolveEffectiveCorePorts(promoted, _coreInternalMixedPort).SocksPort;
+                                await StartCoreWithTrackingAsync(promoted, activeCore, coreExe, activeConfigPath, correlationId, "ImmediateV350 restarted managed", cancellationToken).ConfigureAwait(false);
                                 _lastError = null;
-                                _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"ImmediateV350 restarted {activeCore} core on 127.0.0.1:{_activeCoreSocksPort}.");
                             }
                             else
                             {
@@ -577,12 +565,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 File.Copy(stagedConfigPath, activeConfigPath, overwrite: true);
                 try
                 {
-                    string? tunName = candidate.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
-                        ? "ProxyControlNextTUN"
-                        : null;
-                    await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken, tunName).ConfigureAwait(false);
-                    _activeCoreSocksPort = ResolveEffectiveCorePorts(candidate, _coreInternalMixedPort).SocksPort;
-                    _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Managed {activeCore} core started on 127.0.0.1:{_activeCoreSocksPort}.");
+                    await StartCoreWithTrackingAsync(candidate, activeCore, coreExe, activeConfigPath, correlationId, "Managed", cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -1014,13 +997,14 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             IsLoopbackProxyRule = true,
             Reason = "Local proxy endpoint (app + final destination re-validated by Network Coordinator)"
         });
+        int localDnsPort = NormalizePort(policy.LocalDnsPort, DefaultLocalDnsPort);
         rules.Add(new FirewallRuleEntryDto
         {
             RuleId = "loopback-local-dns",
             Action = FirewallRuleAction.Allow,
             Direction = TrafficDirection.Outbound,
             ScopeKind = FirewallRuleScopeKind.Global,
-            DestinationPattern = $"127.0.0.1:{DefaultLocalDnsPort}",
+            DestinationPattern = $"127.0.0.1:{localDnsPort}",
             NetworkZone = FirewallNetworkZone.Loopback,
             IsLoopbackProxyRule = true,
             Reason = "Local DNS proxy endpoint"
@@ -1476,6 +1460,24 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         return compiled;
     }
 
+    private async Task StartCoreWithTrackingAsync(
+        PolicyDocument policy,
+        CoreEngineKind activeCore,
+        string coreExe,
+        string activeConfigPath,
+        string correlationId,
+        string logPrefix,
+        CancellationToken cancellationToken)
+    {
+        _coreManager.Stop();
+        string? tunName = policy.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
+            ? "ProxyControlNextTUN"
+            : null;
+        await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken, tunName).ConfigureAwait(false);
+        _activeCoreSocksPort = ResolveEffectiveCorePorts(policy, _coreInternalMixedPort).SocksPort;
+        _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"{logPrefix} {activeCore} core on 127.0.0.1:{_activeCoreSocksPort}.");
+    }
+
     private static (int SocksPort, int HttpPort) ResolveEffectiveCorePorts(
         PolicyDocument doc,
         int baseCorePort)
@@ -1483,7 +1485,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         int localProxyPort = NormalizePort(doc.LocalProxyPort, DefaultLocalProxyPort);
         int localDnsPort = NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
         int desiredHttpPort = baseCorePort >= 65535 ? 10809 : baseCorePort + 1;
-        return XrayConfigGenerator.ResolveRuntimePorts(baseCorePort, desiredHttpPort, localProxyPort, localDnsPort);
+        return CorePortResolver.ResolveRuntimePorts(baseCorePort, desiredHttpPort, localProxyPort, localDnsPort);
     }
 
     private static string GenerateCoreConfig(
@@ -1498,6 +1500,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         var (effectiveSocksPort, effectiveHttpPort) = ResolveEffectiveCorePorts(doc, coreInternalMixedPort);
         string bootstrapDns = string.IsNullOrWhiteSpace(doc.BootstrapDnsServer) ? "1.1.1.1" : doc.BootstrapDnsServer.Trim();
 
+        string? proxyControlExe = IsProxyControlProcessExecutable(Environment.ProcessPath) ? Environment.ProcessPath : null;
+        string? singBoxExe = EssentialRuleConventions.FindCoreExecutable("sing-box.exe");
+        string? xrayExe = EssentialRuleConventions.FindCoreExecutable("xray.exe");
+        IReadOnlyList<string> bypassProcesses = CoreBypassProcessHelper.BuildCoreBypassProcesses(proxyControlExe, singBoxExe, xrayExe);
+
         if (doc.ActiveCore == CoreEngineKind.Xray)
         {
             var xrayOptions = new XrayRuntimeOptions(
@@ -1506,6 +1513,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 LocalHttpPort: effectiveHttpPort,
                 InternalAuthPassword: coreInternalAuthPassword,
                 Ipv4OnlyDns: doc.DisableIpv6Dns,
+                CoreBypassProcessNames: bypassProcesses,
                 LocalProxyPort: localProxyPort);
             return XrayConfigGenerator.GenerateMultiProfileTransportConfig(
                 enabledProfiles,
@@ -1519,6 +1527,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             LocalMixedPort: effectiveSocksPort,
             Ipv4OnlyDns: doc.DisableIpv6Dns,
             BootstrapDnsServer: bootstrapDns,
+            CoreBypassProcessNames: bypassProcesses,
             InternalAuthPassword: coreInternalAuthPassword,
             EnableLocalDnsProxy: doc.EnableLocalDnsProxy,
             LocalDnsPort: localDnsPort,

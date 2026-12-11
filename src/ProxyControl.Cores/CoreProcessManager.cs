@@ -22,15 +22,18 @@ public interface ICoreLifecycleCleanup
 
 internal sealed class DefaultCoreLifecycleCleanup : ICoreLifecycleCleanup
 {
-    public static readonly DefaultCoreLifecycleCleanup Instance = new();
+    private readonly InMemoryDiagnosticSink? _diagnostics;
 
-    private DefaultCoreLifecycleCleanup() { }
+    public DefaultCoreLifecycleCleanup(InMemoryDiagnosticSink? diagnostics = null)
+    {
+        _diagnostics = diagnostics;
+    }
 
     public int StopOrphanedManagedProcesses(IEnumerable<string> managedExecutablePaths, int? excludePid = null) =>
-        CoreProcessManager.StopOrphanedManagedProcesses(managedExecutablePaths, excludePid);
+        CoreProcessManager.StopOrphanedManagedProcesses(managedExecutablePaths, excludePid, _diagnostics);
 
     public int CleanupResidualTunAdapters(IEnumerable<string> adapterNames) =>
-        CoreProcessManager.CleanupResidualTunAdapters(adapterNames);
+        CoreProcessManager.CleanupResidualTunAdapters(adapterNames, _diagnostics);
 }
 
 public sealed class CoreProcessManager : IDisposable
@@ -60,13 +63,16 @@ public sealed class CoreProcessManager : IDisposable
     public CoreProcessManager(InMemoryDiagnosticSink diagnostics, ICoreLifecycleCleanup? cleanup = null)
     {
         _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
-        _cleanup = cleanup ?? DefaultCoreLifecycleCleanup.Instance;
+        _cleanup = cleanup ?? new DefaultCoreLifecycleCleanup(_diagnostics);
         _jobHandle = CreateKillOnCloseJob();
     }
 
     public bool IsRunning => _activeProcess is { HasExited: false };
 
-    public static int StopOrphanedManagedProcesses(IEnumerable<string>? extraManagedPaths = null, int? excludePid = null)
+    public static int StopOrphanedManagedProcesses(
+        IEnumerable<string>? extraManagedPaths = null,
+        int? excludePid = null,
+        InMemoryDiagnosticSink? diagnostics = null)
     {
         var managedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void TryAddPath(string? path)
@@ -128,9 +134,9 @@ public sealed class CoreProcessManager : IDisposable
                         proc.WaitForExit(3000);
                         stopped++;
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // Process may exit or deny module inspection between enumeration and termination.
+                        LogCleanupWarning(diagnostics, $"Orphaned {procName} PID cleanup skipped: {ex.Message}");
                     }
                     finally
                     {
@@ -143,7 +149,9 @@ public sealed class CoreProcessManager : IDisposable
         return stopped;
     }
 
-    public static int CleanupResidualTunAdapters(IEnumerable<string>? adapterNames = null)
+    public static int CleanupResidualTunAdapters(
+        IEnumerable<string>? adapterNames = null,
+        InMemoryDiagnosticSink? diagnostics = null)
     {
         var targets = new HashSet<string>(DefaultTunAdapterNames, StringComparer.OrdinalIgnoreCase);
         if (adapterNames != null)
@@ -157,10 +165,42 @@ public sealed class CoreProcessManager : IDisposable
             }
         }
 
-        List<string> presentAdapters;
+        List<string> presentAdapters = FindMatchingTunAdapters(targets, diagnostics);
+        if (presentAdapters.Count == 0)
+        {
+            return 0;
+        }
+
+        int cleaned = 0;
+        foreach (string adapterName in presentAdapters)
+        {
+            if (TryDeleteInterfaceViaNetsh(adapterName, diagnostics))
+            {
+                cleaned++;
+            }
+        }
+
+        if (cleaned > 0)
+        {
+            Thread.Sleep(250);
+        }
+
+        List<string> remainingAdapters = FindMatchingTunAdapters(targets, diagnostics);
+        if (remainingAdapters.Count > 0)
+        {
+            cleaned += TryRemoveTunPnpDevices(remainingAdapters, diagnostics);
+        }
+
+        return cleaned;
+    }
+
+    private static List<string> FindMatchingTunAdapters(
+        HashSet<string> targets,
+        InMemoryDiagnosticSink? diagnostics)
+    {
         try
         {
-            presentAdapters = NetworkInterface.GetAllNetworkInterfaces()
+            return NetworkInterface.GetAllNetworkInterfaces()
                 .Where(ni =>
                     targets.Contains(ni.Name)
                     || (ni.Description.Contains("Wintun", StringComparison.OrdinalIgnoreCase)
@@ -172,34 +212,14 @@ public sealed class CoreProcessManager : IDisposable
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
-        catch
+        catch (Exception ex)
         {
-            return 0;
+            LogCleanupWarning(diagnostics, $"Failed to enumerate network adapters during TUN cleanup: {ex.Message}");
+            return [];
         }
-
-        if (presentAdapters.Count == 0)
-        {
-            return 0;
-        }
-
-        int cleaned = 0;
-        foreach (string adapterName in presentAdapters)
-        {
-            if (TryDeleteInterfaceViaNetsh(adapterName))
-            {
-                cleaned++;
-            }
-        }
-
-        if (cleaned > 0)
-        {
-            Thread.Sleep(250);
-        }
-
-        return cleaned;
     }
 
-    private static bool TryDeleteInterfaceViaNetsh(string adapterName)
+    private static bool TryDeleteInterfaceViaNetsh(string adapterName, InMemoryDiagnosticSink? diagnostics)
     {
         try
         {
@@ -221,10 +241,69 @@ public sealed class CoreProcessManager : IDisposable
             proc.WaitForExit(5000);
             return proc.ExitCode == 0;
         }
-        catch
+        catch (Exception ex)
         {
+            LogCleanupWarning(diagnostics, $"netsh delete interface '{adapterName}' failed: {ex.Message}");
             return false;
         }
+    }
+
+    private static int TryRemoveTunPnpDevices(
+        IReadOnlyCollection<string> remainingAdapters,
+        InMemoryDiagnosticSink? diagnostics)
+    {
+        if (remainingAdapters.Count == 0)
+        {
+            return 0;
+        }
+
+        try
+        {
+            const string script =
+                "$targets = ($env:PCN_TARGET_ADAPTERS -split '\\|' | Where-Object { $_ }); " +
+                "$removed = 0; " +
+                "foreach ($a in Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue) { " +
+                "  if (($targets -contains $a.Name) -or ($a.InterfaceDescription -match 'Wintun' -and $a.Name -match 'ProxyControl|sing-tun|xray-tun|tun0')) { " +
+                "    Disable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction SilentlyContinue | Out-Null; " +
+                "    if ($a.PnPDeviceID) { " +
+                "      & pnputil.exe /remove-device $a.PnPDeviceID | Out-Null; " +
+                "      if ($LASTEXITCODE -eq 0) { $removed++ } " +
+                "    } " +
+                "  } " +
+                "}; " +
+                "Write-Output $removed";
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            psi.Environment["PCN_TARGET_ADAPTERS"] = string.Join("|", remainingAdapters);
+            psi.ArgumentList.Add("-NoProfile");
+            psi.ArgumentList.Add("-NonInteractive");
+            psi.ArgumentList.Add("-Command");
+            psi.ArgumentList.Add(script);
+
+            using Process? proc = Process.Start(psi);
+            if (proc == null) return 0;
+            string output = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(5000);
+            return int.TryParse(output.Trim(), out int count) ? count : 0;
+        }
+        catch (Exception ex)
+        {
+            LogCleanupWarning(diagnostics, $"Wintun PnP fallback removal failed: {ex.Message}");
+            return 0;
+        }
+    }
+
+    private static void LogCleanupWarning(InMemoryDiagnosticSink? diagnostics, string message)
+    {
+        Trace.TraceWarning(message);
+        diagnostics?.Record("Warning", "CoreProcessManager", "cleanup", message);
     }
 
     public async Task<CliConfigValidationResult> ValidateConfigViaCliAsync(
@@ -308,8 +387,9 @@ public sealed class CoreProcessManager : IDisposable
             {
                 if (File.Exists(tempFile)) File.Delete(tempFile);
             }
-            catch
+            catch (Exception ex)
             {
+                _diagnostics.Record("Warning", "CoreValidator", correlationId, $"Failed to delete temp validation config '{tempFile}': {ex.Message}");
             }
         }
     }
@@ -447,8 +527,9 @@ public sealed class CoreProcessManager : IDisposable
                     Thread.Sleep(300);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                _diagnostics.Record("Warning", "CoreProcessManager", "stop", $"Failed while terminating core process (PID {prevPid}): {ex.Message}");
             }
             finally
             {

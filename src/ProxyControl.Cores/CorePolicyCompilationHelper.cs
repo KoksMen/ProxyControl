@@ -18,8 +18,42 @@ internal sealed record CompiledCoreRuleSpec(
 /// Avoids duplicating schedule filtering, group hierarchy expansion, default route inheritance,
 /// strict path normalization, and port collision avoidance across cores.
 /// </summary>
+public static class CorePortResolver
+{
+    public static (int SocksPort, int HttpPort) ResolveRuntimePorts(
+        int desiredSocksPort,
+        int desiredHttpPort,
+        int localProxyPort,
+        int localDnsPort = 53) =>
+        CorePolicyCompilationHelper.ResolveNonCollidingCorePorts(desiredSocksPort, desiredHttpPort, localProxyPort, localDnsPort);
+}
+
+public static class CoreBypassProcessHelper
+{
+    public static IReadOnlyList<string> BuildCoreBypassProcesses(
+        string? proxyControlExePath = null,
+        string? singBoxExePath = null,
+        string? xrayExePath = null) =>
+        CorePolicyCompilationHelper.BuildCoreBypassProcesses(proxyControlExePath, singBoxExePath, xrayExePath);
+}
+
 internal static class CorePolicyCompilationHelper
 {
+    private const int RankConflictBlock = 100;
+    private const int RankAppOverlay = 150;
+    private const int RankAppExactBase = 200;
+    private const int RankAppWildcardBase = 300;
+    private const int RankGlobalBlockBase = 400;
+    private const int RankAppAnyBase = 500;
+    private const int RankAppDefault = 550;
+    private const int RankGroupOverlayBase = 595;
+    private const int RankGroupDestBase = 600;
+    private const int RankGroupAnyBase = 700;
+    private const int RankGroupDefaultBase = 705;
+    private const int RankGlobalLanOnlyBase = 790;
+    private const int RankGlobalAllowBase = 800;
+    private const int RankModeDefault = 850;
+
     public static readonly string[] DefaultCoreBypassProcesses =
     {
         "ProxyControl.exe",
@@ -27,6 +61,32 @@ internal static class CorePolicyCompilationHelper
         "sing-box.exe",
         "xray.exe"
     };
+
+    public static IReadOnlyList<string> BuildCoreBypassProcesses(
+        string? proxyControlExePath = null,
+        string? singBoxExePath = null,
+        string? xrayExePath = null)
+    {
+        var list = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddNormalizedOrFallback(string? rootedCandidate, string fallbackExe)
+        {
+            string entry = !string.IsNullOrWhiteSpace(rootedCandidate) && AppPathMatcher.IsRootedPath(rootedCandidate)
+                ? AppPathMatcher.NormalizeFullPath(rootedCandidate!)
+                : fallbackExe;
+            if (seen.Add(entry))
+            {
+                list.Add(entry);
+            }
+        }
+
+        AddNormalizedOrFallback(proxyControlExePath, "ProxyControl.exe");
+        AddNormalizedOrFallback(null, "ProxyControl.Network.Service.exe");
+        AddNormalizedOrFallback(singBoxExePath, "sing-box.exe");
+        AddNormalizedOrFallback(xrayExePath, "xray.exe");
+        return list;
+    }
 
     public static int NormalizePort(int port, int fallback) =>
         port is >= 1 and <= 65535 ? port : fallback;
@@ -125,7 +185,7 @@ internal static class CorePolicyCompilationHelper
             foreach (AppPolicyEntry app in policy.Apps.Where(a => a.PoliticalParentGroupIds.Count > 1))
             {
                 preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: 100,
+                    Rank: RankConflictBlock,
                     ScopeKind: RuleScopeKind.App,
                     AppTargets: new[] { app.AppId },
                     MatchKind: DestinationMatchKind.Any,
@@ -148,7 +208,7 @@ internal static class CorePolicyCompilationHelper
                 {
                     if (appIds.Count == 0) continue;
                     preAuth.Add(new CompiledCoreRuleSpec(
-                        Rank: 595 + depth * 10,
+                        Rank: RankGroupOverlayBase + depth * 10,
                         ScopeKind: RuleScopeKind.Group,
                         AppTargets: appIds,
                         MatchKind: overlay.MatchKind,
@@ -164,7 +224,7 @@ internal static class CorePolicyCompilationHelper
             {
                 if (string.IsNullOrWhiteSpace(overlay.ScopeId)) continue;
                 preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: 150,
+                    Rank: RankAppOverlay,
                     ScopeKind: RuleScopeKind.App,
                     AppTargets: new[] { overlay.ScopeId! },
                     MatchKind: overlay.MatchKind,
@@ -176,7 +236,7 @@ internal static class CorePolicyCompilationHelper
             }
 
             preAuth.Add(new CompiledCoreRuleSpec(
-                Rank: 400,
+                Rank: RankGlobalBlockBase,
                 ScopeKind: RuleScopeKind.Global,
                 AppTargets: Array.Empty<string>(),
                 MatchKind: overlay.MatchKind,
@@ -191,7 +251,8 @@ internal static class CorePolicyCompilationHelper
         {
             if (!PolicyRuleSchedule.IsActiveAt(pRule, effectiveNow)) continue;
             if (pRule.Direction == TrafficDirection.Inbound) continue;
-            if (EssentialRuleConventions.IsEssentialRuleId(pRule.RuleId)) continue;
+            // Only skip ProxyControl/core essential rules (already scoped to tun-in self-bypass) so ProxyControl->mixed-in forwarding doesn't short-circuit
+            if (IsCoreOrProxyControlEssentialRule(pRule)) continue;
             if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy) continue;
 
             string outboundTag = ResolveOutboundTag(pRule.Decision, policy, profileTagMap, "block");
@@ -202,9 +263,9 @@ internal static class CorePolicyCompilationHelper
                 if (string.IsNullOrWhiteSpace(pRule.ScopeId)) continue;
                 int rank = pRule.MatchKind switch
                 {
-                    DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => 200 + actionTie,
-                    DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => 300 + actionTie,
-                    _ => 500 + actionTie
+                    DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => RankAppExactBase + actionTie,
+                    DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => RankAppWildcardBase + actionTie,
+                    _ => RankAppAnyBase + actionTie
                 };
                 preAuth.Add(new CompiledCoreRuleSpec(
                     Rank: rank,
@@ -226,8 +287,8 @@ internal static class CorePolicyCompilationHelper
                 {
                     if (appIds.Count == 0) continue;
                     int rank = pRule.MatchKind == DestinationMatchKind.Any
-                        ? 700 + depth * 10 + actionTie
-                        : 600 + depth * 10 + GetDestinationSpecificityOffset(pRule.MatchKind) + actionTie;
+                        ? RankGroupAnyBase + depth * 10 + actionTie
+                        : RankGroupDestBase + depth * 10 + GetDestinationSpecificityOffset(pRule.MatchKind) + actionTie;
 
                     preAuth.Add(new CompiledCoreRuleSpec(
                         Rank: rank,
@@ -245,7 +306,7 @@ internal static class CorePolicyCompilationHelper
             // Global rules
             if (pRule.Decision.Action == RouteAction.Block)
             {
-                int rank = 400 + GetDestinationSpecificityOffset(pRule.MatchKind);
+                int rank = RankGlobalBlockBase + GetDestinationSpecificityOffset(pRule.MatchKind);
                 preAuth.Add(new CompiledCoreRuleSpec(
                     Rank: rank,
                     ScopeKind: RuleScopeKind.Global,
@@ -259,7 +320,7 @@ internal static class CorePolicyCompilationHelper
             else if (pRule.Decision.LanOnly)
             {
                 // Global LanOnly non-Block rules precede auth_user/user forwarding so LAN domains aren't sent to proxy
-                int rank = 790 + GetDestinationSpecificityOffset(pRule.MatchKind);
+                int rank = RankGlobalLanOnlyBase + GetDestinationSpecificityOffset(pRule.MatchKind);
                 preAuth.Add(new CompiledCoreRuleSpec(
                     Rank: rank,
                     ScopeKind: RuleScopeKind.Global,
@@ -272,7 +333,7 @@ internal static class CorePolicyCompilationHelper
             }
             else
             {
-                int rank = 800 + GetDestinationSpecificityOffset(pRule.MatchKind) + actionTie;
+                int rank = RankGlobalAllowBase + GetDestinationSpecificityOffset(pRule.MatchKind) + actionTie;
                 postAuth.Add(new CompiledCoreRuleSpec(
                     Rank: rank,
                     ScopeKind: RuleScopeKind.Global,
@@ -296,7 +357,7 @@ internal static class CorePolicyCompilationHelper
                 {
                     string outboundTag = ResolveOutboundTag(app.DefaultRoute, policy, profileTagMap, "block");
                     preAuth.Add(new CompiledCoreRuleSpec(
-                        Rank: 550,
+                        Rank: RankAppDefault,
                         ScopeKind: RuleScopeKind.App,
                         AppTargets: new[] { app.AppId },
                         MatchKind: DestinationMatchKind.Any,
@@ -312,7 +373,7 @@ internal static class CorePolicyCompilationHelper
                 {
                     string outboundTag = ResolveOutboundTag(groupDefault.Value.Decision, policy, profileTagMap, "block");
                     preAuth.Add(new CompiledCoreRuleSpec(
-                        Rank: 705 + groupDefault.Value.Depth * 10,
+                        Rank: RankGroupDefaultBase + groupDefault.Value.Depth * 10,
                         ScopeKind: RuleScopeKind.App,
                         AppTargets: new[] { app.AppId },
                         MatchKind: DestinationMatchKind.Any,
@@ -330,7 +391,7 @@ internal static class CorePolicyCompilationHelper
                 string modeOutbound = ResolveOutboundTag(modeDecision, policy, profileTagMap, "block");
 
                 postAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: 850,
+                    Rank: RankModeDefault,
                     ScopeKind: RuleScopeKind.App,
                     AppTargets: new[] { app.AppId },
                     MatchKind: DestinationMatchKind.Any,
@@ -345,6 +406,10 @@ internal static class CorePolicyCompilationHelper
             preAuth.OrderBy(r => r.Rank).ToList(),
             postAuth.OrderBy(r => r.Rank).ToList());
     }
+
+    private static bool IsCoreOrProxyControlEssentialRule(PolicyRule rule) =>
+        string.Equals(rule.RuleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase)
+        || EssentialRuleConventions.TryGetCoreTarget(rule.RuleId, rule.ScopeId, rule.ScopeKind == RuleScopeKind.App, out _);
 
     private static int GetDestinationSpecificityOffset(DestinationMatchKind matchKind) => matchKind switch
     {

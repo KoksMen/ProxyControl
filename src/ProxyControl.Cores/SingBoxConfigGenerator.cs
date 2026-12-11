@@ -111,10 +111,7 @@ public static class SingBoxConfigGenerator
         var profileTagMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var outbounds = new JsonArray();
 
-        string bootstrapServer = string.IsNullOrWhiteSpace(options.BootstrapDnsServer)
-            ? "1.1.1.1"
-            : options.BootstrapDnsServer.Trim();
-        bool bootstrapIsIp = IPAddress.TryParse(bootstrapServer, out _);
+        (string bootstrapServer, bool bootstrapIsIp) = NormalizeBootstrapDns(options);
 
         // Default profile always uses tag "proxy"; additional profiles get deterministic "proxy-<profileId>" tags
         profileTagMap[defaultProfile.ProfileId] = "proxy";
@@ -132,12 +129,13 @@ public static class SingBoxConfigGenerator
             outbounds.Add(extraOutbound);
         }
 
-        var directOutbound = new JsonObject { ["type"] = "direct", ["tag"] = "direct" };
-        if (bootstrapIsIp)
+        // Explicit domain_resolver keeps "direct" non-empty for sing-box 1.14+ so DNS detour="direct" works for both IP and hostname bootstrap DNS
+        var directOutbound = new JsonObject
         {
-            // Explicit domain_resolver keeps "direct" non-empty for sing-box 1.14+ so DNS detour="direct" is accepted at runtime
-            directOutbound["domain_resolver"] = "bootstrap-dns";
-        }
+            ["type"] = "direct",
+            ["tag"] = "direct",
+            ["domain_resolver"] = bootstrapIsIp ? "bootstrap-dns" : "local-resolver"
+        };
         outbounds.Add(directOutbound);
         outbounds.Add(new JsonObject { ["type"] = "block", ["tag"] = "block" });
 
@@ -308,7 +306,7 @@ public static class SingBoxConfigGenerator
         var root = new JsonObject
         {
             ["log"] = new JsonObject { ["level"] = "warn" },
-            ["dns"] = BuildDnsConfig(options),
+            ["dns"] = BuildDnsConfig(options, bootstrapServer, bootstrapIsIp),
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,
             ["route"] = new JsonObject
@@ -323,14 +321,18 @@ public static class SingBoxConfigGenerator
         return root.ToJsonString(PrettyOptions);
     }
 
-    private static JsonObject BuildDnsConfig(SingBoxRuntimeOptions options)
+    private static (string Server, bool IsIp) NormalizeBootstrapDns(SingBoxRuntimeOptions options)
     {
-        var servers = new JsonArray();
-        string bootstrapServer = string.IsNullOrWhiteSpace(options.BootstrapDnsServer)
+        string server = string.IsNullOrWhiteSpace(options.BootstrapDnsServer)
             ? "1.1.1.1"
             : options.BootstrapDnsServer.Trim();
+        return (server, IPAddress.TryParse(server, out _));
+    }
 
-        bool bootstrapIsIp = IPAddress.TryParse(bootstrapServer, out _);
+    private static JsonObject BuildDnsConfig(SingBoxRuntimeOptions options, string bootstrapServer, bool bootstrapIsIp)
+    {
+        var servers = new JsonArray();
+
         if (!bootstrapIsIp)
         {
             servers.Add(new JsonObject
@@ -344,13 +346,10 @@ public static class SingBoxConfigGenerator
         {
             ["type"] = "udp",
             ["tag"] = "bootstrap-dns",
-            ["server"] = bootstrapServer
+            ["server"] = bootstrapServer,
+            ["detour"] = "direct"
         };
-        if (bootstrapIsIp)
-        {
-            bootstrapObj["detour"] = "direct";
-        }
-        else
+        if (!bootstrapIsIp)
         {
             bootstrapObj["domain_resolver"] = "local-resolver";
         }
@@ -360,15 +359,14 @@ public static class SingBoxConfigGenerator
 
         if (options.EnableLocalDnsProxy && options.LocalDnsPort is >= 1 and <= 65535)
         {
-            var localDnsObj = new JsonObject
+            servers.Add(new JsonObject
             {
                 ["type"] = "udp",
                 ["tag"] = "local-dns-proxy",
                 ["server"] = "127.0.0.1",
-                ["server_port"] = options.LocalDnsPort
-            };
-            if (bootstrapIsIp) localDnsObj["detour"] = "direct";
-            servers.Add(localDnsObj);
+                ["server_port"] = options.LocalDnsPort,
+                ["detour"] = "direct"
+            });
             finalDnsTag = "local-dns-proxy";
         }
         else if (options.EnableDoh && TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
@@ -379,9 +377,9 @@ public static class SingBoxConfigGenerator
                 ["tag"] = "doh-dns",
                 ["server"] = dohHost,
                 ["server_port"] = dohPort,
-                ["path"] = dohPath
+                ["path"] = dohPath,
+                ["detour"] = "direct"
             };
-            if (bootstrapIsIp) dohObj["detour"] = "direct";
             if (!IPAddress.TryParse(dohHost, out _))
             {
                 dohObj["domain_resolver"] = "bootstrap-dns";

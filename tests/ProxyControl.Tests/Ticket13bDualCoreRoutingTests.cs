@@ -845,4 +845,153 @@ public sealed class Ticket13bDualCoreRoutingTests
         CliConfigValidationResult res = await mgr.ValidateConfigViaCliAsync(core, exePath!, json, $"13b-blacklist-{core}");
         Assert.True(res.IsValid, res.SanitizedOutput);
     }
+
+    [Fact]
+    public async Task SingBox_HostnameBootstrapDns_EmitsDirectResolverAndStartsCleanly()
+    {
+        string? sbExe = FindCoreExe("sing-box.exe");
+        Assert.NotNull(sbExe);
+
+        int port = TestPortAllocator.AllocateConsecutiveCoreBasePort();
+        ProxyProfile profile = CreateTestProfile();
+        PolicyDocument policy = PolicyDocument.CreateEmpty() with
+        {
+            ProtectionMode = FirewallProtectionMode.Normal,
+            GlobalTransportMode = TransportMode.ProxyOnly,
+            Profiles = new[] { profile },
+            BootstrapDnsServer = "dns.google"
+        };
+
+        string json = SingBoxConfigGenerator.GenerateTransportConfig(
+            profile,
+            new SingBoxRuntimeOptions(
+                TransportMode: TransportMode.ProxyOnly,
+                LocalMixedPort: port,
+                BootstrapDnsServer: "dns.google"),
+            policy);
+
+        JsonNode root = JsonNode.Parse(json)!;
+        JsonNode? directOutbound = root["outbounds"]!.AsArray()
+            .FirstOrDefault(o => o?["tag"]?.GetValue<string>() == "direct");
+        Assert.NotNull(directOutbound);
+        Assert.Equal("local-resolver", directOutbound!["domain_resolver"]?.GetValue<string>());
+
+        JsonNode? bootstrapDns = root["dns"]!["servers"]!.AsArray()
+            .FirstOrDefault(s => s?["tag"]?.GetValue<string>() == "bootstrap-dns");
+        Assert.NotNull(bootstrapDns);
+        Assert.Equal("direct", bootstrapDns!["detour"]?.GetValue<string>());
+        Assert.Equal("local-resolver", bootstrapDns["domain_resolver"]?.GetValue<string>());
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-13b-hostname-dns-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string cfgPath = Path.Combine(tempDir, "sb-hostname-dns.json");
+            await File.WriteAllTextAsync(cfgPath, json);
+
+            var sink = new InMemoryDiagnosticSink();
+            using var mgr = new CoreProcessManager(sink, new SpyCoreLifecycleCleanup());
+            CliConfigValidationResult check = await mgr.ValidateConfigViaCliAsync(CoreEngineKind.SingBox, sbExe!, json, "13b-hostname-dns");
+            Assert.True(check.IsValid, check.SanitizedOutput);
+
+            await mgr.StartAsync(CoreEngineKind.SingBox, sbExe!, cfgPath, "13b-hostname-dns-start");
+            Assert.True(mgr.IsRunning);
+            mgr.Stop();
+            Assert.False(mgr.IsRunning);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task PolicyCoordinator_StagingAndFirewallPlan_UseStrictCoreBypassPaths_And_CustomLocalDnsPort()
+    {
+        string? sbExe = FindCoreExe("sing-box.exe");
+        string? xrayExe = FindCoreExe("xray.exe");
+        Assert.NotNull(sbExe);
+        Assert.NotNull(xrayExe);
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-13b-coord-dns-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var profile = CreateTestProfile();
+            PolicyDocument policy = PolicyDocument.CreateEmpty() with
+            {
+                ActiveCore = CoreEngineKind.SingBox,
+                GlobalTransportMode = TransportMode.TunOnly,
+                ProtectionMode = FirewallProtectionMode.Normal,
+                Profiles = new[] { profile },
+                DefaultProxyProfileId = profile.ProfileId,
+                EnableLocalDnsProxy = true,
+                LocalDnsPort = 5353,
+                LocalProxyPort = 8111,
+                BootstrapDnsServer = "dns.google"
+            };
+
+            FirewallPlanDto fwPlan = PolicyCoordinator.CompileFirewallPlan(
+                policy,
+                simulateFailure: false,
+                activeCoreExePath: sbExe,
+                proxyControlExePath: @"C:\Program Files\ProxyControl\ProxyControl.exe");
+
+            FirewallRuleEntryDto? localDnsRule = fwPlan.Rules.FirstOrDefault(r => r.RuleId == "loopback-local-dns");
+            Assert.NotNull(localDnsRule);
+            Assert.Equal("127.0.0.1:5353", localDnsRule!.DestinationPattern);
+
+            var store = new PolicyStore(tempDir);
+            using var coord = new PolicyCoordinator(
+                store,
+                new NamedPipeIpcClient($"unused-{Guid.NewGuid():N}", "Test", "4.0.0"),
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
+
+            await coord.SaveDraftAsync(policy, "13b-draft", CancellationToken.None);
+            await coord.ApplyAndRestartAsync("13b-apply", simulateFirewallFailure: false, CancellationToken.None);
+
+            string stagedPath = Path.Combine(tempDir, "generated", "sing-box.staging.json");
+            Assert.True(File.Exists(stagedPath), "Expected PolicyCoordinator to write sing-box.staging.json");
+            JsonNode staged = JsonNode.Parse(await File.ReadAllTextAsync(stagedPath))!;
+
+            JsonNode? localDnsServer = staged["dns"]!["servers"]!.AsArray()
+                .FirstOrDefault(s => s?["tag"]?.GetValue<string>() == "local-dns-proxy");
+            Assert.NotNull(localDnsServer);
+            Assert.Equal(5353, localDnsServer!["server_port"]?.GetValue<int>());
+
+            JsonArray routeRules = staged["route"]!["rules"]!.AsArray();
+            JsonNode? selfBypassPathRule = routeRules.FirstOrDefault(r =>
+                r?["inbound"]?.AsArray().Any(i => i?.GetValue<string>() == "tun-in") == true
+                && r["process_path"] != null);
+            Assert.NotNull(selfBypassPathRule);
+            List<string> bypassPaths = selfBypassPathRule!["process_path"]!.AsArray().Select(n => n!.GetValue<string>()).ToList();
+            Assert.Contains(AppPathMatcher.NormalizeFullPath(sbExe!), bypassPaths, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains(AppPathMatcher.NormalizeFullPath(xrayExe!), bypassPaths, StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void CoreProcessManager_Stop_RecordsCleanupDiagnostics_And_AdapterCleanupIsSafeWhenAbsent()
+    {
+        var sink = new InMemoryDiagnosticSink();
+        var spyCleanup = new SpyCoreLifecycleCleanup();
+        using var mgr = new CoreProcessManager(sink, spyCleanup);
+
+        mgr.Stop();
+        IReadOnlyList<DiagnosticLogEntry> events = sink.Snapshot();
+        Assert.Contains(events, e =>
+            e.Component == "CoreProcessManager"
+            && e.CorrelationId == "cleanup"
+            && e.Message.Contains("orphaned core process", StringComparison.OrdinalIgnoreCase));
+
+        int nonExistentCleaned = CoreProcessManager.CleanupResidualTunAdapters(
+            new[] { $"NonExistentTun-{Guid.NewGuid():N}" },
+            sink);
+        Assert.True(nonExistentCleaned >= 0);
+    }
 }
