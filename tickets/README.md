@@ -36,7 +36,7 @@
 | [12h](12h-final-regression-migration-vm-acceptance.md) | Финальная регрессия, проверка миграции и живая приёмка в Windows 11 VM | `12c`, `12d`, `12e`, `12g` | `ready-for-agent` |
 | [13a](13a-x64-firewall-service-wfp-events-essentials.md) | Нативный x64 `Firewall.Service`, точные WFP-события и актуальные пути `Essentials` | — | `done` |
 | [13b](13b-dual-core-routing-tun-app-lanonly.md) | Полноценная маршрутизация `sing-box` и `Xray` (`TUN`, `Mixed`, `App/Group`, `LanOnly`) | — | `done` |
-| [13c](13c-coordinator-dns-socks5-udp-doh-parity.md) | Единый контур `DNS` и `SOCKS5 UDP` через координатор, `LanOnly`-прокси и паритет `DoH` | `13b` | `ready-for-agent` |
+| [13c](13c-coordinator-dns-socks5-udp-doh-parity.md) | Единый контур `DNS` и `SOCKS5 UDP` через координатор, `LanOnly`-прокси и паритет `DoH` | `13b` | `done` |
 | [13d](13d-policy-evaluator-schedules-conflicts-wfp.md) | Семантика `PolicyEvaluator` и компиляция WFP-плана (`BlockOverlay`, конфликты, приоритеты, `ProxyOnly`) | — | `ready-for-agent` |
 | [13e](13e-ui-subscriptions-tun-default-proxy-sync.md) | Единый источник истины UI, подписок, `TUN`, `DefaultProxyProfileId` и синхронизации правил | `13a`, `13d` | `ready-for-agent` |
 | [13f](13f-l10n-async-hygiene-feed-perf-docs-sync.md) | Закрытие `08c`/`08d`/`11e`, чистота кода, плавность ленты и синхронизация документации | `13e` | `ready-for-agent` |
