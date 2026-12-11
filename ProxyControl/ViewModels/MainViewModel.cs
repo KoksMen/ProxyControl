@@ -803,9 +803,43 @@ namespace ProxyControl.ViewModels
             dispatcher.BeginInvoke(action);
         }
 
+        private IEnumerable<string?> GetKnownSubscriptionUrls(params string?[] extraUrls)
+        {
+            foreach (var url in extraUrls)
+            {
+                if (!string.IsNullOrWhiteSpace(url)) yield return url;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_proxyModalSubscriptionUrl))
+            {
+                yield return _proxyModalSubscriptionUrl;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_editingProxyItem?.SubscriptionUrl))
+            {
+                yield return _editingProxyItem.SubscriptionUrl;
+            }
+
+            foreach (var p in Proxies)
+            {
+                if (p.IsSubscription && !string.IsNullOrWhiteSpace(p.SubscriptionUrl))
+                {
+                    yield return p.SubscriptionUrl;
+                }
+            }
+
+            if (SubscriptionsVm != null)
+            {
+                foreach (var s in SubscriptionsVm.Subscriptions)
+                {
+                    if (!string.IsNullOrWhiteSpace(s.Url)) yield return s.Url;
+                }
+            }
+        }
+
         private void ReportSanitizedError(string logSource, string localizedFormatKey, string fallbackFormat, Exception ex, bool notifyUser = true)
         {
-            string safe = SecretSanitizer.Sanitize(ex.Message);
+            string safe = SecretSanitizer.Sanitize(ex.Message, GetKnownSubscriptionUrls());
             string message = string.Format(
                 System.Globalization.CultureInfo.CurrentUICulture,
                 GetLocalizedString(localizedFormatKey, fallbackFormat),
@@ -815,7 +849,7 @@ namespace ProxyControl.ViewModels
 
         private void ReportSanitizedErrorMessage(string logSource, string message, bool notifyUser = true)
         {
-            string safe = SecretSanitizer.Sanitize(message);
+            string safe = SecretSanitizer.Sanitize(message, GetKnownSubscriptionUrls());
             AppLoggerService.Instance.Error(logSource, safe);
             if (notifyUser)
             {
@@ -3185,7 +3219,7 @@ namespace ProxyControl.ViewModels
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Debug("Subscriptions", SecretSanitizer.Sanitize($"Startup subscription reload deferred: {ex.Message}"));
+                AppLoggerService.Instance.Debug("Subscriptions", SecretSanitizer.Sanitize($"Startup subscription reload deferred: {ex.Message}", GetKnownSubscriptionUrls()));
             }
         });
 
@@ -3581,7 +3615,8 @@ namespace ProxyControl.ViewModels
                 var fwAction = string.Equals(ModalFirewallAction, "Block", StringComparison.OrdinalIgnoreCase)
                     ? RuleAction.Block
                     : RuleAction.Direct;
-                if (isLanOnly && fwAction != RuleAction.Block && !IsValidLanOnlyHostPattern(ModalHost))
+                var hostTokens = SplitModalTokens(ModalHost, "*");
+                if (isLanOnly && fwAction != RuleAction.Block && !hostTokens.All(IsValidLanOnlyHostPattern))
                 {
                     ShowLanOnlyInvalidHostError();
                     return;
@@ -3678,13 +3713,8 @@ namespace ProxyControl.ViewModels
             else
             {
                 // Create new rule(s) - Split by separator
-                var apps = ModalProcessName.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
-                                           .Select(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToList();
-                var hosts = ModalHost.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
-                                           .Select(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToList();
-
-                if (!apps.Any()) apps.Add("*");
-                if (!hosts.Any()) hosts.Add("*");
+                var apps = SplitModalTokens(ModalProcessName, "*");
+                var hosts = SplitModalTokens(ModalHost, "*");
 
                 // Generate a rule for each combination
                 foreach (var app in apps)
@@ -3861,20 +3891,14 @@ namespace ProxyControl.ViewModels
                     ? (JsonSerializer.Deserialize<PolicyDocument>(rawJson, CoordinatorJsonOptions) ?? PolicyDocument.CreateEmpty())
                     : PolicyDocument.CreateEmpty();
 
-                var cleanProcess = (processName ?? string.Empty).Trim();
-                if (!string.IsNullOrEmpty(cleanProcess) && cleanProcess != "*" && !System.IO.Path.IsPathRooted(cleanProcess))
-                {
-                    cleanProcess = FirewallMonitorViewModel.ResolveProcessPath(cleanProcess, null) ?? cleanProcess;
-                }
                 var effectiveLanOnly = action != RuleAction.Block && lanOnly;
-                var cleanHost = string.IsNullOrWhiteSpace(hostPattern) ? "*" : hostPattern.Trim();
-                if (effectiveLanOnly && !IsValidLanOnlyHostPattern(cleanHost))
+                var appTokens = SplitModalTokens(processName, "*");
+                var hostTokens = SplitModalTokens(hostPattern, "*");
+                if (effectiveLanOnly && !hostTokens.All(IsValidLanOnlyHostPattern))
                 {
                     ShowLanOnlyInvalidHostError();
                     return;
                 }
-
-                var hasApp = !string.IsNullOrEmpty(cleanProcess) && cleanProcess != "*" && !string.Equals(cleanProcess, "System", StringComparison.OrdinalIgnoreCase);
 
                 var routeAction = action switch
                 {
@@ -3883,28 +3907,47 @@ namespace ProxyControl.ViewModels
                     _ => RouteAction.Proxy
                 };
 
-                var matchKind = cleanHost == "*"
-                    ? DestinationMatchKind.Any
-                    : cleanHost.StartsWith("*.", StringComparison.Ordinal)
-                        ? DestinationMatchKind.WildcardDomain
-                        : ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(cleanHost, out _, out byte? cidrPrefix, out _)
-                            ? (cidrPrefix.HasValue ? DestinationMatchKind.Cidr : DestinationMatchKind.ExactIp)
-                            : DestinationMatchKind.ExactDomain;
+                var updatedRules = !string.IsNullOrWhiteSpace(editingRuleId)
+                    ? doc.Rules.Where(r => !string.Equals(r.RuleId, editingRuleId, StringComparison.Ordinal)).ToList()
+                    : doc.Rules.ToList();
 
-                var ruleId = !string.IsNullOrWhiteSpace(editingRuleId) ? editingRuleId : $"fw-{Guid.NewGuid():N}";
-                var newRule = new PolicyRule(
-                    RuleId: ruleId,
-                    ScopeKind: hasApp ? RuleScopeKind.App : RuleScopeKind.Global,
-                    ScopeId: hasApp ? cleanProcess : null,
-                    MatchKind: matchKind,
-                    DestinationPattern: cleanHost,
-                    Decision: new RouteDecision(routeAction, routeAction == RouteAction.Proxy ? proxyId : null, effectiveLanOnly),
-                    IsEnabled: true,
-                    Notes: notes,
-                    Direction: direction);
+                bool usedEditingId = false;
+                foreach (var appToken in appTokens)
+                {
+                    var cleanProcess = appToken;
+                    if (!string.IsNullOrEmpty(cleanProcess) && cleanProcess != "*" && !System.IO.Path.IsPathRooted(cleanProcess))
+                    {
+                        cleanProcess = FirewallMonitorViewModel.ResolveProcessPath(cleanProcess, null) ?? cleanProcess;
+                    }
+                    var hasApp = !string.IsNullOrEmpty(cleanProcess) && cleanProcess != "*" && !string.Equals(cleanProcess, "System", StringComparison.OrdinalIgnoreCase);
 
-                var updatedRules = doc.Rules.Where(r => !string.Equals(r.RuleId, ruleId, StringComparison.Ordinal)).ToList();
-                updatedRules.Add(newRule);
+                    foreach (var cleanHost in hostTokens)
+                    {
+                        var matchKind = cleanHost == "*"
+                            ? DestinationMatchKind.Any
+                            : cleanHost.StartsWith("*.", StringComparison.Ordinal)
+                                ? DestinationMatchKind.WildcardDomain
+                                : ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(cleanHost, out _, out byte? cidrPrefix, out _)
+                                    ? (cidrPrefix.HasValue ? DestinationMatchKind.Cidr : DestinationMatchKind.ExactIp)
+                                    : DestinationMatchKind.ExactDomain;
+
+                        var ruleId = !usedEditingId && !string.IsNullOrWhiteSpace(editingRuleId)
+                            ? editingRuleId!
+                            : $"fw-{Guid.NewGuid():N}";
+                        usedEditingId = true;
+
+                        updatedRules.Add(new PolicyRule(
+                            RuleId: ruleId,
+                            ScopeKind: hasApp ? RuleScopeKind.App : RuleScopeKind.Global,
+                            ScopeId: hasApp ? cleanProcess : null,
+                            MatchKind: matchKind,
+                            DestinationPattern: cleanHost,
+                            Decision: new RouteDecision(routeAction, routeAction == RouteAction.Proxy ? proxyId : null, effectiveLanOnly),
+                            IsEnabled: true,
+                            Notes: notes,
+                            Direction: direction));
+                    }
+                }
 
                 var updatedDoc = doc with { Rules = updatedRules };
                 SyncFirewallRulesToConfig(updatedDoc);
@@ -4140,7 +4183,7 @@ namespace ProxyControl.ViewModels
                             });
                             AppLoggerService.Instance.Error(
                                 "ProxyCheck",
-                                $"Could not check {proxy.Endpoint}: {ex.Message}");
+                                SecretSanitizer.Sanitize($"Could not check {proxy.Endpoint}: {ex.Message}", GetKnownSubscriptionUrls(proxy.SubscriptionUrl)));
                         }
                         finally
                         {
@@ -6348,6 +6391,7 @@ namespace ProxyControl.ViewModels
             else
             {
                 _proxyService.SyncProxies(proxies);
+                _dnsProxyService.UpdateDnsSettings(runtimeConfig);
                 if (LocalProxyPort != _proxyService.LocalPort)
                 {
                     // Port changes should rebind immediately without prematurely activating unapplied Direct/Proxy rules.
@@ -6570,6 +6614,11 @@ namespace ProxyControl.ViewModels
         private async Task CheckSpecificProxy(ProxyItem? proxy)
         {
             if (proxy == null) return;
+            if (proxy.IsSubscription || proxy.Id.StartsWith("sub:", StringComparison.OrdinalIgnoreCase))
+            {
+                await CheckSelectedSubscriptionAsync(proxy);
+                return;
+            }
             await CheckSingleProxy(proxy);
         }
 
@@ -6649,7 +6698,7 @@ namespace ProxyControl.ViewModels
                     catch (Exception ex)
                     {
                         ok = false;
-                        AppLoggerService.Instance.Debug("ProxyCheck", SecretSanitizer.Sanitize($"TCP probe failed for {p.Endpoint}: {ex.Message}"));
+                        AppLoggerService.Instance.Debug("ProxyCheck", SecretSanitizer.Sanitize($"TCP probe failed for {p.Endpoint}: {ex.Message}", GetKnownSubscriptionUrls(p.SubscriptionUrl)));
                     }
                     sw.Stop();
                     RunOnUiThread(() =>
@@ -6665,7 +6714,7 @@ namespace ProxyControl.ViewModels
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Warning("ProxyCheck", SecretSanitizer.Sanitize($"Proxy check failed for {p.Endpoint}: {ex.Message}"));
+                AppLoggerService.Instance.Warning("ProxyCheck", SecretSanitizer.Sanitize($"Proxy check failed for {p.Endpoint}: {ex.Message}", GetKnownSubscriptionUrls(p.SubscriptionUrl)));
                 RunOnUiThread(() => p.Status = "Offline");
             }
             finally
@@ -6709,18 +6758,21 @@ namespace ProxyControl.ViewModels
                 }
                 else
                 {
+                    string safeDetails = SecretSanitizer.Sanitize(
+                        SubscriptionsVm.StatusMessage ?? GetLocalizedString("Sub_RefreshFailedPreserve", "Refresh failed; existing servers preserved."),
+                        GetKnownSubscriptionUrls(group.Url, proxy.SubscriptionUrl));
+                    AppLoggerService.Instance.Warning("Subscriptions", $"Subscription check failed for '{proxy.Name}': {safeDetails}");
                     ProxyCheckStatus = "Error";
                     ProxyCheckSummary = string.Format(
                         System.Globalization.CultureInfo.CurrentCulture,
                         GetLocalizedString("Sub_RefreshFailedSummaryFormat", "Subscription '{0}' refresh failed"),
                         proxy.Name);
-                    ProxyCheckDetails = SubscriptionsVm.StatusMessage
-                        ?? GetLocalizedString("Sub_RefreshFailedPreserve", "Refresh failed; existing servers preserved.");
+                    ProxyCheckDetails = safeDetails;
                 }
             }
             catch (Exception ex)
             {
-                string safe = SecretSanitizer.Sanitize(ex.Message);
+                string safe = SecretSanitizer.Sanitize(ex.Message, GetKnownSubscriptionUrls(group.Url, proxy.SubscriptionUrl));
                 AppLoggerService.Instance.Warning("Subscriptions", $"Subscription check failed for '{proxy.Name}': {safe}");
                 ProxyCheckStatus = "Error";
                 ProxyCheckSummary = string.Format(
@@ -6759,7 +6811,7 @@ namespace ProxyControl.ViewModels
                 }
                 catch (Exception ex)
                 {
-                    string safe = SecretSanitizer.Sanitize(ex.Message);
+                    string safe = SecretSanitizer.Sanitize(ex.Message, GetKnownSubscriptionUrls(proxy.SubscriptionUrl));
                     AppLoggerService.Instance.Warning("ProxyCheck", $"Subscription server check failed for {proxy.Endpoint}: {safe}");
                     ProxyCheckStatus = "Offline";
                     ProxyCheckSummary = $"{proxy.Name} could not be checked";
@@ -8221,6 +8273,20 @@ namespace ProxyControl.ViewModels
                 Profiles = mergedProfiles,
                 Rules = mappedRules
             };
+        }
+
+        private static List<string> SplitModalTokens(string? raw, string fallback)
+        {
+            var tokens = (raw ?? string.Empty)
+                .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim())
+                .Where(s => !string.IsNullOrEmpty(s))
+                .ToList();
+            if (tokens.Count == 0)
+            {
+                tokens.Add(fallback);
+            }
+            return tokens;
         }
 
         private void ShowLanOnlyInvalidHostError() =>

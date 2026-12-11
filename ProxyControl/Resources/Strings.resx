@@ -262,4 +262,12 @@ Exit anyway (Yes) or stay open (No/Cancel)?</value></data>
   <data name="MainVm_FirewallErrorTitle" xml:space="preserve"><value>Firewall Error</value></data>
   <data name="MainVm_FirewallApplyWarningTitle" xml:space="preserve"><value>Firewall Apply Warning</value></data>
   <data name="MainVm_FirewallApplyUnsuccessful" xml:space="preserve"><value>Policy apply returned unsuccessful status.</value></data>
+  <data name="Loc_Settings_DohTitle" xml:space="preserve"><value>DNS over HTTPS (DoH)</value></data>
+  <data name="Loc_Settings_DohDesc" xml:space="preserve"><value>Encrypt DNS requests through HTTPS when DNS Protection is active</value></data>
+  <data name="Loc_Settings_PrimaryDoh" xml:space="preserve"><value>Primary DoH</value></data>
+  <data name="Loc_Settings_AlternativeDoh" xml:space="preserve"><value>Alternative DoH</value></data>
+  <data name="Loc_Settings_DohAuto" xml:space="preserve"><value>Auto</value></data>
+  <data name="Loc_Settings_DohUse" xml:space="preserve"><value>Use</value></data>
+  <data name="Loc_Settings_DohEndpointTooltip" xml:space="preserve"><value>DoH endpoint, e.g. https://cloudflare-dns.com/dns-query</value></data>
+  <data name="Loc_Settings_DohFallbackTooltip" xml:space="preserve"><value>Fallback DoH endpoint, e.g. https://dns.google/dns-query</value></data>
 </root>

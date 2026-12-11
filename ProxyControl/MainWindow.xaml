@@ -4303,6 +4303,118 @@
                                                     Content="Disable IPv6 in DNS (IPv4-Only / Fast AAAA Drop to eliminate timeouts)"
                                                     IsChecked="{Binding DisableIpv6Dns}" />
 
+                                                <!-- DNS over HTTPS (DoH) -->
+                                                <Border
+                                                    Margin="0,0,0,10"
+                                                    Padding="12,10"
+                                                    Background="#1A202B"
+                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6">
+                                                    <StackPanel>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock
+                                                                    FontSize="13"
+                                                                    FontWeight="SemiBold"
+                                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                                    Text="{DynamicResource Loc_Settings_DohTitle}" />
+                                                                <TextBlock
+                                                                    FontSize="11"
+                                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                                    Text="{DynamicResource Loc_Settings_DohDesc}" />
+                                                            </StackPanel>
+                                                            <CheckBox
+                                                                Grid.Column="1"
+                                                                VerticalAlignment="Center"
+                                                                IsChecked="{Binding IsDohEnabled}"
+                                                                Style="{StaticResource ToggleSwitchStyle}" />
+                                                        </Grid>
+
+                                                        <StackPanel Margin="0,10,0,0" Visibility="{Binding IsDohEnabled, Converter={StaticResource BoolToVis}}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="120" />
+                                                                    <ColumnDefinition Width="80" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock
+                                                                    VerticalAlignment="Center"
+                                                                    FontSize="11"
+                                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                                    Text="{DynamicResource Loc_Settings_PrimaryDoh}" />
+                                                                <CheckBox
+                                                                    Grid.Column="1"
+                                                                    VerticalAlignment="Center"
+                                                                    Content="{DynamicResource Loc_Settings_DohAuto}"
+                                                                    IsChecked="{Binding IsDohPrimaryAuto}" />
+                                                                <TextBox
+                                                                    Grid.Column="2"
+                                                                    Height="32"
+                                                                    Margin="8,0,0,0"
+                                                                    Padding="8,5"
+                                                                    IsEnabled="{Binding IsDohPrimaryAuto, Converter={StaticResource InvBool}}"
+                                                                    Text="{Binding DohEndpointInput, UpdateSourceTrigger=PropertyChanged}"
+                                                                    ToolTip="{DynamicResource Loc_Settings_DohEndpointTooltip}" />
+                                                            </Grid>
+
+                                                            <Grid Margin="0,8,0,0">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="120" />
+                                                                    <ColumnDefinition Width="65" />
+                                                                    <ColumnDefinition Width="80" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock
+                                                                    VerticalAlignment="Center"
+                                                                    FontSize="11"
+                                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                                    Text="{DynamicResource Loc_Settings_AlternativeDoh}" />
+                                                                <CheckBox
+                                                                    Grid.Column="1"
+                                                                    VerticalAlignment="Center"
+                                                                    Content="{DynamicResource Loc_Settings_DohUse}"
+                                                                    IsChecked="{Binding IsDohFallbackEnabled}" />
+                                                                <CheckBox
+                                                                    Grid.Column="2"
+                                                                    VerticalAlignment="Center"
+                                                                    Content="{DynamicResource Loc_Settings_DohAuto}"
+                                                                    IsChecked="{Binding IsDohFallbackAuto}"
+                                                                    IsEnabled="{Binding IsDohFallbackEnabled}" />
+                                                                <TextBox
+                                                                    Grid.Column="3"
+                                                                    Height="32"
+                                                                    Margin="8,0,0,0"
+                                                                    Padding="8,5"
+                                                                    IsEnabled="{Binding IsDohFallbackAuto, Converter={StaticResource InvBool}}"
+                                                                    Text="{Binding DohFallbackEndpointInput, UpdateSourceTrigger=PropertyChanged}"
+                                                                    ToolTip="{DynamicResource Loc_Settings_DohFallbackTooltip}" />
+                                                            </Grid>
+
+                                                            <TextBlock
+                                                                Margin="120,4,0,0"
+                                                                FontSize="10"
+                                                                Foreground="#FF7777"
+                                                                Text="{Binding DohEndpointValidationMessage}" />
+                                                            <TextBlock
+                                                                Margin="120,2,0,0"
+                                                                FontSize="10"
+                                                                Foreground="#FF7777"
+                                                                Text="{Binding DohFallbackEndpointValidationMessage}" />
+                                                            <TextBlock
+                                                                Margin="120,4,0,0"
+                                                                FontSize="10"
+                                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                                Text="{Binding DohTransportStatus}"
+                                                                TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+
                                                 <!-- Status Cards -->
                                                 <Grid Margin="0,0,0,10">
                                                     <Grid.ColumnDefinitions>

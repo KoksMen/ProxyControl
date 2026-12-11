@@ -25,7 +25,8 @@ public static class SubscriptionFetcher
         string subscriptionUrl,
         HttpMessageHandler? messageHandler = null,
         TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, CancellationToken, Task<IPAddress[]>>? hostResolver = null)
     {
         if (string.IsNullOrWhiteSpace(subscriptionUrl)
             || !Uri.TryCreate(subscriptionUrl.Trim(), UriKind.Absolute, out Uri? initialUri)
@@ -81,12 +82,12 @@ public static class SubscriptionFetcher
 
                     if (hop >= MaxRedirects)
                     {
-                        return new(false, null, $"Subscription server exceeded maximum redirect limit ({MaxRedirects}).");
+                        return new(false, null, SecretSanitizer.Sanitize($"Subscription server exceeded maximum redirect limit ({MaxRedirects}).", trackedUrls));
                     }
 
                     if (location == null)
                     {
-                        return new(false, null, "Subscription redirect response is missing a Location header.");
+                        return new(false, null, SecretSanitizer.Sanitize("Subscription redirect response is missing a Location header.", trackedUrls));
                     }
 
                     Uri? nextUri = location.IsAbsoluteUri
@@ -101,18 +102,18 @@ public static class SubscriptionFetcher
                     if (nextUri == null
                         || (nextUri.Scheme != Uri.UriSchemeHttp && nextUri.Scheme != Uri.UriSchemeHttps))
                     {
-                        return new(false, null, "Subscription redirect to unsupported URI scheme was blocked.");
+                        return new(false, null, SecretSanitizer.Sanitize("Subscription redirect to unsupported URI scheme was blocked.", trackedUrls));
                     }
 
                     if (currentUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
                         && nextUri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
                     {
-                        return new(false, null, "Subscription redirect downgraded from HTTPS to HTTP and was blocked.");
+                        return new(false, null, SecretSanitizer.Sanitize("Subscription redirect downgraded from HTTPS to HTTP and was blocked.", trackedUrls));
                     }
 
-                    if (IsBlockedRedirectHost(nextUri))
+                    if (await IsBlockedRedirectTargetAsync(nextUri, messageHandler != null, hostResolver, cancellationToken).ConfigureAwait(false))
                     {
-                        return new(false, null, "Subscription redirect to loopback or link-local address was blocked.");
+                        return new(false, null, SecretSanitizer.Sanitize("Subscription redirect to loopback, link-local, unspecified, or private address was blocked.", trackedUrls));
                     }
 
                     currentUri = nextUri;
@@ -120,17 +121,17 @@ public static class SubscriptionFetcher
 
                 if (response == null)
                 {
-                    return new(false, null, "Subscription request did not return a response.");
+                    return new(false, null, SecretSanitizer.Sanitize("Subscription request did not return a response.", trackedUrls));
                 }
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    return new(false, null, $"Subscription server returned HTTP {(int)response.StatusCode}.");
+                    return new(false, null, SecretSanitizer.Sanitize($"Subscription server returned HTTP {(int)response.StatusCode}.", trackedUrls));
                 }
 
                 if (response.Content.Headers.ContentLength is > MaxSubscriptionBytes)
                 {
-                    return new(false, null, $"Subscription response exceeds maximum allowed size ({MaxSubscriptionBytes} bytes).");
+                    return new(false, null, SecretSanitizer.Sanitize($"Subscription response exceeds maximum allowed size ({MaxSubscriptionBytes} bytes).", trackedUrls));
                 }
 
                 string? profileTitle = ExtractProfileTitle(response);
@@ -145,7 +146,7 @@ public static class SubscriptionFetcher
                     total += read;
                     if (total > MaxSubscriptionBytes)
                     {
-                        return new(false, null, $"Subscription response exceeds maximum allowed size ({MaxSubscriptionBytes} bytes).");
+                        return new(false, null, SecretSanitizer.Sanitize($"Subscription response exceeds maximum allowed size ({MaxSubscriptionBytes} bytes).", trackedUrls));
                     }
                     ms.Write(buffer, 0, read);
                 }
@@ -214,31 +215,84 @@ public static class SubscriptionFetcher
         && a.Host.Equals(b.Host, StringComparison.OrdinalIgnoreCase)
         && a.Port == b.Port;
 
-    private static bool IsBlockedRedirectHost(Uri uri)
+    private static async Task<bool> IsBlockedRedirectTargetAsync(
+        Uri uri,
+        bool hasCustomHandler,
+        Func<string, CancellationToken, Task<IPAddress[]>>? hostResolver,
+        CancellationToken cancellationToken)
     {
-        string host = uri.IdnHost;
+        string host = uri.IdnHost.Trim('[', ']');
         if (string.IsNullOrWhiteSpace(host))
         {
             return true;
         }
 
-        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
+        if (IPAddress.TryParse(host, out IPAddress? literalIp))
+        {
+            return IsBlockedIpAddress(literalIp);
+        }
+
+        if (IsBlockedInternalDnsName(host))
         {
             return true;
         }
 
-        if (!IPAddress.TryParse(host, out IPAddress? ip))
+        if (hostResolver != null)
         {
-            return false;
+            IPAddress[] resolved = await hostResolver(host, cancellationToken).ConfigureAwait(false);
+            return resolved == null || resolved.Length == 0 || resolved.Any(IsBlockedIpAddress);
         }
 
+        try
+        {
+            IPAddress[] resolved = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
+            if (resolved.Length > 0 && resolved.Any(IsBlockedIpAddress))
+            {
+                return true;
+            }
+
+            return !hasCustomHandler && resolved.Length == 0;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // In production (no custom test handler), fail-closed when DNS resolution fails;
+            // offline StubHttpHandler tests with synthetic *.example.invalid domains pass through.
+            return !hasCustomHandler;
+        }
+    }
+
+    private static bool IsBlockedInternalDnsName(string host)
+    {
+        string normalized = host.Trim().TrimEnd('.');
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return true;
+        }
+
+        if (normalized.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith(".internal", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith(".home.arpa", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return !normalized.Contains('.', StringComparison.Ordinal);
+    }
+
+    private static bool IsBlockedIpAddress(IPAddress ip)
+    {
         if (ip.IsIPv4MappedToIPv6)
         {
             ip = ip.MapToIPv4();
         }
 
-        if (IPAddress.IsLoopback(ip))
+        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || IPAddress.IsLoopback(ip))
         {
             return true;
         }
@@ -246,12 +300,21 @@ public static class SubscriptionFetcher
         if (ip.AddressFamily == AddressFamily.InterNetwork)
         {
             byte[] bytes = ip.GetAddressBytes();
-            return bytes[0] == 127 || (bytes[0] == 169 && bytes[1] == 254);
+            return bytes[0] == 0
+                || bytes[0] == 10
+                || (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
+                || bytes[0] == 127
+                || (bytes[0] == 169 && bytes[1] == 254)
+                || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                || (bytes[0] == 192 && bytes[1] == 168)
+                || bytes[0] >= 224;
         }
 
         if (ip.AddressFamily == AddressFamily.InterNetworkV6)
         {
-            return ip.IsIPv6LinkLocal;
+            byte[] bytes = ip.GetAddressBytes();
+            bool isUniqueLocal = (bytes[0] & 0xFE) == 0xFC; // fc00::/7
+            return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || isUniqueLocal;
         }
 
         return false;

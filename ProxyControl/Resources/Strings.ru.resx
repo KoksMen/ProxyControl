@@ -262,4 +262,12 @@
   <data name="MainVm_FirewallErrorTitle" xml:space="preserve"><value>Ошибка фаервола</value></data>
   <data name="MainVm_FirewallApplyWarningTitle" xml:space="preserve"><value>Предупреждение применения фаервола</value></data>
   <data name="MainVm_FirewallApplyUnsuccessful" xml:space="preserve"><value>Применение политики завершилось с ошибкой.</value></data>
+  <data name="Loc_Settings_DohTitle" xml:space="preserve"><value>DNS over HTTPS (DoH)</value></data>
+  <data name="Loc_Settings_DohDesc" xml:space="preserve"><value>Шифровать DNS-запросы через HTTPS при активной защите DNS</value></data>
+  <data name="Loc_Settings_PrimaryDoh" xml:space="preserve"><value>Основной DoH</value></data>
+  <data name="Loc_Settings_AlternativeDoh" xml:space="preserve"><value>Запасной DoH</value></data>
+  <data name="Loc_Settings_DohAuto" xml:space="preserve"><value>Авто</value></data>
+  <data name="Loc_Settings_DohUse" xml:space="preserve"><value>Исп.</value></data>
+  <data name="Loc_Settings_DohEndpointTooltip" xml:space="preserve"><value>Адрес DoH, например https://cloudflare-dns.com/dns-query</value></data>
+  <data name="Loc_Settings_DohFallbackTooltip" xml:space="preserve"><value>Запасной адрес DoH, например https://dns.google/dns-query</value></data>
 </root>

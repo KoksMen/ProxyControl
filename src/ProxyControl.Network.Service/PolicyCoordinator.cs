@@ -791,48 +791,61 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         HttpMessageHandler? httpHandler = null,
         CancellationToken cancellationToken = default)
     {
-        SubscriptionFetchResult fetched = await SubscriptionFetcher.FetchAsync(url, httpHandler, cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (!fetched.Success || string.IsNullOrWhiteSpace(fetched.Payload))
+        try
         {
-            string safeFetchError = SecretSanitizer.Sanitize(fetched.SanitizedError ?? "Subscription fetch failed.", new[] { url });
-            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, safeFetchError);
-            return (false, safeFetchError, GetStateEnvelope());
+            SubscriptionFetchResult fetched = await SubscriptionFetcher.FetchAsync(url, httpHandler, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (!fetched.Success || string.IsNullOrWhiteSpace(fetched.Payload))
+            {
+                string safeFetchError = SecretSanitizer.Sanitize(fetched.SanitizedError ?? "Subscription fetch failed.", new[] { url });
+                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, safeFetchError);
+                return (false, safeFetchError, GetStateEnvelope());
+            }
+
+            string subName = !string.IsNullOrWhiteSpace(name)
+                ? name.Trim()
+                : (!string.IsNullOrWhiteSpace(fetched.ProfileTitle)
+                    ? fetched.ProfileTitle!
+                    : (Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? parsedUri) && !string.IsNullOrWhiteSpace(parsedUri.Host)
+                        ? parsedUri.Host
+                        : "Subscription"));
+            List<SubscriptionSource> subs = (_draftPolicy.Subscriptions ?? Array.Empty<SubscriptionSource>()).ToList();
+            SubscriptionSource? existing = subs.FirstOrDefault(s => string.Equals(s.Url, url.Trim(), StringComparison.OrdinalIgnoreCase));
+            string subId = existing?.SubscriptionId ?? $"sub-{Guid.NewGuid().ToString("N")[..8]}";
+
+            SubscriptionImportResult importRes = SubscriptionImporter.ApplySubscriptionPayload(_draftPolicy, subId, fetched.Payload!);
+            if (!importRes.Success)
+            {
+                string safeImportError = SecretSanitizer.Sanitize(importRes.Error ?? "Failed to parse subscription servers.", new[] { url });
+                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, safeImportError);
+                return (false, safeImportError, GetStateEnvelope());
+            }
+
+            var updatedSource = new SubscriptionSource(
+                SubscriptionId: subId,
+                Name: subName,
+                Url: url.Trim(),
+                AutoUpdateEnabled: true,
+                LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow,
+                LastError: null);
+
+            subs.RemoveAll(s => string.Equals(s.SubscriptionId, subId, StringComparison.OrdinalIgnoreCase));
+            subs.Add(updatedSource);
+
+            PolicyDocument nextPolicy = importRes.ResultingPolicy with { Subscriptions = subs };
+            PolicyStateEnvelopeDto state = await SaveDraftAsync(nextPolicy, correlationId, cancellationToken).ConfigureAwait(false);
+            _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Subscription '{subName}' ({subId}) imported {importRes.ImportedCount} servers.");
+            return (true, null, state);
         }
-
-        string subName = !string.IsNullOrWhiteSpace(name)
-            ? name.Trim()
-            : (!string.IsNullOrWhiteSpace(fetched.ProfileTitle)
-                ? fetched.ProfileTitle!
-                : (Uri.TryCreate(url.Trim(), UriKind.Absolute, out Uri? parsedUri) && !string.IsNullOrWhiteSpace(parsedUri.Host)
-                    ? parsedUri.Host
-                    : "Subscription"));
-        List<SubscriptionSource> subs = (_draftPolicy.Subscriptions ?? Array.Empty<SubscriptionSource>()).ToList();
-        SubscriptionSource? existing = subs.FirstOrDefault(s => string.Equals(s.Url, url.Trim(), StringComparison.OrdinalIgnoreCase));
-        string subId = existing?.SubscriptionId ?? $"sub-{Guid.NewGuid().ToString("N")[..8]}";
-
-        SubscriptionImportResult importRes = SubscriptionImporter.ApplySubscriptionPayload(_draftPolicy, subId, fetched.Payload!);
-        if (!importRes.Success)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            string safeImportError = SecretSanitizer.Sanitize(importRes.Error ?? "Failed to parse subscription servers.", new[] { url });
-            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, safeImportError);
-            return (false, safeImportError, GetStateEnvelope());
+            throw;
         }
-
-        var updatedSource = new SubscriptionSource(
-            SubscriptionId: subId,
-            Name: subName,
-            Url: url.Trim(),
-            AutoUpdateEnabled: true,
-            LastSuccessfulUpdateUtc: DateTimeOffset.UtcNow,
-            LastError: null);
-
-        subs.RemoveAll(s => string.Equals(s.SubscriptionId, subId, StringComparison.OrdinalIgnoreCase));
-        subs.Add(updatedSource);
-
-        PolicyDocument nextPolicy = importRes.ResultingPolicy with { Subscriptions = subs };
-        PolicyStateEnvelopeDto state = await SaveDraftAsync(nextPolicy, correlationId, cancellationToken).ConfigureAwait(false);
-        _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Subscription '{subName}' ({subId}) imported {importRes.ImportedCount} servers.");
-        return (true, null, state);
+        catch (Exception ex)
+        {
+            string safeError = SecretSanitizer.Sanitize($"Failed to process subscription: {ex.Message}", new[] { url });
+            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, safeError);
+            return (false, safeError, GetStateEnvelope());
+        }
     }
 
     public async Task<(int UpdatedCount, List<string> Errors, PolicyStateEnvelopeDto State)> RefreshAllSubscriptionsAsync(
@@ -1846,7 +1859,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         return new CoordinatorActionResultDto
         {
             Success = errors.Count == 0,
-            ErrorMessage = errors.Count == 0 ? null : SecretSanitizer.Sanitize(string.Join("; ", errors)),
+            ErrorMessage = errors.Count == 0
+                ? null
+                : SecretSanitizer.Sanitize(
+                    string.Join("; ", errors),
+                    (_draftPolicy.Subscriptions ?? Array.Empty<SubscriptionSource>()).Select(s => s.Url)),
             State = state
         };
     }

@@ -63,6 +63,8 @@ public static class WfpFilterPlanCompiler
     public const ulong WeightDefaultDeny = 3000000;
     public const ulong WeightSystemException = 4500000;
     public const ulong WeightAllowRule = 5000000;
+    public const ulong WeightLanOnlyNonLanBlock = 5100000;
+    public const ulong WeightLanOnlyAllowOverride = 5500000;
     public const ulong WeightBlockRule = 6000000;
     public const ulong WeightCoreLoopbackAllow = 7000000;
     public const ulong WeightBlockOverlay = 9000000;
@@ -203,9 +205,10 @@ public static class WfpFilterPlanCompiler
             && plan.ProtectionMode != FirewallMode.Disabled
             && plan.Rules != null)
         {
+            var emittedLanOnlyNonLanBlocks = new HashSet<(string AppKey, WfpLayerKind Layer)>();
             foreach (FirewallRuleEntryDto rule in plan.Rules)
             {
-                CompileRuleEntry(rule, isOverlay: false, existsCheck, compiled);
+                CompileRuleEntry(rule, isOverlay: false, existsCheck, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks);
             }
         }
 
@@ -216,7 +219,7 @@ public static class WfpFilterPlanCompiler
         {
             foreach (FirewallRuleEntryDto overlay in effectiveOverlays)
             {
-                CompileRuleEntry(overlay, isOverlay: true, existsCheck, compiled);
+                CompileRuleEntry(overlay, isOverlay: true, existsCheck, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks: null);
             }
         }
 
@@ -233,7 +236,7 @@ public static class WfpFilterPlanCompiler
         {
             foreach (FirewallRuleEntryDto overlay in overlays)
             {
-                CompileRuleEntry(overlay, isOverlay: true, existsCheck, compiled);
+                CompileRuleEntry(overlay, isOverlay: true, existsCheck, compiled, FirewallMode.Normal, emittedLanOnlyNonLanBlocks: null);
             }
         }
         return compiled;
@@ -502,7 +505,9 @@ public static class WfpFilterPlanCompiler
         FirewallRuleEntryDto rule,
         bool isOverlay,
         Func<string, bool> fileExists,
-        WfpCompiledPlan compiled)
+        WfpCompiledPlan compiled,
+        FirewallMode protectionMode,
+        HashSet<(string AppKey, WfpLayerKind Layer)>? emittedLanOnlyNonLanBlocks)
     {
         if (rule == null) return;
 
@@ -582,12 +587,40 @@ public static class WfpFilterPlanCompiler
         }
 
         bool isLanZone = rule.NetworkZone == FirewallNetworkZone.Lan;
+        bool isAllowOutgoingLanOnly = !isOverlay
+            && protectionMode == FirewallMode.AllowOutgoing
+            && isLanZone
+            && action == FirewallRuleAction.Allow;
+        ulong effectiveAllowWeight = isAllowOutgoingLanOnly ? WeightLanOnlyAllowOverride : weight;
         TrafficDirection effectiveDirection = rule.IsCoreBootstrapRule ? TrafficDirection.Outbound : rule.Direction;
         WfpLayerKind[] targetLayers = GetTargetLayers(effectiveDirection, isOverlay);
 
         foreach (WfpLayerKind layer in targetLayers)
         {
             bool isV6Layer = IsV6Layer(layer);
+
+            if (isAllowOutgoingLanOnly
+                && (layer == WfpLayerKind.AleAuthConnectV4 || layer == WfpLayerKind.AleAuthConnectV6)
+                && emittedLanOnlyNonLanBlocks != null)
+            {
+                string appKey = validatedAppPath ?? "*";
+                if (emittedLanOnlyNonLanBlocks.Add((appKey, layer)))
+                {
+                    string targetLabel = validatedAppPath != null ? Path.GetFileName(validatedAppPath) : "Global";
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = layer,
+                        Name = $"PCN LanOnly Non-LAN Block ({targetLabel} {layer})",
+                        Reason = "LanOnlyNonLanBlock",
+                        Action = FirewallRuleAction.Block,
+                        Weight = WeightLanOnlyNonLanBlock,
+                        IsOverlay = false,
+                        Persistent = true,
+                        BootTime = validatedAppPath == null,
+                        AppPath = validatedAppPath
+                    });
+                }
+            }
 
             if (parsedIp != null && (parsedIp.AddressFamily == AddressFamily.InterNetworkV6) != isV6Layer)
             {
@@ -608,7 +641,7 @@ public static class WfpFilterPlanCompiler
                         Name = $"PCN {rule.RuleId} ({layer} {subnet.Address}/{subnet.Prefix})",
                         Reason = isOverlay ? "ImmediateBlockOverlay" : rule.Reason,
                         Action = action,
-                        Weight = weight,
+                        Weight = effectiveAllowWeight,
                         IsOverlay = isOverlay,
                         Persistent = true,
                         BootTime = validatedAppPath == null,
@@ -648,7 +681,7 @@ public static class WfpFilterPlanCompiler
                 Name = $"PCN {rule.RuleId} ({layer})",
                 Reason = isOverlay ? "ImmediateBlockOverlay" : rule.Reason,
                 Action = action,
-                Weight = weight,
+                Weight = effectiveAllowWeight,
                 IsOverlay = isOverlay,
                 Persistent = true,
                 BootTime = validatedAppPath == null,

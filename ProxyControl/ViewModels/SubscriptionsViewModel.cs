@@ -138,7 +138,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
                 LastUpdatedText = sub.LastSuccessfulUpdateUtc.HasValue
                     ? $"Updated {sub.LastSuccessfulUpdateUtc.Value.ToLocalTime():HH:mm}"
                     : "Not yet updated",
-                LastError = string.IsNullOrWhiteSpace(sub.LastError) ? null : SecretSanitizer.Sanitize(sub.LastError, new[] { sub.Url })
+                LastError = string.IsNullOrWhiteSpace(sub.LastError) ? null : SecretSanitizer.Sanitize(sub.LastError, sources.Select(s => s.Url))
             };
 
             foreach (ProxyProfile p in profiles.Where(p => string.Equals(p.SubscriptionId, sub.SubscriptionId, StringComparison.OrdinalIgnoreCase)))
@@ -201,7 +201,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             if (!res.Success)
             {
-                StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_FetchFailed", "Failed to fetch subscription."), new[] { rawUrl });
+                StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_FetchFailed", "Failed to fetch subscription."), GetKnownSubscriptionUrls(rawUrl));
                 return false;
             }
 
@@ -223,7 +223,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_ErrorFormat", "Subscription error: {0}", ex.Message), new[] { rawUrl });
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_ErrorFormat", "Subscription error: {0}", ex.Message), GetKnownSubscriptionUrls(rawUrl));
             return false;
         }
         finally
@@ -244,7 +244,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             if (!res.Success)
             {
-                StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_RefreshFailedPreserve", "Refresh failed; existing servers preserved."), new[] { item.Url });
+                StatusMessage = SecretSanitizer.Sanitize(res.ErrorMessage ?? Loc("Sub_RefreshFailedPreserve", "Refresh failed; existing servers preserved."), GetKnownSubscriptionUrls(item.Url));
                 return false;
             }
 
@@ -259,7 +259,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_RefreshErrorFormat", "Refresh error: {0}", ex.Message), new[] { item.Url });
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_RefreshErrorFormat", "Refresh error: {0}", ex.Message), GetKnownSubscriptionUrls(item.Url));
             return false;
         }
         finally
@@ -326,7 +326,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_RemoveErrorFormat", "Remove error: {0}", ex.Message), new[] { item.Url });
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_RemoveErrorFormat", "Remove error: {0}", ex.Message), GetKnownSubscriptionUrls(item.Url));
         }
         finally
         {
@@ -391,6 +391,10 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             await SaveAndApplyDraftAsync(updatedDraft);
         }
+        catch (Exception ex)
+        {
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_ErrorFormat", "Subscription error: {0}", ex.Message), GetKnownSubscriptionUrls());
+        }
         finally
         {
             IsBusy = false;
@@ -423,6 +427,11 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             await SaveAndApplyDraftAsync(draft with { Subscriptions = updatedSubs });
             return true;
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_ErrorFormat", "Subscription error: {0}", ex.Message), GetKnownSubscriptionUrls(trimmedUrl));
+            return false;
         }
         finally
         {
@@ -457,11 +466,18 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
 
             await SaveAndApplyDraftAsync(draft with { Profiles = updatedProfiles });
         }
+        catch (Exception ex)
+        {
+            StatusMessage = SecretSanitizer.Sanitize(LocFormat("Sub_ErrorFormat", "Subscription error: {0}", ex.Message), GetKnownSubscriptionUrls());
+        }
         finally
         {
             IsBusy = false;
         }
     }
+
+    private IEnumerable<string?> GetKnownSubscriptionUrls(params string?[] extraUrls) =>
+        extraUrls.Concat(Subscriptions.Select(s => s.Url));
 
     private async Task SaveAndApplyDraftAsync(PolicyDocument updatedDraft)
     {
