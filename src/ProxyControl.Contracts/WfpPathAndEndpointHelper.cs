@@ -181,6 +181,18 @@ public static class WfpPathAndEndpointHelper
             : fallback;
     }
 
+    private static readonly string[] DirectionFilterChoices = { "All", nameof(TrafficDirection.Outbound), nameof(TrafficDirection.Inbound) };
+
+    public static System.Collections.Generic.IReadOnlyList<string> TrafficDirectionFilterOptions => DirectionFilterChoices;
+
+    public static string NormalizeDirectionFilter(string? selectedFilter) =>
+        string.IsNullOrWhiteSpace(selectedFilter) ? "All" : selectedFilter!.Trim();
+
+    public static bool MatchesDirectionFilter(TrafficDirection direction, string? selectedFilter) =>
+        string.IsNullOrWhiteSpace(selectedFilter)
+        || string.Equals(selectedFilter!.Trim(), "All", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(direction.ToString(), selectedFilter.Trim(), StringComparison.OrdinalIgnoreCase);
+
     public static string AppendDirectionToReason(string? baseReason, TrafficDirection direction)
     {
         string trimmed = (baseReason ?? string.Empty).Trim();
@@ -190,13 +202,24 @@ public static class WfpPathAndEndpointHelper
             return dirToken;
         }
 
-        if (trimmed.IndexOf(nameof(TrafficDirection.Inbound), StringComparison.OrdinalIgnoreCase) >= 0
-            || trimmed.IndexOf(nameof(TrafficDirection.Outbound), StringComparison.OrdinalIgnoreCase) >= 0
-            || trimmed.IndexOf(nameof(TrafficDirection.Both), StringComparison.OrdinalIgnoreCase) >= 0)
+        if (HasTrailingDirectionMarker(trimmed))
         {
             return trimmed;
         }
 
         return $"{trimmed} ({dirToken})";
+    }
+
+    private static bool HasTrailingDirectionMarker(string text)
+    {
+        foreach (string dir in new[] { nameof(TrafficDirection.Inbound), nameof(TrafficDirection.Outbound), nameof(TrafficDirection.Both) })
+        {
+            if (text.EndsWith($"({dir})", StringComparison.OrdinalIgnoreCase)
+                || text.EndsWith($", {dir})", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

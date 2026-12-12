@@ -647,14 +647,14 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         set { if (SetProperty(ref _wfpOnly, value)) RefreshFilterOrDefer(); }
     }
 
-    public IReadOnlyList<string> AvailableDirectionFilters { get; } = new[] { "All", "Outbound", "Inbound" };
+    public IReadOnlyList<string> AvailableDirectionFilters => WfpPathAndEndpointHelper.TrafficDirectionFilterOptions;
 
     public string SelectedDirectionFilter
     {
         get => _selectedDirectionFilter;
         set
         {
-            string normalized = string.IsNullOrWhiteSpace(value) ? "All" : value;
+            string normalized = WfpPathAndEndpointHelper.NormalizeDirectionFilter(value);
             if (SetProperty(ref _selectedDirectionFilter, normalized))
             {
                 RefreshFilterOrDefer();
@@ -1395,8 +1395,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             .Where(e => !_proxyOnly || e.Transport == MonitorTransport.Proxy)
             .Where(e => !_tunOnly || e.Transport == MonitorTransport.Tun)
             .Where(e => !_wfpOnly || e.Transport == MonitorTransport.Wfp)
-            .Where(e => string.Equals(_selectedDirectionFilter, "All", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(e.DirectionDisplay, _selectedDirectionFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(e => WfpPathAndEndpointHelper.MatchesDirectionFilter(e.Direction, _selectedDirectionFilter))
             .Where(e => string.IsNullOrEmpty(query)
                 || e.ProcessName.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || e.Destination.Contains(query, StringComparison.OrdinalIgnoreCase)

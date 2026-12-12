@@ -457,7 +457,7 @@ namespace ProxyControl.ViewModels
 
         public IReadOnlyList<string> LogTypeFilters { get; } = new[] { "All", "TCP", "UDP", "DNS", "HTTPS", "WebSocket" };
         public IReadOnlyList<string> LogResultFilters { get; } = new[] { "All", "Proxy", "Direct", "Blocked" };
-        public IReadOnlyList<string> LogDirectionFilters { get; } = new[] { "All", "Outbound", "Inbound" };
+        public IReadOnlyList<string> LogDirectionFilters => WfpPathAndEndpointHelper.TrafficDirectionFilterOptions;
 
         private bool _showWfpBlockedOnly;
         public bool ShowWfpBlockedOnly
@@ -503,7 +503,7 @@ namespace ProxyControl.ViewModels
             get => _logDirectionFilter;
             set
             {
-                string normalized = string.IsNullOrWhiteSpace(value) ? "All" : value;
+                string normalized = WfpPathAndEndpointHelper.NormalizeDirectionFilter(value);
                 if (string.Equals(_logDirectionFilter, normalized, StringComparison.Ordinal)) return;
                 _logDirectionFilter = normalized;
                 OnPropertyChanged();
@@ -4589,7 +4589,7 @@ namespace ProxyControl.ViewModels
             if (ShowWfpBlockedOnly && !log.IsWfpBlocked) return false;
             if (!MatchesTypeFilter(log.Type.ToString(), LogTypeFilter)) return false;
             if (!MatchesResultCategory(log.Result, LogResultFilter)) return false;
-            if (!MatchesDirectionFilter(log.Direction, LogDirectionFilter)) return false;
+            if (!WfpPathAndEndpointHelper.MatchesDirectionFilter(log.Direction, LogDirectionFilter)) return false;
 
             if (UseAdvancedLogFilters)
             {
@@ -4634,13 +4634,6 @@ namespace ProxyControl.ViewModels
         private static bool MatchesTypeFilter(string type, string selectedType)
         {
             return selectedType == "All" || string.Equals(type, selectedType, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool MatchesDirectionFilter(TrafficDirection direction, string selectedDirection)
-        {
-            return string.IsNullOrWhiteSpace(selectedDirection)
-                || string.Equals(selectedDirection, "All", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(direction.ToString(), selectedDirection, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool MatchesResultCategory(string? value, string selectedResult)

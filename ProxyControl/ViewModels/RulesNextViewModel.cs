@@ -360,7 +360,6 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     {
         "Inbound" => GetLocalizedString("Loc_Val_Inbound", "Inbound"),
         "Outbound" => GetLocalizedString("Loc_Val_Outbound", "Outbound"),
-        "Both" => GetLocalizedString("Loc_Val_Both", "Both"),
         _ => direction ?? string.Empty
     };
 
@@ -753,7 +752,6 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
             ViaLocalProxyEndpoint = SimulatorViaLocalProxyEndpoint,
             Direction = direction
         });
-        OnPropertyChanged(nameof(SimulationDirectionText));
     }
 
     private async Task SaveDocumentAsync(PolicyDocument updated)

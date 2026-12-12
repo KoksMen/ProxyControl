@@ -50,6 +50,11 @@ public sealed class Ticket14aTrafficDirectionVisibilityTests
         Assert.Equal("Outbound", WfpPathAndEndpointHelper.ResolveWfpDirection(null, WfpLayerKind.AleAuthConnectV6));
         Assert.Equal("Outbound", WfpPathAndEndpointHelper.ResolveWfpDirection(0x00003902u, WfpLayerKind.BlockOverlayV4));
         Assert.Equal("Outbound", WfpPathAndEndpointHelper.ResolveWfpDirection(null, fallbackLayer: null));
+
+        // AppendDirectionToReason must not skip when a rule ID/name happens to contain "inbound"/"both" substrings
+        Assert.Equal("ImmediateBlock:inbound-test (Outbound)", WfpPathAndEndpointHelper.AppendDirectionToReason("ImmediateBlock:inbound-test", TrafficDirection.Outbound));
+        Assert.Equal("Rule both-hosts (Inbound)", WfpPathAndEndpointHelper.AppendDirectionToReason("Rule both-hosts", TrafficDirection.Inbound));
+        Assert.Equal("User rule r1 (Block, Inbound)", WfpPathAndEndpointHelper.AppendDirectionToReason("User rule r1 (Block, Inbound)", TrafficDirection.Inbound));
     }
 
     [Fact]
@@ -374,8 +379,34 @@ public sealed class Ticket14aTrafficDirectionVisibilityTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch (IOException) { }
+            try
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+            catch (IOException ex)
+            {
+                System.Diagnostics.Trace.WriteLine($"Cleanup skipped for '{tempDir}': {ex.Message}");
+            }
         }
+    }
+
+    [Fact]
+    public void RealWfpEnforcer_OnWfpNetEvent_WiresDirectionAndLayerFallback()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ProxyControl.Next.sln")))
+        {
+            dir = dir.Parent;
+        }
+        Assert.NotNull(dir);
+
+        string source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "ProxyControl.Firewall.Service", "RealWfpEnforcer.cs"));
+        Assert.Contains("WfpPathAndEndpointHelper.ResolveWfpDirection", source, StringComparison.Ordinal);
+        Assert.Contains("_filterIdToLayer", source, StringComparison.Ordinal);
+        Assert.Contains("Direction = direction", source, StringComparison.Ordinal);
     }
 
     [Fact]
