@@ -1825,7 +1825,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     {
         if (string.IsNullOrWhiteSpace(exePath)) return false;
         string fileNameNoExt = Path.GetFileNameWithoutExtension(exePath);
-        return fileNameNoExt.StartsWith("ProxyControl", StringComparison.OrdinalIgnoreCase);
+        return string.Equals(fileNameNoExt, "ProxyControl", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? ResolveEssentialAppPath(

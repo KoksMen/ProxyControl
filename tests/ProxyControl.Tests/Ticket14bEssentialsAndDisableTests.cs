@@ -524,6 +524,178 @@ public sealed class Ticket14bEssentialsAndDisableTests
         Assert.Equal(3, calls.Count);
     }
 
+    [Fact]
+    public void WfpFilterPlanCompiler_IcmpAndNcsi_SkipMissingBinariesSafely_AndEmitZeroFiltersInBlockAllOrDisabled()
+    {
+        var basePlan = new FirewallPlanDto
+        {
+            Generation = 1,
+            PolicyId = "pol-14b-missing",
+            ProtectionMode = FirewallMode.Normal,
+            SvchostExePath = @"C:\Missing\svchost.exe",
+            PingExePath = @"C:\Missing\PING.EXE",
+            EnabledSystemExceptions = new List<SystemExceptionKind>
+            {
+                SystemExceptionKind.Icmp,
+                SystemExceptionKind.Ncsi
+            }
+        };
+
+        WfpCompiledPlan missingCompiled = WfpFilterPlanCompiler.Compile(basePlan, fileExists: _ => false);
+        Assert.DoesNotContain(missingCompiled.Filters, f => f.Reason is "SystemExceptionIcmp" or "SystemExceptionNcsi");
+        Assert.Contains(missingCompiled.Diagnostics, d => !d.IsError && d.Code == "IcmpPingAppSkippedInvalidPath");
+        Assert.Contains(missingCompiled.Diagnostics, d => !d.IsError && d.Code == "NcsiServiceSkippedInvalidPath");
+
+        foreach (FirewallMode inactiveMode in new[] { FirewallMode.BlockAll, FirewallMode.Disabled })
+        {
+            var modePlan = new FirewallPlanDto
+            {
+                Generation = 2,
+                PolicyId = $"pol-14b-{inactiveMode}",
+                ProtectionMode = inactiveMode,
+                SvchostExePath = @"C:\Windows\System32\svchost.exe",
+                PingExePath = @"C:\Windows\System32\PING.EXE",
+                EnabledSystemExceptions = new List<SystemExceptionKind>
+                {
+                    SystemExceptionKind.Dns,
+                    SystemExceptionKind.Dhcp,
+                    SystemExceptionKind.Icmp,
+                    SystemExceptionKind.Ncsi
+                }
+            };
+            WfpCompiledPlan inactiveCompiled = WfpFilterPlanCompiler.Compile(modePlan, fileExists: _ => true);
+            Assert.DoesNotContain(inactiveCompiled.Filters, f => f.Reason is "SystemExceptionIcmp" or "SystemExceptionNcsi");
+            if (inactiveMode == FirewallMode.Disabled)
+            {
+                Assert.Empty(inactiveCompiled.Filters);
+            }
+        }
+    }
+
+    [Fact]
+    public void DisabledMode_GlobalDefaultProxyReferencingMissingOrUnpinnedProfile_ResolvesToDirect()
+    {
+        var unpinnedSubProfile = new ProxyProfile(
+            "p-sub",
+            "SubNode",
+            ProfileProtocol.VLess,
+            "203.0.113.10",
+            443,
+            IsEnabled: true,
+            Username: Guid.NewGuid().ToString(),
+            Password: Guid.NewGuid().ToString(),
+            SubscriptionId: "sub-1",
+            IsPinned: false);
+
+        var disabledWithBrokenDefault = PolicyDocument.CreateEmpty() with
+        {
+            ProtectionMode = FirewallProtectionMode.Disabled,
+            ListMode = PolicyListMode.BlackList,
+            DefaultProxyProfileId = "p-missing",
+            GlobalDefaultRoute = new RouteDecision(RouteAction.Proxy, "p-missing"),
+            Profiles = new[] { unpinnedSubProfile }
+        };
+
+        var evaluator = new PolicyEvaluator(disabledWithBrokenDefault);
+        PolicyEvaluationResult evalRes = evaluator.Evaluate(new ConnectionQuery("chrome.exe", "example.com", NetworkZone.Internet));
+        Assert.Equal(RouteAction.Direct, evalRes.Action);
+        Assert.Equal("ProtectionModeDisabled", evalRes.ReasonCode);
+
+        string sbJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
+            new[] { unpinnedSubProfile },
+            new SingBoxRuntimeOptions(TransportMode: TransportMode.ProxyOnly, LocalMixedPort: 10808),
+            disabledWithBrokenDefault);
+        Assert.Equal("direct", JsonNode.Parse(sbJson)!["route"]!["final"]!.GetValue<string>());
+
+        string xrayJson = XrayConfigGenerator.GenerateMultiProfileTransportConfig(
+            new[] { unpinnedSubProfile },
+            new XrayRuntimeOptions(TransportMode: TransportMode.ProxyOnly, LocalSocksPort: 10808, LocalHttpPort: 10809),
+            disabledWithBrokenDefault);
+        JsonObject? finalXrayRule = JsonNode.Parse(xrayJson)!["routing"]!["rules"]!.AsArray().LastOrDefault()?.AsObject();
+        Assert.NotNull(finalXrayRule);
+        Assert.Equal("direct", finalXrayRule!["outboundTag"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task FirewallModeSwitch_WhenApplyThrowsException_RollsBackUiAndCoordinatorDraft()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-14b-throw-rb-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var initialDoc = PolicyDocument.CreateEmpty() with { ProtectionMode = FirewallProtectionMode.Normal };
+            string draftJson = JsonSerializer.Serialize(initialDoc, PolicyStore.JsonOptions);
+            using var throwingCoordinator = new ThrowingApplyCoordinator(draftJson);
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(throwingCoordinator, settingsSvc, new FakeLifecycleOps14b(), skipStartupSideEffects: true);
+            try
+            {
+                await vm.InitializeCoordinatorAsync();
+                vm.SelectedFirewallMode = FirewallMode.Disabled;
+                if (vm.LastFirewallSettingsApplyTask != null)
+                {
+                    await vm.LastFirewallSettingsApplyTask;
+                }
+
+                Assert.Equal(FirewallMode.Normal, vm.SelectedFirewallMode);
+                Assert.Equal("Normal", vm.FirewallMonitorVm.SelectedProtectionMode);
+                PolicyDocument persistedDraft = JsonSerializer.Deserialize<PolicyDocument>(throwingCoordinator.DraftJson, PolicyStore.JsonOptions)!;
+                Assert.Equal(FirewallProtectionMode.Normal, persistedDraft.ProtectionMode);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    private sealed class ThrowingApplyCoordinator : INetworkCoordinator
+    {
+        public string DraftJson { get; private set; }
+        public ThrowingApplyCoordinator(string initialDraftJson) => DraftJson = initialDraftJson;
+        public event Action? PolicyChanged { add { } remove { } }
+        public int LocalProxyPort { get; set; } = 8000;
+        public int LocalDnsPort => 53;
+        public RuleApplicationMode RuleApplicationMode { get; set; } = RuleApplicationMode.PendingRestart;
+        public bool HasActivePolicy => true;
+        public FirewallMode ActiveProtectionMode => FirewallMode.Normal;
+        public int? GetActiveCoreSocksPort() => null;
+        public string? GetActiveCoreAuthPassword() => null;
+        public void Dispose() { }
+        public Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default) => Task.FromResult(GetState());
+        public Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default) => Task.FromResult(GetState());
+        public Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
+        {
+            DraftJson = request.PolicyJson;
+            return Task.FromResult(GetState());
+        }
+        public Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Simulated apply exception");
+        public Task<PolicyApplyResponseDto> ApplyFirewallOnlyAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Simulated apply exception");
+        public CoordinatorSimulationResultDto EvaluateConnection(PolicySimulateRequestDto request) => new();
+        public string EvaluateDomainAction(string domain) => "Direct";
+        public Task<CoordinatorActionResultDto> ImportShareUriAsync(ImportUriRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new CoordinatorActionResultDto());
+        public Task<CoordinatorActionResultDto> ImportSubscriptionAsync(ImportSubscriptionRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new CoordinatorActionResultDto());
+        public Task<CoordinatorActionResultDto> AddAndFetchSubscriptionUrlAsync(AddSubscriptionUrlRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new CoordinatorActionResultDto());
+        public Task<CoordinatorActionResultDto> RefreshAllSubscriptionsAsync(string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new CoordinatorActionResultDto());
+        public Task<PolicyStateEnvelopeDto> StopProtectionAsync(ProtectionStopRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(GetState());
+        public Task<NetworkServiceStatusDto> GetStatusAsync(string? correlationId = null, CancellationToken cancellationToken = default) => Task.FromResult(new NetworkServiceStatusDto());
+        public Task<IReadOnlyList<BlockedConnectionEventDto>> GetBlockedEventsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<BlockedConnectionEventDto>>(Array.Empty<BlockedConnectionEventDto>());
+        public Task RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<HostsStatusDto?> GetHostsStatusAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> ApproveHostsBaselineAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> RestoreHostsBaselineAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> TemporaryUnlockHostsAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        public Task<HostsStatusDto?> RelockHostsAsync(CancellationToken cancellationToken = default) => Task.FromResult<HostsStatusDto?>(null);
+        private PolicyStateEnvelopeDto GetState() => new() { ActivePolicyJson = DraftJson, DraftPolicyJson = DraftJson };
+    }
+
     private static NamedPipeIpcServer CreateOkFirewallServer(string pipeName) =>
         new(pipeName, (req, _) =>
         {

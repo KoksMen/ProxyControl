@@ -537,7 +537,8 @@ internal static class CorePolicyCompilationHelper
                 return "direct";
             }
 
-            return ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "direct");
+            string resolved = ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "direct");
+            return string.Equals(resolved, "block", StringComparison.Ordinal) ? "direct" : resolved;
         }
 
         return policy.GlobalDefaultRoute != null

@@ -43,17 +43,9 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
 
     public async Task CleanupFirewallServiceAndWfpAsync()
     {
-        foreach (var svcName in new[] { FirewallServiceInstaller.ServiceName, LegacyFirewallServiceName })
-        {
-            await RunElevatedAsync("sc.exe", $"stop {svcName}").ConfigureAwait(false);
-            await RunElevatedAsync("sc.exe", $"delete {svcName}").ConfigureAwait(false);
-        }
-
-        string serviceExe = FirewallServiceInstaller.ResolveServiceExecutablePath();
-        if (File.Exists(serviceExe))
-        {
-            await RunElevatedAsync(serviceExe, "--cleanup-wfp").ConfigureAwait(false);
-        }
+        await RunElevatedAsync("sc.exe", $"stop {LegacyFirewallServiceName}").ConfigureAwait(false);
+        await RunElevatedAsync("sc.exe", $"delete {LegacyFirewallServiceName}").ConfigureAwait(false);
+        await UnregisterFirewallServiceAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     public Task RemoveTunAdaptersAsync()

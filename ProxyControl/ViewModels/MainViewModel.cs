@@ -2593,11 +2593,15 @@ namespace ProxyControl.ViewModels
                     {
                         FirewallMode previousMode = _selectedFirewallMode;
                         SetSelectedFirewallModeWithoutApply(fwMode);
-                        var (ok, safeErr) = await ApplyFirewallModeFromMonitorAsync(previousMode, fwMode).ConfigureAwait(false);
+                        var (ok, safeErr) = await ApplyFirewallSettingsCoreAsync(
+                            targetMode: fwMode,
+                            firewallOnly: false,
+                            rollbackMode: previousMode,
+                            syncUiConfigBeforeApply: true,
+                            notifyOnSuccess: false,
+                            notifyOnError: true).ConfigureAwait(false);
                         if (!ok)
                         {
-                            RunOnUiThreadIfAvailable(() =>
-                                RequestShowNotification?.Invoke(GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"), safeErr, 0));
                             throw new InvalidOperationException(safeErr);
                         }
                     }
@@ -4719,7 +4723,13 @@ namespace ProxyControl.ViewModels
                 _selectedFirewallMode = value;
                 OnPropertyChanged();
                 FirewallMonitorVm?.SetSelectedProtectionModeWithoutCallback(value.ToString());
-                LastFirewallSettingsApplyTask = ApplyFirewallSettingsAsync(firewallOnly: false, rollbackMode: previousMode);
+                LastFirewallSettingsApplyTask = ApplyFirewallSettingsCoreAsync(
+                    targetMode: value,
+                    firewallOnly: false,
+                    rollbackMode: previousMode,
+                    syncUiConfigBeforeApply: false,
+                    notifyOnSuccess: true,
+                    notifyOnError: true);
             }
         }
 
@@ -4899,119 +4909,94 @@ namespace ProxyControl.ViewModels
             _ => FirewallMode.Normal
         };
 
-        private async Task<(bool Success, string ErrorMessage)> ApplyFirewallModeFromMonitorAsync(FirewallMode previousMode, FirewallMode nextMode)
+        internal Task ApplyFirewallSettingsAsync(bool firewallOnly = false, FirewallMode? rollbackMode = null, CancellationToken cancellationToken = default) =>
+            ApplyFirewallSettingsCoreAsync(
+                targetMode: SelectedFirewallMode,
+                firewallOnly: firewallOnly,
+                rollbackMode: rollbackMode,
+                syncUiConfigBeforeApply: false,
+                notifyOnSuccess: true,
+                notifyOnError: true,
+                cancellationToken: cancellationToken);
+
+        private async Task<(bool Success, string ErrorMessage)> ApplyFirewallSettingsCoreAsync(
+            FirewallMode targetMode,
+            bool firewallOnly,
+            FirewallMode? rollbackMode,
+            bool syncUiConfigBeforeApply,
+            bool notifyOnSuccess,
+            bool notifyOnError,
+            CancellationToken cancellationToken = default)
         {
-            try
-            {
-                PolicyApplyResponseDto applyResp;
-                await _policyDraftSyncGate.WaitAsync().ConfigureAwait(false);
-                try
-                {
-                    PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
-                    PolicyDocument baseDoc = DeserializePolicyDocument(currentState.DraftPolicyJson, currentState.ActivePolicyJson);
-                    PolicyDocument proposed = BuildPolicyDocumentFromUi(baseDoc, _config, Proxies.ToList()) with
-                    {
-                        ProtectionMode = MapToProtectionMode(nextMode)
-                    };
-                    await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
-                    {
-                        PolicyJson = JsonSerializer.Serialize(proposed, CoordinatorJsonOptions)
-                    }).ConfigureAwait(false);
+            // Snapshot UI state on caller thread before awaiting so ThreadPool continuations never touch UI collections
+            AppConfig? runtimeConfigSnapshot = syncUiConfigBeforeApply ? CreateRuntimeConfig() : null;
+            List<ProxyItem>? proxiesSnapshot = syncUiConfigBeforeApply ? Proxies.ToList() : null;
+            bool allowDhcpSnapshot = AllowSystemDhcp;
+            bool allowDnsSnapshot = AllowSystemDns;
 
-                    applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
-
-                    if (!applyResp.Success)
-                    {
-                        PolicyDocument rollbackDraft = proposed with { ProtectionMode = MapToProtectionMode(previousMode) };
-                        await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
-                        {
-                            PolicyJson = JsonSerializer.Serialize(rollbackDraft, CoordinatorJsonOptions)
-                        }).ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    _policyDraftSyncGate.Release();
-                }
-
-                await RunOnUiThreadAsync(() =>
-                {
-                    if (applyResp.State != null)
-                    {
-                        HasPendingRestart = applyResp.State.HasPendingRestart;
-                        if (applyResp.Success)
-                        {
-                            SyncUiIndicatorsFromEnvelope(applyResp.State);
-                        }
-                    }
-                    if (!applyResp.Success)
-                    {
-                        SetSelectedFirewallModeWithoutApply(previousMode);
-                    }
-                    UpdateFirewallServiceStatusFromApplyResponse(applyResp);
-                }).ConfigureAwait(false);
-
-                string safeErr = applyResp.Success
-                    ? string.Empty
-                    : SecretSanitizer.Sanitize(applyResp.ErrorMessage ?? applyResp.ErrorCode.ToString());
-                return (applyResp.Success, safeErr);
-            }
-            catch (Exception ex)
-            {
-                string safeErr = SecretSanitizer.Sanitize(ex.Message);
-                await RunOnUiThreadAsync(() => SetSelectedFirewallModeWithoutApply(previousMode)).ConfigureAwait(false);
-                return (false, safeErr);
-            }
-        }
-
-        internal async Task ApplyFirewallSettingsAsync(bool firewallOnly = false, FirewallMode? rollbackMode = null)
-        {
+            PolicyDocument? savedDraft = null;
             try
             {
                 PolicyApplyResponseDto applyResult;
-                await _policyDraftSyncGate.WaitAsync().ConfigureAwait(false);
+                await _policyDraftSyncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    var state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
-                    PolicyDocument draftDoc = DeserializePolicyDocument(state.DraftPolicyJson, state.ActivePolicyJson);
+                    PolicyStateEnvelopeDto state = await _networkCoordinator.GetPolicyStateAsync(cancellationToken).ConfigureAwait(false);
+                    PolicyDocument baseDoc = DeserializePolicyDocument(state.DraftPolicyJson, state.ActivePolicyJson);
 
-                    var mergedExceptions = (draftDoc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>())
-                        .Where(e => e is not (FirewallSystemException.Dhcp or FirewallSystemException.Dns))
-                        .ToList();
-                    if (AllowSystemDhcp) mergedExceptions.Add(FirewallSystemException.Dhcp);
-                    if (AllowSystemDns) mergedExceptions.Add(FirewallSystemException.Dns);
+                    PolicyDocument preparedDoc = syncUiConfigBeforeApply && runtimeConfigSnapshot != null && proxiesSnapshot != null
+                        ? BuildPolicyDocumentFromUi(baseDoc, runtimeConfigSnapshot, proxiesSnapshot)
+                        : baseDoc;
 
-                    PolicyDocument updatedDraft = draftDoc with
+                    if (!syncUiConfigBeforeApply)
                     {
-                        ProtectionMode = MapToProtectionMode(SelectedFirewallMode),
-                        EnabledSystemExceptions = mergedExceptions
+                        var mergedExceptions = (preparedDoc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>())
+                            .Where(e => e is not (FirewallSystemException.Dhcp or FirewallSystemException.Dns))
+                            .ToList();
+                        if (allowDhcpSnapshot) mergedExceptions.Add(FirewallSystemException.Dhcp);
+                        if (allowDnsSnapshot) mergedExceptions.Add(FirewallSystemException.Dns);
+
+                        preparedDoc = preparedDoc with
+                        {
+                            EnabledSystemExceptions = mergedExceptions
+                        };
+                    }
+
+                    preparedDoc = preparedDoc with
+                    {
+                        ProtectionMode = MapToProtectionMode(targetMode)
                     };
 
-                    await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
-                    {
-                        PolicyJson = JsonSerializer.Serialize(updatedDraft, CoordinatorJsonOptions)
-                    }).ConfigureAwait(false);
+                    await _networkCoordinator.SaveDraftAsync(
+                        new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(preparedDoc, CoordinatorJsonOptions) },
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                    savedDraft = preparedDoc;
 
                     applyResult = firewallOnly
-                        ? await _networkCoordinator.ApplyFirewallOnlyAsync().ConfigureAwait(false)
-                        : await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
+                        ? await _networkCoordinator.ApplyFirewallOnlyAsync(cancellationToken: cancellationToken).ConfigureAwait(false)
+                        : await _networkCoordinator.ApplyAndRestartAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
                     if (!applyResult.Success && rollbackMode.HasValue)
                     {
-                        PolicyDocument rolledBackDraft = updatedDraft with
-                        {
-                            ProtectionMode = MapToProtectionMode(rollbackMode.Value)
-                        };
-                        await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
-                        {
-                            PolicyJson = JsonSerializer.Serialize(rolledBackDraft, CoordinatorJsonOptions)
-                        }).ConfigureAwait(false);
+                        await TryRollbackDraftProtectionModeAsync(preparedDoc, rollbackMode.Value, cancellationToken).ConfigureAwait(false);
                     }
+                }
+                catch (Exception) when (rollbackMode.HasValue)
+                {
+                    if (savedDraft != null)
+                    {
+                        await TryRollbackDraftProtectionModeAsync(savedDraft, rollbackMode.Value, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    throw;
                 }
                 finally
                 {
                     _policyDraftSyncGate.Release();
                 }
+
+                string safeErr = applyResult.Success
+                    ? string.Empty
+                    : SecretSanitizer.Sanitize(applyResult.ErrorMessage ?? applyResult.ErrorCode.ToString());
 
                 await RunOnUiThreadAsync(() =>
                 {
@@ -5028,20 +5013,26 @@ namespace ProxyControl.ViewModels
                         SetSelectedFirewallModeWithoutApply(rollbackMode.Value);
                     }
                     UpdateFirewallServiceStatusFromApplyResponse(applyResult);
-                    if (applyResult.Success)
+                    if (applyResult.Success && notifyOnSuccess)
+                    {
                         RequestShowNotification?.Invoke(
                             GetLocalizedString("MainVm_FirewallTitle", "Firewall"),
                             string.Format(
                                 System.Globalization.CultureInfo.CurrentUICulture,
                                 GetLocalizedString("MainVm_FirewallModeAppliedFormat", "Mode applied: {0}"),
-                                SelectedFirewallMode),
+                                targetMode),
                             0);
-                    else
+                    }
+                    else if (!applyResult.Success && notifyOnError)
+                    {
                         RequestShowNotification?.Invoke(
                             GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"),
-                            SecretSanitizer.Sanitize(applyResult.ErrorMessage ?? GetLocalizedString("MainVm_FirewallApplyFailed", "Apply failed")),
+                            string.IsNullOrWhiteSpace(safeErr) ? GetLocalizedString("MainVm_FirewallApplyFailed", "Apply failed") : safeErr,
                             0);
+                    }
                 }).ConfigureAwait(false);
+
+                return (applyResult.Success, safeErr);
             }
             catch (Exception ex)
             {
@@ -5049,13 +5040,38 @@ namespace ProxyControl.ViewModels
                 {
                     await RunOnUiThreadAsync(() => SetSelectedFirewallModeWithoutApply(rollbackMode.Value)).ConfigureAwait(false);
                 }
-                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                string sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Firewall", $"Failed to apply firewall settings: {sanitized}");
-                await RunOnUiThreadAsync(() =>
-                    RequestShowNotification?.Invoke(
-                        GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"),
-                        sanitized,
-                        0)).ConfigureAwait(false);
+                if (notifyOnError)
+                {
+                    await RunOnUiThreadAsync(() =>
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"),
+                            sanitized,
+                            0)).ConfigureAwait(false);
+                }
+                return (false, sanitized);
+            }
+        }
+
+        private async Task TryRollbackDraftProtectionModeAsync(
+            PolicyDocument preparedDoc,
+            FirewallMode rollbackMode,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                PolicyDocument rolledBackDraft = preparedDoc with
+                {
+                    ProtectionMode = MapToProtectionMode(rollbackMode)
+                };
+                await _networkCoordinator.SaveDraftAsync(
+                    new PolicySaveRequestDto { PolicyJson = JsonSerializer.Serialize(rolledBackDraft, CoordinatorJsonOptions) },
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception rollbackEx)
+            {
+                AppLoggerService.Instance.Warning("Firewall", SecretSanitizer.Sanitize($"Failed to roll back coordinator draft mode: {rollbackEx.Message}"));
             }
         }
 

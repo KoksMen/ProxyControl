@@ -754,10 +754,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         StringsRes.GetString(key, System.Globalization.CultureInfo.CurrentUICulture) ?? fallback;
 
     public string AllowEssentialsButtonText =>
-        GetLocalizedString("Fw_AllowEssentialsButton", "⚡ Allow Essentials (DNS, DHCP, Cores, ProxyControl)");
+        GetLocalizedString("Fw_AllowEssentialsButton", "⚡ Allow Essentials (DNS, DHCP, ICMP, NCSI, Cores, ProxyControl)");
 
     public string AllowEssentialsTooltipText =>
-        GetLocalizedString("Fw_AllowEssentialsTooltip", "Allow essential system exceptions (narrow DNS/DoT/DoH 53/853/443 for dnscache and cores, DHCP v4/v6), ProxyControl.exe, sing-box.exe, and xray.exe");
+        GetLocalizedString("Fw_AllowEssentialsTooltip", "Allow essential system exceptions (narrow DNS/DoT/DoH 53/853/443 for dnscache and cores, DHCP v4/v6, ICMP Echo for ping.exe, NCSI/nlasvc), ProxyControl.exe, sing-box.exe, and xray.exe");
 
     public ICommand AllowEssentialsCommand { get; }
 
@@ -794,7 +794,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
                 string status = string.Format(
                     System.Globalization.CultureInfo.CurrentUICulture,
-                    GetLocalizedString("Fw_AllowedEssentialsFormat", "Allowed essentials: DNS (53/853/443), DHCP (v4/v6), {0}"),
+                    GetLocalizedString("Fw_AllowedEssentialsFormat", "Allowed essentials: DNS (53/853/443), DHCP (v4/v6), ICMP (ping), NCSI, {0}. System stack and ProxyControl/cores are permitted; browsers and other apps require an explicit rule or AllowOutgoing mode."),
                     targetSummary);
 
                 IReadOnlyList<string>? missing = _missingEssentialBinariesProvider?.Invoke();
