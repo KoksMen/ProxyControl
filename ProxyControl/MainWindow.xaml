@@ -5946,6 +5946,23 @@
                                                     </ComboBox.ItemTemplate>
                                                 </ComboBox>
                                             </StackPanel>
+                                            <StackPanel Width="125" Margin="0,0,8,8">
+                                                <TextBlock
+                                                    Margin="0,0,0,3"
+                                                    FontSize="10"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="{DynamicResource Filter_DirectionLabel}" />
+                                                <ComboBox
+                                                Width="125"
+                                                ItemsSource="{Binding LogDirectionFilters}"
+                                                SelectedItem="{Binding LogDirectionFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </StackPanel>
                                         </WrapPanel>
 
                                         <WrapPanel Visibility="{Binding UseAdvancedLogFilters, Converter={StaticResource BoolToVis}}">
@@ -6024,6 +6041,23 @@
                                                 Width="120"
                                                 ItemsSource="{Binding LogResultFilters}"
                                                 SelectedItem="{Binding LogResultFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Width="125" Margin="0,0,8,8">
+                                                <TextBlock
+                                                    Margin="0,0,0,3"
+                                                    FontSize="10"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="{DynamicResource Filter_DirectionLabel}" />
+                                                <ComboBox
+                                                Width="125"
+                                                ItemsSource="{Binding LogDirectionFilters}"
+                                                SelectedItem="{Binding LogDirectionFilter, UpdateSourceTrigger=PropertyChanged}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
                                                             <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
@@ -6145,6 +6179,29 @@
                                                                                 Foreground="#A1A1AA"
                                                                                 Text="{Binding TypeStr}" />
                                                                         </StackPanel>
+                                                                    </Border>
+                                                                    <Border
+                                                                        Margin="6,0,0,0"
+                                                                        Padding="6,2"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="5">
+                                                                        <Border.Style>
+                                                                            <Style TargetType="Border">
+                                                                                <Setter Property="Background" Value="#0F172A" />
+                                                                                <Setter Property="BorderBrush" Value="#38BDF8" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding DirectionStr}" Value="Inbound">
+                                                                                        <Setter Property="Background" Value="#3B0764" />
+                                                                                        <Setter Property="BorderBrush" Value="#C084FC" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Border.Style>
+                                                                        <TextBlock
+                                                                            FontSize="10"
+                                                                            FontWeight="SemiBold"
+                                                                            Foreground="#F8FAFC"
+                                                                            Text="{Binding DirectionStr, Converter={StaticResource LocalizedDisplayConverter}}" />
                                                                     </Border>
                                                                     <TextBlock
                                                                         Margin="10,0,0,0"

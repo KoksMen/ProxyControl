@@ -1006,7 +1006,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     DestinationPattern = destination,
                     NetworkZone = FirewallNetworkZone.Internet,
                     IsCoreBootstrapRule = true,
-                    Reason = $"Explicit narrow upstream allow for profile '{profile.Name}'"
+                    Reason = $"Explicit narrow upstream allow for profile '{profile.Name}' (Outbound)"
                 });
             }
             else
@@ -1028,7 +1028,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                             DestinationPattern = ipDest,
                             NetworkZone = FirewallNetworkZone.Internet,
                             IsCoreBootstrapRule = true,
-                            Reason = $"Resolved upstream IP allow for profile '{profile.Name}' ({host})"
+                            Reason = $"Resolved upstream IP allow for profile '{profile.Name}' ({host}, Outbound)"
                         });
                     }
                 }
@@ -1048,7 +1048,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             DestinationPattern = $"127.0.0.1:{localProxyPort}",
             NetworkZone = FirewallNetworkZone.Loopback,
             IsLoopbackProxyRule = true,
-            Reason = "Local proxy endpoint (app + final destination re-validated by Network Coordinator)"
+            Reason = "Local proxy endpoint (app + final destination re-validated by Network Coordinator, Outbound)"
         });
         int localDnsPort = NormalizePort(policy.LocalDnsPort, DefaultLocalDnsPort);
         rules.Add(new FirewallRuleEntryDto
@@ -1060,7 +1060,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             DestinationPattern = $"127.0.0.1:{localDnsPort}",
             NetworkZone = FirewallNetworkZone.Loopback,
             IsLoopbackProxyRule = true,
-            Reason = "Local DNS proxy endpoint"
+            Reason = "Local DNS proxy endpoint (Outbound)"
         });
 
         string? resolvedProxyControlExe = !string.IsNullOrWhiteSpace(proxyControlExePath)
@@ -1087,7 +1087,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     AppPathOrId = resolvedProxyControlExe,
                     DestinationPattern = "*",
                     NetworkZone = FirewallNetworkZone.Any,
-                    Reason = "Auto-essential ProxyControl in Default Deny mode"
+                    Reason = "Auto-essential ProxyControl in Default Deny mode (Both)"
                 });
             }
 
@@ -1103,7 +1103,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     AppPathOrId = coreAppPath,
                     DestinationPattern = "*",
                     NetworkZone = FirewallNetworkZone.Any,
-                    Reason = "Auto-essential active core outbound for domain upstream in Default Deny mode"
+                    Reason = "Auto-essential active core outbound for domain upstream in Default Deny mode (Outbound)"
                 });
             }
         }
@@ -1131,7 +1131,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     DestinationPattern = $"127.0.0.1:{corePort}",
                     NetworkZone = FirewallNetworkZone.Loopback,
                     IsLoopbackProxyRule = true,
-                    Reason = "Block third-party access to internal core loopback port (IPv4)"
+                    Reason = "Block third-party access to internal core loopback port (IPv4, Outbound)"
                 });
                 rules.Add(new FirewallRuleEntryDto
                 {
@@ -1142,7 +1142,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     DestinationPattern = $"[::1]:{corePort}",
                     NetworkZone = FirewallNetworkZone.Loopback,
                     IsLoopbackProxyRule = true,
-                    Reason = "Block third-party access to internal core loopback port (IPv6)"
+                    Reason = "Block third-party access to internal core loopback port (IPv6, Outbound)"
                 });
 
                 // Allow ONLY ProxyControl.exe to connect to the core's internal loopback port (WeightCoreLoopbackAllow > WeightBlockRule)
@@ -1158,7 +1158,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         DestinationPattern = $"127.0.0.1:{corePort}",
                         NetworkZone = FirewallNetworkZone.Loopback,
                         IsLoopbackProxyRule = true,
-                        Reason = "ProxyControl local forwarding to managed core port (IPv4)"
+                        Reason = "ProxyControl local forwarding to managed core port (IPv4, Outbound)"
                     });
                     rules.Add(new FirewallRuleEntryDto
                     {
@@ -1170,7 +1170,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         DestinationPattern = $"[::1]:{corePort}",
                         NetworkZone = FirewallNetworkZone.Loopback,
                         IsLoopbackProxyRule = true,
-                        Reason = "ProxyControl local forwarding to managed core port (IPv6)"
+                        Reason = "ProxyControl local forwarding to managed core port (IPv6, Outbound)"
                     });
                 }
             }
@@ -1242,7 +1242,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         DestinationPattern = r.DestinationPattern,
                         NetworkZone = r.Decision.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
                         IsProxyOnlyBypassBlock = isProxyOnlyBypassBlock,
-                        Reason = $"User group rule {r.RuleId} ({r.Decision.Action})"
+                        Reason = $"User group rule {r.RuleId} ({r.Decision.Action}, {r.Direction})"
                     });
                 }
                 continue;
@@ -1280,7 +1280,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 DestinationPattern = r.DestinationPattern,
                 NetworkZone = r.Decision.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
                 IsProxyOnlyBypassBlock = ruleProxyOnlyBypassBlock,
-                Reason = $"User rule {r.RuleId} ({r.Decision.Action})"
+                Reason = $"User rule {r.RuleId} ({r.Decision.Action}, {r.Direction})"
             });
         }
 
@@ -1481,7 +1481,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             yield return (
                 app.DefaultRoute,
                 app.DefaultRouteDirection,
-                $"App default route {app.AppId} ({app.DefaultRoute.Action})",
+                $"App default route {app.AppId} ({app.DefaultRoute.Action}, {app.DefaultRouteDirection})",
                 $"app-default-{app.AppId}");
 
             if (app.DefaultRouteDirection == TrafficDirection.Both)
@@ -1514,7 +1514,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 yield return (
                     group.DefaultRoute,
                     effectiveDirection,
-                    $"Group default route {group.GroupId} ({group.DefaultRoute.Action}) for {app.AppId}",
+                    $"Group default route {group.GroupId} ({group.DefaultRoute.Action}, {effectiveDirection}) for {app.AppId}",
                     $"group-default-{group.GroupId}@{app.AppId}");
 
                 if (effectiveDirection == TrafficDirection.Both || remainingDirection != TrafficDirection.Both)
@@ -1641,7 +1641,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         DestinationPattern = o.DestinationPattern,
                         NetworkZone = FirewallNetworkZone.Any,
                         IsBlockOverlay = true,
-                        Reason = o.Reason
+                        Reason = WfpPathAndEndpointHelper.AppendDirectionToReason(o.Reason, o.Direction)
                     });
                 }
                 continue;
@@ -1661,7 +1661,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 DestinationPattern = o.DestinationPattern,
                 NetworkZone = FirewallNetworkZone.Any,
                 IsBlockOverlay = true,
-                Reason = o.Reason
+                Reason = WfpPathAndEndpointHelper.AppendDirectionToReason(o.Reason, o.Direction)
             });
         }
         return compiled;

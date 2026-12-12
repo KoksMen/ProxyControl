@@ -54,6 +54,7 @@ public sealed class BlockedConnectionEventDto
     public int Port { get; set; }
     public string Protocol { get; set; } = "TCP";
     public string Transport { get; set; } = "ProxyOnly";
+    public string Direction { get; set; } = "Outbound";
     public string ReasonCode { get; set; } = "DefaultDeny";
     public string Explanation { get; set; } = string.Empty;
 }

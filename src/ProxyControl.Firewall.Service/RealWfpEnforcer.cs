@@ -46,6 +46,7 @@ public sealed class RealWfpEnforcer : IDisposable
     private readonly Action<BlockedConnectionEventDto> _onBlockedEvent;
     private readonly Action<string>? _onDiagnosticLog;
     private readonly ConcurrentDictionary<ulong, string> _filterIdToReason = new ConcurrentDictionary<ulong, string>();
+    private readonly ConcurrentDictionary<ulong, WfpLayerKind> _filterIdToLayer = new ConcurrentDictionary<ulong, WfpLayerKind>();
     private readonly List<Guid> _overlayFilterKeys = new List<Guid>();
     private readonly object _sync = new object();
     private Engine? _engine;
@@ -121,6 +122,7 @@ public sealed class RealWfpEnforcer : IDisposable
                 DeleteNextFiltersOnlyLocked();
                 _overlayFilterKeys.Clear();
                 _filterIdToReason.Clear();
+                _filterIdToLayer.Clear();
 
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
@@ -139,6 +141,7 @@ public sealed class RealWfpEnforcer : IDisposable
                             Port = spec.RemotePort ?? 0,
                             Protocol = spec.Protocol?.ToString() ?? "IP",
                             Transport = "WFP",
+                            Direction = WfpPathAndEndpointHelper.ResolveLayerDirection(spec.Layer).ToString(),
                             ReasonCode = "WfpFilterRegistrationFailed",
                             Explanation = $"Skipped invalid app filter '{spec.Name}': {ex.Message}"
                         });
@@ -198,6 +201,7 @@ public sealed class RealWfpEnforcer : IDisposable
             }
 
             _filterIdToReason.Clear();
+            _filterIdToLayer.Clear();
             _netEventSub?.Dispose();
             _netEventSub = null;
             _engine.Dispose();
@@ -333,6 +337,7 @@ public sealed class RealWfpEnforcer : IDisposable
                 filter.Flags = flag;
                 _engine.RegisterFilter(filter);
                 _filterIdToReason[filter.FilterId] = spec.Reason;
+                _filterIdToLayer[filter.FilterId] = spec.Layer;
                 if (spec.IsOverlay && filter.FilterKey != Guid.Empty)
                 {
                     _overlayFilterKeys.Add(filter.FilterKey);
@@ -426,6 +431,10 @@ public sealed class RealWfpEnforcer : IDisposable
 
         ulong fid = data.filterId ?? 0;
         string reason = _filterIdToReason.TryGetValue(fid, out string? mapped) ? mapped : "ExternalOrUnknownWfpFilter";
+        WfpLayerKind? fallbackLayer = _filterIdToLayer.TryGetValue(fid, out WfpLayerKind knownLayer) ? knownLayer : null;
+        string direction = WfpPathAndEndpointHelper.ResolveWfpDirection(
+            data.direction.HasValue ? (uint?)data.direction.Value : null,
+            fallbackLayer);
         string remoteIp = data.remoteAddr != null ? new IPAddress(data.remoteAddr).ToString() : string.Empty;
 
         _onBlockedEvent(new BlockedConnectionEventDto
@@ -436,8 +445,9 @@ public sealed class RealWfpEnforcer : IDisposable
             Port = data.remotePort ?? 0,
             Protocol = data.ipProtocol?.ToString() ?? "IP",
             Transport = "WFP",
+            Direction = direction,
             ReasonCode = reason,
-            Explanation = $"WFP ClassifyDrop filterId={fid}"
+            Explanation = $"WFP ClassifyDrop ({direction}) filterId={fid}"
         });
     }
 

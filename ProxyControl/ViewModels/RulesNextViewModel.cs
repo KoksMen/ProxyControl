@@ -143,6 +143,8 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     private string _simulatorAppId = string.Empty;
     private string _simulatorDestination = string.Empty;
     private string _simulatorZone = "Internet";
+    private string _simulatorDirection = "Outbound";
+    private string _lastSimulatedDirection = "Outbound";
     private bool _simulatorViaLocalProxyEndpoint = true;
     private CoordinatorSimulationResultDto? _simulationResult;
     private string _statusMessage = string.Empty;
@@ -175,6 +177,8 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         new[] { TransportMode.ProxyOnly, TransportMode.TunOnly, TransportMode.Mixed };
 
     public IReadOnlyList<string> AvailableZones { get; } = new[] { "Internet", "LAN" };
+
+    public IReadOnlyList<string> AvailableSimulatorDirections { get; } = new[] { "Outbound", "Inbound" };
 
     public bool HasPendingRestart
     {
@@ -272,6 +276,12 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         set => SetProperty(ref _simulatorZone, value);
     }
 
+    public string SimulatorDirection
+    {
+        get => _simulatorDirection;
+        set => SetProperty(ref _simulatorDirection, string.IsNullOrWhiteSpace(value) ? "Outbound" : value);
+    }
+
     public bool SimulatorViaLocalProxyEndpoint
     {
         get => _simulatorViaLocalProxyEndpoint;
@@ -291,6 +301,10 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     public string SimulationRouteText => _simulationResult == null
         ? GetLocalizedString("RulesNext_SimPrompt", "Enter AppId and address, then click \"Check\".")
         : GetLocalizedFormat("RulesNext_SimRouteFormat", "Route: {0}", LocalizeRouteAction(_simulationResult.Action));
+
+    public string SimulationDirectionText => _simulationResult == null
+        ? string.Empty
+        : GetLocalizedFormat("RulesNext_SimDirectionFormat", "Direction: {0}", LocalizeDirection(_lastSimulatedDirection));
 
     public string SimulationLevelText => _simulationResult == null
         ? string.Empty
@@ -336,10 +350,19 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     private void NotifySimulationDisplayChanged()
     {
         OnPropertyChanged(nameof(SimulationRouteText));
+        OnPropertyChanged(nameof(SimulationDirectionText));
         OnPropertyChanged(nameof(SimulationLevelText));
         OnPropertyChanged(nameof(SimulationRuleText));
         OnPropertyChanged(nameof(SimulationExplanationText));
     }
+
+    private static string LocalizeDirection(string? direction) => direction switch
+    {
+        "Inbound" => GetLocalizedString("Loc_Val_Inbound", "Inbound"),
+        "Outbound" => GetLocalizedString("Loc_Val_Outbound", "Outbound"),
+        "Both" => GetLocalizedString("Loc_Val_Both", "Both"),
+        _ => direction ?? string.Empty
+    };
 
     private static string LocalizeRouteAction(string? action) => action switch
     {
@@ -720,13 +743,17 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 
     public void RunSimulation()
     {
+        string direction = string.IsNullOrWhiteSpace(SimulatorDirection) ? "Outbound" : SimulatorDirection;
+        _lastSimulatedDirection = direction;
         SimulationResult = _coordinator.EvaluateConnection(new PolicySimulateRequestDto
         {
             AppId = SimulatorAppId?.Trim() ?? string.Empty,
             Destination = SimulatorDestination?.Trim() ?? string.Empty,
             Zone = string.IsNullOrWhiteSpace(SimulatorZone) ? "Internet" : SimulatorZone,
-            ViaLocalProxyEndpoint = SimulatorViaLocalProxyEndpoint
+            ViaLocalProxyEndpoint = SimulatorViaLocalProxyEndpoint,
+            Direction = direction
         });
+        OnPropertyChanged(nameof(SimulationDirectionText));
     }
 
     private async Task SaveDocumentAsync(PolicyDocument updated)

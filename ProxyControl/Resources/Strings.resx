@@ -705,4 +705,9 @@ Exit anyway (Yes) or stay open (No/Cancel)?</value></data>
   <data name="MainWin_TrafficRoutingHeader" xml:space="preserve"><value>📡 TRAFFIC ROUTING</value></data>
   <data name="MainWin_ToggleAppRulesTooltip" xml:space="preserve"><value>Enable or disable all rules for this app in current group</value></data>
   <data name="MainWin_TotalTrafficTooltip" xml:space="preserve"><value>Total transferred traffic (Download + Upload)</value></data>
+  <data name="Fw_Col_Direction" xml:space="preserve"><value>Direction</value></data>
+  <data name="Fw_DirectionFilterTooltip" xml:space="preserve"><value>Filter events by traffic direction (All / Outbound / Inbound)</value></data>
+  <data name="Filter_DirectionLabel" xml:space="preserve"><value>Direction</value></data>
+  <data name="RulesNext_SimulatorDirectionLabel" xml:space="preserve"><value>Traffic direction</value></data>
+  <data name="RulesNext_SimDirectionFormat" xml:space="preserve"><value>Direction: {0}</value></data>
 </root>

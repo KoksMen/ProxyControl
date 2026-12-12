@@ -50,6 +50,24 @@
             </TextBlock>
         </DataTemplate>
 
+        <DataTemplate x:Key="DirectionComboBoxItemTemplate">
+            <TextBlock>
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="{Binding}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding}" Value="Outbound">
+                                <Setter Property="Text" Value="{DynamicResource Loc_Val_Outbound}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding}" Value="Inbound">
+                                <Setter Property="Text" Value="{DynamicResource Loc_Val_Inbound}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </DataTemplate>
+
         <Style x:Key="DarkTreeViewItemStyle" TargetType="TreeViewItem">
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="Background" Value="Transparent" />
@@ -374,20 +392,28 @@
                             </StackPanel>
                         </Grid>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <WrapPanel Margin="0,8,0,0">
                             <ComboBox ItemsSource="{Binding AvailableZones}"
                                       ItemTemplate="{StaticResource ZoneComboBoxItemTemplate}"
                                       SelectedItem="{Binding SimulatorZone}"
-                                      Width="125"/>
+                                      Width="125"
+                                      Margin="0,0,8,4"/>
+                            <ComboBox ItemsSource="{Binding AvailableSimulatorDirections}"
+                                      ItemTemplate="{StaticResource DirectionComboBoxItemTemplate}"
+                                      SelectedItem="{Binding SimulatorDirection}"
+                                      ToolTip="{DynamicResource RulesNext_SimulatorDirectionLabel}"
+                                      Width="125"
+                                      Margin="0,0,10,4"/>
                             <CheckBox Content="{DynamicResource RulesNext_SimulatorViaLocalProxy}"
                                       Foreground="{DynamicResource ForegroundMutedBrush}"
                                       IsChecked="{Binding SimulatorViaLocalProxyEndpoint}"
                                       VerticalAlignment="Center"
-                                      Margin="10,0"/>
+                                      Margin="0,0,10,4"/>
                             <Button Content="{DynamicResource RulesNext_SimulatorCheckButton}"
                                     Command="{Binding SimulateCommand}"
-                                    Padding="12,5"/>
-                        </StackPanel>
+                                    Padding="12,5"
+                                    Margin="0,0,0,4"/>
+                        </WrapPanel>
 
                         <Border Margin="0,8,0,0" Padding="10" CornerRadius="6"
                                 Background="{DynamicResource SurfaceDarkBrush}"
@@ -397,6 +423,8 @@
                                 <TextBlock Text="{Binding SimulationRouteText}"
                                            Foreground="{DynamicResource ForegroundBrush}"
                                            FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SimulationDirectionText}"
+                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
                                 <TextBlock Text="{Binding SimulationLevelText}"
                                            Foreground="{DynamicResource ForegroundMutedBrush}"/>
                                 <TextBlock Text="{Binding SimulationRuleText}"

@@ -52,6 +52,8 @@ public sealed class FirewallMonitorEvent
     public int Port { get; init; }
     public string DestinationDisplay => WfpPathAndEndpointHelper.FormatEndpoint(Destination, Port);
     public MonitorTransport Transport { get; init; }
+    public TrafficDirection Direction { get; init; } = TrafficDirection.Outbound;
+    public string DirectionDisplay => Direction.ToString();
     public string TransportDisplay => Transport switch
     {
         MonitorTransport.Proxy => "Proxy",
@@ -88,6 +90,7 @@ public sealed class FirewallMonitorEvent
         Destination = Destination,
         Port = Port,
         Transport = Transport,
+        Direction = Direction,
         Decision = Decision,
         RuleIdOrReason = RuleIdOrReason,
         IsActiveConnection = IsActiveConnection,
@@ -408,6 +411,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         string Destination,
         int Port,
         MonitorTransport Transport,
+        TrafficDirection Direction,
         MonitorDecision Decision)
     {
         public static MonitorDuplicateKey From(FirewallMonitorEvent evt) => new(
@@ -415,6 +419,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             (evt.Destination ?? string.Empty).Trim(),
             evt.Port,
             evt.Transport,
+            evt.Direction,
             evt.Decision);
     }
 
@@ -425,6 +430,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         public bool Equals(MonitorDuplicateKey x, MonitorDuplicateKey y) =>
             x.Port == y.Port
             && x.Transport == y.Transport
+            && x.Direction == y.Direction
             && x.Decision == y.Decision
             && string.Equals(x.ProcessName, y.ProcessName, StringComparison.OrdinalIgnoreCase)
             && string.Equals(x.Destination, y.Destination, StringComparison.OrdinalIgnoreCase);
@@ -436,6 +442,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             hc.Add(obj.Destination, StringComparer.OrdinalIgnoreCase);
             hc.Add(obj.Port);
             hc.Add(obj.Transport);
+            hc.Add(obj.Direction);
             hc.Add(obj.Decision);
             return hc.ToHashCode();
         }
@@ -456,6 +463,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private bool _proxyOnly;
     private bool _tunOnly;
     private bool _wfpOnly;
+    private string _selectedDirectionFilter = "All";
     private bool _hideDuplicates = true;
     private bool _isHiddenProcessesPopupOpen;
     private FirewallMonitorEvent? _selectedEvent;
@@ -529,6 +537,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 ProcessName = string.Empty,
                 Destination = string.Empty,
                 Transport = MonitorTransport.Wfp,
+                Direction = TrafficDirection.Both,
                 Decision = MonitorDecision.BlockedWfp
             });
         });
@@ -636,6 +645,21 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     {
         get => _wfpOnly;
         set { if (SetProperty(ref _wfpOnly, value)) RefreshFilterOrDefer(); }
+    }
+
+    public IReadOnlyList<string> AvailableDirectionFilters { get; } = new[] { "All", "Outbound", "Inbound" };
+
+    public string SelectedDirectionFilter
+    {
+        get => _selectedDirectionFilter;
+        set
+        {
+            string normalized = string.IsNullOrWhiteSpace(value) ? "All" : value;
+            if (SetProperty(ref _selectedDirectionFilter, normalized))
+            {
+                RefreshFilterOrDefer();
+            }
+        }
     }
 
     public bool HideDuplicates
@@ -1371,9 +1395,12 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             .Where(e => !_proxyOnly || e.Transport == MonitorTransport.Proxy)
             .Where(e => !_tunOnly || e.Transport == MonitorTransport.Tun)
             .Where(e => !_wfpOnly || e.Transport == MonitorTransport.Wfp)
+            .Where(e => string.Equals(_selectedDirectionFilter, "All", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(e.DirectionDisplay, _selectedDirectionFilter, StringComparison.OrdinalIgnoreCase))
             .Where(e => string.IsNullOrEmpty(query)
                 || e.ProcessName.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || e.Destination.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || e.DirectionDisplay.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || e.RuleIdOrReason.Contains(query, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(e => e.TimestampUtc)
             .ToList();
@@ -1387,6 +1414,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 previousSelected,
                 (e, prev) =>
                     e.Transport == prev.Transport &&
+                    e.Direction == prev.Direction &&
                     e.Decision == prev.Decision &&
                     e.Port == prev.Port &&
                     string.Equals(e.ProcessName, prev.ProcessName, StringComparison.OrdinalIgnoreCase) &&

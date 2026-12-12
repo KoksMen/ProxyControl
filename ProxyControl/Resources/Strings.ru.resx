@@ -705,4 +705,9 @@
   <data name="MainWin_TrafficRoutingHeader" xml:space="preserve"><value>📡 МАРШРУТИЗАЦИЯ ТРАФИКА</value></data>
   <data name="MainWin_ToggleAppRulesTooltip" xml:space="preserve"><value>Включить или выключить все правила этого приложения в текущей группе</value></data>
   <data name="MainWin_TotalTrafficTooltip" xml:space="preserve"><value>Общий объём трафика (Загрузка + Отдача)</value></data>
+  <data name="Fw_Col_Direction" xml:space="preserve"><value>Направление</value></data>
+  <data name="Fw_DirectionFilterTooltip" xml:space="preserve"><value>Фильтр событий по направлению трафика (Все / Исходящий / Входящий)</value></data>
+  <data name="Filter_DirectionLabel" xml:space="preserve"><value>Направление</value></data>
+  <data name="RulesNext_SimulatorDirectionLabel" xml:space="preserve"><value>Направление трафика</value></data>
+  <data name="RulesNext_SimDirectionFormat" xml:space="preserve"><value>Направление: {0}</value></data>
 </root>

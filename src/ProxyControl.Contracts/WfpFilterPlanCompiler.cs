@@ -595,6 +595,13 @@ public static class WfpFilterPlanCompiler
             && action == FirewallRuleAction.Allow;
         ulong effectiveAllowWeight = isAllowOutgoingLanOnly ? WeightLanOnlyAllowOverride : weight;
         TrafficDirection effectiveDirection = rule.IsCoreBootstrapRule ? TrafficDirection.Outbound : rule.Direction;
+        string effectiveReason = isOverlay
+            ? WfpPathAndEndpointHelper.AppendDirectionToReason(
+                string.IsNullOrWhiteSpace(rule.Reason) ? "ImmediateBlockOverlay" : rule.Reason,
+                effectiveDirection)
+            : WfpPathAndEndpointHelper.AppendDirectionToReason(
+                string.IsNullOrWhiteSpace(rule.Reason) ? $"Rule {rule.RuleId}" : rule.Reason,
+                effectiveDirection);
         WfpLayerKind[] targetLayers = GetTargetLayers(effectiveDirection, isOverlay);
 
         foreach (WfpLayerKind layer in targetLayers)
@@ -613,7 +620,7 @@ public static class WfpFilterPlanCompiler
                     {
                         Layer = layer,
                         Name = $"PCN LanOnly Non-LAN Block ({targetLabel} {layer})",
-                        Reason = "LanOnlyNonLanBlock",
+                        Reason = "LanOnlyNonLanBlock (Outbound)",
                         Action = FirewallRuleAction.Block,
                         Weight = WeightLanOnlyNonLanBlock,
                         IsOverlay = false,
@@ -641,7 +648,7 @@ public static class WfpFilterPlanCompiler
                     {
                         Layer = layer,
                         Name = $"PCN {rule.RuleId} ({layer} {subnet.Address}/{subnet.Prefix})",
-                        Reason = isOverlay ? "ImmediateBlockOverlay" : rule.Reason,
+                        Reason = effectiveReason,
                         Action = action,
                         Weight = effectiveAllowWeight,
                         IsOverlay = isOverlay,
@@ -681,7 +688,7 @@ public static class WfpFilterPlanCompiler
             {
                 Layer = layer,
                 Name = $"PCN {rule.RuleId} ({layer})",
-                Reason = isOverlay ? "ImmediateBlockOverlay" : rule.Reason,
+                Reason = effectiveReason,
                 Action = action,
                 Weight = effectiveAllowWeight,
                 IsOverlay = isOverlay,

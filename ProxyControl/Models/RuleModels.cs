@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
+using ProxyControl.Contracts;
 
 namespace ProxyControl.Models
 {
@@ -320,6 +321,7 @@ namespace ProxyControl.Models
         public string Color { get; set; } = "#White";
         public bool IsWfpBlocked { get; set; }
         public string BlockReason { get; set; } = "";
+        public TrafficDirection Direction { get; set; } = TrafficDirection.Outbound;
         public ImageSource? AppIcon { get; set; }
         public string? CountryFlagUrl { get; set; }
 
@@ -355,6 +357,7 @@ namespace ProxyControl.Models
             Color = Color,
             IsWfpBlocked = IsWfpBlocked,
             BlockReason = BlockReason,
+            Direction = Direction,
             AppIcon = AppIcon,
             CountryFlagUrl = CountryFlagUrl,
             SiteIcon = SiteIcon,
@@ -391,6 +394,9 @@ namespace ProxyControl.Models
 
         [System.Text.Json.Serialization.JsonIgnore]
         public string TypeStr => Type.ToString();
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string DirectionStr => Direction.ToString();
 
         public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string? name = null)

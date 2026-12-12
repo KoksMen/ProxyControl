@@ -131,4 +131,72 @@ public static class WfpPathAndEndpointHelper
 
         return (trimmed, 0);
     }
+
+    /// <summary>
+    /// Resolves WFP traffic direction ("Inbound" or "Outbound") from native FwpmDirection
+    /// (FWP_DIRECTION_IN = 0x00003900, FWP_DIRECTION_OUT = 0x00003901) with fallback to the
+    /// filter's ALE layer (ALE_AUTH_RECV_ACCEPT vs ALE_AUTH_CONNECT).
+    /// </summary>
+    public static string ResolveWfpDirection(uint? fwpmDirection, WfpLayerKind? fallbackLayer = null)
+    {
+        const uint FwpDirectionIn = 0x00003900;
+        const uint FwpDirectionOut = 0x00003901;
+
+        if (fwpmDirection == FwpDirectionIn)
+        {
+            return nameof(TrafficDirection.Inbound);
+        }
+
+        if (fwpmDirection == FwpDirectionOut)
+        {
+            return nameof(TrafficDirection.Outbound);
+        }
+
+        if (fallbackLayer.HasValue)
+        {
+            return ResolveLayerDirection(fallbackLayer.Value).ToString();
+        }
+
+        return nameof(TrafficDirection.Outbound);
+    }
+
+    public static TrafficDirection ResolveLayerDirection(WfpLayerKind layer) => layer switch
+    {
+        WfpLayerKind.AleAuthRecvAcceptV4 or
+        WfpLayerKind.AleAuthRecvAcceptV6 or
+        WfpLayerKind.BlockOverlayInboundV4 or
+        WfpLayerKind.BlockOverlayInboundV6 => TrafficDirection.Inbound,
+        _ => TrafficDirection.Outbound
+    };
+
+    public static TrafficDirection ParseTrafficDirection(string? rawDirection, TrafficDirection fallback = TrafficDirection.Outbound)
+    {
+        if (string.IsNullOrWhiteSpace(rawDirection))
+        {
+            return fallback;
+        }
+
+        return Enum.TryParse(rawDirection!.Trim(), ignoreCase: true, out TrafficDirection parsed)
+            ? parsed
+            : fallback;
+    }
+
+    public static string AppendDirectionToReason(string? baseReason, TrafficDirection direction)
+    {
+        string trimmed = (baseReason ?? string.Empty).Trim();
+        string dirToken = direction.ToString();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return dirToken;
+        }
+
+        if (trimmed.IndexOf(nameof(TrafficDirection.Inbound), StringComparison.OrdinalIgnoreCase) >= 0
+            || trimmed.IndexOf(nameof(TrafficDirection.Outbound), StringComparison.OrdinalIgnoreCase) >= 0
+            || trimmed.IndexOf(nameof(TrafficDirection.Both), StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            return trimmed;
+        }
+
+        return $"{trimmed} ({dirToken})";
+    }
 }

@@ -116,6 +116,7 @@ namespace ProxyControl.ViewModels
             string Host,
             LogTransportKind TransportKind,
             TrafficType Type,
+            TrafficDirection Direction,
             string Result)
         {
             public static LogDuplicateKey From(ConnectionLog log)
@@ -132,6 +133,7 @@ namespace ProxyControl.ViewModels
                     (log.Host ?? string.Empty).Trim(),
                     transport,
                     log.Type,
+                    log.Direction,
                     result);
             }
         }
@@ -143,6 +145,7 @@ namespace ProxyControl.ViewModels
             public bool Equals(LogDuplicateKey x, LogDuplicateKey y) =>
                 x.Type == y.Type
                 && x.TransportKind == y.TransportKind
+                && x.Direction == y.Direction
                 && string.Equals(x.ProcessName, y.ProcessName, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(x.Host, y.Host, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(x.Result, y.Result, StringComparison.OrdinalIgnoreCase);
@@ -154,6 +157,7 @@ namespace ProxyControl.ViewModels
                 hc.Add(obj.Host, StringComparer.OrdinalIgnoreCase);
                 hc.Add(obj.TransportKind);
                 hc.Add(obj.Type);
+                hc.Add(obj.Direction);
                 hc.Add(obj.Result, StringComparer.OrdinalIgnoreCase);
                 return hc.ToHashCode();
             }
@@ -453,6 +457,7 @@ namespace ProxyControl.ViewModels
 
         public IReadOnlyList<string> LogTypeFilters { get; } = new[] { "All", "TCP", "UDP", "DNS", "HTTPS", "WebSocket" };
         public IReadOnlyList<string> LogResultFilters { get; } = new[] { "All", "Proxy", "Direct", "Blocked" };
+        public IReadOnlyList<string> LogDirectionFilters { get; } = new[] { "All", "Outbound", "Inbound" };
 
         private bool _showWfpBlockedOnly;
         public bool ShowWfpBlockedOnly
@@ -490,6 +495,20 @@ namespace ProxyControl.ViewModels
         {
             get => _logResultFilter;
             set { _logResultFilter = value; OnPropertyChanged(); RefreshConnectionLogFilters(); }
+        }
+
+        private string _logDirectionFilter = "All";
+        public string LogDirectionFilter
+        {
+            get => _logDirectionFilter;
+            set
+            {
+                string normalized = string.IsNullOrWhiteSpace(value) ? "All" : value;
+                if (string.Equals(_logDirectionFilter, normalized, StringComparison.Ordinal)) return;
+                _logDirectionFilter = normalized;
+                OnPropertyChanged();
+                RefreshConnectionLogFilters();
+            }
         }
 
         private string _logProcessFilter = "";
@@ -2558,7 +2577,8 @@ namespace ProxyControl.ViewModels
                     host: evt.Destination,
                     action: evt.Transport == MonitorTransport.Wfp ? RuleAction.Direct : RuleAction.Proxy,
                     firewallOnly: evt.Transport != MonitorTransport.Proxy || evt.IsBlocked,
-                    firewallAction: evt.IsBlocked ? "Allow" : "Block"),
+                    firewallAction: evt.IsBlocked ? "Allow" : "Block",
+                    direction: evt.Direction),
                 rule => OpenFirewallRuleModal(
                     ruleId: rule.RuleId,
                     processName: rule.Scope == "Global" ? string.Empty : rule.Scope,
@@ -4569,6 +4589,7 @@ namespace ProxyControl.ViewModels
             if (ShowWfpBlockedOnly && !log.IsWfpBlocked) return false;
             if (!MatchesTypeFilter(log.Type.ToString(), LogTypeFilter)) return false;
             if (!MatchesResultCategory(log.Result, LogResultFilter)) return false;
+            if (!MatchesDirectionFilter(log.Direction, LogDirectionFilter)) return false;
 
             if (UseAdvancedLogFilters)
             {
@@ -4578,7 +4599,7 @@ namespace ProxyControl.ViewModels
                     && MatchesText(log.CountryFlagUrl, LogCountryFilter);
             }
 
-            return MatchesAny(LogSearchText, log.ProcessName, log.Host, log.Result, log.TypeStr, log.CountryFlagUrl, log.BlockReason);
+            return MatchesAny(LogSearchText, log.ProcessName, log.Host, log.Result, log.TypeStr, log.DirectionStr, log.CountryFlagUrl, log.BlockReason);
         }
 
         private bool FilterMonitorConnection(object obj)
@@ -4613,6 +4634,13 @@ namespace ProxyControl.ViewModels
         private static bool MatchesTypeFilter(string type, string selectedType)
         {
             return selectedType == "All" || string.Equals(type, selectedType, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool MatchesDirectionFilter(TrafficDirection direction, string selectedDirection)
+        {
+            return string.IsNullOrWhiteSpace(selectedDirection)
+                || string.Equals(selectedDirection, "All", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(direction.ToString(), selectedDirection, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool MatchesResultCategory(string? value, string selectedResult)
@@ -4678,6 +4706,7 @@ namespace ProxyControl.ViewModels
             LogSearchText = "";
             LogTypeFilter = "All";
             LogResultFilter = "All";
+            LogDirectionFilter = "All";
             ShowWfpBlockedOnly = false;
             LogProcessFilter = "";
             LogHostFilter = "";
@@ -5726,6 +5755,7 @@ namespace ProxyControl.ViewModels
                         ? evt.ReasonCode
                         : $"{evt.ReasonCode}: {evt.Explanation}";
                     var (procName, procPath) = WfpPathAndEndpointHelper.SplitProcessDisplayAndPath(evt.AppId);
+                    var direction = WfpPathAndEndpointHelper.ParseTrafficDirection(evt.Direction, TrafficDirection.Outbound);
 
                     wfpLogs.Add(new ConnectionLog
                     {
@@ -5737,7 +5767,8 @@ namespace ProxyControl.ViewModels
                         Result = "Blocked (WFP)",
                         Color = "#EF4444",
                         IsWfpBlocked = true,
-                        BlockReason = reason
+                        BlockReason = reason,
+                        Direction = direction
                     });
 
                     wfpMonitorEvents.Add(new FirewallMonitorEvent
@@ -5748,6 +5779,7 @@ namespace ProxyControl.ViewModels
                         Destination = evt.Destination,
                         Port = evt.Port,
                         Transport = MonitorTransport.Wfp,
+                        Direction = direction,
                         Decision = MonitorDecision.BlockedWfp,
                         RuleIdOrReason = reason
                     });
@@ -5768,7 +5800,7 @@ namespace ProxyControl.ViewModels
             if (ordered.Count == 0) return "0";
             var first = ordered[0];
             var last = ordered[ordered.Count - 1];
-            return $"{ordered.Count}|{first.TimestampUtc.UtcTicks}|{first.AppId}|{first.Destination}:{first.Port}|{last.TimestampUtc.UtcTicks}|{last.Destination}:{last.Port}";
+            return $"{ordered.Count}|{first.TimestampUtc.UtcTicks}|{first.AppId}|{first.Destination}:{first.Port}|{first.Direction}|{last.TimestampUtc.UtcTicks}|{last.Destination}:{last.Port}|{last.Direction}";
         }
 
         private async Task ShowLocalizedNotificationAsync(string titleKey, string fallbackTitle, string message)
@@ -6046,6 +6078,7 @@ namespace ProxyControl.ViewModels
                     previousSelection,
                     (l, prev) =>
                         l.Type == prev.Type &&
+                        l.Direction == prev.Direction &&
                         string.Equals(l.ProcessName, prev.ProcessName, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(l.Host, prev.Host, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(l.Result, prev.Result, StringComparison.OrdinalIgnoreCase));
@@ -6263,6 +6296,7 @@ namespace ProxyControl.ViewModels
                 Destination = host,
                 Port = port,
                 Transport = transport,
+                Direction = log.Direction,
                 Decision = decision,
                 RuleIdOrReason = !string.IsNullOrWhiteSpace(log.BlockReason) ? log.BlockReason : result
             };
