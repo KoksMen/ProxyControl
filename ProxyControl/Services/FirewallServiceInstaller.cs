@@ -186,10 +186,8 @@ public static class FirewallServiceInstaller
                 return $"Auto-register failed (code {create.ExitCode})";
             }
 
-            var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
-            return start.ExitCode == 0 || start.ExitCode == 1056
-                ? "Running"
-                : $"Registered (start code {start.ExitCode})";
+            var start = await StartServiceWithRetryAsync(sc).ConfigureAwait(false);
+            return FormatStartOutcome(start.ExitCode, "Registered");
         }
 
         var qc = await sc.RunAsync($"qc {ServiceName}").ConfigureAwait(false);
@@ -209,15 +207,11 @@ public static class FirewallServiceInstaller
             if (query.Output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
             {
                 await sc.RunAsync($"stop {ServiceName}").ConfigureAwait(false);
-                for (var i = 0; i < 10; i++)
-                {
-                    var poll = await sc.RunAsync($"query {ServiceName}").ConfigureAwait(false);
-                    if (poll.Output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
-                    {
-                        break;
-                    }
-                    await Task.Delay(250).ConfigureAwait(false);
-                }
+                await WaitForServiceStateAsync(sc, "STOPPED", maxAttempts: 40, delayMs: 250).ConfigureAwait(false);
+            }
+            else if (query.Output.Contains("STOP_PENDING", StringComparison.OrdinalIgnoreCase))
+            {
+                await WaitForServiceStateAsync(sc, "STOPPED", maxAttempts: 40, delayMs: 250).ConfigureAwait(false);
             }
 
             var configError = await UpdateServiceConfigAsync(sc, binPath, enforceLocalSystem: hasNonLocalSystem).ConfigureAwait(false);
@@ -225,18 +219,27 @@ public static class FirewallServiceInstaller
             {
                 return configError;
             }
-            var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
-            return start.ExitCode == 0 || start.ExitCode == 1056
-                ? "Running"
-                : $"Registered (start code {start.ExitCode})";
+            var start = await StartServiceWithRetryAsync(sc).ConfigureAwait(false);
+            return FormatStartOutcome(start.ExitCode, "Registered");
+        }
+
+        if (query.Output.Contains("STOP_PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            await WaitForServiceStateAsync(sc, "STOPPED", maxAttempts: 40, delayMs: 250).ConfigureAwait(false);
+            var start = await StartServiceWithRetryAsync(sc).ConfigureAwait(false);
+            return FormatStartOutcome(start.ExitCode, "Stopped");
+        }
+
+        if (query.Output.Contains("START_PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            bool started = await WaitForServiceStateAsync(sc, "RUNNING", maxAttempts: 20, delayMs: 250).ConfigureAwait(false);
+            return started ? "Running" : "Start pending";
         }
 
         if (query.Output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase))
         {
-            var start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
-            return start.ExitCode == 0 || start.ExitCode == 1056
-                ? "Running"
-                : $"Stopped (start code {start.ExitCode})";
+            var start = await StartServiceWithRetryAsync(sc).ConfigureAwait(false);
+            return FormatStartOutcome(start.ExitCode, "Stopped");
         }
 
         if (query.Output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase))
@@ -245,6 +248,61 @@ public static class FirewallServiceInstaller
         }
 
         return "Unknown";
+    }
+
+    private static string FormatStartOutcome(int exitCode, string failurePrefix) =>
+        exitCode == 0 || exitCode == 1056
+            ? "Running"
+            : $"{failurePrefix} (start code {exitCode})";
+
+    private static async Task<(int ExitCode, string Output)> StartServiceWithRetryAsync(IScRunner sc)
+    {
+        (int ExitCode, string Output) start = (0, string.Empty);
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            start = await sc.RunAsync($"start {ServiceName}").ConfigureAwait(false);
+            if (start.ExitCode == 0 || start.ExitCode == 1056)
+            {
+                if (start.Output.Contains("START_PENDING", StringComparison.OrdinalIgnoreCase))
+                {
+                    for (int poll = 0; poll < 20; poll++)
+                    {
+                        var state = await sc.RunAsync($"query {ServiceName}").ConfigureAwait(false);
+                        if (!state.Output.Contains("START_PENDING", StringComparison.OrdinalIgnoreCase))
+                        {
+                            break;
+                        }
+                        await Task.Delay(250).ConfigureAwait(false);
+                    }
+                }
+                return start;
+            }
+
+            // 1061 = service cannot accept control messages (e.g. still stopping/starting)
+            if (start.ExitCode != 1061 || attempt == 5)
+            {
+                return start;
+            }
+
+            await WaitForServiceStateAsync(sc, "STOPPED", maxAttempts: 8, delayMs: 250).ConfigureAwait(false);
+        }
+
+        return start;
+    }
+
+    private static async Task<bool> WaitForServiceStateAsync(IScRunner sc, string targetState, int maxAttempts, int delayMs)
+    {
+        for (var i = 0; i < maxAttempts; i++)
+        {
+            var poll = await sc.RunAsync($"query {ServiceName}").ConfigureAwait(false);
+            if (poll.Output.Contains(targetState, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            await Task.Delay(delayMs).ConfigureAwait(false);
+        }
+
+        return false;
     }
 
     private static async Task<string?> UpdateServiceConfigAsync(IScRunner sc, string binPath, bool enforceLocalSystem = false)

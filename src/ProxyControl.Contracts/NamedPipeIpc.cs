@@ -100,6 +100,7 @@ public sealed class NamedPipeIpcServer : IDisposable
     private readonly Action<string>? _logCallback;
     private CancellationTokenSource? _cts;
     private Task? _listenTask;
+    private NamedPipeServerStream? _activeAcceptPipe;
     private bool _disposed;
 
     public NamedPipeIpcServer(
@@ -130,11 +131,12 @@ public sealed class NamedPipeIpcServer : IDisposable
         if (_cts == null) return;
 
         _cts.Cancel();
+        DisposeActiveAcceptPipe();
         if (_listenTask != null)
         {
             try
             {
-                await _listenTask.ConfigureAwait(false);
+                await Task.WhenAny(_listenTask, Task.Delay(1500)).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -146,6 +148,17 @@ public sealed class NamedPipeIpcServer : IDisposable
         _listenTask = null;
     }
 
+    private void DisposeActiveAcceptPipe()
+    {
+        NamedPipeServerStream? pipe = Interlocked.Exchange(ref _activeAcceptPipe, null);
+        if (pipe != null)
+        {
+            try { pipe.Dispose(); }
+            catch (ObjectDisposedException) { }
+            catch (IOException) { }
+        }
+    }
+
     private async Task ListenLoopAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
@@ -154,7 +167,15 @@ public sealed class NamedPipeIpcServer : IDisposable
             try
             {
                 server = _pipeFactory(_pipeName);
+                Interlocked.Exchange(ref _activeAcceptPipe, server);
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    DisposeActiveAcceptPipe();
+                    break;
+                }
+
                 await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+                Interlocked.CompareExchange(ref _activeAcceptPipe, null, server);
 
                 NamedPipeServerStream connectedPipe = server;
                 server = null;
@@ -162,11 +183,18 @@ public sealed class NamedPipeIpcServer : IDisposable
             }
             catch (OperationCanceledException)
             {
+                Interlocked.CompareExchange(ref _activeAcceptPipe, null, server);
                 server?.Dispose();
+                break;
+            }
+            catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+            {
+                Interlocked.CompareExchange(ref _activeAcceptPipe, null, server);
                 break;
             }
             catch (Exception ex)
             {
+                Interlocked.CompareExchange(ref _activeAcceptPipe, null, server);
                 server?.Dispose();
                 _logCallback?.Invoke($"IPC accept error on '{_pipeName}': {ex.Message}");
                 try
@@ -244,6 +272,7 @@ public sealed class NamedPipeIpcServer : IDisposable
         if (_disposed) return;
         _disposed = true;
         _cts?.Cancel();
+        DisposeActiveAcceptPipe();
         _cts?.Dispose();
         _cts = null;
     }

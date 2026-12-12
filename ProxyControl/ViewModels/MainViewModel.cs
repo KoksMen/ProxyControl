@@ -5311,6 +5311,12 @@ namespace ProxyControl.ViewModels
             }
 
             await EnsureFirewallServiceRunningAsync(allowUacElevation: true, cancellationToken).ConfigureAwait(false);
+            if (FirewallMonitorVm?.IsFirewallServiceRunning == true)
+            {
+                var applyResp = await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto(), cancellationToken: cancellationToken).ConfigureAwait(false);
+                RunOnUiThreadIfAvailable(() => UpdateFirewallServiceStatusFromApplyResponse(applyResp));
+                await FirewallMonitorVm.LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         private Task EnsureFirewallServiceRunningAsync() => EnsureFirewallServiceRunningAsync(allowUacElevation: false, CancellationToken.None);

@@ -540,8 +540,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 IpcCommands.FirewallApplyPlan,
                 fwPlan,
                 correlationId: correlationId,
-                connectTimeout: TimeSpan.FromMilliseconds(800),
-                requestTimeout: TimeSpan.FromSeconds(3),
+                connectTimeout: TimeSpan.FromSeconds(2),
+                requestTimeout: TimeSpan.FromSeconds(10),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
 
             bool fwOffline = !simulateFirewallFailure && (fwResp.ErrorCode == IpcErrorCode.DependencyUnavailable || fwResp.ErrorCode == IpcErrorCode.Timeout);
@@ -688,8 +688,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 IpcCommands.FirewallApplyPlan,
                 fwPlan,
                 correlationId: correlationId,
-                connectTimeout: TimeSpan.FromMilliseconds(800),
-                requestTimeout: TimeSpan.FromSeconds(3),
+                connectTimeout: TimeSpan.FromSeconds(2),
+                requestTimeout: TimeSpan.FromSeconds(10),
                 cancellationToken: cancellationToken).ConfigureAwait(false);
 
             bool fwOffline = !simulateFirewallFailure && (fwResp.ErrorCode == IpcErrorCode.DependencyUnavailable || fwResp.ErrorCode == IpcErrorCode.Timeout);

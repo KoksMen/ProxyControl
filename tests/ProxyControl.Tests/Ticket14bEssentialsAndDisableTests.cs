@@ -525,6 +525,82 @@ public sealed class Ticket14bEssentialsAndDisableTests
     }
 
     [Fact]
+    public async Task FirewallServiceInstaller_WhenServiceIsStopPending_WaitsUntilStoppedBeforeConfiguringAndStarting()
+    {
+        var calls = new List<string>();
+        var responses = new Queue<(int ExitCode, string Output)>(new[]
+        {
+            (0, "STATE              : 3  STOP_PENDING"), // initial query
+            (0, "STATE              : 3  STOP_PENDING"), // poll 1
+            (0, "STATE              : 1  STOPPED"),      // poll 2
+            (0, "BINARY_PATH_NAME   : \"C:\\Old\\ProxyControl.Firewall.Service.exe\" --enable-wfp\r\nSTART_TYPE         : 2   AUTO_START\r\nSERVICE_START_NAME : LocalSystem"), // qc
+            (0, ""), // config
+            (0, "")  // start
+        });
+        var sc = new DelegateScRunner(args =>
+        {
+            calls.Add(args);
+            return Task.FromResult(responses.Count > 0 ? responses.Dequeue() : (0, string.Empty));
+        });
+
+        const string targetExe = @"C:\New\firewall-service\ProxyControl.Firewall.Service.exe";
+        string status = await FirewallServiceInstaller.EnsureRunningAsync(sc, targetExe, isAdmin: true, _ => true);
+
+        Assert.Equal("Running", status);
+        Assert.Contains(calls, c => c.StartsWith($"config {FirewallServiceInstaller.ServiceName}", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains($"start {FirewallServiceInstaller.ServiceName}", calls);
+    }
+
+    [Fact]
+    public async Task FirewallServiceInstaller_WhenSameExeIsStopPendingAndStartReturns1061_WaitsAndRetriesStart()
+    {
+        const string targetExe = @"C:\New\firewall-service\ProxyControl.Firewall.Service.exe";
+        var calls = new List<string>();
+        var responses = new Queue<(int ExitCode, string Output)>(new[]
+        {
+            (0, "STATE              : 3  STOP_PENDING"), // initial query
+            (0, $"BINARY_PATH_NAME   : \"{targetExe}\" --enable-wfp\r\nSTART_TYPE         : 2   AUTO_START\r\nSERVICE_START_NAME : LocalSystem"), // qc
+            (0, "STATE              : 3  STOP_PENDING"), // poll 1
+            (0, "STATE              : 1  STOPPED"),      // poll 2
+            (1061, "Service cannot accept control messages"), // start 1 -> 1061
+            (0, ""),                                   // start 2 -> OK
+            (0, "STATE              : 4  RUNNING")     // confirm running
+        });
+        var sc = new DelegateScRunner(args =>
+        {
+            calls.Add(args);
+            return Task.FromResult(responses.Count > 0 ? responses.Dequeue() : (0, "STATE              : 4  RUNNING"));
+        });
+
+        string status = await FirewallServiceInstaller.EnsureRunningAsync(sc, targetExe, isAdmin: true, _ => true);
+
+        Assert.Equal("Running", status);
+        Assert.Equal(2, calls.Count(c => string.Equals(c, $"start {FirewallServiceInstaller.ServiceName}", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
+    public async Task NamedPipeIpcServer_StopAsync_CompletesPromptlyWhileWaitingForConnection()
+    {
+        string pipeName = $"ProxyControlNext.Test.14b.StopFast.{Guid.NewGuid():N}";
+        using var server = new NamedPipeIpcServer(pipeName, (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId)));
+        server.Start();
+        await Task.Delay(50);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await server.StopAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        sw.Stop();
+
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"StopAsync took too long: {sw.Elapsed}");
+    }
+
+    private sealed class DelegateScRunner : IScRunner
+    {
+        private readonly Func<string, Task<(int ExitCode, string Output)>> _handler;
+        public DelegateScRunner(Func<string, Task<(int ExitCode, string Output)>> handler) => _handler = handler;
+        public Task<(int ExitCode, string Output)> RunAsync(string args) => _handler(args);
+    }
+
+    [Fact]
     public void WfpFilterPlanCompiler_IcmpAndNcsi_SkipMissingBinariesSafely_AndEmitZeroFiltersInBlockAllOrDisabled()
     {
         var basePlan = new FirewallPlanDto
