@@ -48,7 +48,9 @@ namespace ProxyControl.Services
         private readonly string _logsDir;
         private readonly string _logFilePath;
         private readonly DailyRotatingFileLogger _firewallFileLogger;
+        private readonly string _firewallDeltaStatePath;
         private readonly FirewallEventDeltaTracker _firewallDeltaTracker = new();
+        private readonly object _deltaStateSync = new object();
         private readonly object _uiLock = new object();
         private readonly Task _writerTask;
 
@@ -85,7 +87,9 @@ namespace ProxyControl.Services
             }
 
             _logFilePath = Path.Combine(_logsDir, $"app_{(clock?.Invoke() ?? DateTimeOffset.Now):yyyy-MM-dd}.log");
-            _firewallFileLogger = new DailyRotatingFileLogger(_logsDir, filePrefix: "firewall", retentionDays: 30, utcNowProvider: clock);
+            _firewallFileLogger = new DailyRotatingFileLogger(_logsDir, filePrefix: "firewall", retentionDays: 30, nowProvider: clock);
+            _firewallDeltaStatePath = Path.Combine(_logsDir, ".firewall-delta-state");
+            LoadFirewallDeltaState();
 
             _logChannel = Channel.CreateBounded<LogEntry>(new BoundedChannelOptions(5000)
             {
@@ -139,7 +143,9 @@ namespace ProxyControl.Services
         {
             if (ev == null) return;
             _firewallDeltaTracker.MarkDirectRecorded(ev);
-            _firewallFileLogger.Log("Info", "FirewallBlocked", FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
+            string category = FirewallHistoryLogFormatter.GetBlockedEventCategory(ev);
+            _firewallFileLogger.Log("Info", category, FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
+            SaveFirewallDeltaState();
         }
 
         public int RecordFirewallBlockedEventsDelta(IEnumerable<BlockedConnectionEventDto>? chronologicalEvents)
@@ -147,15 +153,53 @@ namespace ProxyControl.Services
             List<BlockedConnectionEventDto> delta = _firewallDeltaTracker.CollectNewEvents(chronologicalEvents);
             foreach (BlockedConnectionEventDto ev in delta)
             {
-                string category = string.Equals(ev.Transport, "WFP", StringComparison.OrdinalIgnoreCase)
-                    ? "WfpBlocked"
-                    : "FirewallBlocked";
+                string category = FirewallHistoryLogFormatter.GetBlockedEventCategory(ev);
                 _firewallFileLogger.Log("Info", category, FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
+            }
+            if (delta.Count > 0)
+            {
+                SaveFirewallDeltaState();
             }
             return delta.Count;
         }
 
-        public void FlushFirewallHistory() => _firewallFileLogger.Flush();
+        public void FlushFirewallHistory()
+        {
+            _firewallFileLogger.Flush();
+            SaveFirewallDeltaState();
+        }
+
+        private void LoadFirewallDeltaState()
+        {
+            try
+            {
+                if (!File.Exists(_firewallDeltaStatePath)) return;
+                string[] lines = File.ReadAllLines(_firewallDeltaStatePath);
+                _firewallDeltaTracker.RestoreRememberedKeys(lines);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.WriteLine($"[AppLogger] Failed to load firewall delta state: {ex.Message}");
+            }
+        }
+
+        private void SaveFirewallDeltaState()
+        {
+            lock (_deltaStateSync)
+            {
+                try
+                {
+                    List<string> keys = _firewallDeltaTracker.ExportRememberedKeys();
+                    string tmp = _firewallDeltaStatePath + ".tmp";
+                    File.WriteAllLines(tmp, keys);
+                    File.Move(tmp, _firewallDeltaStatePath, overwrite: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Trace.WriteLine($"[AppLogger] Failed to save firewall delta state: {ex.Message}");
+                }
+            }
+        }
 
         public int ExportFirewallHistory(string destinationFilePath) =>
             _firewallFileLogger.ExportSanitizedHistory(destinationFilePath);

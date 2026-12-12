@@ -86,7 +86,7 @@ public sealed class FirewallServiceHost : IDisposable
         {
             try
             {
-                return new DailyRotatingFileLogger(candidate, filePrefix: "firewall", retentionDays: 30, utcNowProvider: clock);
+                return new DailyRotatingFileLogger(candidate, filePrefix: "firewall", retentionDays: 30, nowProvider: clock);
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
             {
@@ -103,15 +103,13 @@ public sealed class FirewallServiceHost : IDisposable
 
     private void OnBlockedEventRecorded(BlockedConnectionEventDto ev)
     {
-        string category = string.Equals(ev.Transport, "WFP", StringComparison.OrdinalIgnoreCase)
-            ? "WfpBlocked"
-            : "FirewallBlocked";
+        string category = FirewallHistoryLogFormatter.GetBlockedEventCategory(ev);
         _firewallLogger?.Log("Info", category, FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
     }
 
     private void OnHostsHistoryRecorded(HostsChangeRecordDto rec)
     {
-        string level = rec.Action is "Error" or "ConflictDetected" or "LockConflict" or "ReadConflict" or "SecurityBlocked" or "Detected" or "Restored"
+        string level = FirewallHistoryLogFormatter.IsWarningHostsAction(rec.Action)
             ? "Warning"
             : "Info";
         _firewallLogger?.Log(level, "Hosts", $"{rec.Action}: {rec.Details}", rec.TimestampUtc);

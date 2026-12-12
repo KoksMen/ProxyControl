@@ -485,8 +485,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private readonly Func<IReadOnlyList<string>>? _missingEssentialBinariesProvider;
     private readonly Action<bool>? _onHideDuplicatesChanged;
     private readonly Action<IReadOnlyCollection<string>>? _onHiddenProcessesChanged;
-    private readonly Func<Task>? _openLogsFolderCallback;
-    private readonly Func<Task<string?>>? _exportHistoryCallback;
+    private readonly Func<CancellationToken, Task>? _openLogsFolderCallback;
+    private readonly Func<CancellationToken, Task<string?>>? _exportHistoryCallback;
 
     public FirewallMonitorViewModel(
         IFirewallMonitorRuleApplier ruleApplier,
@@ -499,8 +499,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         Func<IReadOnlyList<string>>? missingEssentialBinariesProvider = null,
         Action<bool>? onHideDuplicatesChanged = null,
         Action<IReadOnlyCollection<string>>? onHiddenProcessesChanged = null,
-        Func<Task>? openLogsFolderCallback = null,
-        Func<Task<string?>>? exportHistoryCallback = null)
+        Func<CancellationToken, Task>? openLogsFolderCallback = null,
+        Func<CancellationToken, Task<string?>>? exportHistoryCallback = null)
     {
         _ruleApplier = ruleApplier ?? throw new ArgumentNullException(nameof(ruleApplier));
         _enableFirewallServiceCallback = enableFirewallServiceCallback;
@@ -842,58 +842,63 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public ICommand OpenLogsFolderCommand { get; }
     public ICommand ExportHistoryCommand { get; }
 
-    internal async Task ExecuteOpenLogsFolderAsync(CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            if (_openLogsFolderCallback != null)
+    internal Task ExecuteOpenLogsFolderAsync(CancellationToken cancellationToken = default) =>
+        ExecuteActionWithStatusAsync(
+            async ct =>
             {
-                await _openLogsFolderCallback();
-                LastActionStatus = GetLocalizedString("Fw_LogsFolderOpenedFormat", "Opened firewall logs folder.");
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", "Open logs folder cancelled.");
-        }
-        catch (Exception ex)
-        {
-            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
-            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Failed to open logs folder: {safeMessage}");
-            LastActionStatus = string.Format(
-                System.Globalization.CultureInfo.CurrentUICulture,
-                GetLocalizedString("Fw_OpenLogsFolderErrorFormat", "Failed to open logs folder: {0}"),
-                safeMessage);
-        }
-    }
+                if (_openLogsFolderCallback == null) return null;
+                await _openLogsFolderCallback(ct);
+                return GetLocalizedString("Fw_LogsFolderOpenedFormat", "Opened firewall logs folder.");
+            },
+            "Open logs folder",
+            "Fw_OpenLogsFolderErrorFormat",
+            "Failed to open logs folder: {0}",
+            cancellationToken);
 
-    internal async Task ExecuteExportHistoryAsync(CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            if (_exportHistoryCallback != null)
+    internal Task ExecuteExportHistoryAsync(CancellationToken cancellationToken = default) =>
+        ExecuteActionWithStatusAsync(
+            async ct =>
             {
-                string? exportedPath = await _exportHistoryCallback();
-                if (!string.IsNullOrWhiteSpace(exportedPath))
-                {
-                    LastActionStatus = string.Format(
+                if (_exportHistoryCallback == null) return null;
+                string? exportedPath = await _exportHistoryCallback(ct);
+                return string.IsNullOrWhiteSpace(exportedPath)
+                    ? null
+                    : string.Format(
                         System.Globalization.CultureInfo.CurrentUICulture,
                         GetLocalizedString("Fw_HistoryExportedFormat", "Firewall history exported: {0}"),
                         exportedPath);
-                }
+            },
+            "Export firewall history",
+            "Fw_ExportHistoryErrorFormat",
+            "Failed to export firewall history: {0}",
+            cancellationToken);
+
+    private async Task ExecuteActionWithStatusAsync(
+        Func<CancellationToken, Task<string?>> action,
+        string operationName,
+        string errorFormatKey,
+        string errorFallbackFormat,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            string? status = await action(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                LastActionStatus = status!;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", "Export firewall history cancelled.");
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", $"{operationName} cancelled.");
         }
         catch (Exception ex)
         {
             string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
-            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Failed to export firewall history: {safeMessage}");
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"{operationName} failed: {safeMessage}");
             LastActionStatus = string.Format(
                 System.Globalization.CultureInfo.CurrentUICulture,
-                GetLocalizedString("Fw_ExportHistoryErrorFormat", "Failed to export firewall history: {0}"),
+                GetLocalizedString(errorFormatKey, errorFallbackFormat),
                 safeMessage);
         }
     }

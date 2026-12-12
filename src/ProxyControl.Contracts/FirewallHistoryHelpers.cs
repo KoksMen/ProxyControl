@@ -9,6 +9,20 @@ namespace ProxyControl.Contracts;
 /// </summary>
 public static class FirewallHistoryLogFormatter
 {
+    public static string GetBlockedEventCategory(BlockedConnectionEventDto? ev) =>
+        ev != null && string.Equals(ev.Transport, "WFP", StringComparison.OrdinalIgnoreCase)
+            ? "WfpBlocked"
+            : "FirewallBlocked";
+
+    public static bool IsWarningHostsAction(string? action) =>
+        action is "Error"
+            or "ConflictDetected"
+            or "LockConflict"
+            or "ReadConflict"
+            or "SecurityBlocked"
+            or "Detected"
+            or "Restored";
+
     public static string FormatBlockedEvent(BlockedConnectionEventDto ev)
     {
         if (ev == null) throw new ArgumentNullException(nameof(ev));
@@ -93,6 +107,54 @@ public sealed class FirewallEventDeltaTracker
             }
 
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Exports currently remembered event keys so a restarted client can restore cross-restart deduplication state.
+    /// </summary>
+    public List<string> ExportRememberedKeys()
+    {
+        lock (_sync)
+        {
+            var keys = new List<string>(_lastSnapshotCounts.Count + _pendingDirectCounts.Count);
+            foreach (KeyValuePair<string, int> kvp in _lastSnapshotCounts)
+            {
+                for (int i = 0; i < kvp.Value; i++)
+                {
+                    keys.Add(kvp.Key);
+                }
+            }
+
+            foreach (KeyValuePair<string, int> kvp in _pendingDirectCounts)
+            {
+                for (int i = 0; i < kvp.Value; i++)
+                {
+                    keys.Add(kvp.Key);
+                }
+            }
+
+            return keys;
+        }
+    }
+
+    /// <summary>
+    /// Restores previously persisted event keys into the snapshot multiset on startup.
+    /// </summary>
+    public void RestoreRememberedKeys(IEnumerable<string>? keys)
+    {
+        if (keys == null) return;
+
+        lock (_sync)
+        {
+            foreach (string raw in keys)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                string key = raw.Trim();
+                _lastSnapshotCounts[key] = _lastSnapshotCounts.TryGetValue(key, out int existing)
+                    ? existing + 1
+                    : 1;
+            }
         }
     }
 

@@ -1554,7 +1554,7 @@ namespace ProxyControl.Services
             string? reasonCode,
             string? explanation)
         {
-            if (_coordinator != null && _coordinator.ActiveProtectionMode == FirewallMode.Disabled)
+            if (_coordinator == null || !_coordinator.HasActivePolicy || _coordinator.ActiveProtectionMode == FirewallMode.Disabled)
             {
                 return;
             }

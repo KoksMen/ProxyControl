@@ -31,7 +31,7 @@ public sealed class DailyRotatingFileLogger : IDisposable
         string logsDirectory,
         string filePrefix = "firewall",
         int retentionDays = DefaultRetentionDays,
-        Func<DateTimeOffset>? utcNowProvider = null)
+        Func<DateTimeOffset>? nowProvider = null)
     {
         if (string.IsNullOrWhiteSpace(logsDirectory))
             throw new ArgumentException("Logs directory must not be empty.", nameof(logsDirectory));
@@ -41,7 +41,7 @@ public sealed class DailyRotatingFileLogger : IDisposable
         _logsDirectory = Path.GetFullPath(logsDirectory.Trim());
         _filePrefix = filePrefix.Trim();
         _retentionDays = retentionDays > 0 ? retentionDays : DefaultRetentionDays;
-        _clock = utcNowProvider ?? (() => DateTimeOffset.Now);
+        _clock = nowProvider ?? (() => DateTimeOffset.Now);
 
         Directory.CreateDirectory(_logsDirectory);
         DateTimeOffset initialNow = _clock();
@@ -119,7 +119,8 @@ public sealed class DailyRotatingFileLogger : IDisposable
             }
 
             return Directory.GetFiles(_logsDirectory, $"{_filePrefix}_*.log")
-                .OrderBy(path => ParseFileDate(path) ?? DateTime.MaxValue)
+                .Where(path => ParseFileDate(path).HasValue)
+                .OrderBy(path => ParseFileDate(path)!.Value)
                 .ThenBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
@@ -212,11 +213,13 @@ public sealed class DailyRotatingFileLogger : IDisposable
                 try
                 {
                     DateTime? fileDate = ParseFileDate(file);
-                    bool shouldDelete = fileDate.HasValue
-                        ? fileDate.Value < cutoffDate
-                        : File.GetLastWriteTime(file).Date < cutoffDate;
+                    if (!fileDate.HasValue)
+                    {
+                        // Do not delete non-rotated user files (e.g. manual exports) that happen to share the prefix.
+                        continue;
+                    }
 
-                    if (shouldDelete)
+                    if (fileDate.Value < cutoffDate)
                     {
                         if (string.Equals(Path.GetFullPath(file), _currentLogFilePath, StringComparison.OrdinalIgnoreCase))
                         {
@@ -288,8 +291,9 @@ public sealed class DailyRotatingFileLogger : IDisposable
             _writer.Flush();
             _writer.Dispose();
         }
-        catch (IOException)
+        catch (IOException ex)
         {
+            System.Diagnostics.Trace.WriteLine($"[DailyRotatingFileLogger] Writer dispose failed: {ex.Message}");
         }
         finally
         {

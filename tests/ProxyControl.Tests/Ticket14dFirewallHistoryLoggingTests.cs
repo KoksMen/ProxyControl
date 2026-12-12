@@ -29,13 +29,15 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
 
         try
         {
-            // Seed old and recent files on disk before logger starts
+            // Seed old, recent, and non-rotated export files on disk before logger starts
             string expiredByName = Path.Combine(tempDir, "firewall_2026-11-01.log");
             string boundaryByName = Path.Combine(tempDir, "firewall_2026-11-12.log"); // exactly 30 days before 2026-12-12 -> kept
             string unrelatedAppLog = Path.Combine(tempDir, "app_2026-01-01.log");
+            string manualExportFile = Path.Combine(tempDir, "firewall_history_2026-01-01.log");
             File.WriteAllText(expiredByName, "old expired entry\n");
             File.WriteAllText(boundaryByName, "boundary kept entry\n");
             File.WriteAllText(unrelatedAppLog, "unrelated prefix should not be deleted by firewall prefix\n");
+            File.WriteAllText(manualExportFile, "manual export should never be deleted or re-ingested\n");
 
             DateTimeOffset now = new DateTimeOffset(2026, 12, 12, 23, 59, 0, TimeSpan.Zero);
             string secretToken = "super-secret-token-12345";
@@ -46,16 +48,17 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
                 tempDir,
                 filePrefix: "firewall",
                 retentionDays: 30,
-                utcNowProvider: () => now))
+                nowProvider: () => now))
             {
                 logger.Log("Info", "WfpBlocked", $"Blocked {vlessUri}\r\nFAKE_INJECTED_LINE");
                 logger.Log("Warning", "PolicyAudit", $"token={secretToken} sub={subUrl}");
                 logger.Flush();
 
-                // Verify expired (>30 days) was deleted, boundary (=30 days) and unrelated file were kept
+                // Verify expired (>30 days) was deleted, boundary (=30 days), unrelated, and non-rotated export file were kept
                 Assert.False(File.Exists(expiredByName));
                 Assert.True(File.Exists(boundaryByName));
                 Assert.True(File.Exists(unrelatedAppLog));
+                Assert.True(File.Exists(manualExportFile));
 
                 // Advance across midnight to trigger date rotation
                 now = new DateTimeOffset(2026, 12, 13, 0, 5, 0, TimeSpan.Zero);
@@ -68,10 +71,15 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
                 tempDir,
                 filePrefix: "firewall",
                 retentionDays: 30,
-                utcNowProvider: () => now))
+                nowProvider: () => now))
             {
                 reopened.Log("Info", "AllowEssentials", "AllowEssentials applied");
                 reopened.Flush();
+
+                string exportOut = Path.Combine(tempDir, "out-export.log");
+                reopened.ExportSanitizedHistory(exportOut);
+                string exportedText = File.ReadAllText(exportOut);
+                Assert.DoesNotContain("manual export should never be deleted or re-ingested", exportedText, StringComparison.Ordinal);
             }
 
             string day1Path = Path.Combine(tempDir, "firewall_2026-12-12.log");
@@ -94,7 +102,7 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDirectory(tempDir);
         }
     }
 
@@ -214,7 +222,9 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
                 await logger2.StopAndFlushAsync();
             }
 
-            string afterRestart = File.ReadAllText(logFile);
+            string[] linesAfterRestart = File.ReadAllLines(logFile);
+            Assert.Equal(4, linesAfterRestart.Length);
+            string afterRestart = string.Join(Environment.NewLine, linesAfterRestart);
             Assert.Contains("198.51.100.10:443", afterRestart, StringComparison.Ordinal);
             Assert.Contains("[2001:db8::5]:8080", afterRestart, StringComparison.Ordinal);
             Assert.Contains("203.0.113.99:80", afterRestart, StringComparison.Ordinal);
@@ -222,7 +232,7 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDirectory(tempDir);
         }
     }
 
@@ -346,7 +356,7 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDirectory(tempDir);
         }
     }
 
@@ -479,7 +489,7 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDirectory(tempDir);
         }
     }
 
@@ -491,12 +501,12 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
 
         using var vm = new FirewallMonitorViewModel(
             new StubMonitorRuleApplier14d(),
-            openLogsFolderCallback: () =>
+            openLogsFolderCallback: _ =>
             {
                 opened = true;
                 return Task.CompletedTask;
             },
-            exportHistoryCallback: () => Task.FromResult<string?>(exportedPath));
+            exportHistoryCallback: _ => Task.FromResult<string?>(exportedPath));
 
         await vm.ExecuteOpenLogsFolderAsync();
         Assert.True(opened);
@@ -507,8 +517,8 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
 
         using var failingVm = new FirewallMonitorViewModel(
             new StubMonitorRuleApplier14d(),
-            openLogsFolderCallback: () => throw new InvalidOperationException("token=secretOpenErr"),
-            exportHistoryCallback: () => throw new InvalidOperationException("vless://11111111-2222-3333-4444-555555555555@bad.host:443#x"));
+            openLogsFolderCallback: _ => throw new InvalidOperationException("token=secretOpenErr"),
+            exportHistoryCallback: _ => throw new InvalidOperationException("vless://11111111-2222-3333-4444-555555555555@bad.host:443#x"));
 
         await failingVm.ExecuteOpenLogsFolderAsync();
         Assert.DoesNotContain("secretOpenErr", failingVm.LastActionStatus, StringComparison.Ordinal);
@@ -577,7 +587,7 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDirectory(tempDir);
         }
     }
 
@@ -603,7 +613,9 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
             "Fw_LogsFolderOpenedFormat",
             "Fw_OpenLogsFolderErrorFormat",
             "Fw_HistoryExportedFormat",
-            "Fw_ExportHistoryErrorFormat"
+            "Fw_ExportHistoryErrorFormat",
+            "Fw_ExportHistoryDialogTitle",
+            "Fw_ExportHistoryFilter"
         };
 
         foreach (string key in keys)
@@ -684,7 +696,7 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDirectory(tempDir);
         }
     }
 
@@ -771,8 +783,24 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
         {
             if (!proc.HasExited) proc.Kill(entireProcessTree: true);
         }
-        catch
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
         {
+            Trace.WriteLine($"[Ticket14dTest] Process cleanup skipped: {ex.Message}");
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trace.WriteLine($"[Ticket14dTest] Temp directory cleanup skipped '{path}': {ex.Message}");
         }
     }
 

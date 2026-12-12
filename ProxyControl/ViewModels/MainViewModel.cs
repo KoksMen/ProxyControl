@@ -5666,7 +5666,7 @@ namespace ProxyControl.ViewModels
 
             foreach (var entry in newEntries)
             {
-                LogLevel entryLevel = entry.Action is "Error" or "ConflictDetected" or "LockConflict" or "ReadConflict" or "SecurityBlocked" or "Detected" or "Restored"
+                LogLevel entryLevel = FirewallHistoryLogFormatter.IsWarningHostsAction(entry.Action)
                     ? LogLevel.Warning
                     : LogLevel.Info;
                 _appLogger.LogFirewallAudit("Hosts", $"{entry.Action}: {entry.Details}", entryLevel, entry.TimestampUtc);
@@ -5926,8 +5926,9 @@ namespace ProxyControl.ViewModels
             return _appLogger.ExportFirewallHistory(destinationPath);
         }
 
-        private Task OpenFirewallLogsFolderAsync()
+        private Task OpenFirewallLogsFolderAsync(CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             string logsDir = _appLogger.LogsDirectory;
             Directory.CreateDirectory(logsDir);
             Process.Start(new ProcessStartInfo
@@ -5938,16 +5939,17 @@ namespace ProxyControl.ViewModels
             return Task.CompletedTask;
         }
 
-        private async Task<string?> ExportFirewallHistoryInteractiveAsync()
+        private async Task<string?> ExportFirewallHistoryInteractiveAsync(CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             string? selectedPath = null;
             await RunOnUiThreadAsync(() =>
             {
                 var dlg = new SaveFileDialog
                 {
                     Title = GetLocalizedString("Fw_ExportHistoryDialogTitle", "Export Firewall History"),
-                    Filter = "Log files (*.log)|*.log|Text files (*.txt)|*.txt|All files (*.*)|*.*",
-                    FileName = $"firewall_history_{DateTime.Now:yyyy-MM-dd}.log"
+                    Filter = GetLocalizedString("Fw_ExportHistoryFilter", "Log files (*.log)|*.log|Text files (*.txt)|*.txt|All files (*.*)|*.*"),
+                    FileName = $"firewall-history-export_{DateTime.Now:yyyy-MM-dd}.log"
                 };
                 if (dlg.ShowDialog() == true)
                 {
@@ -5955,6 +5957,7 @@ namespace ProxyControl.ViewModels
                 }
             }).ConfigureAwait(false);
 
+            cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(selectedPath))
             {
                 return null;
