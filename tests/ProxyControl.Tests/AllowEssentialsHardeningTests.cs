@@ -778,7 +778,8 @@ public sealed class AllowEssentialsHardeningTests
         public Task CleanupFirewallServiceAndWfpAsync() => Task.CompletedTask;
         public Task RemoveTunAdaptersAsync() => Task.CompletedTask;
         public bool RestoreHostsBaselineFallback() => true;
-        public System.Windows.MessageBoxResult ShowExitPrompt(string message, string title) => System.Windows.MessageBoxResult.No;
+        public Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default) => Task.FromResult(new ExitWfpPromptResult(ExitWfpChoice.DisableWfpAndExit));
+        public Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public void ShutdownApplication() => ShutdownCalls++;
         public bool RestartAsAdmin()
         {

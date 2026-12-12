@@ -210,6 +210,10 @@ namespace ProxyControl
         {
             if (!AllowClose)
             {
+                if (DataContext is MainViewModel vm && vm.IsExitPromptModalVisible)
+                {
+                    vm.ExitPromptCancelCommand?.Execute(null);
+                }
                 e.Cancel = true;
                 Hide();
             }
@@ -358,6 +362,15 @@ namespace ProxyControl
             if (vm.IsConfirmModalVisible)
             {
                 ICommand? command = isEscape ? vm.CloseConfirmModalCommand : vm.ConfirmActionCommand;
+                command?.Execute(null);
+                return true;
+            }
+
+            if (vm.IsExitPromptModalVisible)
+            {
+                ICommand? command = isEscape || vm.IsExitWfpCleanupWarningMode
+                    ? vm.ExitPromptCancelCommand
+                    : vm.ExitKeepWfpCommand;
                 command?.Execute(null);
                 return true;
             }

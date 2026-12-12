@@ -342,7 +342,8 @@ public sealed class MigrationTests
         public Task CleanupFirewallServiceAndWfpAsync() => Task.CompletedTask;
         public Task RemoveTunAdaptersAsync() => Task.CompletedTask;
         public bool RestoreHostsBaselineFallback() => false;
-        public System.Windows.MessageBoxResult ShowExitPrompt(string message, string title) => System.Windows.MessageBoxResult.No;
+        public Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default) => Task.FromResult(new ExitWfpPromptResult(ExitWfpChoice.DisableWfpAndExit));
+        public Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public void ShutdownApplication() { }
         public bool RestartAsAdmin() => false;
         public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default)

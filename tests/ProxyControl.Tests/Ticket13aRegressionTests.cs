@@ -383,7 +383,7 @@ public sealed class Ticket13aRegressionTests
             var lifecycle = new Stub13aLifecycleOps
             {
                 IsAdministrator = false,
-                ExitPromptResult = MessageBoxResult.No // Do NOT force exit when WFP cleanup fails
+                WfpCleanupFailureProceedResult = false // Do NOT force exit when WFP cleanup fails
             };
             var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
             var vm = new MainViewModel(coordinator, settingsSvc, lifecycle, skipStartupSideEffects: true);
@@ -429,7 +429,7 @@ public sealed class Ticket13aRegressionTests
                 vm.KeepWfpOnExit = false;
                 vm.AskWfpOnExit = false;
                 await vm.ExitApplicationAsync();
-                Assert.True(lifecycle.ShowExitPromptCalls >= 1);
+                Assert.True(lifecycle.WfpCleanupFailurePromptCalls >= 1);
                 Assert.Equal(0, lifecycle.RestoreProxyCalls);
                 Assert.Equal(0, lifecycle.ShutdownCalls);
             }
@@ -582,8 +582,10 @@ public sealed class Ticket13aRegressionTests
     private sealed class Stub13aLifecycleOps : ILifecycleSystemOperations
     {
         public bool IsAdministrator { get; set; } = true;
-        public MessageBoxResult ExitPromptResult { get; set; } = MessageBoxResult.Yes;
-        public int ShowExitPromptCalls { get; private set; }
+        public ExitWfpPromptResult WfpExitPromptResult { get; set; } = new(ExitWfpChoice.KeepWfpAndExit);
+        public bool WfpCleanupFailureProceedResult { get; set; } = true;
+        public int WfpExitPromptCalls { get; private set; }
+        public int WfpCleanupFailurePromptCalls { get; private set; }
         public int RestoreProxyCalls { get; private set; }
         public int ShutdownCalls { get; private set; }
         public void DisableSafetyNet() { }
@@ -594,10 +596,15 @@ public sealed class Ticket13aRegressionTests
         public Task CleanupFirewallServiceAndWfpAsync() => Task.CompletedTask;
         public Task RemoveTunAdaptersAsync() => Task.CompletedTask;
         public bool RestoreHostsBaselineFallback() => true;
-        public MessageBoxResult ShowExitPrompt(string message, string title)
+        public Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default)
         {
-            ShowExitPromptCalls++;
-            return ExitPromptResult;
+            WfpExitPromptCalls++;
+            return Task.FromResult(WfpExitPromptResult);
+        }
+        public Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default)
+        {
+            WfpCleanupFailurePromptCalls++;
+            return Task.FromResult(WfpCleanupFailureProceedResult);
         }
         public void ShutdownApplication() => ShutdownCalls++;
         public bool RestartAsAdmin() => true;

@@ -216,7 +216,7 @@ public sealed class RulesSyncAndLifecycleTests
             var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
             var lifecycleOps = new FakeLifecycleSystemOperations
             {
-                ExitPromptResult = MessageBoxResult.No // "No = Remove WFP rules"
+                WfpExitPromptResult = new ExitWfpPromptResult(ExitWfpChoice.DisableWfpAndExit)
             };
             var vm = new MainViewModel(coordinator, settingsSvc, lifecycleOps, skipStartupSideEffects: true);
             vm.AskWfpOnExit = true;
@@ -455,7 +455,8 @@ public sealed class RulesSyncAndLifecycleTests
         public int DisableSafetyNetCalls { get; private set; }
         public int StopOrphanedCalls { get; private set; }
         public int ShutdownCalls { get; private set; }
-        public MessageBoxResult ExitPromptResult { get; set; } = MessageBoxResult.No;
+        public ExitWfpPromptResult WfpExitPromptResult { get; set; } = new(ExitWfpChoice.DisableWfpAndExit);
+        public bool WfpCleanupFailureProceedResult { get; set; }
 
         public void DisableSafetyNet() => DisableSafetyNetCalls++;
         public void RestoreSystemProxy() => RestoreProxyCalls++;
@@ -481,7 +482,8 @@ public sealed class RulesSyncAndLifecycleTests
             return true;
         }
 
-        public MessageBoxResult ShowExitPrompt(string message, string title) => ExitPromptResult;
+        public Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default) => Task.FromResult(WfpExitPromptResult);
+        public Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default) => Task.FromResult(WfpCleanupFailureProceedResult);
         public void ShutdownApplication() => ShutdownCalls++;
         public bool RestartAsAdmin() => true;
         public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default) => Task.FromResult("Running");

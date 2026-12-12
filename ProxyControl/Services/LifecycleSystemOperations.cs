@@ -7,6 +7,25 @@ using System.Windows;
 
 namespace ProxyControl.Services;
 
+internal enum ExitWfpChoice
+{
+    KeepWfpAndExit,
+    DisableWfpAndExit,
+    CancelExit
+}
+
+internal sealed record ExitWfpPromptResult(ExitWfpChoice Choice, bool DontAskAgain = false);
+
+internal interface ILifecycleWindowHost
+{
+    bool IsVisible { get; }
+    WindowState WindowState { get; set; }
+    bool Topmost { get; set; }
+    void Show();
+    bool Activate();
+    void Focus();
+}
+
 internal interface ILifecycleSystemOperations
 {
     bool IsAdministrator { get; }
@@ -18,7 +37,8 @@ internal interface ILifecycleSystemOperations
     Task CleanupFirewallServiceAndWfpAsync();
     Task RemoveTunAdaptersAsync();
     bool RestoreHostsBaselineFallback();
-    MessageBoxResult ShowExitPrompt(string message, string title);
+    Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default);
+    Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default);
     void ShutdownApplication();
     bool RestartAsAdmin();
     Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default);
@@ -28,6 +48,25 @@ internal interface ILifecycleSystemOperations
 internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperations
 {
     private const string LegacyFirewallServiceName = "ProxyControlNextFirewallService";
+
+    private readonly Func<CancellationToken, Task<ExitWfpPromptResult>>? _wfpExitPromptHandler;
+    private readonly Func<string, CancellationToken, Task<bool>>? _wfpCleanupFailureHandler;
+    private readonly Func<ILifecycleWindowHost?> _windowHostProvider;
+
+    public DefaultLifecycleSystemOperations()
+        : this(null, null, null)
+    {
+    }
+
+    internal DefaultLifecycleSystemOperations(
+        Func<CancellationToken, Task<ExitWfpPromptResult>>? wfpExitPromptHandler,
+        Func<string, CancellationToken, Task<bool>>? wfpCleanupFailureHandler,
+        Func<ILifecycleWindowHost?>? windowHostProvider = null)
+    {
+        _wfpExitPromptHandler = wfpExitPromptHandler;
+        _wfpCleanupFailureHandler = wfpCleanupFailureHandler;
+        _windowHostProvider = windowHostProvider ?? CreateDefaultWindowHost;
+    }
 
     public bool IsAdministrator => SystemProxyHelper.IsAdministrator();
 
@@ -117,8 +156,101 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
         return false;
     }
 
-    public MessageBoxResult ShowExitPrompt(string message, string title) =>
-        MessageBox.Show(message, title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+    public async Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await RunOnUiThreadAsync(async () =>
+        {
+            BringWindowToForeground(_windowHostProvider());
+            if (_wfpExitPromptHandler != null)
+            {
+                return await _wfpExitPromptHandler(cancellationToken).ConfigureAwait(true);
+            }
+
+            if (Application.Current?.MainWindow?.DataContext is ViewModels.MainViewModel vm)
+            {
+                return await vm.ShowWfpExitPromptOverlayAsync(cancellationToken).ConfigureAwait(true);
+            }
+
+            return new ExitWfpPromptResult(ExitWfpChoice.CancelExit);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await RunOnUiThreadAsync(async () =>
+        {
+            BringWindowToForeground(_windowHostProvider());
+            if (_wfpCleanupFailureHandler != null)
+            {
+                return await _wfpCleanupFailureHandler(sanitizedError, cancellationToken).ConfigureAwait(true);
+            }
+
+            if (Application.Current?.MainWindow?.DataContext is ViewModels.MainViewModel vm)
+            {
+                return await vm.ShowWfpCleanupFailurePromptOverlayAsync(sanitizedError, cancellationToken).ConfigureAwait(true);
+            }
+
+            return false;
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static void BringWindowToForeground(ILifecycleWindowHost? window)
+    {
+        if (window == null) return;
+        if (!window.IsVisible)
+        {
+            window.Show();
+        }
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+        if (!window.Topmost)
+        {
+            window.Topmost = true;
+            window.Topmost = false;
+        }
+        window.Activate();
+        window.Focus();
+    }
+
+    private static ILifecycleWindowHost? CreateDefaultWindowHost()
+    {
+        var mainWindow = Application.Current?.MainWindow;
+        return mainWindow != null ? new WpfLifecycleWindowHost(mainWindow) : null;
+    }
+
+    private static async Task<T> RunOnUiThreadAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess())
+        {
+            return await action().ConfigureAwait(false);
+        }
+
+        return await await dispatcher.InvokeAsync(action).Task.ConfigureAwait(false);
+    }
+
+    private sealed class WpfLifecycleWindowHost(Window window) : ILifecycleWindowHost
+    {
+        public bool IsVisible => window.IsVisible;
+        public WindowState WindowState
+        {
+            get => window.WindowState;
+            set => window.WindowState = value;
+        }
+        public bool Topmost
+        {
+            get => window.Topmost;
+            set => window.Topmost = value;
+        }
+        public void Show() => window.Show();
+        public bool Activate() => window.Activate();
+        public void Focus() => window.Focus();
+    }
 
     public void ShutdownApplication() => Application.Current?.Shutdown();
 

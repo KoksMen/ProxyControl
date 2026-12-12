@@ -88,11 +88,13 @@
   <data name="Loc_Cleanup_ErrorTitle" xml:space="preserve"><value>Ошибка очистки</value></data>
   <data name="Loc_Cleanup_RemovedStatus" xml:space="preserve"><value>Удалена</value></data>
   <data name="Loc_Exit_PromptTitle" xml:space="preserve"><value>Выход из ProxyControl</value></data>
-  <data name="Loc_Exit_PromptMessage" xml:space="preserve"><value>Оставить правила фаервола WFP активными после выхода из ProxyControl?
-
-Да = Оставить правила WFP
-Нет = Снять правила WFP
-Отмена = Остаться в работе</value></data>
+  <data name="Loc_Exit_ModalSubtitle" xml:space="preserve"><value>Защита WFP и фаервол при выходе</value></data>
+  <data name="Loc_Exit_ModalDescription" xml:space="preserve"><value>Выберите, должны ли правила фаервола WFP оставаться активными после закрытия ProxyControl. Сохранение защиты предотвращает утечку трафика при выключенном приложении.</value></data>
+  <data name="Loc_Exit_DontAskAgain" xml:space="preserve"><value>Больше не спрашивать (запомнить выбор)</value></data>
+  <data name="Loc_Exit_KeepWfpButton" xml:space="preserve"><value>Оставить защиту WFP активной</value></data>
+  <data name="Loc_Exit_KeepWfpHint" xml:space="preserve"><value>Закрыть приложение, но сохранить правила фаервола активными</value></data>
+  <data name="Loc_Exit_DisableWfpButton" xml:space="preserve"><value>Отключить правила FireWall и выйти</value></data>
+  <data name="Loc_Exit_DisableWfpHint" xml:space="preserve"><value>Снять фильтры WFP, восстановить обычный доступ к сети и выйти</value></data>
   <data name="RulesNext_ApplySuccess" xml:space="preserve"><value>Изменения правил применены.</value></data>
   <data name="RulesNext_ApplyFailed" xml:space="preserve"><value>Ошибка применения правил.</value></data>
   <data name="RulesNext_PendingDefaultSummary" xml:space="preserve"><value>Есть отложенные изменения правил Direct/Proxy.</value></data>
@@ -256,9 +258,10 @@
   <data name="Fw_CountColumnHeader" xml:space="preserve"><value>Повторы</value></data>
   <data name="Fw_ServiceNotCheckedStatus" xml:space="preserve"><value>Не проверен</value></data>
   <data name="Loc_Exit_WfpCleanupFailedTitle" xml:space="preserve"><value>Предупреждение очистки WFP</value></data>
-  <data name="Loc_Exit_WfpCleanupFailedMessageFormat" xml:space="preserve"><value>Не удалось удалить правила WFP: Firewall.Service вернул ошибку ({0}).
-
-Всё равно выйти (Да) или остаться (Нет/Отмена)?</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedSubtitle" xml:space="preserve"><value>Служба Firewall.Service не смогла удалить правила</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedDescription" xml:space="preserve"><value>Не удалось снять правила фаервола WFP перед выходом. Если выйти сейчас, правила WFP останутся активными в системе.</value></data>
+  <data name="Loc_Exit_StayRunningButton" xml:space="preserve"><value>Остаться в работе</value></data>
+  <data name="Loc_Exit_ForceExitButton" xml:space="preserve"><value>Всё равно выйти</value></data>
   <data name="MainVm_FirewallErrorTitle" xml:space="preserve"><value>Ошибка фаервола</value></data>
   <data name="MainVm_FirewallApplyWarningTitle" xml:space="preserve"><value>Предупреждение применения фаервола</value></data>
   <data name="MainVm_FirewallApplyUnsuccessful" xml:space="preserve"><value>Применение политики завершилось с ошибкой.</value></data>

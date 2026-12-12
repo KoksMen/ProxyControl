@@ -31,7 +31,8 @@ public sealed class Ticket13eRegressionTests
         public Task CleanupFirewallServiceAndWfpAsync() => Task.CompletedTask;
         public Task RemoveTunAdaptersAsync() => Task.CompletedTask;
         public bool RestoreHostsBaselineFallback() => true;
-        public System.Windows.MessageBoxResult ShowExitPrompt(string message, string title) => System.Windows.MessageBoxResult.Yes;
+        public Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default) => Task.FromResult(new ExitWfpPromptResult(ExitWfpChoice.KeepWfpAndExit));
+        public Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public void ShutdownApplication() { }
         public bool RestartAsAdmin() => false;
         public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default)

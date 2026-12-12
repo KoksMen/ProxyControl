@@ -7718,6 +7718,259 @@
             </Border>
         </Grid>
 
+        <!--  Exit WFP Choice / Cleanup Failure Modal  -->
+        <Grid
+            x:Name="ExitPromptModalOverlay"
+            Grid.RowSpan="2"
+            Panel.ZIndex="2500"
+            WindowChrome.IsHitTestVisibleInChrome="True"
+            d:IsHidden="True"
+            Background="#DD0A0A0D"
+            Visibility="{Binding IsExitPromptModalVisible, Converter={StaticResource BoolToVis}}">
+            <Border
+                Width="470"
+                Padding="24"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="{DynamicResource SurfaceMediumBrush}"
+                BorderThickness="1"
+                CornerRadius="14">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsExitWfpCleanupWarningMode}" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Border.Effect>
+                    <DropShadowEffect
+                        BlurRadius="40"
+                        Opacity="0.65"
+                        ShadowDepth="6"
+                        Color="Black" />
+                </Border.Effect>
+                <Grid>
+                    <!--  Mode 1: WFP Exit Choice  -->
+                    <StackPanel Visibility="{Binding IsExitWfpCleanupWarningMode, Converter={StaticResource InvBoolToVis}}">
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                Width="44"
+                                Height="44"
+                                Background="#1E293B"
+                                BorderBrush="{DynamicResource PrimaryAccentBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="20"
+                                    Text="🛡️" />
+                            </Border>
+                            <StackPanel
+                                Grid.Column="1"
+                                Margin="14,0,8,0"
+                                VerticalAlignment="Center">
+                                <TextBlock
+                                    FontSize="17"
+                                    FontWeight="Bold"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="{DynamicResource Loc_Exit_PromptTitle}" />
+                                <TextBlock
+                                    Margin="0,3,0,0"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{DynamicResource Loc_Exit_ModalSubtitle}" />
+                            </StackPanel>
+                            <Button
+                                Grid.Column="2"
+                                Width="28"
+                                Height="28"
+                                VerticalAlignment="Top"
+                                Command="{Binding ExitPromptCancelCommand}"
+                                Content="✕"
+                                Cursor="Hand"
+                                Style="{StaticResource TitleBarButtonStyle}"
+                                ToolTip="{DynamicResource Common_Cancel}" />
+                        </Grid>
+
+                        <Border
+                            Margin="0,0,0,14"
+                            Padding="14,12"
+                            Background="{DynamicResource SurfaceLightBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <TextBlock
+                                FontSize="13"
+                                Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                LineHeight="19"
+                                Text="{DynamicResource Loc_Exit_ModalDescription}"
+                                TextWrapping="Wrap" />
+                        </Border>
+
+                        <CheckBox
+                            Margin="2,0,0,18"
+                            Content="{DynamicResource Loc_Exit_DontAskAgain}"
+                            Cursor="Hand"
+                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                            IsChecked="{Binding ExitPromptDontAskAgain}" />
+
+                        <Button
+                            Margin="0,0,0,10"
+                            Command="{Binding ExitKeepWfpCommand}"
+                            Cursor="Hand"
+                            Style="{StaticResource AccentBtn}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    FontSize="13.5"
+                                    FontWeight="SemiBold"
+                                    Text="{DynamicResource Loc_Exit_KeepWfpButton}" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    HorizontalAlignment="Center"
+                                    FontSize="11"
+                                    Opacity="0.88"
+                                    Text="{DynamicResource Loc_Exit_KeepWfpHint}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button
+                            Margin="0,0,0,10"
+                            Command="{Binding ExitDisableWfpCommand}"
+                            Cursor="Hand"
+                            Style="{StaticResource DangerBtn}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    FontSize="13.5"
+                                    FontWeight="SemiBold"
+                                    Text="{DynamicResource Loc_Exit_DisableWfpButton}" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    HorizontalAlignment="Center"
+                                    FontSize="11"
+                                    Opacity="0.88"
+                                    Text="{DynamicResource Loc_Exit_DisableWfpHint}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button
+                            Height="34"
+                            Command="{Binding ExitPromptCancelCommand}"
+                            Content="{DynamicResource Common_Cancel}"
+                            Cursor="Hand" />
+                    </StackPanel>
+
+                    <!--  Mode 2: WFP Cleanup Failure Warning  -->
+                    <StackPanel Visibility="{Binding IsExitWfpCleanupWarningMode, Converter={StaticResource BoolToVis}}">
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                Width="44"
+                                Height="44"
+                                Background="#2D1B10"
+                                BorderBrush="{DynamicResource WarningBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="20"
+                                    Text="⚠️" />
+                            </Border>
+                            <StackPanel
+                                Grid.Column="1"
+                                Margin="14,0,8,0"
+                                VerticalAlignment="Center">
+                                <TextBlock
+                                    FontSize="17"
+                                    FontWeight="Bold"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="{DynamicResource Loc_Exit_WfpCleanupFailedTitle}" />
+                                <TextBlock
+                                    Margin="0,3,0,0"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource WarningBrush}"
+                                    Text="{DynamicResource Loc_Exit_WfpCleanupFailedSubtitle}" />
+                            </StackPanel>
+                            <Button
+                                Grid.Column="2"
+                                Width="28"
+                                Height="28"
+                                VerticalAlignment="Top"
+                                Command="{Binding ExitPromptCancelCommand}"
+                                Content="✕"
+                                Cursor="Hand"
+                                Style="{StaticResource TitleBarButtonStyle}"
+                                ToolTip="{DynamicResource Common_Close}" />
+                        </Grid>
+
+                        <TextBlock
+                            Margin="0,0,0,12"
+                            FontSize="13"
+                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                            LineHeight="19"
+                            Text="{DynamicResource Loc_Exit_WfpCleanupFailedDescription}"
+                            TextWrapping="Wrap" />
+
+                        <Border
+                            Margin="0,0,0,18"
+                            Padding="12,10"
+                            Background="{DynamicResource SurfaceDarkBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                                <TextBlock
+                                    FontFamily="Consolas"
+                                    FontSize="11.5"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{Binding ExitPromptErrorDetails}"
+                                    TextWrapping="Wrap" />
+                            </ScrollViewer>
+                        </Border>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                Grid.Column="0"
+                                Height="38"
+                                Command="{Binding ExitPromptCancelCommand}"
+                                Content="{DynamicResource Loc_Exit_StayRunningButton}"
+                                Cursor="Hand"
+                                Style="{StaticResource AccentBtn}" />
+                            <Button
+                                Grid.Column="2"
+                                Height="38"
+                                Command="{Binding ExitForceOnFailureCommand}"
+                                Content="{DynamicResource Loc_Exit_ForceExitButton}"
+                                Cursor="Hand"
+                                Style="{StaticResource DangerBtn}" />
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
         <!--  Confirmation / Message Modal  -->
         <Grid
             x:Name="ConfirmModalOverlay"
