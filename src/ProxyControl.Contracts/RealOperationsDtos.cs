@@ -27,6 +27,7 @@ public sealed class FirewallPlanDto
     public bool SimulateFailureForTest { get; set; }
     public List<SystemExceptionKind> EnabledSystemExceptions { get; set; } = new List<SystemExceptionKind>();
     public string? SvchostExePath { get; set; }
+    public string? PingExePath { get; set; }
     public List<string> DnsAllowedAppPaths { get; set; } = new List<string>();
     public List<FirewallRuleEntryDto> Rules { get; set; } = new List<FirewallRuleEntryDto>();
     public List<FirewallRuleEntryDto> BlockOverlayRules { get; set; } = new List<FirewallRuleEntryDto>();

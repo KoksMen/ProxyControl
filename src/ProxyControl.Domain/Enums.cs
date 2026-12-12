@@ -50,7 +50,9 @@ public enum PolicyListMode
 public enum FirewallSystemException
 {
     Dhcp = 0,
-    Dns = 1
+    Dns = 1,
+    Icmp = 2,
+    Ncsi = 3
 }
 
 public enum PolicyGenerationStatus

@@ -20,7 +20,7 @@ internal sealed class FirewallWindowsService : ServiceBase
 
     protected override void OnStop()
     {
-        _host.StopAsync().GetAwaiter().GetResult();
+        _host.StopAsync(cleanupWfpObjects: true).GetAwaiter().GetResult();
         _host.Dispose();
     }
 }
@@ -67,7 +67,7 @@ internal static class Program
                 host.Start();
                 Console.WriteLine($"[{FirewallServiceHost.ComponentName}] Running in console mode (net48, dryRunWfp={dryRunWfp}). Press Ctrl+C to exit.");
                 stopEvent.Wait();
-                host.StopAsync().GetAwaiter().GetResult();
+                host.StopAsync(cleanupWfpObjects: !dryRunWfp).GetAwaiter().GetResult();
             }
 
             return 0;

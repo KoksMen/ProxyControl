@@ -1,0 +1,569 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using ProxyControl.Contracts;
+using ProxyControl.Cores;
+using ProxyControl.Diagnostics;
+using ProxyControl.Domain;
+using ProxyControl.Models;
+using ProxyControl.Network.Service;
+using ProxyControl.Policy;
+using ProxyControl.Services;
+using ProxyControl.ViewModels;
+using Xunit;
+
+namespace ProxyControl.Tests;
+
+public sealed class Ticket14bEssentialsAndDisableTests
+{
+    [Fact]
+    public void WfpFilterPlanCompiler_IcmpAndNcsiExceptions_EmitNarrowPingAndNlaSvcWithoutOpeningThirdPartyOrBroadSvchost()
+    {
+        const string svchostExe = @"C:\Windows\System32\svchost.exe";
+        const string pingExe = @"C:\Windows\System32\PING.EXE";
+
+        var plan = new FirewallPlanDto
+        {
+            Generation = 1,
+            PolicyId = "pol-14b-icmp-ncsi",
+            ProtectionMode = FirewallMode.Normal,
+            SvchostExePath = svchostExe,
+            PingExePath = pingExe,
+            EnabledSystemExceptions = new List<SystemExceptionKind>
+            {
+                SystemExceptionKind.Dns,
+                SystemExceptionKind.Dhcp,
+                SystemExceptionKind.Icmp,
+                SystemExceptionKind.Ncsi
+            }
+        };
+
+        WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, fileExists: _ => true);
+
+        Assert.Equal(1, (int)WfpIpProtocol.IcmpV4);
+        Assert.Equal(58, (int)WfpIpProtocol.IcmpV6);
+
+        var icmpFilters = compiled.Filters
+            .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionIcmp")
+            .ToList();
+
+        Assert.NotEmpty(icmpFilters);
+        Assert.All(icmpFilters, f =>
+        {
+            Assert.Equal(pingExe, f.AppPath, StringComparer.OrdinalIgnoreCase);
+            Assert.True(f.Protocol is WfpIpProtocol.IcmpV4 or WfpIpProtocol.IcmpV6);
+        });
+
+        Assert.Contains(icmpFilters, f =>
+            f.Layer == WfpLayerKind.AleAuthConnectV4
+            && f.Protocol == WfpIpProtocol.IcmpV4
+            && f.IcmpType == 8);
+        Assert.Contains(icmpFilters, f =>
+            f.Layer == WfpLayerKind.AleAuthConnectV6
+            && f.Protocol == WfpIpProtocol.IcmpV6
+            && f.IcmpType == 128);
+        Assert.Contains(icmpFilters, f =>
+            f.Layer == WfpLayerKind.AleAuthRecvAcceptV4
+            && f.Protocol == WfpIpProtocol.IcmpV4
+            && f.IcmpType == 0);
+        Assert.Contains(icmpFilters, f =>
+            f.Layer == WfpLayerKind.AleAuthRecvAcceptV6
+            && f.Protocol == WfpIpProtocol.IcmpV6
+            && f.IcmpType == 129);
+
+        var ncsiFilters = compiled.Filters
+            .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionNcsi")
+            .ToList();
+
+        Assert.NotEmpty(ncsiFilters);
+        foreach (WfpLayerKind layer in new[] { WfpLayerKind.AleAuthConnectV4, WfpLayerKind.AleAuthConnectV6 })
+        {
+            foreach (ushort port in new ushort[] { 80, 443 })
+            {
+                Assert.Contains(ncsiFilters, f =>
+                    f.Layer == layer
+                    && string.Equals(f.AppPath, svchostExe, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(f.ServiceName, "nlasvc", StringComparison.OrdinalIgnoreCase)
+                    && f.Protocol == WfpIpProtocol.Tcp
+                    && f.RemotePort == port);
+            }
+        }
+
+        // Security invariant: svchost.exe MUST never be allowed broadly without a service SID
+        Assert.DoesNotContain(compiled.Filters, f =>
+            f.Action == FirewallRuleAction.Allow
+            && string.Equals(Path.GetFileName(f.AppPath), "svchost.exe", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(f.ServiceName));
+
+        // Security invariant: arbitrary third-party apps stay blocked by Default Deny
+        Assert.DoesNotContain(compiled.Filters, f =>
+            f.Action == FirewallRuleAction.Allow
+            && string.Equals(Path.GetFileName(f.AppPath), "curl.exe", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void TcpProxyService_GeoHttpClient_BypassesSystemProxy_AndTunBypassAllowsProxyControlAndBootstrapDns()
+    {
+        HttpClientHandler geoHandler = TcpProxyService.CreateGeoHttpClientHandler();
+        Assert.False(geoHandler.UseProxy);
+
+        const string proxyControlExe = @"C:\Apps\ProxyControl.exe";
+        var profile = new ProxyProfile("p1", "Main", ProfileProtocol.VLess, "203.0.113.10", 443, IsEnabled: true, Username: Guid.NewGuid().ToString(), Password: Guid.NewGuid().ToString(), IsPinned: true);
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            ProtectionMode = FirewallProtectionMode.Normal,
+            GlobalTransportMode = TransportMode.Mixed,
+            DefaultProxyProfileId = "p1",
+            BootstrapDnsServer = "1.1.1.1",
+            Profiles = new[] { profile },
+            Rules = new[]
+            {
+                new PolicyRule(EssentialRuleConventions.ProxyControlRuleId, RuleScopeKind.App, proxyControlExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
+            }
+        };
+
+        var sbJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
+            new[] { profile },
+            new SingBoxRuntimeOptions(
+                TransportMode: TransportMode.Mixed,
+                LocalMixedPort: 10808,
+                BootstrapDnsServer: "1.1.1.1",
+                CoreBypassProcessNames: CoreBypassProcessHelper.BuildCoreBypassProcesses(proxyControlExe)),
+            policy,
+            "p1");
+
+        JsonNode root = JsonNode.Parse(sbJson)!;
+        JsonArray routeRules = root["route"]!["rules"]!.AsArray();
+        int hijackIndex = -1;
+        int bypassIndex = -1;
+        for (int i = 0; i < routeRules.Count; i++)
+        {
+            JsonObject ruleObj = routeRules[i]!.AsObject();
+            if (string.Equals(ruleObj["action"]?.GetValue<string>(), "hijack-dns", StringComparison.OrdinalIgnoreCase))
+            {
+                hijackIndex = i;
+            }
+            if (ruleObj["process_path"] is JsonArray paths
+                && paths.Any(p => string.Equals(p?.GetValue<string>(), proxyControlExe, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(ruleObj["outbound"]?.GetValue<string>(), "direct", StringComparison.OrdinalIgnoreCase))
+            {
+                bypassIndex = i;
+            }
+        }
+
+        Assert.True(bypassIndex >= 0, "Expected explicit ProxyControl.exe tun-in direct bypass rule.");
+        Assert.True(hijackIndex > bypassIndex, "ProxyControl.exe direct bypass must precede hijack-dns.");
+
+        JsonArray dnsServers = root["dns"]!["servers"]!.AsArray();
+        Assert.Contains(dnsServers, s =>
+            string.Equals(s?["tag"]?.GetValue<string>(), "bootstrap-dns", StringComparison.Ordinal)
+            && string.Equals(s?["detour"]?.GetValue<string>(), "direct", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task MainViewModel_AllowSystemDhcpAndDns_SyncFromPolicyDocument_AndApplyFirewallSettingsPreservesIcmpAndNcsi()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-14b-sync-ex-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string pipeName = $"ProxyControlNext.Test.14b.SyncEx.{Guid.NewGuid():N}";
+        using var fwServer = CreateOkFirewallServer(pipeName);
+        fwServer.Start();
+
+        try
+        {
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient(pipeName, "Test14b", "4.0.0"),
+                new InMemoryDiagnosticSink());
+
+            await coord.SaveDraftAsync(PolicyDocument.CreateEmpty() with
+            {
+                ProtectionMode = FirewallProtectionMode.Normal,
+                EnabledSystemExceptions = new[]
+                {
+                    FirewallSystemException.Dhcp,
+                    FirewallSystemException.Dns,
+                    FirewallSystemException.Icmp,
+                    FirewallSystemException.Ncsi
+                }
+            }, "init-ex", CancellationToken.None);
+            await coord.ApplyAndRestartAsync("init-apply", simulateFirewallFailure: false, CancellationToken.None);
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps14b(), skipStartupSideEffects: true);
+            try
+            {
+                await vm.InitializeCoordinatorAsync();
+                Assert.True(vm.AllowSystemDhcp);
+                Assert.True(vm.AllowSystemDns);
+
+                // Toggle DHCP off and apply system exceptions via ApplyFirewallSettingsAsync(firewallOnly: true)
+                vm.AllowSystemDhcp = false;
+                await vm.ApplyFirewallSettingsAsync(firewallOnly: true);
+
+                PolicyDocument active = JsonSerializer.Deserialize<PolicyDocument>(
+                    coord.GetStateEnvelope().ActivePolicyJson!,
+                    PolicyStore.JsonOptions)!;
+                Assert.DoesNotContain(FirewallSystemException.Dhcp, active.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>());
+                Assert.Contains(FirewallSystemException.Dns, active.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>());
+                Assert.Contains(FirewallSystemException.Icmp, active.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>());
+                Assert.Contains(FirewallSystemException.Ncsi, active.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>());
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            await fwServer.StopAsync();
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task MainViewModel_AllowFirewallEssentialsAsync_EnablesIcmpNcsi_SyncsCheckboxes_AndShowsBrowserGuidance()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-14b-essentials-ui-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string pipeName = $"ProxyControlNext.Test.14b.EssUi.{Guid.NewGuid():N}";
+        using var fwServer = CreateOkFirewallServer(pipeName);
+        fwServer.Start();
+
+        try
+        {
+            string proxyControlExe = Path.Combine(tempDir, "ProxyControl.exe");
+            string singBoxExe = Path.Combine(tempDir, "sing-box.exe");
+            string xrayExe = Path.Combine(tempDir, "xray.exe");
+            File.WriteAllText(proxyControlExe, string.Empty);
+            File.WriteAllText(singBoxExe, string.Empty);
+            File.WriteAllText(xrayExe, string.Empty);
+
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient(pipeName, "Test14b", "4.0.0"),
+                new InMemoryDiagnosticSink());
+            await coord.SaveDraftAsync(PolicyDocument.CreateEmpty() with
+            {
+                ProtectionMode = FirewallProtectionMode.Normal,
+                GlobalTransportMode = TransportMode.TunOnly
+            }, "init", CancellationToken.None);
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps14b(), skipStartupSideEffects: true)
+            {
+                EssentialExecutableResolverForTest = exeName => exeName.ToLowerInvariant() switch
+                {
+                    "proxycontrol.exe" => proxyControlExe,
+                    "sing-box.exe" => singBoxExe,
+                    "xray.exe" => xrayExe,
+                    _ => null
+                }
+            };
+
+            var prevUiCulture = CultureInfo.CurrentUICulture;
+            CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+            try
+            {
+                await vm.FirewallMonitorVm.ExecuteAllowEssentialsSafeAsync();
+
+                PolicyDocument active = JsonSerializer.Deserialize<PolicyDocument>(
+                    coord.GetStateEnvelope().ActivePolicyJson!,
+                    PolicyStore.JsonOptions)!;
+                Assert.Contains(FirewallSystemException.Dns, active.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>());
+                Assert.Contains(FirewallSystemException.Dhcp, active.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>());
+                Assert.Contains(FirewallSystemException.Icmp, active.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>());
+                Assert.Contains(FirewallSystemException.Ncsi, active.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>());
+
+                Assert.True(vm.AllowSystemDhcp);
+                Assert.True(vm.AllowSystemDns);
+                Assert.Contains("ICMP", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("NCSI", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("AllowOutgoing", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                CultureInfo.CurrentUICulture = prevUiCulture;
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            await fwServer.StopAsync();
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void DisabledMode_BlackListWithoutDefaultProxy_NeverBlocksInPolicyEvaluator_SingBox_OrXray()
+    {
+        var profile = new ProxyProfile("p1", "Main", ProfileProtocol.VLess, "203.0.113.10", 443, IsEnabled: true, Username: Guid.NewGuid().ToString(), Password: Guid.NewGuid().ToString(), IsPinned: true);
+
+        var blackListNoProxyPolicy = PolicyDocument.CreateEmpty() with
+        {
+            ProtectionMode = FirewallProtectionMode.Disabled,
+            ListMode = PolicyListMode.BlackList,
+            DefaultProxyProfileId = null,
+            GlobalDefaultRoute = new RouteDecision(RouteAction.Block),
+            Profiles = new[] { profile }
+        };
+
+        var evaluator = new PolicyEvaluator(blackListNoProxyPolicy);
+        PolicyEvaluationResult evalRes = evaluator.Evaluate(new ConnectionQuery("chrome.exe", "example.com", NetworkZone.Internet));
+        Assert.Equal(RouteAction.Direct, evalRes.Action);
+        Assert.Equal("ProtectionModeDisabled", evalRes.ReasonCode);
+
+        string sbJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
+            new[] { profile },
+            new SingBoxRuntimeOptions(TransportMode: TransportMode.ProxyOnly, LocalMixedPort: 10808),
+            blackListNoProxyPolicy);
+        JsonNode sbRoot = JsonNode.Parse(sbJson)!;
+        Assert.Equal("direct", sbRoot["route"]!["final"]!.GetValue<string>());
+
+        string xrayJson = XrayConfigGenerator.GenerateMultiProfileTransportConfig(
+            new[] { profile },
+            new XrayRuntimeOptions(TransportMode: TransportMode.ProxyOnly, LocalSocksPort: 10808, LocalHttpPort: 10809),
+            blackListNoProxyPolicy);
+        JsonNode xrayRoot = JsonNode.Parse(xrayJson)!;
+        JsonObject? finalXrayRule = xrayRoot["routing"]!["rules"]!.AsArray().LastOrDefault()?.AsObject();
+        Assert.NotNull(finalXrayRule);
+        Assert.Equal("direct", finalXrayRule!["outboundTag"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task FirewallModeSwitch_ToDisabled_RunsSingleApply_ClearsWfp_AndRollsBackBothViewsOnError()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-14b-mode-race-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string pipeName = $"ProxyControlNext.Test.14b.ModeRace.{Guid.NewGuid():N}";
+        int applyPlanCalls = 0;
+        bool failNextApply = false;
+        FirewallPlanDto? lastPlan = null;
+
+        using var fwServer = new NamedPipeIpcServer(pipeName, (req, _) =>
+        {
+            if (req.Command == IpcCommands.FirewallApplyPlan && !string.IsNullOrWhiteSpace(req.PayloadJson))
+            {
+                Interlocked.Increment(ref applyPlanCalls);
+                FirewallPlanDto? p = JsonSerializer.Deserialize<FirewallPlanDto>(req.PayloadJson!, IpcFraming.JsonOptions);
+                lastPlan = p;
+                if (failNextApply)
+                {
+                    return Task.FromResult(IpcResponse.Fail(req.CorrelationId, IpcErrorCode.ApplyFailedRolledBack, "Simulated service failure"));
+                }
+                WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(p!, fileExists: _ => true);
+                return Task.FromResult(IpcResponse.Ok(req.CorrelationId, JsonSerializer.Serialize(new FirewallApplyResultDto
+                {
+                    Applied = true,
+                    ActiveGeneration = p?.Generation ?? 0,
+                    ActiveProtectionMode = p?.ProtectionMode ?? FirewallMode.Normal,
+                    CompiledFilterCount = compiled.Filters.Count,
+                    DryRunMode = true
+                }, IpcFraming.JsonOptions)));
+            }
+            return Task.FromResult(IpcResponse.Ok(req.CorrelationId));
+        });
+        fwServer.Start();
+
+        try
+        {
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient(pipeName, "Test14b", "4.0.0"),
+                new InMemoryDiagnosticSink());
+            await coord.SaveDraftAsync(PolicyDocument.CreateEmpty() with
+            {
+                ProtectionMode = FirewallProtectionMode.Normal
+            }, "init", CancellationToken.None);
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps14b(), skipStartupSideEffects: true);
+            try
+            {
+                await vm.InitializeCoordinatorAsync();
+                Interlocked.Exchange(ref applyPlanCalls, 0);
+
+                // 1. Switch to Disabled via FirewallMonitorVm: must apply ONCE and compile 0 WFP filters
+                vm.FirewallMonitorVm.SelectedProtectionMode = "Disabled";
+                if (vm.FirewallMonitorVm.LastProtectionModeApplyTask != null)
+                {
+                    await vm.FirewallMonitorVm.LastProtectionModeApplyTask;
+                }
+
+                Assert.Equal(1, Volatile.Read(ref applyPlanCalls));
+                Assert.Equal(FirewallMode.Disabled, vm.SelectedFirewallMode);
+                Assert.Equal("Disabled", vm.FirewallMonitorVm.SelectedProtectionMode);
+                Assert.NotNull(lastPlan);
+                Assert.Equal(FirewallMode.Disabled, lastPlan!.ProtectionMode);
+                Assert.Empty(WfpFilterPlanCompiler.Compile(lastPlan, fileExists: _ => true).Filters);
+
+                // 2. Switching from Monitor back to Normal when service fails -> MUST roll back BOTH views to Disabled
+                failNextApply = true;
+                vm.FirewallMonitorVm.SelectedProtectionMode = "Normal";
+                if (vm.FirewallMonitorVm.LastProtectionModeApplyTask != null)
+                {
+                    await vm.FirewallMonitorVm.LastProtectionModeApplyTask;
+                }
+
+                Assert.Equal(FirewallMode.Disabled, vm.SelectedFirewallMode);
+                Assert.Equal("Disabled", vm.FirewallMonitorVm.SelectedProtectionMode);
+
+                // 3. Switching from Settings to Normal when service fails -> MUST roll back BOTH views to Disabled
+                vm.SelectedFirewallMode = FirewallMode.Normal;
+                if (vm.LastFirewallSettingsApplyTask != null)
+                {
+                    await vm.LastFirewallSettingsApplyTask;
+                }
+
+                Assert.Equal(FirewallMode.Disabled, vm.SelectedFirewallMode);
+                Assert.Equal("Disabled", vm.FirewallMonitorVm.SelectedProtectionMode);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            await fwServer.StopAsync();
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task StopCoordinatorProtectionOnToggleOffAsync_ClearsWfpByDefault_AndRespectsKeepWfpOnExit()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-14b-toggle-off-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string pipeName = $"ProxyControlNext.Test.14b.ToggleOff.{Guid.NewGuid():N}";
+        int cleanupCalls = 0;
+
+        using var fwServer = new NamedPipeIpcServer(pipeName, (req, _) =>
+        {
+            if (req.Command == IpcCommands.FirewallCleanup)
+            {
+                Interlocked.Increment(ref cleanupCalls);
+            }
+            return Task.FromResult(IpcResponse.Ok(req.CorrelationId));
+        });
+        fwServer.Start();
+
+        try
+        {
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient(pipeName, "Test14b", "4.0.0"),
+                new InMemoryDiagnosticSink());
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps14b(), skipStartupSideEffects: true);
+            try
+            {
+                vm.KeepWfpOnExit = false;
+                await vm.StopCoordinatorProtectionOnToggleOffAsync();
+                Assert.Equal(1, Volatile.Read(ref cleanupCalls));
+
+                vm.KeepWfpOnExit = true;
+                vm.SetSelectedFirewallModeWithoutApply(FirewallMode.Normal);
+                await vm.StopCoordinatorProtectionOnToggleOffAsync();
+                Assert.Equal(1, Volatile.Read(ref cleanupCalls));
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            await fwServer.StopAsync();
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public async Task DefaultLifecycleSystemOperations_UnregisterFirewallService_InvokesScStopDeleteAndCleanupWfp()
+    {
+        var calls = new List<(string FileName, string Args)>();
+        string fakeServiceExe = @"C:\App\firewall-service\ProxyControl.Firewall.Service.exe";
+
+        int exitCode = await DefaultLifecycleSystemOperations.UnregisterFirewallServiceCoreAsync(
+            (fileName, args, _) =>
+            {
+                calls.Add((fileName, args));
+                return Task.FromResult(0);
+            },
+            () => fakeServiceExe,
+            path => string.Equals(path, fakeServiceExe, StringComparison.OrdinalIgnoreCase),
+            CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(3, calls.Count);
+        Assert.Equal(("sc.exe", $"stop {FirewallServiceInstaller.ServiceName}"), calls[0]);
+        Assert.Equal(("sc.exe", $"delete {FirewallServiceInstaller.ServiceName}"), calls[1]);
+        Assert.Equal((fakeServiceExe, "--cleanup-wfp"), calls[2]);
+
+        calls.Clear();
+        int cleanupFailExit = await DefaultLifecycleSystemOperations.UnregisterFirewallServiceCoreAsync(
+            (fileName, args, _) =>
+            {
+                calls.Add((fileName, args));
+                return Task.FromResult(args == "--cleanup-wfp" ? 5 : 0);
+            },
+            () => fakeServiceExe,
+            path => string.Equals(path, fakeServiceExe, StringComparison.OrdinalIgnoreCase),
+            CancellationToken.None);
+
+        Assert.Equal(5, cleanupFailExit);
+        Assert.Equal(3, calls.Count);
+    }
+
+    private static NamedPipeIpcServer CreateOkFirewallServer(string pipeName) =>
+        new(pipeName, (req, _) =>
+        {
+            if (req.Command == IpcCommands.FirewallApplyPlan && !string.IsNullOrWhiteSpace(req.PayloadJson))
+            {
+                FirewallPlanDto? p = JsonSerializer.Deserialize<FirewallPlanDto>(req.PayloadJson!, IpcFraming.JsonOptions);
+                return Task.FromResult(IpcResponse.Ok(req.CorrelationId, JsonSerializer.Serialize(new FirewallApplyResultDto
+                {
+                    Applied = true,
+                    ActiveGeneration = p?.Generation ?? 0,
+                    ActiveProtectionMode = p?.ProtectionMode ?? FirewallMode.Normal,
+                    DryRunMode = true
+                }, IpcFraming.JsonOptions)));
+            }
+            return Task.FromResult(IpcResponse.Ok(req.CorrelationId));
+        });
+
+    private static void TryDeleteDir(string dir)
+    {
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private sealed class FakeLifecycleOps14b : ILifecycleSystemOperations
+    {
+        public bool IsAdministrator { get; set; } = true;
+        public void DisableSafetyNet() { }
+        public void RestoreSystemProxy() { }
+        public void RestoreSystemDnsIfManagedByProxyControl() { }
+        public void FlushSystemDnsCache() { }
+        public void StopOrphanedManagedProcesses() { }
+        public Task CleanupFirewallServiceAndWfpAsync() => Task.CompletedTask;
+        public Task RemoveTunAdaptersAsync() => Task.CompletedTask;
+        public bool RestoreHostsBaselineFallback() => true;
+        public System.Windows.MessageBoxResult ShowExitPrompt(string message, string title) => System.Windows.MessageBoxResult.No;
+        public void ShutdownApplication() { }
+        public bool RestartAsAdmin() => false;
+        public Task<string> EnsureFirewallServiceRunningAsync(bool allowUacElevation, CancellationToken cancellationToken = default)
+            => Task.FromResult("Running");
+        public Task<int> UnregisterFirewallServiceAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+    }
+}

@@ -120,6 +120,7 @@ public sealed class RealWfpEnforcer : IDisposable
             using (var tx = _engine.BeginTransaction())
             {
                 DeleteNextFiltersOnlyLocked();
+                DeleteOverlayFiltersOnlyLocked();
                 _overlayFilterKeys.Clear();
                 _filterIdToReason.Clear();
                 _filterIdToLayer.Clear();
@@ -185,6 +186,7 @@ public sealed class RealWfpEnforcer : IDisposable
             using (var tx = _engine.BeginTransaction())
             {
                 DeleteNextFiltersOnlyLocked();
+                DeleteOverlayFiltersOnlyLocked();
                 _overlayFilterKeys.Clear();
                 foreach (var layer in OverlayLayers)
                 {
@@ -383,8 +385,13 @@ public sealed class RealWfpEnforcer : IDisposable
 
         if (spec.Protocol.HasValue)
         {
-            IpProtocol proto = spec.Protocol.Value == WfpIpProtocol.Udp ? IpProtocol.UDP : IpProtocol.TCP;
+            IpProtocol proto = MapWfpProtocol(spec.Protocol.Value);
             conditions.Add(new ProtocolFilterCondition(proto));
+        }
+
+        if (spec.IcmpType.HasValue)
+        {
+            conditions.Add(new IcmpErrorTypeFilterCondition(spec.IcmpType.Value));
         }
 
         if (spec.RemotePort.HasValue)
@@ -398,6 +405,23 @@ public sealed class RealWfpEnforcer : IDisposable
         }
 
         return conditions;
+    }
+
+    private static IpProtocol MapWfpProtocol(WfpIpProtocol protocol)
+    {
+        switch (protocol)
+        {
+            case WfpIpProtocol.Tcp:
+                return IpProtocol.TCP;
+            case WfpIpProtocol.Udp:
+                return IpProtocol.UDP;
+            case WfpIpProtocol.IcmpV4:
+                return IpProtocol.ICMPv4;
+            case WfpIpProtocol.IcmpV6:
+                return IpProtocol.ICMPv6;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(protocol), protocol, "Unsupported WFP IP protocol.");
+        }
     }
 
     private static (Guid LayerKey, Guid SublayerKey) MapLayer(WfpLayerKind kind)

@@ -53,10 +53,24 @@ public sealed class FirewallServiceHost : IDisposable
         _ipcServer.Start();
     }
 
-    public Task StopAsync()
+    public Task StopAsync() => StopAsync(cleanupWfpObjects: false);
+
+    public async Task StopAsync(bool cleanupWfpObjects)
     {
-        _diagnostics.Record("Info", ComponentName, "shutdown", "Stopping Firewall Service IPC.");
-        return _ipcServer.StopAsync();
+        _diagnostics.Record("Info", ComponentName, "shutdown", $"Stopping Firewall Service IPC (cleanupWfpObjects={cleanupWfpObjects}).");
+        await _ipcServer.StopAsync().ConfigureAwait(false);
+        if (cleanupWfpObjects)
+        {
+            try
+            {
+                _ruleEngine.Cleanup();
+                _diagnostics.Record("Info", ComponentName, "shutdown", $"Cleaned up WFP objects for provider {WfpNextIds.ProviderKey} during stop.");
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.Record("Warning", ComponentName, "shutdown", SecretSanitizer.Sanitize($"WFP cleanup during service stop failed: {ex.Message}"));
+            }
+        }
     }
 
     private Task<IpcResponse> HandleRequestAsync(IpcRequest request, CancellationToken cancellationToken)

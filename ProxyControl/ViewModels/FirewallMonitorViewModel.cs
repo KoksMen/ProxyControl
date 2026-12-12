@@ -840,11 +840,20 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         "Disabled"
     };
 
+    internal Task? LastProtectionModeApplyTask { get; private set; }
+
+    internal void SetSelectedProtectionModeWithoutCallback(string mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode)) return;
+        SetProperty(ref _selectedProtectionMode, mode, nameof(SelectedProtectionMode));
+    }
+
     public string SelectedProtectionMode
     {
         get => _selectedProtectionMode;
         set
         {
+            string previousMode = _selectedProtectionMode;
             if (SetProperty(ref _selectedProtectionMode, value))
             {
                 LastActionStatus = string.Format(
@@ -853,13 +862,13 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                     value);
                 if (_setProtectionModeCallback != null && !string.IsNullOrWhiteSpace(value))
                 {
-                    _ = ApplyProtectionModeSafeAsync(value);
+                    LastProtectionModeApplyTask = ApplyProtectionModeSafeAsync(previousMode, value);
                 }
             }
         }
     }
 
-    private async Task ApplyProtectionModeSafeAsync(string mode, CancellationToken cancellationToken = default)
+    private async Task ApplyProtectionModeSafeAsync(string previousMode, string mode, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -872,10 +881,12 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            SetSelectedProtectionModeWithoutCallback(previousMode);
             ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", $"Applying mode {mode} cancelled.");
         }
         catch (Exception ex)
         {
+            SetSelectedProtectionModeWithoutCallback(previousMode);
             string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
             ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Error applying mode {mode}: {safeMessage}");
             LastActionStatus = string.Format(

@@ -143,11 +143,35 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
             allowUacElevation: allowUacElevation);
     }
 
-    public async Task<int> UnregisterFirewallServiceAsync(CancellationToken cancellationToken = default)
+    public Task<int> UnregisterFirewallServiceAsync(CancellationToken cancellationToken = default) =>
+        UnregisterFirewallServiceCoreAsync(
+            RunElevatedAsync,
+            () => FirewallServiceInstaller.ResolveServiceExecutablePath(),
+            File.Exists,
+            cancellationToken);
+
+    internal static async Task<int> UnregisterFirewallServiceCoreAsync(
+        Func<string, string, CancellationToken, Task<int>> commandRunner,
+        Func<string> serviceExeResolver,
+        Func<string, bool>? fileExists = null,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(commandRunner);
+        ArgumentNullException.ThrowIfNull(serviceExeResolver);
+        Func<string, bool> exists = fileExists ?? File.Exists;
+
         cancellationToken.ThrowIfCancellationRequested();
-        await RunElevatedAsync("sc.exe", $"stop {FirewallServiceInstaller.ServiceName}", cancellationToken).ConfigureAwait(false);
-        return await RunElevatedAsync("sc.exe", $"delete {FirewallServiceInstaller.ServiceName}", cancellationToken).ConfigureAwait(false);
+        await commandRunner("sc.exe", $"stop {FirewallServiceInstaller.ServiceName}", cancellationToken).ConfigureAwait(false);
+        int deleteExitCode = await commandRunner("sc.exe", $"delete {FirewallServiceInstaller.ServiceName}", cancellationToken).ConfigureAwait(false);
+
+        int cleanupExitCode = 0;
+        string serviceExe = serviceExeResolver();
+        if (!string.IsNullOrWhiteSpace(serviceExe) && exists(serviceExe))
+        {
+            cleanupExitCode = await commandRunner(serviceExe, "--cleanup-wfp", cancellationToken).ConfigureAwait(false);
+        }
+
+        return deleteExitCode != 0 ? deleteExitCode : cleanupExitCode;
     }
 
     private static bool IsReparsePoint(string path)

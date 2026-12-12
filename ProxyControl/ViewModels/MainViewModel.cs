@@ -2591,22 +2591,13 @@ namespace ProxyControl.ViewModels
                 {
                     if (Enum.TryParse<FirewallMode>(mode, true, out var fwMode))
                     {
-                        SelectedFirewallMode = fwMode;
-                        await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
-                        var applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
-                        RunOnUiThreadIfAvailable(() =>
+                        FirewallMode previousMode = _selectedFirewallMode;
+                        SetSelectedFirewallModeWithoutApply(fwMode);
+                        var (ok, safeErr) = await ApplyFirewallModeFromMonitorAsync(previousMode, fwMode).ConfigureAwait(false);
+                        if (!ok)
                         {
-                            if (applyResp.State != null)
-                            {
-                                HasPendingRestart = applyResp.State.HasPendingRestart;
-                                SyncUiIndicatorsFromEnvelope(applyResp.State);
-                            }
-                            UpdateFirewallServiceStatusFromApplyResponse(applyResp);
-                        });
-                        if (!applyResp.Success)
-                        {
-                            string safeErr = SecretSanitizer.Sanitize(applyResp.ErrorMessage ?? applyResp.ErrorCode.ToString());
-                            RunOnUiThreadIfAvailable(() => RequestShowNotification?.Invoke(GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"), safeErr, 0));
+                            RunOnUiThreadIfAvailable(() =>
+                                RequestShowNotification?.Invoke(GetLocalizedString("MainVm_FirewallErrorTitle", "Firewall Error"), safeErr, 0));
                             throw new InvalidOperationException(safeErr);
                         }
                     }
@@ -2822,7 +2813,7 @@ namespace ProxyControl.ViewModels
             QuickAllowProxyFromLogCommand = new RelayCommand(obj => _ = QuickCreateRuleFromLogAsync(obj as ConnectionLog, viaProxy: true));
             RegisterFirewallServiceCommand = new RelayCommand(_ => _ = ManageFirewallServiceAsync(register: true));
             UnregisterFirewallServiceCommand = new RelayCommand(_ => _ = ManageFirewallServiceAsync(register: false));
-            ApplySystemExceptionsCommand = new RelayCommand(_ => _ = ApplyFirewallSettingsAsync());
+            ApplySystemExceptionsCommand = new RelayCommand(_ => _ = ApplyFirewallSettingsAsync(firewallOnly: true));
             RefreshHostsStatusCommand = new RelayCommand(_ => _ = RefreshHostsStatusAsync());
             ApproveHostsBaselineCommand = new RelayCommand(_ => _ = ApproveHostsBaselineAsync());
             RestoreHostsBaselineCommand = new RelayCommand(_ => _ = RestoreHostsBaselineAsync());
@@ -4715,6 +4706,8 @@ namespace ProxyControl.ViewModels
             FirewallMode.Disabled
         };
 
+        internal Task? LastFirewallSettingsApplyTask { get; private set; }
+
         private FirewallMode _selectedFirewallMode = FirewallMode.Normal;
         public FirewallMode SelectedFirewallMode
         {
@@ -4722,10 +4715,22 @@ namespace ProxyControl.ViewModels
             set
             {
                 if (_selectedFirewallMode == value) return;
+                FirewallMode previousMode = _selectedFirewallMode;
                 _selectedFirewallMode = value;
                 OnPropertyChanged();
-                _ = ApplyFirewallSettingsAsync();
+                FirewallMonitorVm?.SetSelectedProtectionModeWithoutCallback(value.ToString());
+                LastFirewallSettingsApplyTask = ApplyFirewallSettingsAsync(firewallOnly: false, rollbackMode: previousMode);
             }
+        }
+
+        internal void SetSelectedFirewallModeWithoutApply(FirewallMode mode)
+        {
+            if (_selectedFirewallMode != mode)
+            {
+                _selectedFirewallMode = mode;
+                OnPropertyChanged(nameof(SelectedFirewallMode));
+            }
+            FirewallMonitorVm?.SetSelectedProtectionModeWithoutCallback(mode.ToString());
         }
 
         private bool _allowSystemDhcp;
@@ -4876,33 +4881,151 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        internal async Task ApplyFirewallSettingsAsync()
+        private static FirewallProtectionMode MapToProtectionMode(FirewallMode mode) => mode switch
+        {
+            FirewallMode.Normal => FirewallProtectionMode.Normal,
+            FirewallMode.BlockAll => FirewallProtectionMode.BlockAll,
+            FirewallMode.AllowOutgoing => FirewallProtectionMode.AllowOutgoing,
+            FirewallMode.Disabled => FirewallProtectionMode.Disabled,
+            _ => FirewallProtectionMode.Normal
+        };
+
+        private static FirewallMode MapToFirewallMode(FirewallProtectionMode mode) => mode switch
+        {
+            FirewallProtectionMode.Normal => FirewallMode.Normal,
+            FirewallProtectionMode.BlockAll => FirewallMode.BlockAll,
+            FirewallProtectionMode.AllowOutgoing => FirewallMode.AllowOutgoing,
+            FirewallProtectionMode.Disabled => FirewallMode.Disabled,
+            _ => FirewallMode.Normal
+        };
+
+        private async Task<(bool Success, string ErrorMessage)> ApplyFirewallModeFromMonitorAsync(FirewallMode previousMode, FirewallMode nextMode)
         {
             try
             {
-                var state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
-                var policyNode = string.IsNullOrWhiteSpace(state.DraftPolicyJson)
-                    ? new System.Text.Json.Nodes.JsonObject()
-                    : System.Text.Json.Nodes.JsonNode.Parse(state.DraftPolicyJson)?.AsObject() ?? new System.Text.Json.Nodes.JsonObject();
-
-                policyNode["ProtectionMode"] = SelectedFirewallMode.ToString();
-                var exceptionsArray = new System.Text.Json.Nodes.JsonArray();
-                if (AllowSystemDhcp) exceptionsArray.Add(SystemExceptionKind.Dhcp.ToString());
-                if (AllowSystemDns) exceptionsArray.Add(SystemExceptionKind.Dns.ToString());
-                policyNode["EnabledSystemExceptions"] = exceptionsArray;
-
-                await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                PolicyApplyResponseDto applyResp;
+                await _policyDraftSyncGate.WaitAsync().ConfigureAwait(false);
+                try
                 {
-                    PolicyJson = policyNode.ToJsonString(CoordinatorJsonOptions)
+                    PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
+                    PolicyDocument baseDoc = DeserializePolicyDocument(currentState.DraftPolicyJson, currentState.ActivePolicyJson);
+                    PolicyDocument proposed = BuildPolicyDocumentFromUi(baseDoc, _config, Proxies.ToList()) with
+                    {
+                        ProtectionMode = MapToProtectionMode(nextMode)
+                    };
+                    await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                    {
+                        PolicyJson = JsonSerializer.Serialize(proposed, CoordinatorJsonOptions)
+                    }).ConfigureAwait(false);
+
+                    applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+
+                    if (!applyResp.Success)
+                    {
+                        PolicyDocument rollbackDraft = proposed with { ProtectionMode = MapToProtectionMode(previousMode) };
+                        await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                        {
+                            PolicyJson = JsonSerializer.Serialize(rollbackDraft, CoordinatorJsonOptions)
+                        }).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    _policyDraftSyncGate.Release();
+                }
+
+                await RunOnUiThreadAsync(() =>
+                {
+                    if (applyResp.State != null)
+                    {
+                        HasPendingRestart = applyResp.State.HasPendingRestart;
+                        if (applyResp.Success)
+                        {
+                            SyncUiIndicatorsFromEnvelope(applyResp.State);
+                        }
+                    }
+                    if (!applyResp.Success)
+                    {
+                        SetSelectedFirewallModeWithoutApply(previousMode);
+                    }
+                    UpdateFirewallServiceStatusFromApplyResponse(applyResp);
                 }).ConfigureAwait(false);
 
-                var applyResult = await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
+                string safeErr = applyResp.Success
+                    ? string.Empty
+                    : SecretSanitizer.Sanitize(applyResp.ErrorMessage ?? applyResp.ErrorCode.ToString());
+                return (applyResp.Success, safeErr);
+            }
+            catch (Exception ex)
+            {
+                string safeErr = SecretSanitizer.Sanitize(ex.Message);
+                await RunOnUiThreadAsync(() => SetSelectedFirewallModeWithoutApply(previousMode)).ConfigureAwait(false);
+                return (false, safeErr);
+            }
+        }
+
+        internal async Task ApplyFirewallSettingsAsync(bool firewallOnly = false, FirewallMode? rollbackMode = null)
+        {
+            try
+            {
+                PolicyApplyResponseDto applyResult;
+                await _policyDraftSyncGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    var state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
+                    PolicyDocument draftDoc = DeserializePolicyDocument(state.DraftPolicyJson, state.ActivePolicyJson);
+
+                    var mergedExceptions = (draftDoc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>())
+                        .Where(e => e is not (FirewallSystemException.Dhcp or FirewallSystemException.Dns))
+                        .ToList();
+                    if (AllowSystemDhcp) mergedExceptions.Add(FirewallSystemException.Dhcp);
+                    if (AllowSystemDns) mergedExceptions.Add(FirewallSystemException.Dns);
+
+                    PolicyDocument updatedDraft = draftDoc with
+                    {
+                        ProtectionMode = MapToProtectionMode(SelectedFirewallMode),
+                        EnabledSystemExceptions = mergedExceptions
+                    };
+
+                    await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                    {
+                        PolicyJson = JsonSerializer.Serialize(updatedDraft, CoordinatorJsonOptions)
+                    }).ConfigureAwait(false);
+
+                    applyResult = firewallOnly
+                        ? await _networkCoordinator.ApplyFirewallOnlyAsync().ConfigureAwait(false)
+                        : await _networkCoordinator.ApplyAndRestartAsync().ConfigureAwait(false);
+
+                    if (!applyResult.Success && rollbackMode.HasValue)
+                    {
+                        PolicyDocument rolledBackDraft = updatedDraft with
+                        {
+                            ProtectionMode = MapToProtectionMode(rollbackMode.Value)
+                        };
+                        await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                        {
+                            PolicyJson = JsonSerializer.Serialize(rolledBackDraft, CoordinatorJsonOptions)
+                        }).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    _policyDraftSyncGate.Release();
+                }
+
                 await RunOnUiThreadAsync(() =>
                 {
                     if (applyResult.State != null)
                     {
                         HasPendingRestart = applyResult.State.HasPendingRestart;
-                        SyncUiIndicatorsFromEnvelope(applyResult.State);
+                        if (applyResult.Success)
+                        {
+                            SyncUiIndicatorsFromEnvelope(applyResult.State);
+                        }
+                    }
+                    if (!applyResult.Success && rollbackMode.HasValue)
+                    {
+                        SetSelectedFirewallModeWithoutApply(rollbackMode.Value);
                     }
                     UpdateFirewallServiceStatusFromApplyResponse(applyResult);
                     if (applyResult.Success)
@@ -4922,6 +5045,10 @@ namespace ProxyControl.ViewModels
             }
             catch (Exception ex)
             {
+                if (rollbackMode.HasValue)
+                {
+                    await RunOnUiThreadAsync(() => SetSelectedFirewallModeWithoutApply(rollbackMode.Value)).ConfigureAwait(false);
+                }
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Firewall", $"Failed to apply firewall settings: {sanitized}");
                 await RunOnUiThreadAsync(() =>
@@ -5023,7 +5150,9 @@ namespace ProxyControl.ViewModels
                     draftDoc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>())
                 {
                     FirewallSystemException.Dns,
-                    FirewallSystemException.Dhcp
+                    FirewallSystemException.Dhcp,
+                    FirewallSystemException.Icmp,
+                    FirewallSystemException.Ncsi
                 };
                 updated = draftDoc with
                 {
@@ -5067,7 +5196,13 @@ namespace ProxyControl.ViewModels
             }
 
             RunOnUiThreadIfAvailable(() =>
-                FirewallServiceStatusText = GetLocalizedString("Fw_ServiceRunningStatus", "Running"));
+            {
+                FirewallServiceStatusText = GetLocalizedString("Fw_ServiceRunningStatus", "Running");
+                if (applyResp.State != null)
+                {
+                    SyncUiIndicatorsFromEnvelope(applyResp.State);
+                }
+            });
             SyncFirewallRulesToConfig(updated);
 
             if (updated.ProtectionMode is FirewallProtectionMode.BlockAll or FirewallProtectionMode.Disabled)
@@ -7559,13 +7694,14 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private async Task StopCoordinatorProtectionOnToggleOffAsync()
+        internal async Task StopCoordinatorProtectionOnToggleOffAsync()
         {
             try
             {
+                bool keepWfpPolicy = KeepWfpOnExit && SelectedFirewallMode != FirewallMode.Disabled;
                 await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                 {
-                    KeepWfpPolicy = true,
+                    KeepWfpPolicy = keepWfpPolicy,
                     FullCleanup = false
                 });
                 _lastCoreError = null;
@@ -8591,6 +8727,26 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(IsMixedMode));
                 }
 
+                FirewallMode docFirewallMode = MapToFirewallMode(doc.ProtectionMode);
+                if (_selectedFirewallMode != docFirewallMode)
+                {
+                    SetSelectedFirewallModeWithoutApply(docFirewallMode);
+                }
+
+                IReadOnlyList<FirewallSystemException> docExceptions = doc.EnabledSystemExceptions ?? Array.Empty<FirewallSystemException>();
+                bool docDhcp = docExceptions.Contains(FirewallSystemException.Dhcp);
+                bool docDns = docExceptions.Contains(FirewallSystemException.Dns);
+                if (_allowSystemDhcp != docDhcp)
+                {
+                    _allowSystemDhcp = docDhcp;
+                    OnPropertyChanged(nameof(AllowSystemDhcp));
+                }
+                if (_allowSystemDns != docDns)
+                {
+                    _allowSystemDns = docDns;
+                    OnPropertyChanged(nameof(AllowSystemDns));
+                }
+
                 OnPropertyChanged(nameof(TunModeStatus));
             }
             catch (Exception ex)
@@ -8833,14 +8989,7 @@ namespace ProxyControl.ViewModels
 
             return baseDoc with
             {
-                ProtectionMode = SelectedFirewallMode switch
-                {
-                    FirewallMode.Normal => FirewallProtectionMode.Normal,
-                    FirewallMode.BlockAll => FirewallProtectionMode.BlockAll,
-                    FirewallMode.AllowOutgoing => FirewallProtectionMode.AllowOutgoing,
-                    FirewallMode.Disabled => FirewallProtectionMode.Disabled,
-                    _ => FirewallProtectionMode.Normal
-                },
+                ProtectionMode = MapToProtectionMode(SelectedFirewallMode),
                 GlobalTransportMode = RoutingMode switch
                 {
                     ProxyRoutingMode.Tun => TransportMode.TunOnly,

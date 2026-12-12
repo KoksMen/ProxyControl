@@ -115,9 +115,9 @@ Cancel = Stay running</value></data>
   <data name="Sub_ServerCountFormat" xml:space="preserve"><value>{0} servers</value></data>
   <data name="Sub_RefreshAllFailed" xml:space="preserve"><value>Some subscriptions failed to refresh.</value></data>
   <data name="Sub_RemoveErrorFormat" xml:space="preserve"><value>Remove error: {0}</value></data>
-  <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, Cores, ProxyControl)</value></data>
-  <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Allow essential system exceptions (narrow DNS/DoT/DoH 53/853/443 for dnscache and cores, DHCP v4/v6), ProxyControl.exe, sing-box.exe, and xray.exe</value></data>
-  <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Allowed essentials: DNS (53/853/443), DHCP (v4/v6), {0}</value></data>
+  <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, ICMP, NCSI, Cores, ProxyControl)</value></data>
+  <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Allow essential system exceptions (narrow DNS/DoT/DoH 53/853/443 for dnscache and cores, DHCP v4/v6, ICMP Echo for ping.exe, NCSI/nlasvc), ProxyControl.exe, sing-box.exe, and xray.exe</value></data>
+  <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Allowed essentials: DNS (53/853/443), DHCP (v4/v6), ICMP (ping), NCSI, {0}. System stack and ProxyControl/cores are permitted; browsers and other apps require an explicit rule or AllowOutgoing mode.</value></data>
   <data name="Fw_ActiveCoreFallbackLabel" xml:space="preserve"><value>active core</value></data>
   <data name="Fw_AllowEssentialsFailedFormat" xml:space="preserve"><value>Failed to allow essentials: {0}</value></data>
   <data name="Fw_NoCoreBinariesLabel" xml:space="preserve"><value>no essential binaries found</value></data>

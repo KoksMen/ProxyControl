@@ -516,6 +516,35 @@ internal static class CorePolicyCompilationHelper
             .ToList();
     }
 
+    public static string ResolveFinalOutboundTag(
+        PolicyDocument? policy,
+        IReadOnlyDictionary<string, string> profileTagMap)
+    {
+        if (policy == null)
+        {
+            return "proxy";
+        }
+
+        if (policy.ProtectionMode is FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll)
+        {
+            return "block";
+        }
+
+        if (policy.ProtectionMode == FirewallProtectionMode.Disabled)
+        {
+            if (policy.GlobalDefaultRoute == null || policy.GlobalDefaultRoute.Action == RouteAction.Block)
+            {
+                return "direct";
+            }
+
+            return ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "direct");
+        }
+
+        return policy.GlobalDefaultRoute != null
+            ? ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "block")
+            : "direct";
+    }
+
     public static ProxyProfile? ResolveDefaultProfile(
         IReadOnlyList<ProxyProfile> validProfiles,
         IReadOnlyList<ProxyProfile> enabledProfiles,

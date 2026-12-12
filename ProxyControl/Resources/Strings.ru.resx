@@ -115,9 +115,9 @@
   <data name="Sub_ServerCountFormat" xml:space="preserve"><value>Серверов: {0}</value></data>
   <data name="Sub_RefreshAllFailed" xml:space="preserve"><value>Не удалось обновить некоторые подписки.</value></data>
   <data name="Sub_RemoveErrorFormat" xml:space="preserve"><value>Ошибка удаления: {0}</value></data>
-  <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, оба ядра, ProxyControl)</value></data>
-  <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Разрешить базовые исключения (точечный DNS/DoT/DoH 53/853/443 для dnscache и ядер, DHCP v4/v6), ProxyControl.exe, sing-box.exe и xray.exe</value></data>
-  <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Разрешены базовые исключения: DNS (53/853/443), DHCP (v4/v6), {0}</value></data>
+  <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, ICMP, NCSI, оба ядра, ProxyControl)</value></data>
+  <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Разрешить базовые исключения (точечный DNS/DoT/DoH 53/853/443 для dnscache и ядер, DHCP v4/v6, ICMP Echo для ping.exe, NCSI/nlasvc), ProxyControl.exe, sing-box.exe и xray.exe</value></data>
+  <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Разрешены базовые исключения: DNS (53/853/443), DHCP (v4/v6), ICMP (ping), NCSI, {0}. Системный стек и ProxyControl/ядра разрешены; для браузеров и пользовательских приложений требуется явное правило или режим AllowOutgoing.</value></data>
   <data name="Fw_ActiveCoreFallbackLabel" xml:space="preserve"><value>активное ядро</value></data>
   <data name="Fw_AllowEssentialsFailedFormat" xml:space="preserve"><value>Не удалось разрешить базовые исключения: {0}</value></data>
   <data name="Fw_NoCoreBinariesLabel" xml:space="preserve"><value>исполняемые файлы не найдены</value></data>

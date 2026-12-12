@@ -23,6 +23,7 @@ public sealed class WfpFilterSpec
     public ushort? RemotePort { get; set; }
     public ushort? LocalPort { get; set; }
     public WfpIpProtocol? Protocol { get; set; }
+    public ushort? IcmpType { get; set; }
 }
 
 public sealed class WfpRuleDiagnostic
@@ -380,6 +381,14 @@ public static class WfpFilterPlanCompiler
             {
                 CompileNarrowDnsExceptions(plan, fileExists, compiled);
             }
+            else if (kind == SystemExceptionKind.Icmp)
+            {
+                CompileNarrowIcmpExceptions(plan, fileExists, compiled);
+            }
+            else if (kind == SystemExceptionKind.Ncsi)
+            {
+                CompileNarrowNcsiExceptions(plan, fileExists, compiled);
+            }
         }
     }
 
@@ -463,16 +472,110 @@ public static class WfpFilterPlanCompiler
         }
     }
 
-    public static string ResolveSystem32SvchostPath()
+    private static void CompileNarrowIcmpExceptions(
+        FirewallPlanDto plan,
+        Func<string, bool> fileExists,
+        WfpCompiledPlan compiled)
+    {
+        string pingPath = !string.IsNullOrWhiteSpace(plan.PingExePath)
+            ? plan.PingExePath!.Trim()
+            : ResolveSystem32PingPath();
+
+        if (!Path.IsPathRooted(pingPath) || !fileExists(pingPath))
+        {
+            compiled.Diagnostics.Add(new WfpRuleDiagnostic
+            {
+                RuleId = "system-icmp-ping",
+                Code = "IcmpPingAppSkippedInvalidPath",
+                Message = $"System ping path '{pingPath}' is not rooted or does not exist; skipped ICMP ping filter.",
+                IsError = false
+            });
+            return;
+        }
+
+        var icmpSpecs = new (WfpLayerKind Layer, WfpIpProtocol Protocol, ushort IcmpType, string Label)[]
+        {
+            (WfpLayerKind.AleAuthConnectV4, WfpIpProtocol.IcmpV4, 8, "EchoRequestV4"),
+            (WfpLayerKind.AleAuthRecvAcceptV4, WfpIpProtocol.IcmpV4, 0, "EchoReplyV4"),
+            (WfpLayerKind.AleAuthConnectV6, WfpIpProtocol.IcmpV6, 128, "EchoRequestV6"),
+            (WfpLayerKind.AleAuthRecvAcceptV6, WfpIpProtocol.IcmpV6, 129, "EchoReplyV6")
+        };
+
+        foreach (var (layer, proto, icmpType, label) in icmpSpecs)
+        {
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"PCN SystemException ICMP {label} PING.EXE ({layer})",
+                Reason = "SystemExceptionIcmp",
+                Action = FirewallRuleAction.Allow,
+                Weight = WeightSystemException,
+                Persistent = true,
+                BootTime = false,
+                AppPath = pingPath,
+                Protocol = proto,
+                IcmpType = icmpType
+            });
+        }
+    }
+
+    private static void CompileNarrowNcsiExceptions(
+        FirewallPlanDto plan,
+        Func<string, bool> fileExists,
+        WfpCompiledPlan compiled)
+    {
+        string svchostPath = !string.IsNullOrWhiteSpace(plan.SvchostExePath)
+            ? plan.SvchostExePath!.Trim()
+            : ResolveSystem32SvchostPath();
+
+        if (!Path.IsPathRooted(svchostPath) || !fileExists(svchostPath))
+        {
+            compiled.Diagnostics.Add(new WfpRuleDiagnostic
+            {
+                RuleId = "system-ncsi-nlasvc",
+                Code = "NcsiServiceSkippedInvalidPath",
+                Message = $"System NCSI svchost path '{svchostPath}' is not rooted or does not exist; skipped nlasvc NCSI filter.",
+                IsError = false
+            });
+            return;
+        }
+
+        foreach (WfpLayerKind layer in OutboundCoreLayers)
+        {
+            foreach (ushort port in new ushort[] { 80, 443 })
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN SystemException NCSI nlasvc TCP:{port} ({layer})",
+                    Reason = "SystemExceptionNcsi",
+                    Action = FirewallRuleAction.Allow,
+                    Weight = WeightSystemException,
+                    Persistent = true,
+                    BootTime = false,
+                    AppPath = svchostPath,
+                    ServiceName = "nlasvc",
+                    Protocol = WfpIpProtocol.Tcp,
+                    RemotePort = port
+                });
+            }
+        }
+    }
+
+    public static string ResolveSystem32SvchostPath() => ResolveSystem32BinaryPath("svchost.exe");
+
+    public static string ResolveSystem32PingPath() => ResolveSystem32BinaryPath("PING.EXE");
+
+    private static string ResolveSystem32BinaryPath(string fileName)
     {
         // Under 32-bit WOW64 (e.g. AnyCPU net48 with Prefer32Bit), SpecialFolder.System returns SysWOW64;
-        // the Windows dnscache service always runs from native System32\svchost.exe.
+        // native Windows system services and tools live in System32.
         string windowsDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         if (!string.IsNullOrWhiteSpace(windowsDir))
         {
-            return Path.Combine(windowsDir, "System32", "svchost.exe");
+            return Path.Combine(windowsDir, "System32", fileName);
         }
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "svchost.exe");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), fileName);
     }
 
     private static void EmitDnsFiltersForTarget(

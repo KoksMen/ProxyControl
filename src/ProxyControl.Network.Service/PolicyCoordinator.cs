@@ -1349,6 +1349,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             SimulateFailureForTest = simulateFailure,
             EnabledSystemExceptions = resolvedExceptions,
             SvchostExePath = WfpFilterPlanCompiler.ResolveSystem32SvchostPath(),
+            PingExePath = WfpFilterPlanCompiler.ResolveSystem32PingPath(),
             DnsAllowedAppPaths = dnsAllowedAppPaths,
             Rules = rules,
             BlockOverlayRules = CompileBlockOverlays(policy, effectiveNow)
@@ -1577,6 +1578,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     {
         FirewallSystemException.Dhcp => SystemExceptionKind.Dhcp,
         FirewallSystemException.Dns => SystemExceptionKind.Dns,
+        FirewallSystemException.Icmp => SystemExceptionKind.Icmp,
+        FirewallSystemException.Ncsi => SystemExceptionKind.Ncsi,
         _ => SystemExceptionKind.Dhcp
     };
 
@@ -1715,7 +1718,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         var (effectiveSocksPort, effectiveHttpPort) = ResolveEffectiveCorePorts(doc, coreInternalMixedPort);
         string bootstrapDns = string.IsNullOrWhiteSpace(doc.BootstrapDnsServer) ? "1.1.1.1" : doc.BootstrapDnsServer.Trim();
 
-        string? proxyControlExe = IsProxyControlProcessExecutable(Environment.ProcessPath) ? Environment.ProcessPath : null;
+        string? proxyControlExe = IsProxyControlProcessExecutable(Environment.ProcessPath)
+            ? Environment.ProcessPath
+            : doc.Rules.FirstOrDefault(r =>
+                r.IsEnabled
+                && r.ScopeKind == RuleScopeKind.App
+                && string.Equals(r.RuleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase))?.ScopeId;
         string? singBoxExe = EssentialRuleConventions.FindCoreExecutable("sing-box.exe");
         string? xrayExe = EssentialRuleConventions.FindCoreExecutable("xray.exe");
         IReadOnlyList<string> bypassProcesses = CoreBypassProcessHelper.BuildCoreBypassProcesses(proxyControlExe, singBoxExe, xrayExe);

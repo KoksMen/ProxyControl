@@ -17,7 +17,9 @@ public enum HostsProtectionPolicy
 public enum SystemExceptionKind
 {
     Dhcp = 0,
-    Dns = 1
+    Dns = 1,
+    Icmp = 2,
+    Ncsi = 3
 }
 
 public enum FirewallRuleAction
@@ -62,6 +64,8 @@ public enum WfpLayerKind
 
 public enum WfpIpProtocol
 {
+    IcmpV4 = 1,
     Tcp = 6,
-    Udp = 17
+    Udp = 17,
+    IcmpV6 = 58
 }

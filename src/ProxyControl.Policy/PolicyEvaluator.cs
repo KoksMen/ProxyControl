@@ -333,11 +333,23 @@ public sealed class PolicyEvaluator
             return FinalizeDecision(globalAllow.Rule.Decision, transport, PriorityLevel.GlobalDirectOrProxyDestination, globalAllow.Rule.RuleId, "GlobalDirectOrProxyDestination", query, app, hasPendingRestart);
         }
 
-        // Level 9: Global default route (only when not in strict Default Deny / BlockAll)
+        // Level 9: Global default route (only when not in strict Default Deny / BlockAll; Disabled never blocks via GlobalDefaultRoute)
         if (_policy.ProtectionMode is not (FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll)
             && _policy.GlobalDefaultRoute != null)
         {
-            return FinalizeDecision(_policy.GlobalDefaultRoute, transport, PriorityLevel.GlobalDefault, "global:default", "GlobalDefaultRoute", query, app, hasPendingRestart);
+            PolicyEvaluationResult globalDefaultResult = FinalizeDecision(
+                _policy.GlobalDefaultRoute,
+                transport,
+                PriorityLevel.GlobalDefault,
+                "global:default",
+                "GlobalDefaultRoute",
+                query,
+                app,
+                hasPendingRestart);
+            if (_policy.ProtectionMode != FirewallProtectionMode.Disabled || globalDefaultResult.Action != RouteAction.Block)
+            {
+                return globalDefaultResult;
+            }
         }
 
         // AllowOutgoing permits unmatched outgoing connections Direct (inbound still falls through to DefaultDeny);

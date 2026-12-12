@@ -288,13 +288,7 @@ public static class SingBoxConfigGenerator
             }
         }
 
-        string finalOutbound = policy == null
-            ? "proxy"
-            : policy.ProtectionMode is FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll
-                ? "block"
-                : policy.GlobalDefaultRoute != null
-                    ? CorePolicyCompilationHelper.ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "block")
-                    : "direct";
+        string finalOutbound = CorePolicyCompilationHelper.ResolveFinalOutboundTag(policy, profileTagMap);
 
         var root = new JsonObject
         {

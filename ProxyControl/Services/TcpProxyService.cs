@@ -176,10 +176,15 @@ namespace ProxyControl.Services
             _trafficMonitor = trafficMonitor;
             _processMonitor = new ProcessMonitorService();
             _logger = AppLoggerService.Instance;
-            _geoHttpClient = new HttpClient();
+            _geoHttpClient = new HttpClient(CreateGeoHttpClientHandler());
             _geoHttpClient.DefaultRequestHeaders.Add("User-Agent", "ProxyControl/1.0");
             _geoHttpClient.Timeout = TimeSpan.FromSeconds(5);
         }
+
+        internal static HttpClientHandler CreateGeoHttpClientHandler() => new()
+        {
+            UseProxy = false
+        };
 
         public void UpdateConfig(AppConfig config, List<ProxyItem> proxies)
         {
