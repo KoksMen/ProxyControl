@@ -6498,11 +6498,12 @@
             x:Name="RuleModalOverlay"
             Grid.RowSpan="2"
             Panel.ZIndex="999"
+            WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
             Visibility="{Binding IsModalVisible, Converter={StaticResource BoolToVis}}">
 
             <!--  Backdrop  -->
-            <Border Background="#DD0A0A0D" />
+            <Border Background="#DD0A0A0D" WindowChrome.IsHitTestVisibleInChrome="True" />
 
             <!--  Modal Card  -->
             <Border
@@ -6928,6 +6929,7 @@
             x:Name="ProxyModalOverlay"
             Grid.RowSpan="2"
             Panel.ZIndex="1000"
+            WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
             Background="#CC000000"
             Visibility="{Binding IsProxyModalVisible, Converter={StaticResource BoolToVis}}">
@@ -7105,9 +7107,10 @@
             x:Name="DeleteModalOverlay"
             Grid.RowSpan="2"
             Panel.ZIndex="1100"
+            WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
             Visibility="{Binding IsDeleteModalVisible, Converter={StaticResource BoolToVis}}">
-            <Border Background="#DD0A0A0D" />
+            <Border Background="#DD0A0A0D" WindowChrome.IsHitTestVisibleInChrome="True" />
             <Border
                 Width="380"
                 Padding="24"
@@ -7209,6 +7212,7 @@
             x:Name="UpdateModalOverlay"
             Grid.RowSpan="2"
             Panel.ZIndex="2000"
+            WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
             Background="#D9000000"
             Visibility="{Binding IsUpdateModalVisible, Converter={StaticResource BoolToVis}}">
@@ -7302,6 +7306,7 @@
             x:Name="UpdateFoundModalOverlay"
             Grid.RowSpan="2"
             Panel.ZIndex="1900"
+            WindowChrome.IsHitTestVisibleInChrome="True"
             Background="#D9000000"
             Visibility="{Binding IsUpdateFoundModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
@@ -7514,6 +7519,7 @@
             x:Name="WhatsNewModalOverlay"
             Grid.RowSpan="2"
             Panel.ZIndex="1900"
+            WindowChrome.IsHitTestVisibleInChrome="True"
             Background="#D9000000"
             Visibility="{Binding IsWhatsNewModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
@@ -7717,6 +7723,7 @@
             x:Name="ConfirmModalOverlay"
             Grid.RowSpan="2"
             Panel.ZIndex="3000"
+            WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
             Background="#AA000000"
             Visibility="{Binding IsConfirmModalVisible, Converter={StaticResource BoolToVis}}">

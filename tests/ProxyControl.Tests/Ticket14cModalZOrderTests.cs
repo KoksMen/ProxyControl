@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -92,6 +93,8 @@ public sealed class Ticket14cModalZOrderTests
             string? zAttr = (string?)element.Attribute("Panel.ZIndex");
             Assert.True(int.TryParse(zAttr, out int zIndex), $"{label} must declare an integer Panel.ZIndex (actual: '{zAttr}').");
             zIndices[label] = zIndex;
+
+            Assert.Equal("True", (string?)element.Attribute("WindowChrome.IsHitTestVisibleInChrome"));
         }
 
         int confirmZ = zIndices["ConfirmModalOverlay"];
@@ -113,46 +116,30 @@ public sealed class Ticket14cModalZOrderTests
             try
             {
                 // 1. Confirm modal over ProxyModalOverlay
-                vm.IsProxyModalVisible = true;
-                vm.ShowMessage("Subscription", "Invalid URL");
-                Assert.True(MainWindow.TryHandleModalPreviewKey(vm, Key.Escape, ModifierKeys.None));
-                Assert.False(vm.IsConfirmModalVisible);
-                Assert.True(vm.IsProxyModalVisible);
-
-                vm.ShowMessage("Subscription", "Invalid URL");
-                Assert.True(MainWindow.TryHandleModalPreviewKey(vm, Key.Enter, ModifierKeys.None));
-                Assert.False(vm.IsConfirmModalVisible);
-                Assert.True(vm.IsProxyModalVisible);
-                vm.IsProxyModalVisible = false;
+                AssertConfirmModalPriority(
+                    vm,
+                    () => vm.IsProxyModalVisible,
+                    visible => vm.IsProxyModalVisible = visible,
+                    "Subscription",
+                    "Invalid URL");
 
                 // 2. Confirm modal over RuleModalOverlay
-                vm.IsModalVisible = true;
-                vm.ShowMessage("Rule", "Invalid rule");
-                Assert.True(MainWindow.TryHandleModalPreviewKey(vm, Key.Escape, ModifierKeys.None));
-                Assert.False(vm.IsConfirmModalVisible);
-                Assert.True(vm.IsModalVisible);
-
-                vm.ShowMessage("Rule", "Invalid rule");
-                Assert.True(MainWindow.TryHandleModalPreviewKey(vm, Key.Enter, ModifierKeys.None));
-                Assert.False(vm.IsConfirmModalVisible);
-                Assert.True(vm.IsModalVisible);
-                vm.IsModalVisible = false;
+                AssertConfirmModalPriority(
+                    vm,
+                    () => vm.IsModalVisible,
+                    visible => vm.IsModalVisible = visible,
+                    "Rule",
+                    "Invalid rule");
 
                 // 3. Confirm modal over UpdateFoundModalOverlay / WhatsNewModalOverlay
-                vm.IsUpdateFoundModalVisible = true;
                 vm.IsWhatsNewModalVisible = true;
-                vm.ShowMessage("Update", "Download failed");
-                Assert.True(MainWindow.TryHandleModalPreviewKey(vm, Key.Escape, ModifierKeys.None));
-                Assert.False(vm.IsConfirmModalVisible);
-                Assert.True(vm.IsUpdateFoundModalVisible);
+                AssertConfirmModalPriority(
+                    vm,
+                    () => vm.IsUpdateFoundModalVisible,
+                    visible => vm.IsUpdateFoundModalVisible = visible,
+                    "Update",
+                    "Download failed");
                 Assert.True(vm.IsWhatsNewModalVisible);
-
-                vm.ShowMessage("Update", "Download failed");
-                Assert.True(MainWindow.TryHandleModalPreviewKey(vm, Key.Enter, ModifierKeys.None));
-                Assert.False(vm.IsConfirmModalVisible);
-                Assert.True(vm.IsUpdateFoundModalVisible);
-                Assert.True(vm.IsWhatsNewModalVisible);
-                vm.IsUpdateFoundModalVisible = false;
                 vm.IsWhatsNewModalVisible = false;
 
                 // 4. Confirmation callback: Esc cancels without confirming, Enter confirms
@@ -216,6 +203,26 @@ public sealed class Ticket14cModalZOrderTests
         }
     }
 
+    private static void AssertConfirmModalPriority(
+        MainViewModel vm,
+        Func<bool> isUnderlyingVisible,
+        Action<bool> setUnderlyingVisible,
+        string title,
+        string message)
+    {
+        setUnderlyingVisible(true);
+        vm.ShowMessage(title, message);
+        Assert.True(MainWindow.TryHandleModalPreviewKey(vm, Key.Escape, ModifierKeys.None));
+        Assert.False(vm.IsConfirmModalVisible);
+        Assert.True(isUnderlyingVisible());
+
+        vm.ShowMessage(title, message);
+        Assert.True(MainWindow.TryHandleModalPreviewKey(vm, Key.Enter, ModifierKeys.None));
+        Assert.False(vm.IsConfirmModalVisible);
+        Assert.True(isUnderlyingVisible());
+        setUnderlyingVisible(false);
+    }
+
     private static MainViewModel CreateViewModel(string tempDir)
     {
         var coord = new StubNetworkCoordinator14c(PolicyDocument.CreateEmpty());
@@ -232,9 +239,18 @@ public sealed class Ticket14cModalZOrderTests
 
     private static void TryDeleteDir(string dir)
     {
-        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        try
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+        catch (IOException ex)
+        {
+            Trace.WriteLine($"Ticket14cModalZOrderTests temp cleanup skipped: {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Trace.WriteLine($"Ticket14cModalZOrderTests temp cleanup skipped: {ex.Message}");
+        }
     }
 
     private sealed class StubNetworkCoordinator14c : INetworkCoordinator
