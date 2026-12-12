@@ -1,7 +1,9 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection.PortableExecutable;
+using System.Security.Principal;
 using ProxyControl.Contracts;
 using Xunit;
 
@@ -10,58 +12,46 @@ namespace ProxyControl.Tests;
 public sealed class Ticket14gServiceOnlyLaunchTests
 {
     [Theory]
-    [InlineData(true, false, new string[0], ServiceStartupMode.RejectInteractive, true)]
-    [InlineData(true, false, new[] { "--enable-wfp" }, ServiceStartupMode.RejectInteractive, false)]
-    [InlineData(true, false, new[] { "--console" }, ServiceStartupMode.RejectInteractive, true)]
-    [InlineData(true, true, new string[0], ServiceStartupMode.RejectInteractive, true)]
-    [InlineData(true, true, new[] { "--console", "--pipe", "test-pipe" }, ServiceStartupMode.DebugConsole, true)]
-    [InlineData(false, false, new[] { "--enable-wfp" }, ServiceStartupMode.RunWindowsService, false)]
-    [InlineData(false, false, new string[0], ServiceStartupMode.RunWindowsService, true)]
-    [InlineData(true, false, new[] { "--cleanup-wfp" }, ServiceStartupMode.CleanupWfp, true)]
-    [InlineData(false, false, new[] { "--cleanup-wfp" }, ServiceStartupMode.CleanupWfp, true)]
+    [InlineData(true, false, new string[0], ServiceStartupMode.RejectInteractive)]
+    [InlineData(true, false, new[] { "--enable-wfp" }, ServiceStartupMode.RejectInteractive)]
+    [InlineData(true, false, new[] { "--console" }, ServiceStartupMode.RejectInteractive)]
+    [InlineData(true, true, new string[0], ServiceStartupMode.RejectInteractive)]
+    [InlineData(true, true, new[] { "--console", "--pipe", "test-pipe" }, ServiceStartupMode.DebugConsole)]
+    [InlineData(false, false, new[] { "--enable-wfp" }, ServiceStartupMode.RunWindowsService)]
+    [InlineData(false, false, new string[0], ServiceStartupMode.RunWindowsService)]
+    [InlineData(true, false, new[] { "--cleanup-wfp" }, ServiceStartupMode.CleanupWfp)]
+    [InlineData(false, false, new[] { "--cleanup-wfp" }, ServiceStartupMode.CleanupWfp)]
     public void ServiceStartupModeResolver_ResolvesServiceOnlyDispatch(
         bool isUserInteractive,
         bool isDebugBuild,
         string[] args,
-        ServiceStartupMode expectedMode,
-        bool expectedDryRunWfp)
+        ServiceStartupMode expectedMode)
     {
-        ServiceStartupPlan plan = ServiceStartupModeResolver.Resolve(
+        ServiceStartupMode mode = ServiceStartupModeResolver.ResolveMode(
             args,
             isUserInteractive: isUserInteractive,
             isDebugBuild: isDebugBuild,
             allowWfpCleanup: true);
 
-        Assert.Equal(expectedMode, plan.Mode);
-        Assert.Equal(expectedDryRunWfp, plan.DryRunWfp);
+        Assert.Equal(expectedMode, mode);
     }
 
     [Fact]
-    public void ServiceStartupModeResolver_ExtractsAllServiceArguments_AndGatesCleanupWfp()
+    public void ServiceStartupModeResolver_ExtractsServiceArguments_AndGatesCleanupWfp()
     {
-        ServiceStartupPlan fwPlan = ServiceStartupModeResolver.Resolve(
-            new[] { "--enable-wfp", "--pipe", "p1", "--hosts-path", "h1", "--state-dir", "s1", "--logs-dir", "l1" },
-            isUserInteractive: false,
-            isDebugBuild: false,
-            allowWfpCleanup: true);
+        string[] fwArgs = new[] { "--enable-wfp", "--pipe", "p1", "--hosts-path", "h1", "--state-dir", "s1", "--logs-dir", "l1" };
+        Assert.Equal(ServiceStartupMode.RunWindowsService, ServiceStartupModeResolver.ResolveMode(fwArgs, isUserInteractive: false, isDebugBuild: false, allowWfpCleanup: true));
+        Assert.True(ServiceStartupModeResolver.HasFlag(fwArgs, "--enable-wfp"));
+        Assert.Equal("p1", ServiceStartupModeResolver.GetArgValue(fwArgs, "--pipe"));
+        Assert.Equal("h1", ServiceStartupModeResolver.GetArgValue(fwArgs, "--hosts-path"));
+        Assert.Equal("s1", ServiceStartupModeResolver.GetArgValue(fwArgs, "--state-dir"));
+        Assert.Equal("l1", ServiceStartupModeResolver.GetArgValue(fwArgs, "--logs-dir"));
 
-        Assert.Equal(ServiceStartupMode.RunWindowsService, fwPlan.Mode);
-        Assert.False(fwPlan.DryRunWfp);
-        Assert.Equal("p1", fwPlan.PipeName);
-        Assert.Equal("h1", fwPlan.HostsPath);
-        Assert.Equal("s1", fwPlan.StateDir);
-        Assert.Equal("l1", fwPlan.LogsDir);
-
-        ServiceStartupPlan netPlan = ServiceStartupModeResolver.Resolve(
-            new[] { "--cleanup-wfp", "--pipe", "np", "--firewall-pipe", "fp", "--data-dir", "dd" },
-            isUserInteractive: true,
-            isDebugBuild: false,
-            allowWfpCleanup: false);
-
-        Assert.Equal(ServiceStartupMode.RejectInteractive, netPlan.Mode);
-        Assert.Equal("np", netPlan.PipeName);
-        Assert.Equal("fp", netPlan.FirewallPipeName);
-        Assert.Equal("dd", netPlan.DataDir);
+        string[] netArgs = new[] { "--cleanup-wfp", "--pipe", "np", "--firewall-pipe", "fp", "--data-dir", "dd" };
+        Assert.Equal(ServiceStartupMode.RejectInteractive, ServiceStartupModeResolver.ResolveMode(netArgs, isUserInteractive: true, isDebugBuild: false, allowWfpCleanup: false));
+        Assert.Equal("np", ServiceStartupModeResolver.GetArgValue(netArgs, "--pipe"));
+        Assert.Equal("fp", ServiceStartupModeResolver.GetArgValue(netArgs, "--firewall-pipe"));
+        Assert.Equal("dd", ServiceStartupModeResolver.GetArgValue(netArgs, "--data-dir"));
     }
 
     [Theory]
@@ -89,13 +79,32 @@ public sealed class Ticket14gServiceOnlyLaunchTests
     [InlineData("--console")]
     public void NetworkServiceReleaseExe_IsWinExe_AndExitsWithoutHostingPipeWhenLaunchedDirectly(string arguments)
     {
-        DirectoryInfo root = TestFirewallServiceLocator.LocateSolutionRoot();
-        string netReleaseExe = Path.Combine(root.FullName, "src", "ProxyControl.Network.Service", "bin", "Release", "net10.0-windows", "ProxyControl.Network.Service.exe");
-        Assert.True(File.Exists(netReleaseExe), $"Missing Release binary: {netReleaseExe}");
+        string netReleaseExe = TestFirewallServiceLocator.LocateNetworkServiceReleaseExe();
         AssertWinExeAndExitsNonZero(netReleaseExe, arguments);
     }
 
-    private static void AssertWinExeAndExitsNonZero(string exePath, string arguments)
+    [Fact]
+    public void FirewallServiceReleaseExe_CleanupWfp_WhenNotElevated_ExitsNonZeroWithClearMessage()
+    {
+        if (IsCurrentProcessAdministrator())
+        {
+            // Avoid mutating live host WFP objects when tests run elevated.
+            return;
+        }
+
+        string fwReleaseExe = TestFirewallServiceLocator.LocateReleaseExe();
+        var (_, stderr) = AssertWinExeAndExitsNonZero(fwReleaseExe, "--cleanup-wfp");
+        Assert.Contains("Administrator privileges are required", stderr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsCurrentProcessAdministrator()
+    {
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        var principal = new WindowsPrincipal(identity);
+        return principal.IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    private static (string Stdout, string Stderr) AssertWinExeAndExitsNonZero(string exePath, string arguments)
     {
         using (var fs = File.OpenRead(exePath))
         using (var pe = new PEReader(fs))
@@ -121,12 +130,20 @@ public sealed class Ticket14gServiceOnlyLaunchTests
             bool exited = proc!.WaitForExit(5000);
             Assert.True(exited, $"'{Path.GetFileName(exePath)}' did not exit immediately on direct launch (args='{arguments}').");
             Assert.NotEqual(0, proc.ExitCode);
+            return (proc.StandardOutput.ReadToEnd(), proc.StandardError.ReadToEnd());
         }
         finally
         {
             if (!proc!.HasExited)
             {
-                try { proc.Kill(entireProcessTree: true); } catch { }
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+                {
+                    Debug.WriteLine($"Process cleanup warning for '{exePath}': {ex.Message}");
+                }
             }
         }
     }

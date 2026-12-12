@@ -12,7 +12,6 @@ namespace ProxyControl.Tests;
 
 public sealed class HostsHardLockTests
 {
-    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
 
     private static async Task<Process> StartServiceAsync(string exe, string pipe, string hostsPath, string statePath)
     {
@@ -95,7 +94,7 @@ public sealed class HostsHardLockTests
     [Fact]
     public async Task ActiveProtection_HoldsFileShareReadLock_BlockingExternalWriteDeleteRename_WhileAllowingRead()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-lock-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string fakeHosts = Path.Combine(tempDir, "hosts");
@@ -154,7 +153,7 @@ public sealed class HostsHardLockTests
     [Fact]
     public async Task StartupAfterOfflineTamper_AndOfflineDeletion_RestoresBaselineViaSha256BeforeLocking()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-offline-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string fakeHosts = Path.Combine(tempDir, "hosts");
@@ -228,7 +227,7 @@ public sealed class HostsHardLockTests
     [Fact]
     public async Task TemporaryUnlock_AllowsLegitimateEdit_AndReapproveOrRelockRestoresLock()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-unlock-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string fakeHosts = Path.Combine(tempDir, "hosts");
@@ -298,7 +297,7 @@ public sealed class HostsHardLockTests
     [Fact]
     public async Task RestoreBaseline_SucceedsEvenWhenTargetIsReadOnlyOrExternallyReadShared()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-race-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string fakeHosts = Path.Combine(tempDir, "hosts");
@@ -371,7 +370,7 @@ public sealed class HostsHardLockTests
     [Fact]
     public async Task MainViewModel_StartupLoadsAndLocksHosts_AndSupportsTemporaryUnlockReapproveAndToasts()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-vm-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string fakeHosts = Path.Combine(tempDir, "hosts");
@@ -450,7 +449,7 @@ public sealed class HostsHardLockTests
     [Fact]
     public async Task MainViewModel_RefreshHostsStatus_SurfacesConflictHistoryAndDriftToast()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-vm-conflict-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string fakeHosts = Path.Combine(tempDir, "hosts");

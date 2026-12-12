@@ -44,4 +44,16 @@ internal static class TestFirewallServiceLocator
 
         throw new FileNotFoundException($"Release ProxyControl.Firewall.Service.exe not found at '{release}'.");
     }
+
+    public static string LocateNetworkServiceReleaseExe()
+    {
+        DirectoryInfo root = LocateSolutionRoot();
+        string release = Path.Combine(root.FullName, "src", "ProxyControl.Network.Service", "bin", "Release", "net10.0-windows", "ProxyControl.Network.Service.exe");
+        if (File.Exists(release))
+        {
+            return release;
+        }
+
+        throw new FileNotFoundException($"Release ProxyControl.Network.Service.exe not found at '{release}'.");
+    }
 }

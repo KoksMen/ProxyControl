@@ -36,31 +36,38 @@ internal static class Program
         const bool isDebugBuild = false;
 #endif
 
-        ServiceStartupPlan plan = ServiceStartupModeResolver.Resolve(
+        ServiceStartupMode mode = ServiceStartupModeResolver.ResolveMode(
             args,
             isUserInteractive: Environment.UserInteractive,
             isDebugBuild: isDebugBuild,
             allowWfpCleanup: true);
 
-        switch (plan.Mode)
+        if (mode == ServiceStartupMode.CleanupWfp)
         {
-            case ServiceStartupMode.CleanupWfp:
-                return RunWfpCleanup();
+            return RunWfpCleanup();
+        }
+
+        if (mode == ServiceStartupMode.RejectInteractive)
+        {
+            Console.Error.WriteLine(ServiceStartupModeResolver.FormatInteractiveRejectionMessage(FirewallServiceHost.ComponentName));
+            return 1;
+        }
+
+        string? pipeName = ServiceStartupModeResolver.GetArgValue(args, "--pipe");
+        string? hostsPath = ServiceStartupModeResolver.GetArgValue(args, "--hosts-path");
+        string? stateDir = ServiceStartupModeResolver.GetArgValue(args, "--state-dir");
+        string? logsDir = ServiceStartupModeResolver.GetArgValue(args, "--logs-dir");
+        bool dryRunWfp = !ServiceStartupModeResolver.HasFlag(args, "--enable-wfp");
 
 #if DEBUG
-            case ServiceStartupMode.DebugConsole:
-                return RunDebugConsole(plan);
+        if (mode == ServiceStartupMode.DebugConsole)
+        {
+            return RunDebugConsole(pipeName, hostsPath, stateDir, dryRunWfp, logsDir);
+        }
 #endif
 
-            case ServiceStartupMode.RunWindowsService:
-                ServiceBase.Run(new FirewallWindowsService(plan.PipeName, plan.HostsPath, plan.StateDir, plan.DryRunWfp, plan.LogsDir));
-                return 0;
-
-            case ServiceStartupMode.RejectInteractive:
-            default:
-                Console.Error.WriteLine($"[{FirewallServiceHost.ComponentName}] Must be started by the Windows Service Control Manager (SCM).");
-                return 1;
-        }
+        ServiceBase.Run(new FirewallWindowsService(pipeName, hostsPath, stateDir, dryRunWfp, logsDir));
+        return 0;
     }
 
     private static int RunWfpCleanup()
@@ -95,9 +102,9 @@ internal static class Program
     }
 
 #if DEBUG
-    private static int RunDebugConsole(ServiceStartupPlan plan)
+    private static int RunDebugConsole(string? pipeName, string? hostsPath, string? stateDir, bool dryRunWfp, string? logsDir)
     {
-        using (var host = new FirewallServiceHost(plan.PipeName, plan.HostsPath, plan.StateDir, plan.DryRunWfp, logsDirectory: plan.LogsDir))
+        using (var host = new FirewallServiceHost(pipeName, hostsPath, stateDir, dryRunWfp, logsDirectory: logsDir))
         using (var stopEvent = new ManualResetEventSlim(false))
         {
             Console.CancelKeyPress += (_, e) =>
@@ -107,9 +114,9 @@ internal static class Program
             };
 
             host.Start();
-            Console.WriteLine($"[{FirewallServiceHost.ComponentName}] Running in DEBUG console mode (net48, dryRunWfp={plan.DryRunWfp}). Press Ctrl+C to exit.");
+            Console.WriteLine($"[{FirewallServiceHost.ComponentName}] Running in DEBUG console mode (net48, dryRunWfp={dryRunWfp}). Press Ctrl+C to exit.");
             stopEvent.Wait();
-            host.StopAsync(cleanupWfpObjects: !plan.DryRunWfp).GetAwaiter().GetResult();
+            host.StopAsync(cleanupWfpObjects: !dryRunWfp).GetAwaiter().GetResult();
         }
 
         return 0;

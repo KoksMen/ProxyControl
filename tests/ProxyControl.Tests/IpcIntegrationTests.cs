@@ -14,7 +14,7 @@ public sealed class IpcIntegrationTests
         string netPipe = $"ProxyControlNext.Test.Net.{Guid.NewGuid():N}";
         string fwPipe = $"ProxyControlNext.Test.Fw.{Guid.NewGuid():N}";
 
-        string fwExe = LocateFirewallServiceExe();
+        string fwExe = TestFirewallServiceLocator.LocateDebugExe();
         using var fwProcess = Process.Start(new ProcessStartInfo
         {
             FileName = fwExe,
@@ -148,5 +148,4 @@ public sealed class IpcIntegrationTests
         }
     }
 
-    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
 }

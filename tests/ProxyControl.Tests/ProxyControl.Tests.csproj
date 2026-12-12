@@ -26,9 +26,15 @@
     <ProjectReference Include="..\..\ProxyControl\ProxyControl.csproj" />
   </ItemGroup>
 
-  <Target Name="BuildDebugFirewallServiceForTests" AfterTargets="Build">
-    <MSBuild Projects="..\..\src\ProxyControl.Firewall.Service\ProxyControl.Firewall.Service.csproj"
+  <Target Name="BuildServiceBinariesForTests" AfterTargets="Build">
+    <MSBuild Condition="'$(Configuration)' != 'Debug'"
+             Projects="..\..\src\ProxyControl.Firewall.Service\ProxyControl.Firewall.Service.csproj"
              Properties="Configuration=Debug"
+             RemoveProperties="TargetFramework;RuntimeIdentifier"
+             Targets="Build" />
+    <MSBuild Condition="'$(Configuration)' != 'Release'"
+             Projects="..\..\src\ProxyControl.Firewall.Service\ProxyControl.Firewall.Service.csproj;..\..\src\ProxyControl.Network.Service\ProxyControl.Network.Service.csproj"
+             Properties="Configuration=Release"
              RemoveProperties="TargetFramework;RuntimeIdentifier"
              Targets="Build" />
   </Target>

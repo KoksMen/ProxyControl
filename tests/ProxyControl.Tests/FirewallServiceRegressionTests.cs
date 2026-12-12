@@ -373,7 +373,7 @@ public sealed class FirewallServiceRegressionTests
     [Fact]
     public async Task LiveFirewallServiceIpc_RoundTripsTypedEnums_AndCompilesPlanWithoutHostMutation()
     {
-        string fwExe = LocateFirewallServiceExe();
+        string fwExe = TestFirewallServiceLocator.LocateDebugExe();
         string pipeName = $"ProxyControlNext.Test.T02.{Guid.NewGuid():N}";
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-t02-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -475,7 +475,7 @@ public sealed class FirewallServiceRegressionTests
     [Fact]
     public async Task HostsProtectionEngine_PersistsPolicyAcrossRestarts_AndEnforcesOnStartup()
     {
-        string fwExe = LocateFirewallServiceExe();
+        string fwExe = TestFirewallServiceLocator.LocateDebugExe();
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-hosts-persist-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         string fakeHosts = Path.Combine(tempDir, "hosts");
@@ -559,7 +559,7 @@ public sealed class FirewallServiceRegressionTests
     [Fact]
     public void Scripts_FollowTwoProcessModel_AndCleanupCoversWfpServiceTunDnsHosts()
     {
-        DirectoryInfo dir = LocateSolutionRoot();
+        DirectoryInfo dir = TestFirewallServiceLocator.LocateSolutionRoot();
 
         string wfpIds = File.ReadAllText(Path.Combine(dir.FullName, "src", "ProxyControl.Firewall.Service", "WfpNextIds.cs"));
         Assert.Contains("ServiceName = \"ProxyControl.Firewall.Service\"", wfpIds);
@@ -583,7 +583,4 @@ public sealed class FirewallServiceRegressionTests
         Assert.True(cleanupScript.IndexOf("Stop-Service", StringComparison.Ordinal) < cleanupScript.IndexOf("& $fwExe --cleanup-wfp", StringComparison.Ordinal));
     }
 
-    private static DirectoryInfo LocateSolutionRoot() => TestFirewallServiceLocator.LocateSolutionRoot();
-
-    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
 }

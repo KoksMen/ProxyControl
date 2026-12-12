@@ -23,14 +23,10 @@ namespace ProxyControl.Tests;
 
 public sealed class Ticket13aRegressionTests
 {
-    private static DirectoryInfo LocateRepoRoot() => TestFirewallServiceLocator.LocateSolutionRoot();
-
-    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
-
     [Fact]
     public async Task FirewallServiceExe_IsNativeX64_AndHealthReportsX64Architecture()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
 
         using (var fs = File.OpenRead(exe))
         using (var pe = new PEReader(fs))
@@ -85,7 +81,7 @@ public sealed class Ticket13aRegressionTests
     [Fact]
     public void HostsBaselinePaths_CleanupScript_And_LifecycleOps_PrioritizeCommonApplicationData()
     {
-        DirectoryInfo root = LocateRepoRoot();
+        DirectoryInfo root = TestFirewallServiceLocator.LocateSolutionRoot();
 
         string cleanupScript = File.ReadAllText(Path.Combine(root.FullName, "scripts", "Cleanup-All.ps1"));
         int programDataIdx = cleanupScript.IndexOf("$env:ProgramData 'ProxyControlNext\\hosts\\hosts.baseline.bak'", StringComparison.OrdinalIgnoreCase);
@@ -110,7 +106,7 @@ public sealed class Ticket13aRegressionTests
     [Fact]
     public void WfpNativeStructs_ToByteArray_DoesNotReverseIpv6Bytes_And_PreservesIpv4Endianness()
     {
-        DirectoryInfo root = LocateRepoRoot();
+        DirectoryInfo root = TestFirewallServiceLocator.LocateSolutionRoot();
         string wfpDllDebug = Path.Combine(root.FullName, "src", "ProxyControl.Firewall.Wfp", "bin", "Debug", "ProxyControl.Firewall.Wfp.dll");
         string wfpDllRelease = Path.Combine(root.FullName, "src", "ProxyControl.Firewall.Wfp", "bin", "Release", "ProxyControl.Firewall.Wfp.dll");
         string wfpDll = File.Exists(wfpDllDebug) ? wfpDllDebug : wfpDllRelease;
@@ -150,7 +146,7 @@ public sealed class Ticket13aRegressionTests
     [Fact]
     public void WfpBlockedEvent_PreservesFullPath_BracketedIpv6_And_SupportsExitedProcessOneClickRule()
     {
-        DirectoryInfo root = LocateRepoRoot();
+        DirectoryInfo root = TestFirewallServiceLocator.LocateSolutionRoot();
         string enforcerCs = File.ReadAllText(Path.Combine(root.FullName, "src", "ProxyControl.Firewall.Service", "RealWfpEnforcer.cs"));
         Assert.DoesNotContain("AppId = System.IO.Path.GetFileName(appPath)", enforcerCs);
         Assert.DoesNotContain("System.IO.Path.GetFileName(data.appId)", enforcerCs);
@@ -451,7 +447,7 @@ public sealed class Ticket13aRegressionTests
     [Fact]
     public void RegisterServicesScript_SetsLocalSystemAndEscapesQuotedBinPath()
     {
-        DirectoryInfo root = LocateRepoRoot();
+        DirectoryInfo root = TestFirewallServiceLocator.LocateSolutionRoot();
         string script = File.ReadAllText(Path.Combine(root.FullName, "scripts", "Register-Services.ps1"));
 
         Assert.Contains("obj=", script);
@@ -463,7 +459,7 @@ public sealed class Ticket13aRegressionTests
     [Fact]
     public async Task HostsProtectionEngine_RetriesLockAfterExternalFileShareNoneConflictClears()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
         string pipe = $"ProxyControlNext.Test.13a.LockRetry.{Guid.NewGuid():N}";
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-13a-lockretry-{Guid.NewGuid():N}");
         string stateDir = Path.Combine(tempDir, "state");

@@ -363,7 +363,7 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
     [Fact]
     public async Task FirewallServiceExe_PersistsWfpBlocks_ApplyPlan_BlockOverlay_And_HostsEvents_AcrossRestarts_WithSanitizationAnd30DayRetention()
     {
-        string exe = LocateFirewallServiceExe();
+        string exe = TestFirewallServiceLocator.LocateDebugExe();
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-14d-svc-{Guid.NewGuid():N}");
         string logsDir = Path.Combine(tempDir, "service-logs");
         string stateDir = Path.Combine(tempDir, "state");
@@ -705,8 +705,6 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
         public Task ApplyRuleAsync(FirewallMonitorRuleRequest request, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
     }
-
-    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
 
     private static async Task<Process> StartFirewallServiceForTestAsync(string exe, string pipe, string hostsPath, string stateDir, string logsDir)
     {

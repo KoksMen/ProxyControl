@@ -33,34 +33,37 @@ internal static class Program
         const bool isDebugBuild = false;
 #endif
 
-        ServiceStartupPlan plan = ServiceStartupModeResolver.Resolve(
+        ServiceStartupMode mode = ServiceStartupModeResolver.ResolveMode(
             args,
             isUserInteractive: Environment.UserInteractive,
             isDebugBuild: isDebugBuild,
             allowWfpCleanup: false);
 
-        switch (plan.Mode)
+        if (mode == ServiceStartupMode.RejectInteractive)
         {
+            Console.Error.WriteLine(ServiceStartupModeResolver.FormatInteractiveRejectionMessage(NetworkServiceHost.ComponentName));
+            return 1;
+        }
+
+        string? networkPipe = ServiceStartupModeResolver.GetArgValue(args, "--pipe");
+        string? firewallPipe = ServiceStartupModeResolver.GetArgValue(args, "--firewall-pipe");
+        string? dataDir = ServiceStartupModeResolver.GetArgValue(args, "--data-dir");
+
 #if DEBUG
-            case ServiceStartupMode.DebugConsole:
-                return await RunDebugConsoleAsync(plan).ConfigureAwait(false);
+        if (mode == ServiceStartupMode.DebugConsole)
+        {
+            return await RunDebugConsoleAsync(networkPipe, firewallPipe, dataDir).ConfigureAwait(false);
+        }
 #endif
 
-            case ServiceStartupMode.RunWindowsService:
-                ServiceBase.Run(new NetworkWindowsService(plan.PipeName, plan.FirewallPipeName, plan.DataDir));
-                return 0;
-
-            case ServiceStartupMode.RejectInteractive:
-            default:
-                Console.Error.WriteLine($"[{NetworkServiceHost.ComponentName}] Must be started by the Windows Service Control Manager (SCM).");
-                return 1;
-        }
+        ServiceBase.Run(new NetworkWindowsService(networkPipe, firewallPipe, dataDir));
+        return 0;
     }
 
 #if DEBUG
-    private static async Task<int> RunDebugConsoleAsync(ServiceStartupPlan plan)
+    private static async Task<int> RunDebugConsoleAsync(string? networkPipe, string? firewallPipe, string? dataDir)
     {
-        using var host = new NetworkServiceHost(plan.PipeName, plan.FirewallPipeName, plan.DataDir);
+        using var host = new NetworkServiceHost(networkPipe, firewallPipe, dataDir);
         using var stopEvent = new ManualResetEventSlim(false);
         Console.CancelKeyPress += (_, e) =>
         {
