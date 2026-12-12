@@ -1054,61 +1054,55 @@ namespace ProxyControl.ViewModels
 
         internal Task<ExitWfpPromptResult> ShowWfpExitPromptOverlayAsync(CancellationToken cancellationToken = default)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            CancelPendingExitPrompts();
-
-            var tcs = new TaskCompletionSource<ExitWfpPromptResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _exitWfpPromptTcs = tcs;
             IsExitWfpCleanupWarningMode = false;
             ExitPromptErrorDetails = string.Empty;
             ExitPromptDontAskAgain = false;
-            IsExitPromptModalVisible = true;
-
-            if (cancellationToken.CanBeCanceled)
-            {
-                var reg = cancellationToken.Register(() =>
-                {
-                    if (tcs.TrySetResult(new ExitWfpPromptResult(ExitWfpChoice.CancelExit)))
-                    {
-                        RunOnUiThread(() =>
-                        {
-                            if (ReferenceEquals(_exitWfpPromptTcs, tcs))
-                            {
-                                _exitWfpPromptTcs = null;
-                                IsExitPromptModalVisible = false;
-                            }
-                        });
-                    }
-                });
-                _ = tcs.Task.ContinueWith(_ => reg.Dispose(), TaskScheduler.Default);
-            }
-
-            return tcs.Task;
+            return ShowExitOverlayCoreAsync(
+                tcs => _exitWfpPromptTcs = tcs,
+                () => _exitWfpPromptTcs,
+                () => _exitWfpPromptTcs = null,
+                new ExitWfpPromptResult(ExitWfpChoice.CancelExit),
+                cancellationToken);
         }
 
         internal Task<bool> ShowWfpCleanupFailurePromptOverlayAsync(string sanitizedError, CancellationToken cancellationToken = default)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            CancelPendingExitPrompts();
-
-            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _exitCleanupFailurePromptTcs = tcs;
             IsExitWfpCleanupWarningMode = true;
             ExitPromptErrorDetails = SecretSanitizer.Sanitize(sanitizedError ?? string.Empty);
             ExitPromptDontAskAgain = false;
+            return ShowExitOverlayCoreAsync(
+                tcs => _exitCleanupFailurePromptTcs = tcs,
+                () => _exitCleanupFailurePromptTcs,
+                () => _exitCleanupFailurePromptTcs = null,
+                false,
+                cancellationToken);
+        }
+
+        private Task<T> ShowExitOverlayCoreAsync<T>(
+            Action<TaskCompletionSource<T>> setTcs,
+            Func<TaskCompletionSource<T>?> getTcs,
+            Action clearTcs,
+            T cancelResult,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CancelPendingExitPrompts();
+
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            setTcs(tcs);
             IsExitPromptModalVisible = true;
 
             if (cancellationToken.CanBeCanceled)
             {
                 var reg = cancellationToken.Register(() =>
                 {
-                    if (tcs.TrySetResult(false))
+                    if (tcs.TrySetResult(cancelResult))
                     {
                         RunOnUiThread(() =>
                         {
-                            if (ReferenceEquals(_exitCleanupFailurePromptTcs, tcs))
+                            if (ReferenceEquals(getTcs(), tcs))
                             {
-                                _exitCleanupFailurePromptTcs = null;
+                                clearTcs();
                                 IsExitPromptModalVisible = false;
                             }
                         });
@@ -6007,15 +6001,15 @@ namespace ProxyControl.ViewModels
                     }
                 }
 
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 bool needsCoreStopOnly = keepWfp;
                 if (!keepWfp)
                 {
+                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                     var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                     {
                         KeepWfpPolicy = false,
                         FullCleanup = false
-                    }, cancellationToken: cts.Token).ConfigureAwait(true);
+                    }, cancellationToken: cleanupCts.Token).ConfigureAwait(true);
 
                     if (!string.IsNullOrWhiteSpace(stopState?.LastError))
                     {
@@ -6039,11 +6033,12 @@ namespace ProxyControl.ViewModels
 
                 if (needsCoreStopOnly)
                 {
+                    using var coreStopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                     await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                     {
                         KeepWfpPolicy = true,
                         FullCleanup = false
-                    }, cancellationToken: cts.Token).ConfigureAwait(true);
+                    }, cancellationToken: coreStopCts.Token).ConfigureAwait(true);
                 }
             }
             catch (Exception ex)

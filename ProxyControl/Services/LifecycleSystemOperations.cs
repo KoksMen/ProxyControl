@@ -156,43 +156,41 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
         return false;
     }
 
-    public async Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default)
+    public Task<ExitWfpPromptResult> ShowWfpExitPromptAsync(CancellationToken cancellationToken = default) =>
+        ShowOverlayOnForegroundAsync(
+            _wfpExitPromptHandler,
+            vm => vm.ShowWfpExitPromptOverlayAsync(cancellationToken),
+            new ExitWfpPromptResult(ExitWfpChoice.CancelExit),
+            cancellationToken);
+
+    public Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default) =>
+        ShowOverlayOnForegroundAsync(
+            _wfpCleanupFailureHandler is { } handler ? ct => handler(sanitizedError, ct) : null,
+            vm => vm.ShowWfpCleanupFailurePromptOverlayAsync(sanitizedError, cancellationToken),
+            false,
+            cancellationToken);
+
+    private async Task<T> ShowOverlayOnForegroundAsync<T>(
+        Func<CancellationToken, Task<T>>? customHandler,
+        Func<ViewModels.MainViewModel, Task<T>> overlayInvoker,
+        T fallbackResult,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return await RunOnUiThreadAsync(async () =>
         {
             BringWindowToForeground(_windowHostProvider());
-            if (_wfpExitPromptHandler != null)
+            if (customHandler != null)
             {
-                return await _wfpExitPromptHandler(cancellationToken).ConfigureAwait(true);
+                return await customHandler(cancellationToken).ConfigureAwait(true);
             }
 
             if (Application.Current?.MainWindow?.DataContext is ViewModels.MainViewModel vm)
             {
-                return await vm.ShowWfpExitPromptOverlayAsync(cancellationToken).ConfigureAwait(true);
+                return await overlayInvoker(vm).ConfigureAwait(true);
             }
 
-            return new ExitWfpPromptResult(ExitWfpChoice.CancelExit);
-        }, cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<bool> ShowWfpCleanupFailurePromptAsync(string sanitizedError, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return await RunOnUiThreadAsync(async () =>
-        {
-            BringWindowToForeground(_windowHostProvider());
-            if (_wfpCleanupFailureHandler != null)
-            {
-                return await _wfpCleanupFailureHandler(sanitizedError, cancellationToken).ConfigureAwait(true);
-            }
-
-            if (Application.Current?.MainWindow?.DataContext is ViewModels.MainViewModel vm)
-            {
-                return await vm.ShowWfpCleanupFailurePromptOverlayAsync(sanitizedError, cancellationToken).ConfigureAwait(true);
-            }
-
-            return false;
+            return fallbackResult;
         }, cancellationToken).ConfigureAwait(false);
     }
 

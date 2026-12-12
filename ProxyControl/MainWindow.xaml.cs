@@ -434,6 +434,15 @@ namespace ProxyControl
 
             if (DataContext is not MainViewModel vm) return;
 
+            if (!vm.IsConfirmModalVisible
+                && vm.IsExitPromptModalVisible
+                && e.Key == Key.Enter
+                && Keyboard.Modifiers == ModifierKeys.None
+                && (Keyboard.FocusedElement is Button || Keyboard.FocusedElement is CheckBox))
+            {
+                return;
+            }
+
             if (TryHandleModalPreviewKey(vm, e.Key, Keyboard.Modifiers))
             {
                 e.Handled = true;

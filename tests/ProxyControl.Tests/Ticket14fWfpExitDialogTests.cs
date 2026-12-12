@@ -160,6 +160,7 @@ public sealed class Ticket14fWfpExitDialogTests
                 Assert.Equal(2, coord.StopCalls.Count);
                 Assert.False(coord.StopCalls[0].KeepWfpPolicy);
                 Assert.True(coord.StopCalls[1].KeepWfpPolicy);
+                Assert.False(coord.StopCancellationStates[1]);
                 Assert.Equal(1, lifecycle.RestoreProxyCalls);
                 Assert.Equal(1, lifecycle.ShutdownCalls);
             }
@@ -435,6 +436,7 @@ public sealed class Ticket14fWfpExitDialogTests
     {
         private string _draftJson;
         public List<ProtectionStopRequestDto> StopCalls { get; } = new();
+        public List<bool> StopCancellationStates { get; } = new();
         public string? StopLastErrorToReturn { get; set; }
         public Exception? StopExceptionToThrow { get; set; }
 
@@ -476,6 +478,7 @@ public sealed class Ticket14fWfpExitDialogTests
         public Task<PolicyStateEnvelopeDto> StopProtectionAsync(ProtectionStopRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
         {
             StopCalls.Add(request);
+            StopCancellationStates.Add(cancellationToken.IsCancellationRequested);
             if (StopExceptionToThrow != null) throw StopExceptionToThrow;
             var state = GetState();
             state.LastError = StopLastErrorToReturn;
