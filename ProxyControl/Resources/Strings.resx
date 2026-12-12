@@ -371,6 +371,15 @@ Exit anyway (Yes) or stay open (No/Cancel)?</value></data>
   <data name="Fw_ModeChangedFormat" xml:space="preserve"><value>Firewall mode: {0}</value></data>
   <data name="Fw_ModeAppliedFormat" xml:space="preserve"><value>Firewall mode applied: {0}</value></data>
   <data name="Fw_ModeApplyErrorFormat" xml:space="preserve"><value>Error applying mode {0}: {1}</value></data>
+  <data name="Fw_OpenLogsFolderButton" xml:space="preserve"><value>📂 Logs Folder</value></data>
+  <data name="Fw_OpenLogsFolderTooltip" xml:space="preserve"><value>Open the folder containing Firewall and application log files</value></data>
+  <data name="Fw_ExportHistoryButton" xml:space="preserve"><value>💾 Export History</value></data>
+  <data name="Fw_ExportHistoryTooltip" xml:space="preserve"><value>Export persisted Firewall block and audit history to a sanitized log file</value></data>
+  <data name="Fw_ExportHistoryDialogTitle" xml:space="preserve"><value>Export Firewall History</value></data>
+  <data name="Fw_LogsFolderOpenedFormat" xml:space="preserve"><value>Opened firewall logs folder.</value></data>
+  <data name="Fw_OpenLogsFolderErrorFormat" xml:space="preserve"><value>Failed to open logs folder: {0}</value></data>
+  <data name="Fw_HistoryExportedFormat" xml:space="preserve"><value>Firewall history exported: {0}</value></data>
+  <data name="Fw_ExportHistoryErrorFormat" xml:space="preserve"><value>Failed to export firewall history: {0}</value></data>
 
   <!-- UpdateToast & Subscription ViewModel -->
   <data name="Update_ToastAvailableTitle" xml:space="preserve"><value>Update Available</value></data>

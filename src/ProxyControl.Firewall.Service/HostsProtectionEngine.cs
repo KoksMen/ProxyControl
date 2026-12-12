@@ -27,6 +27,7 @@ public sealed class HostsProtectionEngine : IDisposable
     private readonly string _hostsFilePath;
     private readonly string _baselineBackupPath;
     private readonly string _policyFilePath;
+    private readonly Action<HostsChangeRecordDto>? _onHistoryRecorded;
     private readonly object _sync = new object();
     private readonly List<HostsChangeRecordDto> _history = new List<HostsChangeRecordDto>();
     private FileSystemWatcher? _watcher;
@@ -49,8 +50,12 @@ public sealed class HostsProtectionEngine : IDisposable
         public HostsProtectionPolicy Policy { get; set; } = HostsProtectionPolicy.NotifyOnly;
     }
 
-    public HostsProtectionEngine(string? hostsFilePath = null, string? stateDirectory = null)
+    public HostsProtectionEngine(
+        string? hostsFilePath = null,
+        string? stateDirectory = null,
+        Action<HostsChangeRecordDto>? onHistoryRecorded = null)
     {
+        _onHistoryRecorded = onHistoryRecorded;
         _hostsFilePath = string.IsNullOrWhiteSpace(hostsFilePath)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts")
             : hostsFilePath!;
@@ -785,16 +790,19 @@ public sealed class HostsProtectionEngine : IDisposable
 
     private void RecordHistory(string action, string details)
     {
-        _history.Add(new HostsChangeRecordDto
+        var entry = new HostsChangeRecordDto
         {
             TimestampUtc = DateTimeOffset.UtcNow,
             Action = action,
             Details = details
-        });
+        };
+        _history.Add(entry);
         if (_history.Count > 100)
         {
             _history.RemoveAt(0);
         }
+
+        _onHistoryRecorded?.Invoke(entry);
     }
 
     private string ComputeSha256SafeLocked(string path)

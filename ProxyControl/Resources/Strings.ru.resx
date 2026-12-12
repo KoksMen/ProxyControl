@@ -371,6 +371,15 @@
   <data name="Fw_ModeChangedFormat" xml:space="preserve"><value>Режим Firewall: {0}</value></data>
   <data name="Fw_ModeAppliedFormat" xml:space="preserve"><value>Режим Firewall применён: {0}</value></data>
   <data name="Fw_ModeApplyErrorFormat" xml:space="preserve"><value>Ошибка применения режима {0}: {1}</value></data>
+  <data name="Fw_OpenLogsFolderButton" xml:space="preserve"><value>📂 Папка логов</value></data>
+  <data name="Fw_OpenLogsFolderTooltip" xml:space="preserve"><value>Открыть папку с файлами логов FireWall и приложения</value></data>
+  <data name="Fw_ExportHistoryButton" xml:space="preserve"><value>💾 Экспорт истории</value></data>
+  <data name="Fw_ExportHistoryTooltip" xml:space="preserve"><value>Экспортировать сохранённую историю блокировок и аудита FireWall в файл</value></data>
+  <data name="Fw_ExportHistoryDialogTitle" xml:space="preserve"><value>Экспорт истории FireWall</value></data>
+  <data name="Fw_LogsFolderOpenedFormat" xml:space="preserve"><value>Папка логов FireWall открыта.</value></data>
+  <data name="Fw_OpenLogsFolderErrorFormat" xml:space="preserve"><value>Не удалось открыть папку логов: {0}</value></data>
+  <data name="Fw_HistoryExportedFormat" xml:space="preserve"><value>История FireWall экспортирована: {0}</value></data>
+  <data name="Fw_ExportHistoryErrorFormat" xml:space="preserve"><value>Не удалось экспортировать историю FireWall: {0}</value></data>
 
   <!-- UpdateToast & Subscription ViewModel -->
   <data name="Update_ToastAvailableTitle" xml:space="preserve"><value>Доступно обновление</value></data>

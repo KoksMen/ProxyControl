@@ -9,11 +9,11 @@ internal sealed class FirewallWindowsService : ServiceBase
 {
     private readonly FirewallServiceHost _host;
 
-    public FirewallWindowsService(string? pipeName, string? hostsPath, string? stateDir, bool dryRunWfp)
+    public FirewallWindowsService(string? pipeName, string? hostsPath, string? stateDir, bool dryRunWfp, string? logsDir = null)
     {
         ServiceName = WfpNextIds.ServiceName;
         CanStop = true;
-        _host = new FirewallServiceHost(pipeName, hostsPath, stateDir, dryRunWfp);
+        _host = new FirewallServiceHost(pipeName, hostsPath, stateDir, dryRunWfp, logsDirectory: logsDir);
     }
 
     protected override void OnStart(string[] args) => _host.Start();
@@ -50,12 +50,13 @@ internal static class Program
         string? pipeName = GetArgValue(args, "--pipe");
         string? hostsPath = GetArgValue(args, "--hosts-path");
         string? stateDir = GetArgValue(args, "--state-dir");
+        string? logsDir = GetArgValue(args, "--logs-dir");
         bool dryRunWfp = !args.Any(a => string.Equals(a, "--enable-wfp", StringComparison.OrdinalIgnoreCase));
         bool consoleMode = args.Any(a => string.Equals(a, "--console", StringComparison.OrdinalIgnoreCase)) || Environment.UserInteractive;
 
         if (consoleMode)
         {
-            using (var host = new FirewallServiceHost(pipeName, hostsPath, stateDir, dryRunWfp))
+            using (var host = new FirewallServiceHost(pipeName, hostsPath, stateDir, dryRunWfp, logsDirectory: logsDir))
             using (var stopEvent = new ManualResetEventSlim(false))
             {
                 Console.CancelKeyPress += (_, e) =>
@@ -73,7 +74,7 @@ internal static class Program
             return 0;
         }
 
-        ServiceBase.Run(new FirewallWindowsService(pipeName, hostsPath, stateDir, dryRunWfp));
+        ServiceBase.Run(new FirewallWindowsService(pipeName, hostsPath, stateDir, dryRunWfp, logsDir));
         return 0;
     }
 

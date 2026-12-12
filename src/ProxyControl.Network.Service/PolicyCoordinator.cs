@@ -23,6 +23,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     private readonly PolicyStore _store;
     private readonly NamedPipeIpcClient _firewallClient;
     private readonly InMemoryDiagnosticSink _diagnostics;
+    private readonly DailyRotatingFileLogger? _firewallAuditLogger;
+    private readonly Action<BlockedConnectionEventDto>? _onBlockedEventRecorded;
     private readonly CoreProcessManager _coreManager;
     private readonly int _coreInternalMixedPort;
     private readonly string _coreInternalAuthPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
@@ -47,11 +49,15 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         PolicyStore store,
         NamedPipeIpcClient firewallClient,
         InMemoryDiagnosticSink diagnostics,
-        int coreInternalMixedPort = CoreInternalMixedPort)
+        int coreInternalMixedPort = CoreInternalMixedPort,
+        DailyRotatingFileLogger? firewallAuditLogger = null,
+        Action<BlockedConnectionEventDto>? onBlockedEventRecorded = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _firewallClient = firewallClient ?? throw new ArgumentNullException(nameof(firewallClient));
         _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
+        _firewallAuditLogger = firewallAuditLogger;
+        _onBlockedEventRecorded = onBlockedEventRecorded;
         _coreInternalMixedPort = NormalizePort(coreInternalMixedPort, CoreInternalMixedPort);
         _activeCoreSocksPort = _coreInternalMixedPort;
         _coreManager = new CoreProcessManager(_diagnostics);
@@ -139,11 +145,16 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         "PolicyCoordinator",
                         "startup-restore",
                         $"Auto-restored valid policy generation {_activePolicy.Generation} on startup (firewallSync={fwResp.Success}).");
+                    LogFirewallAudit(
+                        fwResp.Success ? "Info" : "Warning",
+                        "ApplyPlan",
+                        $"Startup-restore ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} rules={fwPlan.Rules.Count} overlays={fwPlan.BlockOverlayRules.Count} success={fwResp.Success}");
                 }
                 catch (Exception ex)
                 {
-                    _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
-                        SecretSanitizer.Sanitize($"Auto-restored policy gen {_activePolicy.Generation} locally; firewall sync skipped: {ex.Message}"));
+                    string safeMsg = SecretSanitizer.Sanitize($"Auto-restored policy gen {_activePolicy.Generation} locally; firewall sync skipped: {ex.Message}");
+                    _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore", safeMsg);
+                    LogFirewallAudit("Warning", "ApplyPlan", safeMsg);
                 }
 
                 // Restore managed core if active policy has enabled profiles and a bundled core binary is present
@@ -314,13 +325,15 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         requestTimeout: TimeSpan.FromSeconds(2),
                         cancellationToken: cancellationToken).ConfigureAwait(false);
 
-                    _diagnostics.Record(fwResp.Success ? "Info" : "Warning", "PolicyCoordinator", correlationId,
-                        $"BlockOverlay reconciled ({overlayDtos.Count} rules): success={fwResp.Success}");
+                    string overlayMsg = $"BlockOverlay reconciled ({overlayDtos.Count} rules): success={fwResp.Success}";
+                    _diagnostics.Record(fwResp.Success ? "Info" : "Warning", "PolicyCoordinator", correlationId, overlayMsg);
+                    LogFirewallAudit(fwResp.Success ? "Info" : "Warning", "ApplyBlockOverlay", $"{overlayMsg} corr={correlationId}");
                 }
                 catch (Exception ex)
                 {
-                    _diagnostics.Record("Warning", "PolicyCoordinator", correlationId,
-                        SecretSanitizer.Sanitize($"BlockOverlay applied locally; firewall sync skipped: {ex.Message}"));
+                    string safeMsg = SecretSanitizer.Sanitize($"BlockOverlay applied locally; firewall sync skipped: {ex.Message}");
+                    _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, safeMsg);
+                    LogFirewallAudit("Warning", "ApplyBlockOverlay", safeMsg);
                 }
 
                 PolicyChanged?.Invoke();
@@ -412,10 +425,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         string fwErr = SecretSanitizer.Sanitize($"ImmediateV350 firewall sync returned error: {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
                         _lastError = fwErr;
                         _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fwErr);
+                        LogFirewallAudit("Warning", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} failed: {fwErr}");
                     }
                     else
                     {
                         _lastError = null;
+                        LogFirewallAudit("Info", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} rules={fwPlan.Rules.Count} overlays={fwPlan.BlockOverlayRules.Count} success=True");
                     }
                 }
                 catch (Exception ex)
@@ -423,6 +438,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     string fwErr = SecretSanitizer.Sanitize($"ImmediateV350 applied locally; firewall sync failed: {ex.Message}");
                     _lastError = fwErr;
                     _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fwErr);
+                    LogFirewallAudit("Warning", "ApplyPlan", fwErr);
                 }
 
                 PolicyChanged?.Invoke();
@@ -554,6 +570,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 _lastError = err;
                 _status = PolicyGenerationStatus.RolledBack;
                 _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
+                LogFirewallAudit("Warning", "ApplyPlan", $"ApplyPlan gen={targetGen} mode={candidate.ProtectionMode} failed: {err}");
 
                 _store.WriteJournal(new RecoveryJournalEntry(
                     DateTimeOffset.UtcNow, correlationId, "RolledBack", prevGen, targetGen, _activePolicy.BlockOverlays.Count, err));
@@ -561,8 +578,9 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 return (false, fwOffline ? fwResp.ErrorCode : IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
             }
 
-            _diagnostics.Record("Info", "PolicyCoordinator", correlationId,
-                $"Applying gen={targetGen} ProtectionMode={candidate.ProtectionMode} ListMode={candidate.ListMode} Transport={candidate.GlobalTransportMode} Core={activeCore} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}");
+            string applyMsg = $"Applying gen={targetGen} ProtectionMode={candidate.ProtectionMode} ListMode={candidate.ListMode} Transport={candidate.GlobalTransportMode} Core={activeCore} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} Overlays={fwPlan.BlockOverlayRules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}";
+            _diagnostics.Record("Info", "PolicyCoordinator", correlationId, applyMsg);
+            LogFirewallAudit("Info", "ApplyPlan", applyMsg);
 
             if (!string.IsNullOrWhiteSpace(fwResp.PayloadJson))
             {
@@ -704,6 +722,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 _lastError = err;
                 _status = PolicyGenerationStatus.RolledBack;
                 _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
+                LogFirewallAudit("Warning", "ApplyPlan", $"ApplyPlan (firewall-only) gen={targetGen} mode={candidate.ProtectionMode} failed: {err}");
 
                 _store.WriteJournal(new RecoveryJournalEntry(
                     DateTimeOffset.UtcNow, correlationId, "RolledBack", prevGen, targetGen, _activePolicy.BlockOverlays.Count, err));
@@ -711,8 +730,9 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 return (false, resultCode, err, GetStateEnvelope());
             }
 
-            _diagnostics.Record("Info", "PolicyCoordinator", correlationId,
-                $"Applying firewall-only gen={targetGen} ProtectionMode={candidate.ProtectionMode} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}");
+            string fwOnlyMsg = $"Applying firewall-only gen={targetGen} ProtectionMode={candidate.ProtectionMode} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} Overlays={fwPlan.BlockOverlayRules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}";
+            _diagnostics.Record("Info", "PolicyCoordinator", correlationId, fwOnlyMsg);
+            LogFirewallAudit("Info", "ApplyPlan", fwOnlyMsg);
 
             if (!string.IsNullOrWhiteSpace(fwResp.PayloadJson))
             {
@@ -943,6 +963,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             {
                 _coreManager.Stop();
             }
+
+            LogFirewallAudit(
+                cleanupSucceeded ? "Info" : "Warning",
+                "StopProtection",
+                $"StopProtection keepWfpPolicy={keepWfpPolicy} fullCleanup={fullCleanup} cleanupSucceeded={cleanupSucceeded}");
 
             if (fullCleanup)
             {
@@ -2160,8 +2185,21 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             ?? (IReadOnlyList<BlockedConnectionEventDto>)Array.Empty<BlockedConnectionEventDto>();
     }
 
+    private void LogFirewallAudit(string level, string category, string message)
+    {
+        try
+        {
+            _firewallAuditLogger?.Log(level, category, message);
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Record("Warning", "PolicyCoordinator", "fw-audit", SecretSanitizer.Sanitize(ex.Message));
+        }
+    }
+
     async Task INetworkCoordinator.RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken)
     {
+        _onBlockedEventRecorded?.Invoke(blockedEvent);
         string corrId = EnsureCorrelationId(null);
         try
         {

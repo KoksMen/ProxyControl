@@ -171,11 +171,11 @@ namespace ProxyControl.Services
             public string? InitialProxyId { get; set; }
         }
 
-        public TcpProxyService(TrafficMonitorService trafficMonitor)
+        public TcpProxyService(TrafficMonitorService trafficMonitor, AppLoggerService? logger = null)
         {
             _trafficMonitor = trafficMonitor;
             _processMonitor = new ProcessMonitorService();
-            _logger = AppLoggerService.Instance;
+            _logger = logger ?? AppLoggerService.Instance;
             _geoHttpClient = new HttpClient(CreateGeoHttpClientHandler());
             _geoHttpClient.DefaultRequestHeaders.Add("User-Agent", "ProxyControl/1.0");
             _geoHttpClient.Timeout = TimeSpan.FromSeconds(5);
@@ -1481,6 +1481,10 @@ namespace ProxyControl.Services
                 // For allowed Direct connections, still protect against WebRTC STUN/TURN IP leaks (unless LAN-only Direct).
                 if (!sim.IsLanOnly && TryResolveWebRtcAction(host) is { } directWebRtcDecision)
                 {
+                    if (directWebRtcDecision.Action == RuleAction.Block)
+                    {
+                        RecordTcpProxyFirewallBlock(app, host, port, protocol, sim.EffectiveTransport, directWebRtcDecision.ReasonCode, directWebRtcDecision.Explanation);
+                    }
                     return (directWebRtcDecision.Action, directWebRtcDecision.Proxy, directWebRtcDecision.BlockDir, directWebRtcDecision.ReasonCode, directWebRtcDecision.Explanation, null);
                 }
 
@@ -1490,6 +1494,10 @@ namespace ProxyControl.Services
             // WebRTC Protection (legacy mode without coordinator): Spoof/Block STUN/TURN servers to prevent IP leaks
             if (TryResolveWebRtcAction(host) is { } legacyWebRtcDecision)
             {
+                if (legacyWebRtcDecision.Action == RuleAction.Block)
+                {
+                    RecordTcpProxyFirewallBlock(app, host, port, protocol, "Proxy", legacyWebRtcDecision.ReasonCode, legacyWebRtcDecision.Explanation);
+                }
                 return (legacyWebRtcDecision.Action, legacyWebRtcDecision.Proxy, legacyWebRtcDecision.BlockDir, legacyWebRtcDecision.ReasonCode, legacyWebRtcDecision.Explanation, null);
             }
 
@@ -1505,10 +1513,15 @@ namespace ProxyControl.Services
                 if (_fastBlackIndex.Match(app, host, DateTime.Now, out var matchedRule))
                 {
                     var d = GetRuleDecision(matchedRule!, mainProxy);
+                    if (d.Item1 == RuleAction.Block)
+                    {
+                        RecordTcpProxyFirewallBlock(app, host, port, protocol, "Proxy", "RuleBlock", $"Blocked by BlackList rule '{matchedRule!.Id}'.");
+                    }
                     return (d.Item1, d.Item2, d.Item3, null, null, null);
                 }
 
                 if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both, null, null, null);
+                RecordTcpProxyFirewallBlock(app, host, port, protocol, "Proxy", "MissingOrDisabledProxyProfile", "BlackList mode has no enabled proxy; Direct fallback is forbidden (fail-closed).");
                 return (RuleAction.Block, null, BlockDirection.Both, "MissingOrDisabledProxyProfile", "BlackList mode has no enabled proxy; Direct fallback is forbidden (fail-closed).", null);
             }
             else
@@ -1521,11 +1534,43 @@ namespace ProxyControl.Services
                 if (_fastWhiteIndex.Match(app, host, DateTime.Now, out var matchedRule))
                 {
                     var d = GetRuleDecision(matchedRule!, mainProxy);
+                    if (d.Item1 == RuleAction.Block)
+                    {
+                        RecordTcpProxyFirewallBlock(app, host, port, protocol, "Proxy", "RuleBlock", $"Blocked by WhiteList rule '{matchedRule!.Id}'.");
+                    }
                     return (d.Item1, d.Item2, d.Item3, null, null, null);
                 }
 
                 return (RuleAction.Direct, null, BlockDirection.Both, null, null, null);
             }
+        }
+
+        private void RecordTcpProxyFirewallBlock(
+            string app,
+            string host,
+            int port,
+            string protocol,
+            string transport,
+            string? reasonCode,
+            string? explanation)
+        {
+            if (_coordinator != null && _coordinator.ActiveProtectionMode == FirewallMode.Disabled)
+            {
+                return;
+            }
+
+            _logger.RecordFirewallBlockedEvent(new BlockedConnectionEventDto
+            {
+                TimestampUtc = DateTimeOffset.UtcNow,
+                AppId = string.IsNullOrWhiteSpace(app) ? "Unknown" : app,
+                Destination = host,
+                Port = port,
+                Protocol = protocol,
+                Transport = string.IsNullOrWhiteSpace(transport) ? "Proxy" : transport,
+                Direction = "Outbound",
+                ReasonCode = reasonCode ?? "Blocked",
+                Explanation = explanation ?? string.Empty
+            });
         }
 
         private async Task<IPAddress[]> ResolveHostAddressesForLanOnlyAsync(string host, CancellationToken token)

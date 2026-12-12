@@ -44,6 +44,7 @@ namespace ProxyControl.ViewModels
         private readonly SettingsService _settingsService;
         private readonly ILifecycleSystemOperations _lifecycleOps;
         private readonly IProcessCatalogService _processCatalog;
+        private readonly AppLoggerService _appLogger;
         private readonly GithubUpdateService _updateService;
         private readonly TrafficMonitorService _trafficMonitorService;
         private readonly SiteIconCacheService _siteIconCacheService;
@@ -2553,12 +2554,14 @@ namespace ProxyControl.ViewModels
             SettingsService? settingsService,
             ILifecycleSystemOperations? lifecycleOps,
             bool skipStartupSideEffects,
-            IProcessCatalogService? processCatalog = null)
+            IProcessCatalogService? processCatalog = null,
+            AppLoggerService? appLogger = null)
         {
             _skipStartupSideEffects = skipStartupSideEffects;
             _networkCoordinator = coordinator ?? NetworkCoordinatorFactory.CreateInProcess();
             _lifecycleOps = lifecycleOps ?? new DefaultLifecycleSystemOperations();
             _processCatalog = processCatalog ?? new DefaultProcessCatalogService();
+            _appLogger = appLogger ?? AppLoggerService.Instance;
             SubscriptionsVm = new SubscriptionsViewModel(_networkCoordinator);
             SubscriptionsVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
             SubscriptionsVm.ProfilesRemovedAsync += ids => ReconcileRemovedOrUnpinnedProfilesInUiAsync(ids, resyncSubscriptions: true);
@@ -2609,7 +2612,9 @@ namespace ProxyControl.ViewModels
                 AllowFirewallEssentialsAsync,
                 () => LastMissingEssentialBinaries,
                 hideDuplicates => HideDuplicates = hideDuplicates,
-                SyncHiddenProcessesFromMonitor);
+                SyncHiddenProcessesFromMonitor,
+                OpenFirewallLogsFolderAsync,
+                ExportFirewallHistoryInteractiveAsync);
 
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
@@ -4998,6 +5003,20 @@ namespace ProxyControl.ViewModels
                     ? string.Empty
                     : SecretSanitizer.Sanitize(applyResult.ErrorMessage ?? applyResult.ErrorCode.ToString());
 
+                if (applyResult.Success)
+                {
+                    _appLogger.LogFirewallAudit(
+                        "FirewallMode",
+                        $"ProtectionMode applied: {targetMode} (firewallOnly={firewallOnly}, previous={rollbackMode?.ToString() ?? "n/a"})");
+                }
+                else
+                {
+                    _appLogger.LogFirewallAudit(
+                        "FirewallMode",
+                        $"ProtectionMode apply failed for {targetMode} (rolled back to {rollbackMode?.ToString() ?? "n/a"}): {safeErr}",
+                        LogLevel.Warning);
+                }
+
                 await RunOnUiThreadAsync(() =>
                 {
                     if (applyResult.State != null)
@@ -5041,7 +5060,7 @@ namespace ProxyControl.ViewModels
                     await RunOnUiThreadAsync(() => SetSelectedFirewallModeWithoutApply(rollbackMode.Value)).ConfigureAwait(false);
                 }
                 string sanitized = SecretSanitizer.Sanitize(ex.Message);
-                AppLoggerService.Instance.Warning("Firewall", $"Failed to apply firewall settings: {sanitized}");
+                _appLogger.LogFirewallAudit("FirewallMode", $"Failed to apply firewall settings ({targetMode}): {sanitized}", LogLevel.Warning);
                 if (notifyOnError)
                 {
                     await RunOnUiThreadAsync(() =>
@@ -5208,8 +5227,14 @@ namespace ProxyControl.ViewModels
                 string errorDetail = !string.IsNullOrWhiteSpace(applyResp.ErrorMessage)
                     ? applyResp.ErrorMessage!
                     : GetLocalizedString("Fw_ServiceOfflineError", "Firewall.Service is unavailable or administrator privileges are required. Start the service via UAC to apply WFP rules.");
-                throw new InvalidOperationException(SecretSanitizer.Sanitize(errorDetail));
+                string safeErrorDetail = SecretSanitizer.Sanitize(errorDetail);
+                _appLogger.LogFirewallAudit("AllowEssentials", $"AllowEssentials failed: {safeErrorDetail}", LogLevel.Warning);
+                throw new InvalidOperationException(safeErrorDetail);
             }
+
+            _appLogger.LogFirewallAudit(
+                "AllowEssentials",
+                $"AllowEssentials applied ({resolvedEssentials.Count} rules, mode={updated.ProtectionMode}).");
 
             RunOnUiThreadIfAvailable(() =>
             {
@@ -5522,6 +5547,7 @@ namespace ProxyControl.ViewModels
                     {
                         ApplyHostsStatus(status, emitStartupAlerts: false, emitNewHistoryToasts: false);
                         string message = successToastSelector(status);
+                        _appLogger.LogFirewallAudit("Hosts", $"Hosts action '{actionDescription}' succeeded: {message} (policy={status.Policy}, locked={status.IsLocked}, matchesBaseline={status.MatchesBaseline})");
                         RequestShowNotification?.Invoke(GetLocalizedString("Hosts_ToastTitle", "Hosts Protection"), message, 0);
                     }
                     else
@@ -5536,7 +5562,7 @@ namespace ProxyControl.ViewModels
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
-                AppLoggerService.Instance.Warning("Hosts", $"Failed to {actionDescription}: {sanitized}");
+                _appLogger.LogFirewallAudit("Hosts", $"Failed to {actionDescription}: {sanitized}", LogLevel.Warning);
                 await RunOnUiThreadAsync(() => ShowHostsErrorToast(sanitized)).ConfigureAwait(false);
             }
         }
@@ -5621,18 +5647,29 @@ namespace ProxyControl.ViewModels
                     string title = GetLocalizedString("Hosts_ToastTitle", "Hosts Protection");
                     if (status.ExternalConflictDetected)
                     {
+                        _appLogger.LogFirewallAudit("Hosts", "Startup status: External hosts conflict detected.", LogLevel.Warning);
                         RequestShowNotification?.Invoke(title, GetLocalizedString("Hosts_ToastConflict", "External hosts conflict detected!"), 0);
                     }
                     else if (newEntries.Any(e => string.Equals(e.Action, "Restored", StringComparison.OrdinalIgnoreCase)))
                     {
+                        _appLogger.LogFirewallAudit("Hosts", "Startup status: Unauthorized hosts change was automatically restored.", LogLevel.Warning);
                         RequestShowNotification?.Invoke(title, GetLocalizedString("Hosts_ToastAutoRestored", "Unauthorized hosts change was automatically restored."), 0);
                     }
                     else if (status.HasApprovedBaseline && !status.MatchesBaseline && !status.IsTemporarilyUnlocked)
                     {
+                        _appLogger.LogFirewallAudit("Hosts", "Startup status: External modification of hosts file detected.", LogLevel.Warning);
                         RequestShowNotification?.Invoke(title, GetLocalizedString("Hosts_ToastExternalDetected", "External modification of hosts file detected."), 0);
                     }
                 }
                 return;
+            }
+
+            foreach (var entry in newEntries)
+            {
+                LogLevel entryLevel = entry.Action is "Error" or "ConflictDetected" or "LockConflict" or "ReadConflict" or "SecurityBlocked" or "Detected" or "Restored"
+                    ? LogLevel.Warning
+                    : LogLevel.Info;
+                _appLogger.LogFirewallAudit("Hosts", $"{entry.Action}: {entry.Details}", entryLevel, entry.TimestampUtc);
             }
 
             if (emitNewHistoryToasts && newEntries.Count > 0)
@@ -5883,11 +5920,58 @@ namespace ProxyControl.ViewModels
             return confirmExit != MessageBoxResult.Yes;
         }
 
+        internal int ExportFirewallHistoryToFile(string destinationPath)
+        {
+            _appLogger.FlushFirewallHistory();
+            return _appLogger.ExportFirewallHistory(destinationPath);
+        }
+
+        private Task OpenFirewallLogsFolderAsync()
+        {
+            string logsDir = _appLogger.LogsDirectory;
+            Directory.CreateDirectory(logsDir);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = logsDir,
+                UseShellExecute = true
+            });
+            return Task.CompletedTask;
+        }
+
+        private async Task<string?> ExportFirewallHistoryInteractiveAsync()
+        {
+            string? selectedPath = null;
+            await RunOnUiThreadAsync(() =>
+            {
+                var dlg = new SaveFileDialog
+                {
+                    Title = GetLocalizedString("Fw_ExportHistoryDialogTitle", "Export Firewall History"),
+                    Filter = "Log files (*.log)|*.log|Text files (*.txt)|*.txt|All files (*.*)|*.*",
+                    FileName = $"firewall_history_{DateTime.Now:yyyy-MM-dd}.log"
+                };
+                if (dlg.ShowDialog() == true)
+                {
+                    selectedPath = dlg.FileName;
+                }
+            }).ConfigureAwait(false);
+
+            if (string.IsNullOrWhiteSpace(selectedPath))
+            {
+                return null;
+            }
+
+            ExportFirewallHistoryToFile(selectedPath!);
+            return selectedPath;
+        }
+
         public async Task RefreshWfpBlockedEventsAsync()
         {
             try
             {
                 var events = await _networkCoordinator.GetBlockedEventsAsync().ConfigureAwait(false);
+                var chronological = events.OrderBy(e => e.TimestampUtc).ToList();
+                _appLogger.RecordFirewallBlockedEventsDelta(chronological);
+
                 var ordered = events.OrderByDescending(e => e.TimestampUtc).ToList();
                 string fingerprint = BuildWfpSnapshotFingerprint(ordered);
                 if (string.Equals(fingerprint, _lastWfpSnapshotFingerprint, StringComparison.Ordinal))
@@ -9181,6 +9265,7 @@ namespace ProxyControl.ViewModels
                 _monitorPeriodCts = null;
                 _hostsPollCts?.Cancel();
                 _hostsPollCts = null;
+                _appLogger.FlushFirewallHistory();
                 _logFilterDebounceCts?.Cancel();
                 _logFilterDebounceCts?.Dispose();
                 _logFilterDebounceCts = null;

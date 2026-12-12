@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -19,36 +21,107 @@ public sealed class FirewallServiceHost : IDisposable
 
     private readonly string _pipeName;
     private readonly InMemoryDiagnosticSink _diagnostics;
+    private readonly DailyRotatingFileLogger? _firewallLogger;
     private readonly FirewallRuleEngine _ruleEngine;
     private readonly HostsProtectionEngine _hostsEngine;
     private readonly NamedPipeIpcServer _ipcServer;
     private bool _disposed;
+
+    public string LogsDirectory => _firewallLogger?.LogsDirectory ?? string.Empty;
 
     public FirewallServiceHost(
         string? pipeName = null,
         string? hostsFilePath = null,
         string? stateDirectory = null,
         bool dryRunWfp = true,
-        int maxMessageBytes = IpcConstants.MaxMessageBytes)
+        int maxMessageBytes = IpcConstants.MaxMessageBytes,
+        string? logsDirectory = null,
+        Func<DateTimeOffset>? clock = null)
     {
         _pipeName = string.IsNullOrWhiteSpace(pipeName)
             ? IpcConstants.FirewallServicePipeName
             : pipeName!;
 
         _diagnostics = new InMemoryDiagnosticSink();
-        _ruleEngine = new FirewallRuleEngine(dryRunMode: dryRunWfp);
-        _hostsEngine = new HostsProtectionEngine(hostsFilePath, stateDirectory);
+        _firewallLogger = CreateResilientFirewallLogger(logsDirectory, clock, _diagnostics);
+        _ruleEngine = new FirewallRuleEngine(
+            dryRunMode: dryRunWfp,
+            onBlockedEventRecorded: OnBlockedEventRecorded,
+            onDiagnosticLog: msg => _firewallLogger?.Log("Warning", "WfpEnforcer", msg));
+        _hostsEngine = new HostsProtectionEngine(hostsFilePath, stateDirectory, OnHostsHistoryRecorded);
         _ipcServer = new NamedPipeIpcServer(
             _pipeName,
             HandleRequestAsync,
             CreateSecuredPipe,
             maxMessageBytes,
-            msg => _diagnostics.Record("Warning", ComponentName, "server", msg));
+            msg =>
+            {
+                _diagnostics.Record("Warning", ComponentName, "server", msg);
+                _firewallLogger?.Log("Warning", "IpcServer", msg);
+            });
+    }
+
+    private static DailyRotatingFileLogger? CreateResilientFirewallLogger(
+        string? explicitLogsDirectory,
+        Func<DateTimeOffset>? clock,
+        InMemoryDiagnosticSink diagnostics)
+    {
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(explicitLogsDirectory))
+        {
+            candidates.Add(explicitLogsDirectory!);
+        }
+        else
+        {
+            candidates.Add(GetDefaultLogsDir());
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                candidates.Add(Path.Combine(localAppData, "ProxyControlNext", "logs"));
+            }
+            candidates.Add(Path.Combine(Path.GetTempPath(), "ProxyControlNext", "logs"));
+        }
+
+        foreach (string candidate in candidates)
+        {
+            try
+            {
+                return new DailyRotatingFileLogger(candidate, filePrefix: "firewall", retentionDays: 30, utcNowProvider: clock);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                diagnostics.Record("Warning", ComponentName, "startup",
+                    SecretSanitizer.Sanitize($"Firewall file logger init skipped '{candidate}': {ex.Message}"));
+            }
+        }
+
+        return null;
+    }
+
+    private static string GetDefaultLogsDir() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ProxyControlNext", "logs");
+
+    private void OnBlockedEventRecorded(BlockedConnectionEventDto ev)
+    {
+        string category = string.Equals(ev.Transport, "WFP", StringComparison.OrdinalIgnoreCase)
+            ? "WfpBlocked"
+            : "FirewallBlocked";
+        _firewallLogger?.Log("Info", category, FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
+    }
+
+    private void OnHostsHistoryRecorded(HostsChangeRecordDto rec)
+    {
+        string level = rec.Action is "Error" or "ConflictDetected" or "LockConflict" or "ReadConflict" or "SecurityBlocked" or "Detected" or "Restored"
+            ? "Warning"
+            : "Info";
+        _firewallLogger?.Log(level, "Hosts", $"{rec.Action}: {rec.Details}", rec.TimestampUtc);
     }
 
     public void Start()
     {
-        _diagnostics.Record("Info", ComponentName, "startup", $"Starting Firewall Service IPC (net48, {RuntimeInformation.ProcessArchitecture}, Provider={WfpNextIds.ProviderKey}) on pipe '{_pipeName}'.");
+        string startMsg = $"Starting Firewall Service IPC (net48, {RuntimeInformation.ProcessArchitecture}, Provider={WfpNextIds.ProviderKey}) on pipe '{_pipeName}'.";
+        _diagnostics.Record("Info", ComponentName, "startup", startMsg);
+        _firewallLogger?.Log("Info", "Service", startMsg);
         _hostsEngine.StartMonitoring();
         _ipcServer.Start();
     }
@@ -57,20 +130,28 @@ public sealed class FirewallServiceHost : IDisposable
 
     public async Task StopAsync(bool cleanupWfpObjects)
     {
-        _diagnostics.Record("Info", ComponentName, "shutdown", $"Stopping Firewall Service IPC (cleanupWfpObjects={cleanupWfpObjects}).");
+        string stopMsg = $"Stopping Firewall Service IPC (cleanupWfpObjects={cleanupWfpObjects}).";
+        _diagnostics.Record("Info", ComponentName, "shutdown", stopMsg);
+        _firewallLogger?.Log("Info", "Service", stopMsg);
         await _ipcServer.StopAsync().ConfigureAwait(false);
         if (cleanupWfpObjects)
         {
             try
             {
                 _ruleEngine.Cleanup();
-                _diagnostics.Record("Info", ComponentName, "shutdown", $"Cleaned up WFP objects for provider {WfpNextIds.ProviderKey} during stop.");
+                string cleanupMsg = $"Cleaned up WFP objects for provider {WfpNextIds.ProviderKey} during stop.";
+                _diagnostics.Record("Info", ComponentName, "shutdown", cleanupMsg);
+                _firewallLogger?.Log("Info", "FirewallCleanup", cleanupMsg);
             }
             catch (Exception ex)
             {
-                _diagnostics.Record("Warning", ComponentName, "shutdown", SecretSanitizer.Sanitize($"WFP cleanup during service stop failed: {ex.Message}"));
+                string errMsg = SecretSanitizer.Sanitize($"WFP cleanup during service stop failed: {ex.Message}");
+                _diagnostics.Record("Warning", ComponentName, "shutdown", errMsg);
+                _firewallLogger?.Log("Warning", "FirewallCleanup", errMsg);
             }
         }
+
+        _firewallLogger?.Flush();
     }
 
     private Task<IpcResponse> HandleRequestAsync(IpcRequest request, CancellationToken cancellationToken)
@@ -108,7 +189,9 @@ public sealed class FirewallServiceHost : IDisposable
                     response = HandleRecordBlockedEvent(corrId, request.PayloadJson);
                     break;
                 case IpcCommands.FirewallCleanup:
-                    response = IpcResponse.Ok(corrId, JsonSerializer.Serialize(_ruleEngine.Cleanup(), IpcFraming.JsonOptions));
+                    FirewallApplyResultDto cleanupRes = _ruleEngine.Cleanup();
+                    _firewallLogger?.Log("Info", "FirewallCleanup", $"FirewallCleanup executed (corr={corrId}, dryRun={cleanupRes.DryRunMode}).");
+                    response = IpcResponse.Ok(corrId, JsonSerializer.Serialize(cleanupRes, IpcFraming.JsonOptions));
                     break;
                 case IpcCommands.HostsGetStatus:
                     response = IpcResponse.Ok(corrId, JsonSerializer.Serialize(_hostsEngine.GetStatus(), IpcFraming.JsonOptions));
@@ -192,11 +275,13 @@ public sealed class FirewallServiceHost : IDisposable
         }
 
         FirewallApplyResultDto result = _ruleEngine.ApplyPlan(plan);
-        _diagnostics.Record(result.Applied ? "Info" : "Warning", ComponentName, correlationId,
-            $"ApplyPlan gen={plan.Generation}: applied={result.Applied}, rules={result.AppliedRuleCount}, overlays={result.ActiveBlockOverlayCount}, compiledFilters={result.CompiledFilterCount}, rejectedCoreRules={result.RejectedCoreRuleCount}");
+        string summary = $"ApplyPlan gen={plan.Generation} mode={plan.ProtectionMode}: applied={result.Applied}, rules={result.AppliedRuleCount}, overlays={result.ActiveBlockOverlayCount}, compiledFilters={result.CompiledFilterCount}, rejectedCoreRules={result.RejectedCoreRuleCount}, dryRun={result.DryRunMode}";
+        _diagnostics.Record(result.Applied ? "Info" : "Warning", ComponentName, correlationId, summary);
+        _firewallLogger?.Log(result.Applied ? "Info" : "Warning", "ApplyPlan", $"{summary}{(string.IsNullOrWhiteSpace(result.ErrorMessage) ? string.Empty : $", error={result.ErrorMessage}")}");
         foreach (string diag in result.Diagnostics)
         {
             _diagnostics.Record("Warning", ComponentName, correlationId, diag);
+            _firewallLogger?.Log("Warning", "ApplyPlan", diag);
         }
 
         return result.Applied
@@ -211,7 +296,12 @@ public sealed class FirewallServiceHost : IDisposable
             : (JsonSerializer.Deserialize<List<FirewallRuleEntryDto>>(payloadJson!, IpcFraming.JsonOptions) ?? new List<FirewallRuleEntryDto>());
 
         FirewallApplyResultDto result = _ruleEngine.ApplyBlockOverlay(overlays);
-        _diagnostics.Record("Info", ComponentName, correlationId, $"Immediate BlockOverlay applied: {result.ActiveBlockOverlayCount} rules.");
+        string overlayDetails = overlays.Count == 0
+            ? "none"
+            : string.Join("; ", overlays.Take(10).Select(o => $"{o.RuleId}:{o.DestinationPattern}({o.Direction})[{o.Reason}]"));
+        string overlayMsg = $"Immediate BlockOverlay applied: count={result.ActiveBlockOverlayCount}, compiledFilters={result.CompiledFilterCount}, rules=[{overlayDetails}]";
+        _diagnostics.Record("Info", ComponentName, correlationId, overlayMsg);
+        _firewallLogger?.Log("Info", "ApplyBlockOverlay", overlayMsg);
         return IpcResponse.Ok(correlationId, JsonSerializer.Serialize(result, IpcFraming.JsonOptions));
     }
 
@@ -287,5 +377,6 @@ public sealed class FirewallServiceHost : IDisposable
         _ipcServer.Dispose();
         _hostsEngine.Dispose();
         _ruleEngine.Dispose();
+        _firewallLogger?.Dispose();
     }
 }

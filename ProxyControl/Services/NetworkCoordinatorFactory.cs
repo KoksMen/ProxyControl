@@ -18,6 +18,11 @@ public static class NetworkCoordinatorFactory
             string.IsNullOrWhiteSpace(firewallPipeName) ? IpcConstants.FirewallServicePipeName : firewallPipeName!,
             "ProxyControl",
             "4.0.0");
-        return new PolicyCoordinator(store, fwClient, diagnostics);
+        return new PolicyCoordinator(
+            store,
+            fwClient,
+            diagnostics,
+            firewallAuditLogger: AppLoggerService.Instance.FirewallFileLogger,
+            onBlockedEventRecorded: AppLoggerService.Instance.RecordFirewallBlockedEvent);
     }
 }

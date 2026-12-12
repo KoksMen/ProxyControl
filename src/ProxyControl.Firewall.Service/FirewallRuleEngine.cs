@@ -14,6 +14,7 @@ public sealed class FirewallRuleEngine : IDisposable
     private readonly object _sync = new object();
     private readonly bool _dryRunMode;
     private readonly RealWfpEnforcer? _wfpEnforcer;
+    private readonly Action<BlockedConnectionEventDto>? _onBlockedEventRecorded;
     private readonly List<FirewallRuleEntryDto> _activeRules = new List<FirewallRuleEntryDto>();
     private readonly List<FirewallRuleEntryDto> _blockOverlayRules = new List<FirewallRuleEntryDto>();
     private readonly PerAppQuotaRingBuffer<BlockedConnectionEventDto> _blockedEvents =
@@ -21,12 +22,16 @@ public sealed class FirewallRuleEngine : IDisposable
     private long _activeGeneration;
     private FirewallMode _protectionMode = FirewallMode.Normal;
 
-    public FirewallRuleEngine(bool dryRunMode = true)
+    public FirewallRuleEngine(
+        bool dryRunMode = true,
+        Action<BlockedConnectionEventDto>? onBlockedEventRecorded = null,
+        Action<string>? onDiagnosticLog = null)
     {
         _dryRunMode = dryRunMode;
+        _onBlockedEventRecorded = onBlockedEventRecorded;
         if (!_dryRunMode)
         {
-            _wfpEnforcer = new RealWfpEnforcer(RecordBlockedEvent);
+            _wfpEnforcer = new RealWfpEnforcer(RecordBlockedEvent, onDiagnosticLog);
         }
     }
 
@@ -139,6 +144,8 @@ public sealed class FirewallRuleEngine : IDisposable
         {
             _blockedEvents.Add(ev.AppId, ev);
         }
+
+        _onBlockedEventRecorded?.Invoke(ev);
     }
 
     public List<BlockedConnectionEventDto> GetBlockedEvents()

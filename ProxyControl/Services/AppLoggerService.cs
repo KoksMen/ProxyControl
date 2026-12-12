@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
+using ProxyControl.Contracts;
 using ProxyControl.Diagnostics;
 
 namespace ProxyControl.Services
@@ -37,13 +39,16 @@ namespace ProxyControl.Services
         };
     }
 
-    public class AppLoggerService
+    public class AppLoggerService : IDisposable
     {
         private static AppLoggerService? _instance;
         public static AppLoggerService Instance => _instance ??= new AppLoggerService();
 
         private readonly Channel<LogEntry> _logChannel;
+        private readonly string _logsDir;
         private readonly string _logFilePath;
+        private readonly DailyRotatingFileLogger _firewallFileLogger;
+        private readonly FirewallEventDeltaTracker _firewallDeltaTracker = new();
         private readonly object _uiLock = new object();
         private readonly Task _writerTask;
 
@@ -51,31 +56,36 @@ namespace ProxyControl.Services
 
         internal event Action<LogEntry>? EntryLogged;
 
+        public string LogsDirectory => _logsDir;
+        internal DailyRotatingFileLogger FirewallFileLogger => _firewallFileLogger;
+
         public int MaxLogEntries { get; set; } = 1000;
         public LogLevel MinLevel { get; set; } = LogLevel.Debug;
 
         private AppLoggerService()
-            : this(GetDefaultLogsDir(), emitStartupEntry: true, runMaintenance: true)
+            : this(GetDefaultLogsDir(), emitStartupEntry: true, runMaintenance: true, clock: null)
         {
         }
 
-        internal AppLoggerService(string logsDir, bool emitStartupEntry = false)
-            : this(logsDir, emitStartupEntry, runMaintenance: false)
+        internal AppLoggerService(string logsDir, bool emitStartupEntry = false, Func<DateTimeOffset>? clock = null)
+            : this(logsDir, emitStartupEntry, runMaintenance: false, clock: clock)
         {
         }
 
-        private AppLoggerService(string logsDir, bool emitStartupEntry, bool runMaintenance)
+        private AppLoggerService(string logsDir, bool emitStartupEntry, bool runMaintenance, Func<DateTimeOffset>? clock)
         {
-            if (!Directory.Exists(logsDir)) Directory.CreateDirectory(logsDir);
+            _logsDir = Path.GetFullPath(logsDir);
+            if (!Directory.Exists(_logsDir)) Directory.CreateDirectory(_logsDir);
 
             if (runMaintenance)
             {
                 var oldLogsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
-                MigrateLegacyLogs(oldLogsDir, logsDir);
-                Task.Run(() => CleanupOldLogs(logsDir, 30));
+                MigrateLegacyLogs(oldLogsDir, _logsDir);
+                Task.Run(() => CleanupOldLogs(_logsDir, 30));
             }
 
-            _logFilePath = Path.Combine(logsDir, $"app_{DateTime.Now:yyyy-MM-dd}.log");
+            _logFilePath = Path.Combine(_logsDir, $"app_{(clock?.Invoke() ?? DateTimeOffset.Now):yyyy-MM-dd}.log");
+            _firewallFileLogger = new DailyRotatingFileLogger(_logsDir, filePrefix: "firewall", retentionDays: 30, utcNowProvider: clock);
 
             _logChannel = Channel.CreateBounded<LogEntry>(new BoundedChannelOptions(5000)
             {
@@ -119,6 +129,37 @@ namespace ProxyControl.Services
             EntryLogged?.Invoke(entry);
         }
 
+        public void LogFirewallAudit(string category, string message, LogLevel level = LogLevel.Info, DateTimeOffset? timestamp = null)
+        {
+            _firewallFileLogger.Log(level.ToString(), category, message, timestamp);
+            Log(level, category, message);
+        }
+
+        public void RecordFirewallBlockedEvent(BlockedConnectionEventDto? ev)
+        {
+            if (ev == null) return;
+            _firewallDeltaTracker.MarkDirectRecorded(ev);
+            _firewallFileLogger.Log("Info", "FirewallBlocked", FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
+        }
+
+        public int RecordFirewallBlockedEventsDelta(IEnumerable<BlockedConnectionEventDto>? chronologicalEvents)
+        {
+            List<BlockedConnectionEventDto> delta = _firewallDeltaTracker.CollectNewEvents(chronologicalEvents);
+            foreach (BlockedConnectionEventDto ev in delta)
+            {
+                string category = string.Equals(ev.Transport, "WFP", StringComparison.OrdinalIgnoreCase)
+                    ? "WfpBlocked"
+                    : "FirewallBlocked";
+                _firewallFileLogger.Log("Info", category, FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
+            }
+            return delta.Count;
+        }
+
+        public void FlushFirewallHistory() => _firewallFileLogger.Flush();
+
+        public int ExportFirewallHistory(string destinationFilePath) =>
+            _firewallFileLogger.ExportSanitizedHistory(destinationFilePath);
+
         internal IReadOnlyList<LogEntry> GetLogEntriesSnapshot()
         {
             lock (_uiLock)
@@ -127,10 +168,18 @@ namespace ProxyControl.Services
             }
         }
 
-        internal Task StopAndFlushAsync()
+        internal async Task StopAndFlushAsync()
         {
             _logChannel.Writer.TryComplete();
-            return _writerTask;
+            await _writerTask.ConfigureAwait(false);
+            _firewallFileLogger.Flush();
+            _firewallFileLogger.Dispose();
+        }
+
+        public void Dispose()
+        {
+            _logChannel.Writer.TryComplete();
+            _firewallFileLogger.Dispose();
         }
 
         private async Task ProcessLogQueue()

@@ -338,7 +338,19 @@
 
                                 <Button Content="{DynamicResource Fw_ClearButton}"
                                         Style="{StaticResource ActionButtonStyle}"
-                                        Command="{Binding ClearCommand}" />
+                                        Command="{Binding ClearCommand}"
+                                        Margin="0,0,8,0" />
+
+                                <Button Content="{DynamicResource Fw_OpenLogsFolderButton}"
+                                        ToolTip="{DynamicResource Fw_OpenLogsFolderTooltip}"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Command="{Binding OpenLogsFolderCommand}"
+                                        Margin="0,0,8,0" />
+
+                                <Button Content="{DynamicResource Fw_ExportHistoryButton}"
+                                        ToolTip="{DynamicResource Fw_ExportHistoryTooltip}"
+                                        Style="{StaticResource ActionButtonStyle}"
+                                        Command="{Binding ExportHistoryCommand}" />
                             </WrapPanel>
 
                             <TextBlock DockPanel.Dock="Right"

@@ -485,6 +485,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private readonly Func<IReadOnlyList<string>>? _missingEssentialBinariesProvider;
     private readonly Action<bool>? _onHideDuplicatesChanged;
     private readonly Action<IReadOnlyCollection<string>>? _onHiddenProcessesChanged;
+    private readonly Func<Task>? _openLogsFolderCallback;
+    private readonly Func<Task<string?>>? _exportHistoryCallback;
 
     public FirewallMonitorViewModel(
         IFirewallMonitorRuleApplier ruleApplier,
@@ -496,7 +498,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         Func<Task>? allowEssentialsCallback = null,
         Func<IReadOnlyList<string>>? missingEssentialBinariesProvider = null,
         Action<bool>? onHideDuplicatesChanged = null,
-        Action<IReadOnlyCollection<string>>? onHiddenProcessesChanged = null)
+        Action<IReadOnlyCollection<string>>? onHiddenProcessesChanged = null,
+        Func<Task>? openLogsFolderCallback = null,
+        Func<Task<string?>>? exportHistoryCallback = null)
     {
         _ruleApplier = ruleApplier ?? throw new ArgumentNullException(nameof(ruleApplier));
         _enableFirewallServiceCallback = enableFirewallServiceCallback;
@@ -508,6 +512,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         _missingEssentialBinariesProvider = missingEssentialBinariesProvider;
         _onHideDuplicatesChanged = onHideDuplicatesChanged;
         _onHiddenProcessesChanged = onHiddenProcessesChanged;
+        _openLogsFolderCallback = openLogsFolderCallback;
+        _exportHistoryCallback = exportHistoryCallback;
         _streamEvents = new DeduplicatingEventBuffer<FirewallMonitorEvent, MonitorDuplicateKey>(
             MaxEvents,
             e => e.ProcessName,
@@ -574,6 +580,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 _ = RunSafeFireAndForgetAsync(() => _enableFirewallServiceCallback(), "EnableFirewallService");
             }
         });
+        OpenLogsFolderCommand = new RulesRelayCommand(_ => _ = ExecuteOpenLogsFolderAsync());
+        ExportHistoryCommand = new RulesRelayCommand(_ => _ = ExecuteExportHistoryAsync());
         App.LocalizationReloaded += OnLocalizationReloaded;
     }
 
@@ -831,6 +839,64 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public ICommand RefreshCommand { get; }
     public ICommand DeleteRuleCommand { get; }
     public ICommand EnableFirewallServiceCommand { get; }
+    public ICommand OpenLogsFolderCommand { get; }
+    public ICommand ExportHistoryCommand { get; }
+
+    internal async Task ExecuteOpenLogsFolderAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (_openLogsFolderCallback != null)
+            {
+                await _openLogsFolderCallback();
+                LastActionStatus = GetLocalizedString("Fw_LogsFolderOpenedFormat", "Opened firewall logs folder.");
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", "Open logs folder cancelled.");
+        }
+        catch (Exception ex)
+        {
+            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Failed to open logs folder: {safeMessage}");
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_OpenLogsFolderErrorFormat", "Failed to open logs folder: {0}"),
+                safeMessage);
+        }
+    }
+
+    internal async Task ExecuteExportHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (_exportHistoryCallback != null)
+            {
+                string? exportedPath = await _exportHistoryCallback();
+                if (!string.IsNullOrWhiteSpace(exportedPath))
+                {
+                    LastActionStatus = string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("Fw_HistoryExportedFormat", "Firewall history exported: {0}"),
+                        exportedPath);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", "Export firewall history cancelled.");
+        }
+        catch (Exception ex)
+        {
+            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Failed to export firewall history: {safeMessage}");
+            LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString("Fw_ExportHistoryErrorFormat", "Failed to export firewall history: {0}"),
+                safeMessage);
+        }
+    }
 
     public IReadOnlyList<string> AvailableProtectionModes { get; } = new[]
     {
