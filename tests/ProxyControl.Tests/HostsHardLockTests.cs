@@ -12,21 +12,7 @@ namespace ProxyControl.Tests;
 
 public sealed class HostsHardLockTests
 {
-    private static string LocateFirewallServiceExe()
-    {
-        DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ProxyControl.Next.sln")))
-        {
-            dir = dir.Parent;
-        }
-        Assert.NotNull(dir);
-
-        string release = Path.Combine(dir!.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Release", "net48", "ProxyControl.Firewall.Service.exe");
-        string debug = Path.Combine(dir.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Debug", "net48", "ProxyControl.Firewall.Service.exe");
-        if (File.Exists(release)) return release;
-        if (File.Exists(debug)) return debug;
-        throw new FileNotFoundException("ProxyControl.Firewall.Service.exe not found.");
-    }
+    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
 
     private static async Task<Process> StartServiceAsync(string exe, string pipe, string hostsPath, string statePath)
     {

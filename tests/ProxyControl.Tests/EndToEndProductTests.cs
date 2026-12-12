@@ -24,7 +24,7 @@ public sealed class EndToEndProductTests
         string netPipe = $"ProxyControlNext.E2E.Net.{Guid.NewGuid():N}";
         string fwPipe = $"ProxyControlNext.E2E.Fw.{Guid.NewGuid():N}";
 
-        string fwExe = LocateFirewallServiceExe();
+        string fwExe = TestFirewallServiceLocator.LocateDebugExe();
         using var fwProcess = Process.Start(new ProcessStartInfo
         {
             FileName = fwExe,
@@ -207,22 +207,5 @@ public sealed class EndToEndProductTests
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
-    }
-
-    private static string LocateFirewallServiceExe()
-    {
-        string? dir = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(dir))
-        {
-            string releasePath = Path.Combine(dir, "src", "ProxyControl.Firewall.Service", "bin", "Release", "net48", "ProxyControl.Firewall.Service.exe");
-            if (File.Exists(releasePath)) return releasePath;
-
-            string debugPath = Path.Combine(dir, "src", "ProxyControl.Firewall.Service", "bin", "Debug", "net48", "ProxyControl.Firewall.Service.exe");
-            if (File.Exists(debugPath)) return debugPath;
-
-            dir = Directory.GetParent(dir)?.FullName;
-        }
-
-        throw new FileNotFoundException("Could not locate compiled ProxyControl.Firewall.Service.exe (net48).");
     }
 }

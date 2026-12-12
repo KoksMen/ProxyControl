@@ -23,31 +23,9 @@ namespace ProxyControl.Tests;
 
 public sealed class Ticket13aRegressionTests
 {
-    private static DirectoryInfo LocateRepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ProxyControl.Next.sln")))
-        {
-            dir = dir.Parent;
-        }
-        Assert.NotNull(dir);
-        return dir!;
-    }
+    private static DirectoryInfo LocateRepoRoot() => TestFirewallServiceLocator.LocateSolutionRoot();
 
-    private static string LocateFirewallServiceExe()
-    {
-        DirectoryInfo root = LocateRepoRoot();
-        string release = Path.Combine(root.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Release", "net48", "ProxyControl.Firewall.Service.exe");
-        string debug = Path.Combine(root.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Debug", "net48", "ProxyControl.Firewall.Service.exe");
-        // Prefer whichever matches current test configuration or exists most recently
-        if (File.Exists(debug) && File.Exists(release))
-        {
-            return File.GetLastWriteTimeUtc(debug) >= File.GetLastWriteTimeUtc(release) ? debug : release;
-        }
-        if (File.Exists(debug)) return debug;
-        if (File.Exists(release)) return release;
-        throw new FileNotFoundException("ProxyControl.Firewall.Service.exe not found.");
-    }
+    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
 
     [Fact]
     public async Task FirewallServiceExe_IsNativeX64_AndHealthReportsX64Architecture()

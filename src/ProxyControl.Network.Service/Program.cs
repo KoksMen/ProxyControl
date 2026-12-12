@@ -1,4 +1,5 @@
 using System.ServiceProcess;
+using ProxyControl.Contracts;
 
 namespace ProxyControl.Network.Service;
 
@@ -26,42 +27,52 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        string? networkPipe = GetArgValue(args, "--pipe");
-        string? firewallPipe = GetArgValue(args, "--firewall-pipe");
-        string? dataDir = GetArgValue(args, "--data-dir");
-        bool consoleMode = args.Contains("--console", StringComparer.OrdinalIgnoreCase) || Environment.UserInteractive;
+#if DEBUG
+        const bool isDebugBuild = true;
+#else
+        const bool isDebugBuild = false;
+#endif
 
-        if (consoleMode)
+        ServiceStartupPlan plan = ServiceStartupModeResolver.Resolve(
+            args,
+            isUserInteractive: Environment.UserInteractive,
+            isDebugBuild: isDebugBuild,
+            allowWfpCleanup: false);
+
+        switch (plan.Mode)
         {
-            using var host = new NetworkServiceHost(networkPipe, firewallPipe, dataDir);
-            using var stopEvent = new ManualResetEventSlim(false);
-            Console.CancelKeyPress += (_, e) =>
-            {
-                e.Cancel = true;
-                stopEvent.Set();
-            };
+#if DEBUG
+            case ServiceStartupMode.DebugConsole:
+                return await RunDebugConsoleAsync(plan).ConfigureAwait(false);
+#endif
 
-            host.Start();
-            Console.WriteLine($"[{NetworkServiceHost.ComponentName}] Running in console mode. Press Ctrl+C to exit.");
-            await Task.Run(() => stopEvent.Wait()).ConfigureAwait(false);
-            await host.StopAsync().ConfigureAwait(false);
-            return 0;
+            case ServiceStartupMode.RunWindowsService:
+                ServiceBase.Run(new NetworkWindowsService(plan.PipeName, plan.FirewallPipeName, plan.DataDir));
+                return 0;
+
+            case ServiceStartupMode.RejectInteractive:
+            default:
+                Console.Error.WriteLine($"[{NetworkServiceHost.ComponentName}] Must be started by the Windows Service Control Manager (SCM).");
+                return 1;
         }
+    }
 
-        ServiceBase.Run(new NetworkWindowsService(networkPipe, firewallPipe, dataDir));
+#if DEBUG
+    private static async Task<int> RunDebugConsoleAsync(ServiceStartupPlan plan)
+    {
+        using var host = new NetworkServiceHost(plan.PipeName, plan.FirewallPipeName, plan.DataDir);
+        using var stopEvent = new ManualResetEventSlim(false);
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            stopEvent.Set();
+        };
+
+        host.Start();
+        Console.WriteLine($"[{NetworkServiceHost.ComponentName}] Running in DEBUG console mode. Press Ctrl+C to exit.");
+        await Task.Run(() => stopEvent.Wait()).ConfigureAwait(false);
+        await host.StopAsync().ConfigureAwait(false);
         return 0;
     }
-
-    private static string? GetArgValue(string[] args, string key)
-    {
-        for (int i = 0; i < args.Length - 1; i++)
-        {
-            if (string.Equals(args[i], key, StringComparison.OrdinalIgnoreCase))
-            {
-                return args[i + 1];
-            }
-        }
-
-        return null;
-    }
+#endif
 }

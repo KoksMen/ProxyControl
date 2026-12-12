@@ -583,24 +583,7 @@ public sealed class FirewallServiceRegressionTests
         Assert.True(cleanupScript.IndexOf("Stop-Service", StringComparison.Ordinal) < cleanupScript.IndexOf("& $fwExe --cleanup-wfp", StringComparison.Ordinal));
     }
 
-    private static DirectoryInfo LocateSolutionRoot()
-    {
-        DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ProxyControl.Next.sln")))
-        {
-            dir = dir.Parent;
-        }
-        Assert.NotNull(dir);
-        return dir!;
-    }
+    private static DirectoryInfo LocateSolutionRoot() => TestFirewallServiceLocator.LocateSolutionRoot();
 
-    private static string LocateFirewallServiceExe()
-    {
-        DirectoryInfo dir = LocateSolutionRoot();
-        string release = Path.Combine(dir.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Release", "net48", "ProxyControl.Firewall.Service.exe");
-        string debug = Path.Combine(dir.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Debug", "net48", "ProxyControl.Firewall.Service.exe");
-        if (File.Exists(release)) return release;
-        if (File.Exists(debug)) return debug;
-        throw new FileNotFoundException("ProxyControl.Firewall.Service.exe not found.");
-    }
+    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
 }

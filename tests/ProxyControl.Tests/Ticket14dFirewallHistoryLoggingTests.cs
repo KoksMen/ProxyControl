@@ -706,25 +706,7 @@ public sealed class Ticket14dFirewallHistoryLoggingTests
             => Task.CompletedTask;
     }
 
-    private static string LocateFirewallServiceExe()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ProxyControl.Next.sln")))
-        {
-            dir = dir.Parent;
-        }
-        Assert.NotNull(dir);
-
-        string debug = Path.Combine(dir!.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Debug", "net48", "ProxyControl.Firewall.Service.exe");
-        string release = Path.Combine(dir.FullName, "src", "ProxyControl.Firewall.Service", "bin", "Release", "net48", "ProxyControl.Firewall.Service.exe");
-        if (File.Exists(debug) && File.Exists(release))
-        {
-            return File.GetLastWriteTimeUtc(debug) >= File.GetLastWriteTimeUtc(release) ? debug : release;
-        }
-        if (File.Exists(debug)) return debug;
-        if (File.Exists(release)) return release;
-        throw new FileNotFoundException("ProxyControl.Firewall.Service.exe not found.");
-    }
+    private static string LocateFirewallServiceExe() => TestFirewallServiceLocator.LocateDebugExe();
 
     private static async Task<Process> StartFirewallServiceForTestAsync(string exe, string pipe, string hostsPath, string stateDir, string logsDir)
     {
