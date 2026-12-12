@@ -15,7 +15,6 @@ namespace ProxyControl.Tests;
 public sealed class Ticket14eRoutingModeCardLayoutTests
 {
     private static readonly XNamespace WpfNs = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-    private static readonly XNamespace XamlNs = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Theory]
     [InlineData("en", "System proxy (sing-box)", true)]
@@ -46,31 +45,34 @@ public sealed class Ticket14eRoutingModeCardLayoutTests
                 HeaderActiveConnectionsText = cultureCode == "ru" ? "⚡ 0 акт." : "⚡ 0 active"
             };
 
-            host.Measure(new Size(1600, 400));
-            host.Arrange(new Rect(0, 0, 1600, 400));
-            host.UpdateLayout();
-
-            List<Border> cards = wrapPanel.Children.OfType<Border>().ToList();
-            Assert.Equal(5, cards.Count);
-
-            // Preserve card height (68) and WrapPanel margins across all 5 cards
-            for (int i = 0; i < cards.Count; i++)
+            foreach (double hostWidth in new[] { 1600d, 800d })
             {
-                Assert.Equal(68d, cards[i].ActualHeight, precision: 1);
-                Thickness expectedMargin = i < 4 ? new Thickness(0, 0, 8, 6) : new Thickness(0, 0, 0, 6);
-                Assert.Equal(expectedMargin, cards[i].Margin);
-            }
+                host.Measure(new Size(hostWidth, 400));
+                host.Arrange(new Rect(0, 0, hostWidth, 400));
+                host.UpdateLayout();
 
-            // Card 1: Routing Mode (BlackList / WhiteList)
-            AssertSwitcherPillFitsButtonsTightly(cards[0], expectedButtonCount: 2, cardLabel: $"Card 1 ({cultureCode}, {tunModeStatus})");
+                List<Border> cards = wrapPanel.Children.OfType<Border>().ToList();
+                Assert.Equal(5, cards.Count);
 
-            // Card 2: Traffic Routing Choices (System proxy / TUN / Mixed)
-            AssertSwitcherPillFitsButtonsTightly(cards[1], expectedButtonCount: 3, cardLabel: $"Card 2 ({cultureCode}, {tunModeStatus})");
+                // Preserve card height (68) and WrapPanel margins across all 5 cards
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    Assert.Equal(68d, cards[i].ActualHeight, precision: 1);
+                    Thickness expectedMargin = i < 4 ? new Thickness(0, 0, 8, 6) : new Thickness(0, 0, 0, 6);
+                    Assert.Equal(expectedMargin, cards[i].Margin);
+                }
 
-            // Card 3..5: Verify visible labels/controls are not clipped in EN/RU and BlackList/WhiteList modes
-            for (int i = 2; i < cards.Count; i++)
-            {
-                AssertVisibleTextBlocksNotClipped(cards[i], $"Card {i + 1} ({cultureCode}, BlackList={isBlackListMode})");
+                // Card 1: Routing Mode (BlackList / WhiteList)
+                AssertSwitcherPillFitsButtonsTightly(cards[0], expectedButtonCount: 2, cardLabel: $"Card 1 ({cultureCode}, {tunModeStatus}, w={hostWidth})");
+
+                // Card 2: Traffic Routing Choices (System proxy / TUN / Mixed)
+                AssertSwitcherPillFitsButtonsTightly(cards[1], expectedButtonCount: 3, cardLabel: $"Card 2 ({cultureCode}, {tunModeStatus}, w={hostWidth})");
+
+                // Card 3..5: Verify visible labels/controls are not clipped in EN/RU and BlackList/WhiteList modes
+                for (int i = 2; i < cards.Count; i++)
+                {
+                    AssertVisibleTextBlocksNotClipped(cards[i], $"Card {i + 1} ({cultureCode}, BlackList={isBlackListMode}, w={hostWidth})");
+                }
             }
         });
     }
@@ -101,11 +103,13 @@ public sealed class Ticket14eRoutingModeCardLayoutTests
         double buttonsTotalWidth = 0;
         foreach (RadioButton button in buttons)
         {
+            TextBlock? labelText = FindVisualDescendants<TextBlock>(button).FirstOrDefault();
+            string buttonLabel = button.Content as string ?? labelText?.Text ?? "<unknown>";
+
             Assert.Equal(26d, button.ActualHeight, precision: 1);
             Assert.True(button.ActualWidth >= button.DesiredSize.Width - 0.5,
-                $"{cardLabel}: RadioButton '{DescribeButton(button)}' is clipped (ActualWidth={button.ActualWidth:F2}, Desired={button.DesiredSize.Width:F2}).");
+                $"{cardLabel}: RadioButton '{buttonLabel}' is clipped (ActualWidth={button.ActualWidth:F2}, Desired={button.DesiredSize.Width:F2}).");
 
-            TextBlock? labelText = FindVisualDescendants<TextBlock>(button).FirstOrDefault();
             if (labelText is not null)
             {
                 double horizontalPadding = button.Padding.Left + button.Padding.Right;
@@ -123,14 +127,6 @@ public sealed class Ticket14eRoutingModeCardLayoutTests
         double trailingEmptySpace = pillBorder.ActualWidth - expectedPillWidth;
         Assert.True(Math.Abs(trailingEmptySpace) <= 1.0,
             $"{cardLabel}: Switcher pill '#1B1F29' has trailing empty space of {trailingEmptySpace:F2}px (PillActualWidth={pillBorder.ActualWidth:F2}, Expected={expectedPillWidth:F2}).");
-    }
-
-    private static string DescribeButton(RadioButton button)
-    {
-        if (button.Content is string text)
-            return text;
-        TextBlock? tb = FindVisualDescendants<TextBlock>(button).FirstOrDefault();
-        return tb?.Text ?? "<unknown>";
     }
 
     private static ContentControl LoadRulesHeaderHost(string cultureCode)
@@ -168,8 +164,8 @@ public sealed class Ticket14eRoutingModeCardLayoutTests
                     <SolidColorBrush x:Key="ForegroundBrush" Color="#F3F4F6" />
                     <SolidColorBrush x:Key="PrimaryAccentBrush" Color="#3B82F6" />
                     <Style x:Key="ToggleSwitchStyle" TargetType="CheckBox">
-                        <Setter Property="Width" Value="38" />
-                        <Setter Property="Height" Value="20" />
+                        <Setter Property="Width" Value="42" />
+                        <Setter Property="Height" Value="22" />
                     </Style>
                 </ContentControl.Resources>
                 {wrapPanelElement.ToString(SaveOptions.DisableFormatting)}
