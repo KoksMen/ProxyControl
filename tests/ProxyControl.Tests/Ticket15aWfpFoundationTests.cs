@@ -155,7 +155,7 @@ public sealed class Ticket15aWfpFoundationTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -233,7 +233,7 @@ public sealed class Ticket15aWfpFoundationTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDir(tempDir);
         }
     }
 
@@ -267,7 +267,23 @@ public sealed class Ticket15aWfpFoundationTests
         }
         finally
         {
-            try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    private static void TryDeleteDir(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+        catch (IOException ex)
+        {
+            Trace.WriteLine($"Ticket15aWfpFoundationTests temp cleanup skipped: {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Trace.WriteLine($"Ticket15aWfpFoundationTests temp cleanup skipped: {ex.Message}");
         }
     }
 

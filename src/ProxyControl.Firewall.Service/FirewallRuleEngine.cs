@@ -85,19 +85,7 @@ public sealed class FirewallRuleEngine : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    return new FirewallApplyResultDto
-                    {
-                        Applied = false,
-                        ActiveGeneration = _activeGeneration,
-                        AppliedRuleCount = _activeRules.Count,
-                        ActiveBlockOverlayCount = _blockOverlayRules.Count,
-                        CompiledFilterCount = compiled.Filters.Count,
-                        RejectedCoreRuleCount = compiled.RejectedCoreRuleCount,
-                        ActiveProtectionMode = _protectionMode,
-                        Diagnostics = diagnosticMessages,
-                        DryRunMode = _dryRunMode,
-                        ErrorMessage = $"WFP apply failed (rolled back): {ex.Message}"
-                    };
+                    return CreateRollbackFailureResult($"WFP apply failed (rolled back): {ex.Message}", compiled, diagnosticMessages);
                 }
             }
 
@@ -143,17 +131,7 @@ public sealed class FirewallRuleEngine : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    return new FirewallApplyResultDto
-                    {
-                        Applied = false,
-                        ActiveGeneration = _activeGeneration,
-                        AppliedRuleCount = _activeRules.Count,
-                        ActiveBlockOverlayCount = _blockOverlayRules.Count,
-                        CompiledFilterCount = compiled.Filters.Count,
-                        ActiveProtectionMode = _protectionMode,
-                        DryRunMode = _dryRunMode,
-                        ErrorMessage = $"WFP block overlay apply failed (rolled back): {ex.Message}"
-                    };
+                    return CreateRollbackFailureResult($"WFP block overlay apply failed (rolled back): {ex.Message}", compiled);
                 }
             }
 
@@ -172,6 +150,24 @@ public sealed class FirewallRuleEngine : IDisposable
             };
         }
     }
+
+    private FirewallApplyResultDto CreateRollbackFailureResult(
+        string errorMessage,
+        WfpCompiledPlan compiled,
+        List<string>? diagnostics = null) =>
+        new FirewallApplyResultDto
+        {
+            Applied = false,
+            ActiveGeneration = _activeGeneration,
+            AppliedRuleCount = _activeRules.Count,
+            ActiveBlockOverlayCount = _blockOverlayRules.Count,
+            CompiledFilterCount = compiled.Filters.Count,
+            RejectedCoreRuleCount = compiled.RejectedCoreRuleCount,
+            ActiveProtectionMode = _protectionMode,
+            Diagnostics = diagnostics ?? new List<string>(),
+            DryRunMode = _dryRunMode,
+            ErrorMessage = errorMessage
+        };
 
     public void RecordBlockedEvent(BlockedConnectionEventDto ev)
     {
