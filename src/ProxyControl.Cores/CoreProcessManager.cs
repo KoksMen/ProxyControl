@@ -69,10 +69,7 @@ public sealed class CoreProcessManager : IDisposable
 
     public bool IsRunning => _activeProcess is { HasExited: false };
 
-    public static int StopOrphanedManagedProcesses(
-        IEnumerable<string>? extraManagedPaths = null,
-        int? excludePid = null,
-        InMemoryDiagnosticSink? diagnostics = null)
+    public static IReadOnlyList<string> GetManagedCoreExecutablePaths(IEnumerable<string>? extraManagedPaths = null)
     {
         var managedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void TryAddPath(string? path)
@@ -90,15 +87,44 @@ public sealed class CoreProcessManager : IDisposable
             foreach (string p in extraManagedPaths) TryAddPath(p);
         }
 
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         foreach (string exeName in new[] { "sing-box.exe", "xray.exe" })
         {
             TryAddPath(Path.Combine(AppContext.BaseDirectory, "cores", exeName));
+            TryAddPath(Path.Combine(AppContext.BaseDirectory, "artifacts", "cores", exeName));
             TryAddPath(EssentialRuleConventions.FindCoreExecutable(exeName));
+            TryAddPath(Path.Combine(localAppData, "ProxyControlNext", "cores", exeName));
+            TryAddPath(Path.Combine(localAppData, "ProxyControl", "cores", exeName));
+
+            // Also collect any sibling/parent cores or artifacts\cores binaries (e.g. when both exist)
+            string? dir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+            {
+                string? parent = Directory.GetParent(dir)?.FullName;
+                if (string.IsNullOrEmpty(parent)) break;
+
+                string sibling = Path.Combine(parent, "cores", exeName);
+                if (File.Exists(sibling)) TryAddPath(sibling);
+
+                string artifactsCore = Path.Combine(parent, "artifacts", "cores", exeName);
+                if (File.Exists(artifactsCore)) TryAddPath(artifactsCore);
+
+                dir = parent;
+            }
         }
 
-        TryAddPath(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "ProxyControl", "tun", "sing-box.exe"));
+        TryAddPath(Path.Combine(localAppData, "ProxyControl", "tun", "sing-box.exe"));
+        return managedPaths.ToList();
+    }
+
+    public static int StopOrphanedManagedProcesses(
+        IEnumerable<string>? extraManagedPaths = null,
+        int? excludePid = null,
+        InMemoryDiagnosticSink? diagnostics = null)
+    {
+        var managedPaths = new HashSet<string>(
+            GetManagedCoreExecutablePaths(extraManagedPaths),
+            StringComparer.OrdinalIgnoreCase);
 
         if (managedPaths.Count == 0) return 0;
 
@@ -194,6 +220,21 @@ public sealed class CoreProcessManager : IDisposable
         return cleaned;
     }
 
+    public static bool IsProxyControlTunAdapter(string? adapterName, string? interfaceDescription)
+    {
+        string name = adapterName?.Trim() ?? string.Empty;
+        string desc = interfaceDescription?.Trim() ?? string.Empty;
+
+        if (name.Contains("ProxyControl", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("sing-tun", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("xray-tun", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return desc.Contains("ProxyControl", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static List<string> FindMatchingTunAdapters(
         HashSet<string> targets,
         InMemoryDiagnosticSink? diagnostics)
@@ -203,11 +244,7 @@ public sealed class CoreProcessManager : IDisposable
             return NetworkInterface.GetAllNetworkInterfaces()
                 .Where(ni =>
                     targets.Contains(ni.Name)
-                    || (ni.Description.Contains("Wintun", StringComparison.OrdinalIgnoreCase)
-                        && (ni.Name.Contains("ProxyControl", StringComparison.OrdinalIgnoreCase)
-                            || ni.Name.Equals("sing-tun", StringComparison.OrdinalIgnoreCase)
-                            || ni.Name.Equals("xray-tun", StringComparison.OrdinalIgnoreCase)
-                            || ni.Name.Equals("tun0", StringComparison.OrdinalIgnoreCase))))
+                    || IsProxyControlTunAdapter(ni.Name, ni.Description))
                 .Select(ni => ni.Name)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -263,7 +300,7 @@ public sealed class CoreProcessManager : IDisposable
                 "$targets = ($env:PCN_TARGET_ADAPTERS -split '\\|' | Where-Object { $_ }); " +
                 "$removed = 0; " +
                 "foreach ($a in Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue) { " +
-                "  if (($targets -contains $a.Name) -or ($a.InterfaceDescription -match 'Wintun' -and $a.Name -match 'ProxyControl|sing-tun|xray-tun|tun0')) { " +
+                "  if (($targets -contains $a.Name) -or ($a.Name -match 'ProxyControl|sing-tun|xray-tun') -or ($a.InterfaceDescription -match 'ProxyControl')) { " +
                 "    Disable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction SilentlyContinue | Out-Null; " +
                 "    if ($a.PnPDeviceID) { " +
                 "      & pnputil.exe /remove-device $a.PnPDeviceID | Out-Null; " +

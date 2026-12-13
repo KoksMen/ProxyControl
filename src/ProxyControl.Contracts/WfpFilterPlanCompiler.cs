@@ -747,21 +747,18 @@ public static class WfpFilterPlanCompiler
                 var subnets = isV6Layer ? LanV6Subnets : LanV4Subnets;
                 foreach (var subnet in subnets)
                 {
-                    compiled.Filters.Add(new WfpFilterSpec
-                    {
-                        Layer = layer,
-                        Name = $"PCN {rule.RuleId} ({layer} {subnet.Address}/{subnet.Prefix})",
-                        Reason = effectiveReason,
-                        Action = action,
-                        Weight = effectiveAllowWeight,
-                        IsOverlay = isOverlay,
-                        Persistent = true,
-                        BootTime = validatedAppPath == null,
-                        AppPath = validatedAppPath,
-                        RemoteAddress = subnet.Address,
-                        RemotePrefixLength = subnet.Prefix,
-                        RemotePort = port
-                    });
+                    AddPortAwareFilterSpecs(
+                        compiled.Filters,
+                        layer,
+                        $"PCN {rule.RuleId} ({layer} {subnet.Address}/{subnet.Prefix})",
+                        effectiveReason,
+                        action,
+                        effectiveAllowWeight,
+                        isOverlay,
+                        validatedAppPath,
+                        subnet.Address,
+                        subnet.Prefix,
+                        port);
                 }
                 continue;
             }
@@ -787,23 +784,83 @@ public static class WfpFilterPlanCompiler
                     : maxPrefix;
             }
 
-            compiled.Filters.Add(new WfpFilterSpec
+            AddPortAwareFilterSpecs(
+                compiled.Filters,
+                layer,
+                $"PCN {rule.RuleId} ({layer})",
+                effectiveReason,
+                action,
+                effectiveAllowWeight,
+                isOverlay,
+                validatedAppPath,
+                parsedIp?.ToString(),
+                effectivePrefix,
+                port);
+        }
+    }
+
+    private static void AddPortAwareFilterSpecs(
+        List<WfpFilterSpec> target,
+        WfpLayerKind layer,
+        string baseName,
+        string reason,
+        FirewallRuleAction action,
+        ulong weight,
+        bool isOverlay,
+        string? appPath,
+        string? remoteAddress,
+        byte? remotePrefixLength,
+        ushort? port)
+    {
+        bool isInbound = IsInboundLayer(layer);
+        if (!port.HasValue)
+        {
+            target.Add(new WfpFilterSpec
             {
                 Layer = layer,
-                Name = $"PCN {rule.RuleId} ({layer})",
-                Reason = effectiveReason,
+                Name = baseName,
+                Reason = reason,
                 Action = action,
-                Weight = effectiveAllowWeight,
+                Weight = weight,
                 IsOverlay = isOverlay,
                 Persistent = true,
-                BootTime = validatedAppPath == null,
-                AppPath = validatedAppPath,
-                RemoteAddress = parsedIp?.ToString(),
-                RemotePrefixLength = effectivePrefix,
-                RemotePort = port
+                BootTime = appPath == null,
+                AppPath = appPath,
+                RemoteAddress = remoteAddress,
+                RemotePrefixLength = remotePrefixLength
+            });
+            return;
+        }
+
+        // Windows BFE requires an explicit IP protocol (TCP/UDP) whenever a port condition is present;
+        // inbound rules must bind the destination port to LocalPort rather than RemotePort.
+        foreach (WfpIpProtocol proto in new[] { WfpIpProtocol.Tcp, WfpIpProtocol.Udp })
+        {
+            target.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"{baseName} [{proto.ToString().ToUpperInvariant()}]",
+                Reason = reason,
+                Action = action,
+                Weight = weight,
+                IsOverlay = isOverlay,
+                Persistent = true,
+                BootTime = appPath == null,
+                AppPath = appPath,
+                RemoteAddress = remoteAddress,
+                RemotePrefixLength = remotePrefixLength,
+                Protocol = proto,
+                RemotePort = isInbound ? null : port,
+                LocalPort = isInbound ? port : null
             });
         }
     }
+
+    private static bool IsInboundLayer(WfpLayerKind layer) => layer is
+        WfpLayerKind.AleAuthRecvAcceptV4 or
+        WfpLayerKind.AleAuthRecvAcceptV6 or
+        WfpLayerKind.BlockOverlayInboundV4 or
+        WfpLayerKind.BlockOverlayInboundV6;
 
     private static WfpLayerKind[] GetTargetLayers(TrafficDirection direction, bool isOverlay) =>
         (direction, isOverlay) switch

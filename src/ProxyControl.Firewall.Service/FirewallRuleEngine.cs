@@ -79,7 +79,26 @@ public sealed class FirewallRuleEngine : IDisposable
             // Apply to real WFP BEFORE mutating in-memory state so a WFP throw leaves state rolled back
             if (_wfpEnforcer != null)
             {
-                _wfpEnforcer.ApplyCompiledPlan(compiled);
+                try
+                {
+                    _wfpEnforcer.ApplyCompiledPlan(compiled);
+                }
+                catch (Exception ex)
+                {
+                    return new FirewallApplyResultDto
+                    {
+                        Applied = false,
+                        ActiveGeneration = _activeGeneration,
+                        AppliedRuleCount = _activeRules.Count,
+                        ActiveBlockOverlayCount = _blockOverlayRules.Count,
+                        CompiledFilterCount = compiled.Filters.Count,
+                        RejectedCoreRuleCount = compiled.RejectedCoreRuleCount,
+                        ActiveProtectionMode = _protectionMode,
+                        Diagnostics = diagnosticMessages,
+                        DryRunMode = _dryRunMode,
+                        ErrorMessage = $"WFP apply failed (rolled back): {ex.Message}"
+                    };
+                }
             }
 
             _activeRules.Clear();
@@ -118,7 +137,24 @@ public sealed class FirewallRuleEngine : IDisposable
 
             if (_wfpEnforcer != null)
             {
-                _wfpEnforcer.ApplyCompiledOverlaysOnly(compiled);
+                try
+                {
+                    _wfpEnforcer.ApplyCompiledOverlaysOnly(compiled);
+                }
+                catch (Exception ex)
+                {
+                    return new FirewallApplyResultDto
+                    {
+                        Applied = false,
+                        ActiveGeneration = _activeGeneration,
+                        AppliedRuleCount = _activeRules.Count,
+                        ActiveBlockOverlayCount = _blockOverlayRules.Count,
+                        CompiledFilterCount = compiled.Filters.Count,
+                        ActiveProtectionMode = _protectionMode,
+                        DryRunMode = _dryRunMode,
+                        ErrorMessage = $"WFP block overlay apply failed (rolled back): {ex.Message}"
+                    };
+                }
             }
 
             _blockOverlayRules.Clear();

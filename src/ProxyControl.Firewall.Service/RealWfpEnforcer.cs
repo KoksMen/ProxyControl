@@ -131,21 +131,12 @@ public sealed class RealWfpEnforcer : IDisposable
                     {
                         RegisterFilterSpecLocked(spec);
                     }
-                    catch (Exception ex) when (spec.AppPath != null && !string.IsNullOrWhiteSpace(spec.AppPath) && !spec.IsOverlay)
+                    catch (Exception ex)
                     {
-                        string appPath = spec.AppPath!;
-                        _onBlockedEvent(new BlockedConnectionEventDto
-                        {
-                            TimestampUtc = DateTimeOffset.UtcNow,
-                            AppId = ResolveBlockedEventAppId(appPath),
-                            Destination = spec.RemoteAddress ?? "*",
-                            Port = spec.RemotePort ?? 0,
-                            Protocol = spec.Protocol?.ToString() ?? "IP",
-                            Transport = "WFP",
-                            Direction = WfpPathAndEndpointHelper.ResolveLayerDirection(spec.Layer).ToString(),
-                            ReasonCode = "WfpFilterRegistrationFailed",
-                            Explanation = $"Skipped invalid app filter '{spec.Name}': {ex.Message}"
-                        });
+                        LogWarning($"RegisterFilterSpecLocked({spec.Name})", ex);
+                        throw new InvalidOperationException(
+                            $"WFP filter registration failed for '{spec.Name}': {ex.Message}",
+                            ex);
                     }
                 }
 

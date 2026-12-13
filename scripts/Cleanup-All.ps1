@@ -81,11 +81,11 @@ foreach ($svc in @('ProxyControl.Firewall.Service', 'ProxyControlNextFirewallSer
     }
 }
 
-# 4. Disable/remove ProxyControl TUN adapter(s) if left active
+# 4. Disable/remove ProxyControl TUN adapter(s) if left active (never touch third-party Wintun adapters like WireGuard/Tailscale/Mullvad)
 try {
     $tunAdapters = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
-        $_.Name -match 'ProxyControl|sing-tun|xray-tun|^tun0$' -or
-        $_.InterfaceDescription -match 'Wintun|sing-tun|ProxyControl'
+        $_.Name -match 'ProxyControl|sing-tun|xray-tun' -or
+        $_.InterfaceDescription -match 'ProxyControl'
     }
     foreach ($adapter in $tunAdapters) {
         Write-Host "Removing TUN adapter: $($adapter.Name) ($($adapter.InterfaceDescription))"

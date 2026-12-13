@@ -635,13 +635,17 @@ public sealed class Ticket13dRegressionTests
         Assert.Equal(WfpFilterPlanCompiler.WeightProxyOnlyBypassBlock, bypassBlock.Weight);
         Assert.True(bypassBlock.Weight > WfpFilterPlanCompiler.WeightAllowRule);
 
-        WfpFilterSpec loopbackAllow = Assert.Single(compiled.Filters, f =>
+        var loopbackAllows = compiled.Filters.Where(f =>
             f.Layer == WfpLayerKind.AleAuthConnectV4
             && f.Action == FirewallRuleAction.Allow
             && f.RemoteAddress == "127.0.0.1"
-            && f.RemotePort == 8000);
-        Assert.Equal(WfpFilterPlanCompiler.WeightLoopbackProxyAllow, loopbackAllow.Weight);
-        Assert.True(loopbackAllow.Weight > bypassBlock.Weight);
+            && f.RemotePort == 8000).ToList();
+        Assert.Equal(2, loopbackAllows.Count);
+        Assert.All(loopbackAllows, f =>
+        {
+            Assert.Equal(WfpFilterPlanCompiler.WeightLoopbackProxyAllow, f.Weight);
+            Assert.True(f.Weight > bypassBlock.Weight);
+        });
     }
 
     [Fact]

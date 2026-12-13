@@ -3071,7 +3071,7 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private async Task RunStartupPipelineAsync(
+        internal async Task RunStartupPipelineAsync(
             List<ProxyItem> startupProxies,
             List<TrafficRule> startupRules,
             CancellationToken token)
@@ -3079,6 +3079,11 @@ namespace ProxyControl.ViewModels
             try
             {
                 await App.StartupPreCleanTask;
+                if (token.IsCancellationRequested) return;
+
+                // Initialize coordinator policy & WFP BEFORE starting local proxy/DNS
+                // so traffic cannot leak through an unprotected startup window.
+                await InitializeCoordinatorAsync();
                 if (token.IsCancellationRequested) return;
 
                 if (IsProxyRunning)
@@ -3103,9 +3108,6 @@ namespace ProxyControl.ViewModels
                 StartEnforcementLoop();
                 _ = Task.Run(() => ProcessConnectionIconQueueAsync(_connectionIconCts.Token), token);
                 QueueRuleIconsLoadAsync(startupRules);
-
-                await InitializeCoordinatorAsync();
-                if (token.IsCancellationRequested) return;
 
                 await LoadSubscriptionsOnStartupAsync();
                 if (token.IsCancellationRequested) return;
@@ -6022,15 +6024,6 @@ namespace ProxyControl.ViewModels
                     }
                 }
 
-                _proxyService.Stop();
-                _dnsProxyService.Stop();
-                if (IsTunMode) await _tunService.StopAsync().ConfigureAwait(true);
-                _lifecycleOps.RestoreSystemProxy();
-                if (_lifecycleOps.IsAdministrator)
-                {
-                    _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl();
-                }
-
                 if (needsCoreStopOnly)
                 {
                     using var coreStopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -6051,12 +6044,37 @@ namespace ProxyControl.ViewModels
             }
             finally
             {
-                _isExitInProgress = false;
                 if (shouldShutdown)
                 {
+                    await CleanupLocalNetworkOnExitAsync().ConfigureAwait(true);
                     MainWindow.AllowClose = true;
                     _lifecycleOps.ShutdownApplication();
                 }
+                _isExitInProgress = false;
+            }
+        }
+
+        private async Task CleanupLocalNetworkOnExitAsync()
+        {
+            try { _proxyService.Stop(); }
+            catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Proxy stop warning on exit: {ex.Message}")); }
+
+            try { _dnsProxyService.Stop(); }
+            catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"DNS proxy stop warning on exit: {ex.Message}")); }
+
+            if (IsTunMode)
+            {
+                try { await _tunService.StopAsync().ConfigureAwait(true); }
+                catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"TUN stop warning on exit: {ex.Message}")); }
+            }
+
+            try { _lifecycleOps.RestoreSystemProxy(); }
+            catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"System proxy restore warning on exit: {ex.Message}")); }
+
+            if (_lifecycleOps.IsAdministrator)
+            {
+                try { _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl(); }
+                catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"System DNS restore warning on exit: {ex.Message}")); }
             }
         }
 

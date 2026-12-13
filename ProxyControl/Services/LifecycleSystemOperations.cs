@@ -87,16 +87,17 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
         await UnregisterFirewallServiceAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
+    internal static string BuildTunAdapterCleanupCommand() =>
+        "Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { " +
+        "$_.Name -match 'ProxyControl|sing-tun|xray-tun' -or " +
+        "$_.InterfaceDescription -match 'ProxyControl' " +
+        "} | ForEach-Object { " +
+        "Disable-NetAdapter -Name $_.Name -Confirm:$false -ErrorAction SilentlyContinue; " +
+        "if ($_.PnPDeviceID) { & pnputil.exe /remove-device $_.PnPDeviceID | Out-Null } }";
+
     public Task RemoveTunAdaptersAsync()
     {
-        const string psCommand =
-            "Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { " +
-            "$_.Name -match 'ProxyControl|sing-tun|xray-tun|^tun0$' -or " +
-            "$_.InterfaceDescription -match 'Wintun|sing-tun|ProxyControl' " +
-            "} | ForEach-Object { " +
-            "Disable-NetAdapter -Name $_.Name -Confirm:$false -ErrorAction SilentlyContinue; " +
-            "if ($_.PnPDeviceID) { & pnputil.exe /remove-device $_.PnPDeviceID | Out-Null } }";
-
+        string psCommand = BuildTunAdapterCleanupCommand();
         return RunElevatedAsync("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{psCommand}\"");
     }
 

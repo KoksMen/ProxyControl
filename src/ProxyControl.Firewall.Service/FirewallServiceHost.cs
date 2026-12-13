@@ -297,10 +297,12 @@ public sealed class FirewallServiceHost : IDisposable
         string overlayDetails = overlays.Count == 0
             ? "none"
             : string.Join("; ", overlays.Take(10).Select(o => $"{o.RuleId}:{o.DestinationPattern}({o.Direction})[{o.Reason}]"));
-        string overlayMsg = $"Immediate BlockOverlay applied: count={result.ActiveBlockOverlayCount}, compiledFilters={result.CompiledFilterCount}, rules=[{overlayDetails}]";
-        _diagnostics.Record("Info", ComponentName, correlationId, overlayMsg);
-        _firewallLogger?.Log("Info", "ApplyBlockOverlay", overlayMsg);
-        return IpcResponse.Ok(correlationId, JsonSerializer.Serialize(result, IpcFraming.JsonOptions));
+        string overlayMsg = $"Immediate BlockOverlay: applied={result.Applied}, count={result.ActiveBlockOverlayCount}, compiledFilters={result.CompiledFilterCount}, rules=[{overlayDetails}]{(string.IsNullOrWhiteSpace(result.ErrorMessage) ? string.Empty : $", error={result.ErrorMessage}")}";
+        _diagnostics.Record(result.Applied ? "Info" : "Warning", ComponentName, correlationId, overlayMsg);
+        _firewallLogger?.Log(result.Applied ? "Info" : "Warning", "ApplyBlockOverlay", overlayMsg);
+        return result.Applied
+            ? IpcResponse.Ok(correlationId, JsonSerializer.Serialize(result, IpcFraming.JsonOptions))
+            : IpcResponse.Fail(correlationId, IpcErrorCode.ApplyFailedRolledBack, result.ErrorMessage ?? "Firewall block overlay apply failed.");
     }
 
     private IpcResponse HandleRecordBlockedEvent(string correlationId, string? payloadJson)

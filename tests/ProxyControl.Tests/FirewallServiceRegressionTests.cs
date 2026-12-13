@@ -139,7 +139,7 @@ public sealed class FirewallServiceRegressionTests
         List<WfpFilterSpec> allows = validCompiled.Filters
             .Where(f => f.Action == FirewallRuleAction.Allow && !f.Reason.StartsWith("SystemException", StringComparison.Ordinal))
             .ToList();
-        Assert.Equal(4, allows.Count);
+        Assert.Equal(7, allows.Count); // 3 port rules (TCP+UDP each) + 1 non-port CIDR rule
         Assert.All(allows, f =>
         {
             Assert.Equal(coreExe, f.AppPath);

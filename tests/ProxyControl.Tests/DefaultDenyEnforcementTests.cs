@@ -407,38 +407,42 @@ public sealed class DefaultDenyEnforcementTests
             // Internal core port (10809 & Xray HTTP 10810) is blocked for all other processes at WeightBlockRule > WeightSystemException
             foreach (ushort protectedPort in new ushort[] { 10809, 10810 })
             {
-                WfpFilterSpec blockV4 = Assert.Single(compiled.Filters, f =>
+                var blockV4 = compiled.Filters.Where(f =>
                     f.Layer == WfpLayerKind.AleAuthConnectV4
                     && f.Action == FirewallRuleAction.Block
                     && f.AppPath == null
                     && f.RemoteAddress == "127.0.0.1"
-                    && f.RemotePort == protectedPort);
-                Assert.True(blockV4.Weight > WfpFilterPlanCompiler.WeightSystemException);
+                    && f.RemotePort == protectedPort).ToList();
+                Assert.Equal(2, blockV4.Count);
+                Assert.All(blockV4, f => Assert.True(f.Weight > WfpFilterPlanCompiler.WeightSystemException));
 
-                WfpFilterSpec blockV6 = Assert.Single(compiled.Filters, f =>
+                var blockV6 = compiled.Filters.Where(f =>
                     f.Layer == WfpLayerKind.AleAuthConnectV6
                     && f.Action == FirewallRuleAction.Block
                     && f.AppPath == null
                     && f.RemoteAddress == "::1"
-                    && f.RemotePort == protectedPort);
-                Assert.True(blockV6.Weight > WfpFilterPlanCompiler.WeightSystemException);
+                    && f.RemotePort == protectedPort).ToList();
+                Assert.Equal(2, blockV6.Count);
+                Assert.All(blockV6, f => Assert.True(f.Weight > WfpFilterPlanCompiler.WeightSystemException));
 
                 // ProxyControl.exe is explicitly allowed to reach the core port at WeightCoreLoopbackAllow > WeightBlockRule
-                WfpFilterSpec allowV4 = Assert.Single(compiled.Filters, f =>
+                var allowV4 = compiled.Filters.Where(f =>
                     f.Layer == WfpLayerKind.AleAuthConnectV4
                     && f.Action == FirewallRuleAction.Allow
                     && string.Equals(f.AppPath, proxyControlExe, StringComparison.OrdinalIgnoreCase)
                     && f.RemoteAddress == "127.0.0.1"
-                    && f.RemotePort == protectedPort);
-                Assert.True(allowV4.Weight > blockV4.Weight);
+                    && f.RemotePort == protectedPort).ToList();
+                Assert.Equal(2, allowV4.Count);
+                Assert.All(allowV4, f => Assert.True(f.Weight > blockV4[0].Weight));
 
-                WfpFilterSpec allowV6 = Assert.Single(compiled.Filters, f =>
+                var allowV6 = compiled.Filters.Where(f =>
                     f.Layer == WfpLayerKind.AleAuthConnectV6
                     && f.Action == FirewallRuleAction.Allow
                     && string.Equals(f.AppPath, proxyControlExe, StringComparison.OrdinalIgnoreCase)
                     && f.RemoteAddress == "::1"
-                    && f.RemotePort == protectedPort);
-                Assert.True(allowV6.Weight > blockV6.Weight);
+                    && f.RemotePort == protectedPort).ToList();
+                Assert.Equal(2, allowV6.Count);
+                Assert.All(allowV6, f => Assert.True(f.Weight > blockV6[0].Weight));
             }
         }
         finally
