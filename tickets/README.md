@@ -52,5 +52,13 @@
 | [13e](13e-ui-subscriptions-tun-default-proxy-sync.md) | Единый источник истины UI, подписок, `TUN`, `DefaultProxyProfileId` и синхронизации правил | `13a`, `13d` | `done` |
 | [13f](13f-l10n-async-hygiene-feed-perf-docs-sync.md) | Закрытие `08c`/`08d`/`11e`, чистота кода, плавность ленты и синхронизация документации | `13e` | `done` |
 | [13g](13g-regression-tests-portable-zip-vm-acceptance.md) | Финальная регрессия, пересборка portable ZIP и живая приёмка в Windows 11 VM | `13a`, `13b`, `13c`, `13d`, `13e`, `13f` | `blocked-on-vm` |
+| [14a](14a-traffic-direction-visibility-monitor-logs-simulator.md) | Видимость и проверка направления трафика (`Inbound` / `Outbound`) в событиях WFP, мониторе, логах и симуляторе | — | `done` |
+| [14b](14b-essentials-connectivity-and-firewall-disable-recovery.md) | Рабочий интернет для `ProxyControl` / `Allow Essentials` и гарантированный возврат сети при выключении FireWall | — | `done` |
+| [14c](14c-modal-zorder-errors-above-dialogs.md) | Исправление Z-порядка модальных окон в `MainWindow.xaml` (ошибки всегда поверх диалогов) | — | `done` |
+| [14d](14d-firewall-history-file-logging.md) | Запись истории FireWall в файл логов | `14a` | `done` |
+| [14e](14e-ui-routing-mode-card-layout-fix.md) | Исправление пустого пространства в карточке переключения режима (`Proxy` / `TUN` / `Mixed`) | — | `done` |
+| [14f](14f-modern-dark-wfp-exit-dialog.md) | Современное тёмное модальное окно вместо `MessageBox` при отключении/сохранении правил FireWall на выходе | `14c` | `done` |
+| [14g](14g-firewall-service-only-no-console.md) | Чисто службовый запуск `ProxyControl.Firewall.Service` без интерактивного консольного режима | — | `done` |
+| [14h](14h-tinywall-wfp-hardening-and-leak-closure.md) | Усиление WFP-фильтрации до паритета с TinyWall (без регрессий других тикетов) | `14a`, `14b`, `14g` | `ready` |
 
 *(Старые черновые тикеты `PCN-000.md`–`PCN-040.md` сохранены в этой папке для истории и заменены актуальной очередью `01`–`13g` по `ADR 0005`–`0008` и итогам аудитов.)*
