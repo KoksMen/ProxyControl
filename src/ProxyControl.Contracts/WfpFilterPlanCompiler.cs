@@ -73,6 +73,7 @@ public static class WfpFilterPlanCompiler
     public const ulong WeightLoopbackProxyAllow = 5500000;
     public const ulong WeightBlockRule = 6000000;
     public const ulong WeightRawSocketBlock = 7000000;
+    public const ulong WeightRawSocketException = 7500000;
     public const ulong WeightCoreLoopbackAllow = 7000000;
     public const ulong WeightBlockOverlay = 9000000;
 
@@ -545,6 +546,28 @@ public static class WfpFilterPlanCompiler
                 AppPath = pingPath,
                 Protocol = proto,
                 IcmpType = icmpType
+            });
+        }
+
+        // Windows ping.exe (IcmpCreateFile / IcmpSendEcho2) opens an ICMP raw endpoint that hits
+        // ALE_RESOURCE_ASSIGNMENT_V4/V6; permit it strictly for PING.EXE + ICMPv4/ICMPv6 above RawSocketBlock.
+        foreach (var (layer, proto) in new[]
+        {
+            (WfpLayerKind.AleResourceAssignmentV4, WfpIpProtocol.IcmpV4),
+            (WfpLayerKind.AleResourceAssignmentV6, WfpIpProtocol.IcmpV6)
+        })
+        {
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"PCN SystemException ICMP RawEndpoint PING.EXE ({layer})",
+                Reason = "SystemExceptionIcmp",
+                Action = FirewallRuleAction.Allow,
+                Weight = WeightRawSocketException,
+                Persistent = true,
+                BootTime = false,
+                AppPath = pingPath,
+                Protocol = proto
             });
         }
 

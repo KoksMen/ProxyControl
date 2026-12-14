@@ -196,6 +196,21 @@ public sealed class Ticket15eWfpLayersTests
             && f.IcmpType == 0
             && string.Equals(f.AppPath, pingExe, StringComparison.OrdinalIgnoreCase));
 
+        // PING.EXE (IcmpCreateFile / IcmpSendEcho2) must be allowed on ALE_RESOURCE_ASSIGNMENT_V4/V6
+        // above RawSocketBlock weight, scoped strictly to PING.EXE and ICMPv4/ICMPv6.
+        Assert.Contains(compiled.Filters, f =>
+            f.Layer == WfpLayerKind.AleResourceAssignmentV4
+            && f.Action == FirewallRuleAction.Allow
+            && f.Protocol == WfpIpProtocol.IcmpV4
+            && f.Weight > WfpFilterPlanCompiler.WeightRawSocketBlock
+            && string.Equals(f.AppPath, pingExe, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(compiled.Filters, f =>
+            f.Layer == WfpLayerKind.AleResourceAssignmentV6
+            && f.Action == FirewallRuleAction.Allow
+            && f.Protocol == WfpIpProtocol.IcmpV6
+            && f.Weight > WfpFilterPlanCompiler.WeightRawSocketBlock
+            && string.Equals(f.AppPath, pingExe, StringComparison.OrdinalIgnoreCase));
+
         // Inbound ICMP Error (Dest Unreachable / Time Exceeded / Packet Too Big) allowed without AppId
         Assert.Contains(compiled.Filters, f =>
             f.Layer == WfpLayerKind.InboundIcmpErrorV4
