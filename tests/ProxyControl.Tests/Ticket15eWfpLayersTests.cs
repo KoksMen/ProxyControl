@@ -294,8 +294,9 @@ public sealed class Ticket15eWfpLayersTests
                     health = await client.SendAsync(IpcCommands.GetHealth);
                     if (health.Success) break;
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Trace.TraceInformation($"[Ticket15e] Waiting for firewall service pipe: {ex.Message}");
                     await Task.Delay(150);
                 }
             }
@@ -344,8 +345,23 @@ public sealed class Ticket15eWfpLayersTests
         }
         finally
         {
-            try { if (!fwProcess!.HasExited) fwProcess.Kill(entireProcessTree: true); } catch { }
-            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            try
+            {
+                if (!fwProcess!.HasExited) fwProcess.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[Ticket15e] Failed to kill test firewall process: {ex.Message}");
+            }
+
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceWarning($"[Ticket15e] Failed to delete temp directory '{tempRoot}': {ex.Message}");
+            }
         }
     }
 }

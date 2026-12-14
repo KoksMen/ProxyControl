@@ -173,91 +173,15 @@ public static class WfpFilterPlanCompiler
 
         if (plan.ProtectionMode == FirewallMode.Normal || plan.ProtectionMode == FirewallMode.BlockAll)
         {
-            foreach (WfpLayerKind layer in CoreLayers)
-            {
-                compiled.Filters.Add(new WfpFilterSpec
-                {
-                    Layer = layer,
-                    Name = $"PCN Default Deny ({layer})",
-                    Reason = "DefaultDeny",
-                    Action = FirewallRuleAction.Block,
-                    Weight = WeightDefaultDeny,
-                    Persistent = true,
-                    BootTime = true
-                });
-            }
-
-            foreach (WfpLayerKind layer in IcmpErrorLayers)
-            {
-                compiled.Filters.Add(new WfpFilterSpec
-                {
-                    Layer = layer,
-                    Name = $"PCN Default Deny ({layer})",
-                    Reason = "DefaultDeny",
-                    Action = FirewallRuleAction.Block,
-                    Weight = WeightDefaultDeny,
-                    Persistent = true,
-                    BootTime = true
-                });
-            }
+            AddDefaultLayerFilters(compiled, CoreLayers, "PCN Default Deny", "DefaultDeny", FirewallRuleAction.Block, WeightDefaultDeny);
+            AddDefaultLayerFilters(compiled, IcmpErrorLayers, "PCN Default Deny", "DefaultDeny", FirewallRuleAction.Block, WeightDefaultDeny);
         }
         else if (plan.ProtectionMode == FirewallMode.AllowOutgoing)
         {
-            foreach (WfpLayerKind layer in CoreLayers)
-            {
-                compiled.Filters.Add(new WfpFilterSpec
-                {
-                    Layer = layer,
-                    Name = $"PCN Default Deny Inbound ({layer})",
-                    Reason = "DefaultDenyInbound",
-                    Action = FirewallRuleAction.Block,
-                    Weight = WeightDefaultDeny,
-                    Persistent = true,
-                    BootTime = true
-                });
-            }
-
-            foreach (WfpLayerKind layer in IcmpErrorLayers)
-            {
-                compiled.Filters.Add(new WfpFilterSpec
-                {
-                    Layer = layer,
-                    Name = $"PCN Default Deny Inbound ({layer})",
-                    Reason = "DefaultDenyInbound",
-                    Action = FirewallRuleAction.Block,
-                    Weight = WeightDefaultDeny,
-                    Persistent = true,
-                    BootTime = true
-                });
-            }
-
-            foreach (WfpLayerKind layer in OutboundCoreLayers)
-            {
-                compiled.Filters.Add(new WfpFilterSpec
-                {
-                    Layer = layer,
-                    Name = $"PCN Allow Outgoing ({layer})",
-                    Reason = "AllowOutgoing",
-                    Action = FirewallRuleAction.Allow,
-                    Weight = WeightAllowRule,
-                    Persistent = true,
-                    BootTime = true
-                });
-            }
-
-            foreach (WfpLayerKind layer in OutboundIcmpErrorLayers)
-            {
-                compiled.Filters.Add(new WfpFilterSpec
-                {
-                    Layer = layer,
-                    Name = $"PCN Allow Outgoing ({layer})",
-                    Reason = "AllowOutgoing",
-                    Action = FirewallRuleAction.Allow,
-                    Weight = WeightAllowRule,
-                    Persistent = true,
-                    BootTime = true
-                });
-            }
+            AddDefaultLayerFilters(compiled, CoreLayers, "PCN Default Deny Inbound", "DefaultDenyInbound", FirewallRuleAction.Block, WeightDefaultDeny);
+            AddDefaultLayerFilters(compiled, IcmpErrorLayers, "PCN Default Deny Inbound", "DefaultDenyInbound", FirewallRuleAction.Block, WeightDefaultDeny);
+            AddDefaultLayerFilters(compiled, OutboundCoreLayers, "PCN Allow Outgoing", "AllowOutgoing", FirewallRuleAction.Allow, WeightAllowRule);
+            AddDefaultLayerFilters(compiled, OutboundIcmpErrorLayers, "PCN Allow Outgoing", "AllowOutgoing", FirewallRuleAction.Allow, WeightAllowRule);
         }
 
         if (plan.ProtectionMode != FirewallMode.Disabled)
@@ -989,15 +913,31 @@ public static class WfpFilterPlanCompiler
         }
     }
 
-    private static bool IsInboundLayer(WfpLayerKind layer) => layer is
-        WfpLayerKind.AleAuthRecvAcceptV4 or
-        WfpLayerKind.AleAuthRecvAcceptV6 or
-        WfpLayerKind.BlockOverlayInboundV4 or
-        WfpLayerKind.BlockOverlayInboundV6 or
-        WfpLayerKind.InboundIcmpErrorV4 or
-        WfpLayerKind.InboundIcmpErrorV6 or
-        WfpLayerKind.InboundTransportDiscardV4 or
-        WfpLayerKind.InboundTransportDiscardV6;
+    private static void AddDefaultLayerFilters(
+        WfpCompiledPlan compiled,
+        IEnumerable<WfpLayerKind> layers,
+        string namePrefix,
+        string reason,
+        FirewallRuleAction action,
+        ulong weight)
+    {
+        foreach (WfpLayerKind layer in layers)
+        {
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"{namePrefix} ({layer})",
+                Reason = reason,
+                Action = action,
+                Weight = weight,
+                Persistent = true,
+                BootTime = true
+            });
+        }
+    }
+
+    private static bool IsInboundLayer(WfpLayerKind layer) =>
+        WfpPathAndEndpointHelper.ResolveLayerDirection(layer) == TrafficDirection.Inbound;
 
     private static WfpLayerKind[] GetTargetLayers(TrafficDirection direction, bool isOverlay) =>
         (direction, isOverlay) switch
