@@ -51,6 +51,37 @@ internal static class CorePolicyCompilationHelper
     private const int RankGlobalLanOnlyBase = 900;
     private const int RankGlobalAllowBase = 920;
 
+    public static readonly string[] ExternalIpv6Cidrs =
+    {
+        "2000::/3",
+        "64:ff9b::/96",
+        "ff0e::/16"
+    };
+
+    public static bool TryParseDohEndpoint(string? endpoint, out string host, out int port, out string path)
+    {
+        host = string.Empty;
+        port = 443;
+        path = "/dns-query";
+        if (string.IsNullOrWhiteSpace(endpoint)) return false;
+
+        if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out Uri? uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return false;
+        }
+
+        host = uri.Host;
+        port = uri.Port > 0 ? uri.Port : 443;
+        path = string.IsNullOrWhiteSpace(uri.AbsolutePath) ? "/dns-query" : uri.AbsolutePath;
+        if (!string.IsNullOrEmpty(uri.Query))
+        {
+            path += uri.Query;
+        }
+        return true;
+    }
+
     public static readonly string[] DefaultCoreBypassProcesses =
     {
         "ProxyControl.exe",
@@ -182,8 +213,66 @@ internal static class CorePolicyCompilationHelper
         bool isBlockAll = policy.ProtectionMode == FirewallProtectionMode.BlockAll;
         bool isDisabled = policy.ProtectionMode == FirewallProtectionMode.Disabled;
         IReadOnlySet<string> loserRuleIds = PolicyEvaluator.GetManualConflictLoserRuleIds(policy, effectiveNow);
+        IReadOnlyList<PolicyConflict> conflicts = PolicyEvaluator.DetectConflicts(policy, effectiveNow);
+        var unresolvedConflictRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var preAuth = new List<CompiledCoreRuleSpec>();
         var postAuth = new List<CompiledCoreRuleSpec>();
+
+        foreach (PolicyConflict conflict in conflicts)
+        {
+            if (!string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)
+                || !string.IsNullOrWhiteSpace(conflict.ManualWinnerRuleId))
+            {
+                continue;
+            }
+
+            PolicyRule? sample = null;
+            foreach (string id in conflict.ConflictingRuleIds)
+            {
+                unresolvedConflictRuleIds.Add(id);
+                sample ??= policy.Rules.FirstOrDefault(r =>
+                    string.Equals(r.RuleId, id, StringComparison.OrdinalIgnoreCase)
+                    && r.Direction != TrafficDirection.Inbound
+                    && !IsCoreOrProxyControlEssentialRule(r));
+            }
+
+            if (sample == null || (isDisabled && PolicyRuleClassifier.IsFirewallScopedRule(sample)))
+            {
+                continue;
+            }
+
+            if (sample.ScopeKind == RuleScopeKind.App && !string.IsNullOrWhiteSpace(sample.ScopeId))
+            {
+                int rank = sample.MatchKind switch
+                {
+                    DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => RankAppExactBase,
+                    DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => RankAppWildcardBase,
+                    _ => RankAppAnyBase
+                };
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: new[] { sample.ScopeId! },
+                    MatchKind: sample.MatchKind,
+                    DestinationPattern: sample.DestinationPattern,
+                    OutboundTag: "block",
+                    LanOnly: false,
+                    IsGlobalPostAuth: false));
+            }
+            else if (sample.ScopeKind == RuleScopeKind.Global)
+            {
+                int rank = RankGlobalBlockBase + GetDestinationSpecificityOffset(sample.MatchKind);
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.Global,
+                    AppTargets: Array.Empty<string>(),
+                    MatchKind: sample.MatchKind,
+                    DestinationPattern: sample.DestinationPattern,
+                    OutboundTag: "block",
+                    LanOnly: false,
+                    IsGlobalPostAuth: false));
+            }
+        }
 
         // 15c: PolicyGroup hierarchy and MultiplePoliticalParents conflict blocking are retired from active routing.
 
@@ -237,7 +326,7 @@ internal static class CorePolicyCompilationHelper
         // PolicyRule entries (active at effectiveNow, Outbound/Both)
         foreach (PolicyRule pRule in policy.Rules)
         {
-            if (loserRuleIds.Contains(pRule.RuleId)) continue;
+            if (loserRuleIds.Contains(pRule.RuleId) || unresolvedConflictRuleIds.Contains(pRule.RuleId)) continue;
             if (!PolicyRuleSchedule.IsActiveAt(pRule, effectiveNow)) continue;
             if (pRule.Direction == TrafficDirection.Inbound) continue;
             if (pRule.ScopeKind == RuleScopeKind.Group) continue;

@@ -26,7 +26,7 @@ public class LegacyConfigSection
     public int? RoutingMode { get; set; } // 0 = SystemProxy, 1 = Tun, 2 = Mixed
     public bool IsTunMode { get; set; }
     public bool IsSystemProxyEnabled { get; set; }
-    public bool DisableIpv6Dns { get; set; }
+    public bool DisableIpv6Dns { get; set; } = true;
     public bool IsWebRtcBlockingEnabled { get; set; } = true;
     public bool EnableDoh { get; set; }
     public string? DohEndpoint { get; set; }
@@ -476,7 +476,7 @@ public static class ProxyControlMigrator
                 RoutingMode = legacy.Config.RoutingMode ?? legacy.RoutingMode,
                 IsTunMode = legacy.Config.IsTunMode || legacy.IsTunMode,
                 IsSystemProxyEnabled = legacy.Config.IsSystemProxyEnabled || legacy.IsSystemProxyEnabled,
-                DisableIpv6Dns = legacy.Config.DisableIpv6Dns || legacy.DisableIpv6Dns,
+                DisableIpv6Dns = legacy.Config.DisableIpv6Dns && legacy.DisableIpv6Dns,
                 IsWebRtcBlockingEnabled = legacy.Config.IsWebRtcBlockingEnabled,
                 EnableDoh = legacy.Config.EnableDoh || legacy.EnableDoh,
                 DohEndpoint = legacy.Config.DohEndpoint ?? legacy.DohEndpoint

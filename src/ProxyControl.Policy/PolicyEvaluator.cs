@@ -24,7 +24,7 @@ public sealed class PolicyEvaluator
     private readonly Dictionary<string, AppPolicyEntry> _appsByLegacyName;
     private readonly Dictionary<string, PolicyRule> _rulesById;
     private readonly IReadOnlyList<PolicyConflict> _conflicts;
-    private readonly HashSet<string> _loserRuleIds;
+    private readonly IReadOnlySet<string> _loserRuleIds;
 
     public PolicyEvaluator(PolicyDocument policy, TimeProvider? timeProvider = null)
     {
@@ -45,13 +45,64 @@ public sealed class PolicyEvaluator
             .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
         _rulesById = ToFirstWinsDictionary(policy.Rules, r => r.RuleId);
         _conflicts = DetectConflicts(policy, _timeProvider.GetLocalNow());
-        _loserRuleIds = CollectManualConflictLoserRuleIds(_conflicts);
+        _loserRuleIds = GetManualConflictLoserRuleIds(policy, _timeProvider.GetLocalNow());
     }
 
     public static IReadOnlySet<string> GetManualConflictLoserRuleIds(PolicyDocument policy, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(policy);
-        return CollectManualConflictLoserRuleIds(DetectConflicts(policy, now));
+        HashSet<string> losers = CollectManualConflictLoserRuleIds(DetectConflicts(policy, now));
+
+        if (policy.ManualConflictWinners is { Count: > 0 })
+        {
+            var crossDirGroups = policy.Rules
+                .Where(r => r.IsEnabled
+                    && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
+                    && r.ScopeKind != RuleScopeKind.Group
+                    && !ShouldIgnoreRuleInCurrentMode(policy, r))
+                .GroupBy(r => (
+                    r.ScopeKind,
+                    ScopeId: r.ScopeKind == RuleScopeKind.Global ? string.Empty : NormalizeScopeIdForKey(r.ScopeKind, r.ScopeId),
+                    r.MatchKind,
+                    Pattern: r.DestinationPattern.Trim().ToLowerInvariant()));
+
+            foreach (var grp in crossDirGroups)
+            {
+                var items = FilterProxyOverPermitFirewallRules(grp.ToList());
+                if (items.Count <= 1) continue;
+
+                foreach (List<PolicyRule> cluster in FindOverlappingConflictClusters(items, now))
+                {
+                    if (!cluster.Any(a => cluster.Any(b =>
+                        a.Direction != b.Direction
+                        && (a.Direction == TrafficDirection.Both || b.Direction == TrafficDirection.Both))))
+                    {
+                        continue;
+                    }
+
+                    string key = BuildConflictKey(grp.Key.ScopeKind, grp.Key.ScopeId, cluster.Select(i => i.RuleId));
+                    string? winner = null;
+                    if (!policy.ManualConflictWinners.TryGetValue(key, out winner) && grp.Key.ScopeKind == RuleScopeKind.App)
+                    {
+                        string rawKey = BuildConflictKey(grp.Key.ScopeKind, cluster[0].ScopeId, cluster.Select(i => i.RuleId));
+                        policy.ManualConflictWinners.TryGetValue(rawKey, out winner);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(winner) && cluster.Any(i => string.Equals(i.RuleId, winner, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        foreach (PolicyRule item in cluster)
+                        {
+                            if (!string.Equals(item.RuleId, winner, StringComparison.OrdinalIgnoreCase))
+                            {
+                                losers.Add(item.RuleId);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return losers;
     }
 
     private static HashSet<string> CollectManualConflictLoserRuleIds(IReadOnlyList<PolicyConflict> conflicts)
@@ -907,6 +958,28 @@ public sealed class PolicyEvaluator
             return (preferred, null);
         }
 
+        // Check if the user manually selected a winner for this conflict key BEFORE cross-direction fallbacks
+        string conflictKey = BuildConflictKey(scopeKind, scopeId, matches.Select(m => m.RuleId));
+        if (_policy.ManualConflictWinners != null)
+        {
+            string? winnerId = null;
+            if (!_policy.ManualConflictWinners.TryGetValue(conflictKey, out winnerId)
+                && scopeKind == RuleScopeKind.App)
+            {
+                string ruleScopeKey = BuildConflictKey(scopeKind, matches[0].ScopeId, matches.Select(m => m.RuleId));
+                _policy.ManualConflictWinners.TryGetValue(ruleScopeKey, out winnerId);
+            }
+
+            if (winnerId != null)
+            {
+                PolicyRule? winner = matches.FirstOrDefault(m => string.Equals(m.RuleId, winnerId, StringComparison.OrdinalIgnoreCase));
+                if (winner != null)
+                {
+                    return (winner, null);
+                }
+            }
+        }
+
         // Cross-direction matches with no internal conflict within any single direction:
         // mirror WFP filter weights (Block beats Allow/Direct/Proxy regardless of Both vs exact direction;
         // otherwise exact direction overrides Both).
@@ -931,28 +1004,6 @@ public sealed class PolicyEvaluator
                     (exactMatches.Count > 1 && exactMatches.All(m => m.Decision == exactMatches[0].Decision)))
                 {
                     return (exactMatches[0], null);
-                }
-            }
-        }
-
-        // Check if the user manually selected a winner for this conflict key
-        string conflictKey = BuildConflictKey(scopeKind, scopeId, matches.Select(m => m.RuleId));
-        if (_policy.ManualConflictWinners != null)
-        {
-            string? winnerId = null;
-            if (!_policy.ManualConflictWinners.TryGetValue(conflictKey, out winnerId)
-                && scopeKind == RuleScopeKind.App)
-            {
-                string ruleScopeKey = BuildConflictKey(scopeKind, matches[0].ScopeId, matches.Select(m => m.RuleId));
-                _policy.ManualConflictWinners.TryGetValue(ruleScopeKey, out winnerId);
-            }
-
-            if (winnerId != null)
-            {
-                PolicyRule? winner = matches.FirstOrDefault(m => string.Equals(m.RuleId, winnerId, StringComparison.OrdinalIgnoreCase));
-                if (winner != null)
-                {
-                    return (winner, null);
                 }
             }
         }
@@ -1174,6 +1225,12 @@ public sealed class PolicyEvaluator
         activeConflict = null;
         lostToManualWinner = false;
 
+        if (_loserRuleIds.Contains(blockRule.RuleId))
+        {
+            lostToManualWinner = true;
+            return;
+        }
+
         foreach (PolicyConflict conflict in _conflicts)
         {
             if (conflict.ScopeKind != RuleScopeKind.Global) continue;
@@ -1203,7 +1260,7 @@ public sealed class PolicyEvaluator
         }
     }
 
-    private static List<PolicyConflict> DetectConflicts(PolicyDocument policy, DateTimeOffset now)
+    public static List<PolicyConflict> DetectConflicts(PolicyDocument policy, DateTimeOffset now)
     {
         var conflicts = new List<PolicyConflict>();
         var profiles = ToFirstWinsDictionary(policy.Profiles, p => p.ProfileId);

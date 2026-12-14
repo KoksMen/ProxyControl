@@ -27,7 +27,12 @@ public sealed record XrayRuntimeOptions(
     bool Ipv4OnlyDns = true,
     IReadOnlyList<string>? CoreBypassProcessNames = null,
     int LocalProxyPort = 8000,
-    DateTimeOffset? EvaluationTime = null);
+    DateTimeOffset? EvaluationTime = null,
+    string BootstrapDnsServer = "1.1.1.1",
+    bool EnableLocalDnsProxy = false,
+    int LocalDnsPort = 53,
+    bool EnableDoh = false,
+    string? DohEndpoint = null);
 
 /// <summary>
 /// Generates Xray-core JSON configs for ProxyOnly, TunOnly, and Mixed modes.
@@ -122,7 +127,15 @@ public static class XrayConfigGenerator
             outbounds.Add(BuildOutbound(p, tag));
         }
 
-        outbounds.Add(new JsonObject { ["tag"] = "direct", ["protocol"] = "freedom" });
+        outbounds.Add(new JsonObject
+        {
+            ["tag"] = "direct",
+            ["protocol"] = "freedom",
+            ["settings"] = new JsonObject
+            {
+                ["domainStrategy"] = options.Ipv4OnlyDns ? "UseIPv4" : "AsIs"
+            }
+        });
         outbounds.Add(new JsonObject { ["tag"] = "block", ["protocol"] = "blackhole" });
 
         var inbounds = new JsonArray();
@@ -274,6 +287,21 @@ public static class XrayConfigGenerator
             }
         }
 
+        if (options.Ipv4OnlyDns)
+        {
+            var externalV6Arr = new JsonArray();
+            foreach (string cidr in CorePolicyCompilationHelper.ExternalIpv6Cidrs)
+            {
+                externalV6Arr.Add(cidr);
+            }
+            routingRules.Add(new JsonObject
+            {
+                ["type"] = "field",
+                ["ip"] = externalV6Arr,
+                ["outboundTag"] = "block"
+            });
+        }
+
         IReadOnlyList<CompiledCoreRuleSpec> preAuthRules = Array.Empty<CompiledCoreRuleSpec>();
         IReadOnlyList<CompiledCoreRuleSpec> postAuthGlobalRules = Array.Empty<CompiledCoreRuleSpec>();
         if (policy != null)
@@ -332,6 +360,7 @@ public static class XrayConfigGenerator
         var root = new JsonObject
         {
             ["log"] = new JsonObject { ["loglevel"] = "warning" },
+            ["dns"] = BuildDnsConfig(options),
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,
             ["routing"] = new JsonObject
@@ -342,6 +371,43 @@ public static class XrayConfigGenerator
         };
 
         return root.ToJsonString(PrettyOptions);
+    }
+
+    private static JsonObject BuildDnsConfig(XrayRuntimeOptions options)
+    {
+        string bootstrapServer = string.IsNullOrWhiteSpace(options.BootstrapDnsServer)
+            ? "1.1.1.1"
+            : options.BootstrapDnsServer.Trim();
+
+        var servers = new JsonArray();
+        if (options.EnableLocalDnsProxy && options.LocalDnsPort is >= 1 and <= 65535)
+        {
+            servers.Add(new JsonObject
+            {
+                ["address"] = "127.0.0.1",
+                ["port"] = options.LocalDnsPort
+            });
+            servers.Add(bootstrapServer);
+        }
+        else if (options.EnableDoh && CorePolicyCompilationHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
+        {
+            string formattedHost = IPAddress.TryParse(dohHost, out IPAddress? parsedIp) && parsedIp.AddressFamily == AddressFamily.InterNetworkV6
+                ? $"[{dohHost}]"
+                : dohHost;
+            string portPart = dohPort == 443 ? string.Empty : $":{dohPort}";
+            servers.Add($"https+local://{formattedHost}{portPart}{dohPath}");
+            servers.Add(bootstrapServer);
+        }
+        else
+        {
+            servers.Add(bootstrapServer);
+        }
+
+        return new JsonObject
+        {
+            ["servers"] = servers,
+            ["queryStrategy"] = options.Ipv4OnlyDns ? "UseIPv4" : "UseIPv4v6"
+        };
     }
 
     public static JsonObject BuildOutbound(ProxyProfile profile, string tag)

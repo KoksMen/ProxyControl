@@ -226,8 +226,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     public RouteAction EvaluateDomainAction(string domain)
     {
         if (string.IsNullOrWhiteSpace(domain)) return RouteAction.Direct;
+        if (_activePolicy.ProtectionMode == FirewallProtectionMode.BlockAll) return RouteAction.Block;
 
         DateTimeOffset effectiveNow = DateTimeOffset.Now;
+        bool isDisabled = _activePolicy.ProtectionMode == FirewallProtectionMode.Disabled;
 
         // DNS proxy operates without per-app attribution, so only explicit Global Block / Global BlockOverlay
         // rules that apply to outbound traffic should synthesize NXDOMAIN; app-scoped or Inbound-only rules
@@ -235,6 +237,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         foreach (BlockOverlayEntry overlay in _activePolicy.BlockOverlays)
         {
             if (overlay.ExpiresAtUtc.HasValue && effectiveNow >= overlay.ExpiresAtUtc.Value) continue;
+            if (isDisabled && PolicyRuleClassifier.IsFirewallOverlay(overlay)) continue;
             if (overlay.Direction != TrafficDirection.Inbound &&
                 overlay.ScopeKind == RuleScopeKind.Global &&
                 DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, domain))
@@ -243,8 +246,30 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
         }
 
+        IReadOnlySet<string> loserRuleIds = PolicyEvaluator.GetManualConflictLoserRuleIds(_activePolicy, effectiveNow);
+        IReadOnlyList<PolicyConflict> conflicts = PolicyEvaluator.DetectConflicts(_activePolicy, effectiveNow);
+        foreach (PolicyConflict conflict in conflicts)
+        {
+            if (string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)
+                && string.IsNullOrWhiteSpace(conflict.ManualWinnerRuleId)
+                && conflict.ScopeKind == RuleScopeKind.Global
+                && conflict.ConflictingRuleIds.Any(id =>
+                {
+                    PolicyRule? rule = _activePolicy.Rules.FirstOrDefault(r => string.Equals(r.RuleId, id, StringComparison.OrdinalIgnoreCase));
+                    return rule != null
+                        && rule.Direction != TrafficDirection.Inbound
+                        && (!isDisabled || !PolicyRuleClassifier.IsFirewallScopedRule(rule))
+                        && DestinationMatcher.Matches(rule.MatchKind, rule.DestinationPattern, domain);
+                }))
+            {
+                return RouteAction.Block;
+            }
+        }
+
         foreach (PolicyRule rule in _activePolicy.Rules)
         {
+            if (loserRuleIds.Contains(rule.RuleId)) continue;
+            if (isDisabled && PolicyRuleClassifier.IsFirewallScopedRule(rule)) continue;
             if (PolicyRuleSchedule.IsActiveAt(rule, effectiveNow) &&
                 rule.Direction != TrafficDirection.Inbound &&
                 rule.ScopeKind == RuleScopeKind.Global &&
@@ -1190,7 +1215,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 InternalAuthPassword: coreInternalAuthPassword,
                 Ipv4OnlyDns: doc.DisableIpv6Dns,
                 CoreBypassProcessNames: bypassProcesses,
-                LocalProxyPort: localProxyPort);
+                LocalProxyPort: localProxyPort,
+                BootstrapDnsServer: bootstrapDns,
+                EnableLocalDnsProxy: doc.EnableLocalDnsProxy,
+                LocalDnsPort: localDnsPort,
+                EnableDoh: doc.EnableDoh,
+                DohEndpoint: doc.DohEndpoint);
             return XrayConfigGenerator.GenerateMultiProfileTransportConfig(
                 enabledProfiles,
                 xrayOptions,

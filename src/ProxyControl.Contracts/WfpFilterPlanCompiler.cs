@@ -71,6 +71,7 @@ public static class WfpFilterPlanCompiler
     public const ulong WeightProxyOnlyBypassBlock = 5100000;
     public const ulong WeightLanOnlyAllowOverride = 5500000;
     public const ulong WeightLoopbackProxyAllow = 5500000;
+    public const ulong WeightExternalIpv6Block = 5800000;
     public const ulong WeightBlockRule = 6000000;
     public const ulong WeightRawSocketBlock = 7000000;
     public const ulong WeightRawSocketException = 7500000;
@@ -162,6 +163,13 @@ public static class WfpFilterPlanCompiler
         ("ff02::", 16)
     };
 
+    private static readonly (string Address, byte Prefix)[] ExternalIpv6Subnets =
+    {
+        ("2000::", 3),
+        ("64:ff9b::", 96),
+        ("ff0e::", 16)
+    };
+
     public static WfpCompiledPlan Compile(
         FirewallPlanDto plan,
         IReadOnlyList<FirewallRuleEntryDto>? overlays = null,
@@ -216,6 +224,25 @@ public static class WfpFilterPlanCompiler
                     ExcludeLoopback = true,
                     UseSilentDropCallout = true
                 });
+            }
+
+            foreach (WfpLayerKind layer in new[] { WfpLayerKind.AleAuthConnectV6, WfpLayerKind.OutboundIcmpErrorV6 })
+            {
+                foreach ((string addr, byte prefix) in ExternalIpv6Subnets)
+                {
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = layer,
+                        Name = $"PCN External IPv6 Block {addr}/{prefix} ({layer})",
+                        Reason = "ExternalIpv6Block",
+                        Action = FirewallRuleAction.Block,
+                        Weight = WeightExternalIpv6Block,
+                        Persistent = true,
+                        BootTime = true,
+                        RemoteAddress = addr,
+                        RemotePrefixLength = prefix
+                    });
+                }
             }
         }
 

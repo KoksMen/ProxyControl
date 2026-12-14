@@ -246,6 +246,20 @@ public static class SingBoxConfigGenerator
             });
         }
 
+        if (options.Ipv4OnlyDns)
+        {
+            var externalV6Arr = new JsonArray();
+            foreach (string cidr in CorePolicyCompilationHelper.ExternalIpv6Cidrs)
+            {
+                externalV6Arr.Add(cidr);
+            }
+            rules.Add(new JsonObject
+            {
+                ["ip_cidr"] = externalV6Arr,
+                ["outbound"] = "block"
+            });
+        }
+
         DateTimeOffset effectiveNow = options.EvaluationTime ?? DateTimeOffset.Now;
 
         IReadOnlyList<CompiledCoreRuleSpec> preAuthRules = Array.Empty<CompiledCoreRuleSpec>();
@@ -356,7 +370,7 @@ public static class SingBoxConfigGenerator
             });
             finalDnsTag = "local-dns-proxy";
         }
-        else if (options.EnableDoh && TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
+        else if (options.EnableDoh && CorePolicyCompilationHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
         {
             var dohObj = new JsonObject
             {
@@ -396,30 +410,6 @@ public static class SingBoxConfigGenerator
         }
 
         return dnsObj;
-    }
-
-    private static bool TryParseDohEndpoint(string? endpoint, out string host, out int port, out string path)
-    {
-        host = string.Empty;
-        port = 443;
-        path = "/dns-query";
-        if (string.IsNullOrWhiteSpace(endpoint)) return false;
-
-        if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out Uri? uri)
-            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-            || string.IsNullOrWhiteSpace(uri.Host))
-        {
-            return false;
-        }
-
-        host = uri.Host;
-        port = uri.Port > 0 ? uri.Port : 443;
-        path = string.IsNullOrWhiteSpace(uri.AbsolutePath) ? "/dns-query" : uri.AbsolutePath;
-        if (!string.IsNullOrEmpty(uri.Query))
-        {
-            path += uri.Query;
-        }
-        return true;
     }
 
     private static IEnumerable<JsonObject> BuildSingBoxRules(CompiledCoreRuleSpec spec)

@@ -148,9 +148,6 @@ namespace ProxyControl.Services
         private readonly ConcurrentDictionary<Guid, ClientContext> _activeClients = new ConcurrentDictionary<Guid, ClientContext>();
         private readonly HttpClient _geoHttpClient;
         private readonly AppLoggerService _logger;
-        private readonly ConcurrentDictionary<string, (IPAddress Address, DateTime ExpiresUtc)> _pidLookupDnsCache
-            = new ConcurrentDictionary<string, (IPAddress Address, DateTime ExpiresUtc)>(StringComparer.OrdinalIgnoreCase);
-        private static readonly TimeSpan PidLookupDnsCacheTtl = TimeSpan.FromMinutes(2);
         private string _routingFingerprint = string.Empty;
 
         public event Action<ConnectionLog>? OnConnectionLog;
@@ -2340,35 +2337,8 @@ namespace ProxyControl.Services
             return (total, bufferedOffset);
         }
 
-        private async Task<IPAddress?> ResolveTargetIpForPidLookupAsync(string targetHost, CancellationToken token)
-        {
-            if (IPAddress.TryParse(targetHost, out var parsedIp))
-                return parsedIp;
-
-            if (_pidLookupDnsCache.TryGetValue(targetHost, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
-                return cached.Address;
-
-            try
-            {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(200));
-
-                var addresses = await Dns.GetHostAddressesAsync(targetHost, timeoutCts.Token);
-                var resolved = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
-                              ?? addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetworkV6);
-
-                if (resolved != null)
-                {
-                    _pidLookupDnsCache[targetHost] = (resolved, DateTime.UtcNow.Add(PidLookupDnsCacheTtl));
-                }
-
-                return resolved;
-            }
-            catch
-            {
-                return null;
-            }
-        }
+        private static IPAddress? TryParseTargetIpForPidLookup(string targetHost) =>
+            IPAddress.TryParse(targetHost, out var parsedIp) ? parsedIp : null;
 
         private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, ProcessIdentity processIdentity, TcpClient client, ClientContext ctx, CancellationToken token)
         {
@@ -2389,7 +2359,7 @@ namespace ProxyControl.Services
                 // Try to resolve the real process by looking at the destination in the TCP table
                 if (!string.IsNullOrEmpty(targetHost) && targetPort > 0)
                 {
-                    IPAddress? ip = await ResolveTargetIpForPidLookupAsync(targetHost, token);
+                    IPAddress? ip = TryParseTargetIpForPidLookup(targetHost);
 
                     if (ip != null)
                     {
