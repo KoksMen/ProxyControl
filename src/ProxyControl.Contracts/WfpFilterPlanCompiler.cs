@@ -163,7 +163,7 @@ public static class WfpFilterPlanCompiler
         ("ff02::", 16)
     };
 
-    private static readonly (string Address, byte Prefix)[] ExternalIpv6Subnets =
+    public static readonly (string Address, byte Prefix)[] ExternalIpv6Subnets =
     {
         ("2000::", 3),
         ("64:ff9b::", 96),

@@ -52,11 +52,7 @@ internal static class CorePolicyCompilationHelper
     private const int RankGlobalAllowBase = 920;
 
     public static readonly string[] ExternalIpv6Cidrs =
-    {
-        "2000::/3",
-        "64:ff9b::/96",
-        "ff0e::/16"
-    };
+        WfpFilterPlanCompiler.ExternalIpv6Subnets.Select(s => $"{s.Address}/{s.Prefix}").ToArray();
 
     public static bool TryParseDohEndpoint(string? endpoint, out string host, out int port, out string path)
     {

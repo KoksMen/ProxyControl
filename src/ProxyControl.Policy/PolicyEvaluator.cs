@@ -48,6 +48,37 @@ public sealed class PolicyEvaluator
         _loserRuleIds = GetManualConflictLoserRuleIds(policy, _timeProvider.GetLocalNow());
     }
 
+    private static string? LookupManualWinner(
+        IReadOnlyDictionary<string, string>? winners,
+        RuleScopeKind scopeKind,
+        string? normalizedScopeId,
+        string? rawScopeId,
+        IEnumerable<string> ruleIds)
+    {
+        if (winners == null || winners.Count == 0)
+        {
+            return null;
+        }
+
+        var idList = ruleIds as IReadOnlyCollection<string> ?? ruleIds.ToList();
+        string key = BuildConflictKey(scopeKind, normalizedScopeId, idList);
+        if (winners.TryGetValue(key, out string? winner))
+        {
+            return winner;
+        }
+
+        if (scopeKind == RuleScopeKind.App)
+        {
+            string rawKey = BuildConflictKey(scopeKind, rawScopeId, idList);
+            if (winners.TryGetValue(rawKey, out winner))
+            {
+                return winner;
+            }
+        }
+
+        return null;
+    }
+
     public static IReadOnlySet<string> GetManualConflictLoserRuleIds(PolicyDocument policy, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(policy);
@@ -80,13 +111,12 @@ public sealed class PolicyEvaluator
                         continue;
                     }
 
-                    string key = BuildConflictKey(grp.Key.ScopeKind, grp.Key.ScopeId, cluster.Select(i => i.RuleId));
-                    string? winner = null;
-                    if (!policy.ManualConflictWinners.TryGetValue(key, out winner) && grp.Key.ScopeKind == RuleScopeKind.App)
-                    {
-                        string rawKey = BuildConflictKey(grp.Key.ScopeKind, cluster[0].ScopeId, cluster.Select(i => i.RuleId));
-                        policy.ManualConflictWinners.TryGetValue(rawKey, out winner);
-                    }
+                    string? winner = LookupManualWinner(
+                        policy.ManualConflictWinners,
+                        grp.Key.ScopeKind,
+                        grp.Key.ScopeId,
+                        cluster[0].ScopeId,
+                        cluster.Select(i => i.RuleId));
 
                     if (!string.IsNullOrWhiteSpace(winner) && cluster.Any(i => string.Equals(i.RuleId, winner, StringComparison.OrdinalIgnoreCase)))
                     {
@@ -960,23 +990,18 @@ public sealed class PolicyEvaluator
 
         // Check if the user manually selected a winner for this conflict key BEFORE cross-direction fallbacks
         string conflictKey = BuildConflictKey(scopeKind, scopeId, matches.Select(m => m.RuleId));
-        if (_policy.ManualConflictWinners != null)
+        string? winnerId = LookupManualWinner(
+            _policy.ManualConflictWinners,
+            scopeKind,
+            scopeId,
+            matches[0].ScopeId,
+            matches.Select(m => m.RuleId));
+        if (winnerId != null)
         {
-            string? winnerId = null;
-            if (!_policy.ManualConflictWinners.TryGetValue(conflictKey, out winnerId)
-                && scopeKind == RuleScopeKind.App)
+            PolicyRule? winner = matches.FirstOrDefault(m => string.Equals(m.RuleId, winnerId, StringComparison.OrdinalIgnoreCase));
+            if (winner != null)
             {
-                string ruleScopeKey = BuildConflictKey(scopeKind, matches[0].ScopeId, matches.Select(m => m.RuleId));
-                _policy.ManualConflictWinners.TryGetValue(ruleScopeKey, out winnerId);
-            }
-
-            if (winnerId != null)
-            {
-                PolicyRule? winner = matches.FirstOrDefault(m => string.Equals(m.RuleId, winnerId, StringComparison.OrdinalIgnoreCase));
-                if (winner != null)
-                {
-                    return (winner, null);
-                }
+                return (winner, null);
             }
         }
 
