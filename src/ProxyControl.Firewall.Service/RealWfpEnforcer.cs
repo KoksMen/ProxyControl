@@ -141,7 +141,7 @@ public sealed class RealWfpEnforcer : IDisposable
                     }
                     catch (Exception ex)
                     {
-                        LogWarning($"RegisterFilterSpecLocked({spec.Name})", ex);
+                        LogWarning($"RegisterFilterSpecLocked({spec.Name}, Layer={spec.Layer}, Weight={spec.Weight}, Proto={spec.Protocol}, RemotePort={spec.RemotePort}, LocalPort={spec.LocalPort})", ex);
                         throw new InvalidOperationException(
                             $"WFP filter registration failed for '{spec.Name}': {ex.Message}",
                             ex);
@@ -340,10 +340,15 @@ public sealed class RealWfpEnforcer : IDisposable
             flags.Add(FilterFlags.FWPM_FILTER_FLAG_BOOTTIME);
         }
 
+        string filterName = WfpPathAndEndpointHelper.SanitizeWfpDisplayText(spec.Name, "PCN Filter");
+        string? filterDesc = string.IsNullOrWhiteSpace(spec.Reason)
+            ? null
+            : WfpPathAndEndpointHelper.SanitizeWfpDisplayText(spec.Reason, "PCN");
+
         foreach (FilterFlags flag in flags)
         {
             var conditions = BuildConditions(spec);
-            using (var filter = new Filter(spec.Name, spec.Reason, WfpNextIds.ProviderKey, action, spec.Weight, conditions))
+            using (var filter = new Filter(filterName, filterDesc, WfpNextIds.ProviderKey, action, spec.Weight, conditions))
             {
                 filter.LayerKey = layerKey;
                 filter.SublayerKey = sublayerKey;

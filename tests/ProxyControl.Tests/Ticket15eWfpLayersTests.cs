@@ -379,4 +379,17 @@ public sealed class Ticket15eWfpLayersTests
             }
         }
     }
+
+    [Fact]
+    public void WfpPathAndEndpointHelper_SanitizeWfpDisplayText_StripsSurrogatePairsAndControlChars_PreservingBmpText()
+    {
+        const string input = "Resolved upstream IP allow for profile '🇺🇸 АВТО - Лучший США\0\u0007' (sub.xxteam.xyz, Outbound)";
+        string sanitized = WfpPathAndEndpointHelper.SanitizeWfpDisplayText(input, "PCN Filter");
+
+        Assert.DoesNotContain(sanitized, char.IsSurrogate);
+        Assert.DoesNotContain(sanitized, c => char.IsControl(c));
+        Assert.Contains("АВТО - Лучший США", sanitized, StringComparison.Ordinal);
+        Assert.Contains("sub.xxteam.xyz", sanitized, StringComparison.Ordinal);
+        Assert.Equal("PCN Filter", WfpPathAndEndpointHelper.SanitizeWfpDisplayText("🇺🇸\0", "PCN Filter"));
+    }
 }

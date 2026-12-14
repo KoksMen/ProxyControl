@@ -226,4 +226,29 @@ public static class WfpPathAndEndpointHelper
         }
         return false;
     }
+
+    /// <summary>
+    /// Strips UTF-16 surrogate pairs (e.g. flag/emoji characters) and control characters from
+    /// WFP display strings so Windows BFE FwpmFilterAdd0 never fails with FWP_E_INVALID_PARAMETER.
+    /// </summary>
+    public static string SanitizeWfpDisplayText(string? value, string fallback = "")
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return fallback;
+        }
+
+        var sb = new System.Text.StringBuilder(value!.Length);
+        foreach (char c in value)
+        {
+            if (char.IsSurrogate(c) || char.IsControl(c))
+            {
+                continue;
+            }
+            sb.Append(c);
+        }
+
+        string cleaned = sb.ToString().Trim();
+        return string.IsNullOrEmpty(cleaned) ? fallback : cleaned;
+    }
 }
