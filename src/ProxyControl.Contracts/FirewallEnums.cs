@@ -59,7 +59,15 @@ public enum WfpLayerKind
     BlockOverlayV4 = 4,
     BlockOverlayV6 = 5,
     BlockOverlayInboundV4 = 6,
-    BlockOverlayInboundV6 = 7
+    BlockOverlayInboundV6 = 7,
+    AleResourceAssignmentV4 = 8,
+    AleResourceAssignmentV6 = 9,
+    OutboundIcmpErrorV4 = 10,
+    OutboundIcmpErrorV6 = 11,
+    InboundIcmpErrorV4 = 12,
+    InboundIcmpErrorV6 = 13,
+    InboundTransportDiscardV4 = 14,
+    InboundTransportDiscardV6 = 15
 }
 
 public enum WfpIpProtocol

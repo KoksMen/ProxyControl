@@ -26,7 +26,15 @@ public sealed class RealWfpEnforcer : IDisposable
         (LayerKeys.FWPM_LAYER_ALE_AUTH_CONNECT_V4, WfpNextIds.SublayerAleAuthConnectV4, "ALE_AUTH_CONNECT_V4"),
         (LayerKeys.FWPM_LAYER_ALE_AUTH_CONNECT_V6, WfpNextIds.SublayerAleAuthConnectV6, "ALE_AUTH_CONNECT_V6"),
         (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, WfpNextIds.SublayerAleAuthRecvAcceptV4, "ALE_AUTH_RECV_ACCEPT_V4"),
-        (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, WfpNextIds.SublayerAleAuthRecvAcceptV6, "ALE_AUTH_RECV_ACCEPT_V6")
+        (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, WfpNextIds.SublayerAleAuthRecvAcceptV6, "ALE_AUTH_RECV_ACCEPT_V6"),
+        (LayerKeys.FWPM_LAYER_ALE_RESOURCE_ASSIGNMENT_V4, WfpNextIds.SublayerAleResourceAssignmentV4, "ALE_RESOURCE_ASSIGNMENT_V4"),
+        (LayerKeys.FWPM_LAYER_ALE_RESOURCE_ASSIGNMENT_V6, WfpNextIds.SublayerAleResourceAssignmentV6, "ALE_RESOURCE_ASSIGNMENT_V6"),
+        (LayerKeys.FWPM_LAYER_OUTBOUND_ICMP_ERROR_V4, WfpNextIds.SublayerOutboundIcmpErrorV4, "OUTBOUND_ICMP_ERROR_V4"),
+        (LayerKeys.FWPM_LAYER_OUTBOUND_ICMP_ERROR_V6, WfpNextIds.SublayerOutboundIcmpErrorV6, "OUTBOUND_ICMP_ERROR_V6"),
+        (LayerKeys.FWPM_LAYER_INBOUND_ICMP_ERROR_V4, WfpNextIds.SublayerInboundIcmpErrorV4, "INBOUND_ICMP_ERROR_V4"),
+        (LayerKeys.FWPM_LAYER_INBOUND_ICMP_ERROR_V6, WfpNextIds.SublayerInboundIcmpErrorV6, "INBOUND_ICMP_ERROR_V6"),
+        (LayerKeys.FWPM_LAYER_INBOUND_TRANSPORT_V4_DISCARD, WfpNextIds.SublayerInboundTransportDiscardV4, "INBOUND_TRANSPORT_DISCARD_V4"),
+        (LayerKeys.FWPM_LAYER_INBOUND_TRANSPORT_V6_DISCARD, WfpNextIds.SublayerInboundTransportDiscardV6, "INBOUND_TRANSPORT_DISCARD_V6")
     };
 
     private static readonly (Guid LayerKey, Guid SublayerKey, string Name)[] OverlayLayers =
@@ -308,9 +316,21 @@ public sealed class RealWfpEnforcer : IDisposable
         if (_engine == null) return;
 
         (Guid layerKey, Guid sublayerKey) = MapLayer(spec.Layer);
-        FilterActions action = spec.Action == FirewallRuleAction.Allow
-            ? FilterActions.FWP_ACTION_PERMIT
-            : FilterActions.FWP_ACTION_BLOCK;
+        FilterActions action;
+        Guid? calloutKey = null;
+        if (spec.UseSilentDropCallout)
+        {
+            action = FilterActions.FWP_ACTION_CALLOUT_TERMINATING;
+            calloutKey = spec.Layer == WfpLayerKind.InboundTransportDiscardV6
+                ? BuiltinCallouts.FWPM_CALLOUT_WFP_TRANSPORT_LAYER_V6_SILENT_DROP
+                : BuiltinCallouts.FWPM_CALLOUT_WFP_TRANSPORT_LAYER_V4_SILENT_DROP;
+        }
+        else
+        {
+            action = spec.Action == FirewallRuleAction.Allow
+                ? FilterActions.FWP_ACTION_PERMIT
+                : FilterActions.FWP_ACTION_BLOCK;
+        }
 
         var flags = new List<FilterFlags>();
         if (spec.Persistent) flags.Add(FilterFlags.FWPM_FILTER_FLAG_PERSISTENT);
@@ -328,6 +348,10 @@ public sealed class RealWfpEnforcer : IDisposable
                 filter.LayerKey = layerKey;
                 filter.SublayerKey = sublayerKey;
                 filter.Flags = flag;
+                if (calloutKey.HasValue)
+                {
+                    filter.CalloutKey = calloutKey.Value;
+                }
                 _engine.RegisterFilter(filter);
                 _filterIdToReason[filter.FilterId] = spec.Reason;
                 _filterIdToLayer[filter.FilterId] = spec.Layer;
@@ -395,6 +419,16 @@ public sealed class RealWfpEnforcer : IDisposable
             conditions.Add(new PortFilterCondition(spec.LocalPort.Value, RemoteOrLocal.Local));
         }
 
+        if (spec.RequireRawEndpoint)
+        {
+            conditions.Add(new FlagsFilterCondition(ConditionFlags.FWP_CONDITION_FLAG_IS_RAW_ENDPOINT, FieldMatchType.FWP_MATCH_FLAGS_ALL_SET));
+        }
+
+        if (spec.ExcludeLoopback)
+        {
+            conditions.Add(new FlagsFilterCondition(ConditionFlags.FWP_CONDITION_FLAG_IS_LOOPBACK, FieldMatchType.FWP_MATCH_FLAGS_NONE_SET));
+        }
+
         return conditions;
     }
 
@@ -435,6 +469,22 @@ public sealed class RealWfpEnforcer : IDisposable
                 return (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, WfpNextIds.SublayerBlockOverlayInboundV4);
             case WfpLayerKind.BlockOverlayInboundV6:
                 return (LayerKeys.FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, WfpNextIds.SublayerBlockOverlayInboundV6);
+            case WfpLayerKind.AleResourceAssignmentV4:
+                return (LayerKeys.FWPM_LAYER_ALE_RESOURCE_ASSIGNMENT_V4, WfpNextIds.SublayerAleResourceAssignmentV4);
+            case WfpLayerKind.AleResourceAssignmentV6:
+                return (LayerKeys.FWPM_LAYER_ALE_RESOURCE_ASSIGNMENT_V6, WfpNextIds.SublayerAleResourceAssignmentV6);
+            case WfpLayerKind.OutboundIcmpErrorV4:
+                return (LayerKeys.FWPM_LAYER_OUTBOUND_ICMP_ERROR_V4, WfpNextIds.SublayerOutboundIcmpErrorV4);
+            case WfpLayerKind.OutboundIcmpErrorV6:
+                return (LayerKeys.FWPM_LAYER_OUTBOUND_ICMP_ERROR_V6, WfpNextIds.SublayerOutboundIcmpErrorV6);
+            case WfpLayerKind.InboundIcmpErrorV4:
+                return (LayerKeys.FWPM_LAYER_INBOUND_ICMP_ERROR_V4, WfpNextIds.SublayerInboundIcmpErrorV4);
+            case WfpLayerKind.InboundIcmpErrorV6:
+                return (LayerKeys.FWPM_LAYER_INBOUND_ICMP_ERROR_V6, WfpNextIds.SublayerInboundIcmpErrorV6);
+            case WfpLayerKind.InboundTransportDiscardV4:
+                return (LayerKeys.FWPM_LAYER_INBOUND_TRANSPORT_V4_DISCARD, WfpNextIds.SublayerInboundTransportDiscardV4);
+            case WfpLayerKind.InboundTransportDiscardV6:
+                return (LayerKeys.FWPM_LAYER_INBOUND_TRANSPORT_V6_DISCARD, WfpNextIds.SublayerInboundTransportDiscardV6);
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported WFP layer kind.");
         }

@@ -23,4 +23,10 @@ public static class WfpNextIds
     public static readonly Guid SublayerBlockOverlayV6 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E08");
     public static readonly Guid SublayerBlockOverlayInboundV4 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E09");
     public static readonly Guid SublayerBlockOverlayInboundV6 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E0A");
+    public static readonly Guid SublayerOutboundIcmpErrorV4 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E0B");
+    public static readonly Guid SublayerOutboundIcmpErrorV6 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E0C");
+    public static readonly Guid SublayerInboundIcmpErrorV4 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E0D");
+    public static readonly Guid SublayerInboundIcmpErrorV6 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E0E");
+    public static readonly Guid SublayerInboundTransportDiscardV4 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E0F");
+    public static readonly Guid SublayerInboundTransportDiscardV6 = new Guid("A1F01C22-4B5D-48E9-9C10-1B2A3C4D5E10");
 }

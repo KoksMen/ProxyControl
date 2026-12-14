@@ -165,7 +165,11 @@ public static class WfpPathAndEndpointHelper
         WfpLayerKind.AleAuthRecvAcceptV4 or
         WfpLayerKind.AleAuthRecvAcceptV6 or
         WfpLayerKind.BlockOverlayInboundV4 or
-        WfpLayerKind.BlockOverlayInboundV6 => TrafficDirection.Inbound,
+        WfpLayerKind.BlockOverlayInboundV6 or
+        WfpLayerKind.InboundIcmpErrorV4 or
+        WfpLayerKind.InboundIcmpErrorV6 or
+        WfpLayerKind.InboundTransportDiscardV4 or
+        WfpLayerKind.InboundTransportDiscardV6 => TrafficDirection.Inbound,
         _ => TrafficDirection.Outbound
     };
 

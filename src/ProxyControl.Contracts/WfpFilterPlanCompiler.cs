@@ -24,6 +24,9 @@ public sealed class WfpFilterSpec
     public ushort? LocalPort { get; set; }
     public WfpIpProtocol? Protocol { get; set; }
     public ushort? IcmpType { get; set; }
+    public bool RequireRawEndpoint { get; set; }
+    public bool ExcludeLoopback { get; set; }
+    public bool UseSilentDropCallout { get; set; }
 }
 
 public sealed class WfpRuleDiagnostic
@@ -69,6 +72,7 @@ public static class WfpFilterPlanCompiler
     public const ulong WeightLanOnlyAllowOverride = 5500000;
     public const ulong WeightLoopbackProxyAllow = 5500000;
     public const ulong WeightBlockRule = 6000000;
+    public const ulong WeightRawSocketBlock = 7000000;
     public const ulong WeightCoreLoopbackAllow = 7000000;
     public const ulong WeightBlockOverlay = 9000000;
 
@@ -110,6 +114,32 @@ public static class WfpFilterPlanCompiler
     {
         WfpLayerKind.BlockOverlayInboundV4,
         WfpLayerKind.BlockOverlayInboundV6
+    };
+
+    private static readonly WfpLayerKind[] IcmpErrorLayers =
+    {
+        WfpLayerKind.OutboundIcmpErrorV4,
+        WfpLayerKind.OutboundIcmpErrorV6,
+        WfpLayerKind.InboundIcmpErrorV4,
+        WfpLayerKind.InboundIcmpErrorV6
+    };
+
+    private static readonly WfpLayerKind[] OutboundIcmpErrorLayers =
+    {
+        WfpLayerKind.OutboundIcmpErrorV4,
+        WfpLayerKind.OutboundIcmpErrorV6
+    };
+
+    private static readonly WfpLayerKind[] ResourceAssignmentLayers =
+    {
+        WfpLayerKind.AleResourceAssignmentV4,
+        WfpLayerKind.AleResourceAssignmentV6
+    };
+
+    private static readonly WfpLayerKind[] InboundDiscardLayers =
+    {
+        WfpLayerKind.InboundTransportDiscardV4,
+        WfpLayerKind.InboundTransportDiscardV6
     };
 
     private static readonly (string Address, byte Prefix)[] LanV4Subnets =
@@ -156,10 +186,38 @@ public static class WfpFilterPlanCompiler
                     BootTime = true
                 });
             }
+
+            foreach (WfpLayerKind layer in IcmpErrorLayers)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN Default Deny ({layer})",
+                    Reason = "DefaultDeny",
+                    Action = FirewallRuleAction.Block,
+                    Weight = WeightDefaultDeny,
+                    Persistent = true,
+                    BootTime = true
+                });
+            }
         }
         else if (plan.ProtectionMode == FirewallMode.AllowOutgoing)
         {
             foreach (WfpLayerKind layer in CoreLayers)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN Default Deny Inbound ({layer})",
+                    Reason = "DefaultDenyInbound",
+                    Action = FirewallRuleAction.Block,
+                    Weight = WeightDefaultDeny,
+                    Persistent = true,
+                    BootTime = true
+                });
+            }
+
+            foreach (WfpLayerKind layer in IcmpErrorLayers)
             {
                 compiled.Filters.Add(new WfpFilterSpec
                 {
@@ -184,6 +242,54 @@ public static class WfpFilterPlanCompiler
                     Weight = WeightAllowRule,
                     Persistent = true,
                     BootTime = true
+                });
+            }
+
+            foreach (WfpLayerKind layer in OutboundIcmpErrorLayers)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN Allow Outgoing ({layer})",
+                    Reason = "AllowOutgoing",
+                    Action = FirewallRuleAction.Allow,
+                    Weight = WeightAllowRule,
+                    Persistent = true,
+                    BootTime = true
+                });
+            }
+        }
+
+        if (plan.ProtectionMode != FirewallMode.Disabled)
+        {
+            foreach (WfpLayerKind layer in ResourceAssignmentLayers)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN Raw Socket Block ({layer})",
+                    Reason = "RawSocketBlock",
+                    Action = FirewallRuleAction.Block,
+                    Weight = WeightRawSocketBlock,
+                    Persistent = true,
+                    BootTime = true,
+                    RequireRawEndpoint = true
+                });
+            }
+
+            foreach (WfpLayerKind layer in InboundDiscardLayers)
+            {
+                compiled.Filters.Add(new WfpFilterSpec
+                {
+                    Layer = layer,
+                    Name = $"PCN Inbound Silent Drop ({layer})",
+                    Reason = "InboundSilentDrop",
+                    Action = FirewallRuleAction.Block,
+                    Weight = WeightDefaultDeny,
+                    Persistent = true,
+                    BootTime = true,
+                    ExcludeLoopback = true,
+                    UseSilentDropCallout = true
                 });
             }
         }
@@ -513,6 +619,33 @@ public static class WfpFilterPlanCompiler
                 Persistent = true,
                 BootTime = false,
                 AppPath = pingPath,
+                Protocol = proto,
+                IcmpType = icmpType
+            });
+        }
+
+        // BFE rejects FWPM_CONDITION_ALE_APP_ID on ICMP_ERROR layers; allow essential inbound ICMP errors
+        // (Dest Unreachable, Time Exceeded, Packet Too Big for PMTUD) globally at SystemException weight.
+        var icmpErrorSpecs = new (WfpLayerKind Layer, WfpIpProtocol Protocol, ushort IcmpType, string Label)[]
+        {
+            (WfpLayerKind.InboundIcmpErrorV4, WfpIpProtocol.IcmpV4, 3, "DestUnreachableV4"),
+            (WfpLayerKind.InboundIcmpErrorV4, WfpIpProtocol.IcmpV4, 11, "TimeExceededV4"),
+            (WfpLayerKind.InboundIcmpErrorV6, WfpIpProtocol.IcmpV6, 1, "DestUnreachableV6"),
+            (WfpLayerKind.InboundIcmpErrorV6, WfpIpProtocol.IcmpV6, 2, "PacketTooBigV6"),
+            (WfpLayerKind.InboundIcmpErrorV6, WfpIpProtocol.IcmpV6, 3, "TimeExceededV6")
+        };
+
+        foreach (var (layer, proto, icmpType, label) in icmpErrorSpecs)
+        {
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"PCN SystemException ICMP Error {label} ({layer})",
+                Reason = "SystemExceptionIcmpError",
+                Action = FirewallRuleAction.Allow,
+                Weight = WeightSystemException,
+                Persistent = true,
+                BootTime = false,
                 Protocol = proto,
                 IcmpType = icmpType
             });
@@ -860,7 +993,11 @@ public static class WfpFilterPlanCompiler
         WfpLayerKind.AleAuthRecvAcceptV4 or
         WfpLayerKind.AleAuthRecvAcceptV6 or
         WfpLayerKind.BlockOverlayInboundV4 or
-        WfpLayerKind.BlockOverlayInboundV6;
+        WfpLayerKind.BlockOverlayInboundV6 or
+        WfpLayerKind.InboundIcmpErrorV4 or
+        WfpLayerKind.InboundIcmpErrorV6 or
+        WfpLayerKind.InboundTransportDiscardV4 or
+        WfpLayerKind.InboundTransportDiscardV6;
 
     private static WfpLayerKind[] GetTargetLayers(TrafficDirection direction, bool isOverlay) =>
         (direction, isOverlay) switch
@@ -877,7 +1014,11 @@ public static class WfpFilterPlanCompiler
         WfpLayerKind.AleAuthConnectV6 or
         WfpLayerKind.AleAuthRecvAcceptV6 or
         WfpLayerKind.BlockOverlayV6 or
-        WfpLayerKind.BlockOverlayInboundV6;
+        WfpLayerKind.BlockOverlayInboundV6 or
+        WfpLayerKind.AleResourceAssignmentV6 or
+        WfpLayerKind.OutboundIcmpErrorV6 or
+        WfpLayerKind.InboundIcmpErrorV6 or
+        WfpLayerKind.InboundTransportDiscardV6;
 
     public static bool TryParseEndpointOrCidr(string dest, out IPAddress? ip, out byte? prefix, out ushort? port)
     {

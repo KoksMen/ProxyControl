@@ -198,7 +198,7 @@ public sealed class FirewallServiceRegressionTests
         };
 
         WfpCompiledPlan normalCompiled = WfpFilterPlanCompiler.Compile(normalNoExplicit);
-        Assert.Equal(4, normalCompiled.Filters.Count(f => f.Action == FirewallRuleAction.Block && f.Reason == "DefaultDeny"));
+        Assert.Equal(8, normalCompiled.Filters.Count(f => f.Action == FirewallRuleAction.Block && f.Reason == "DefaultDeny"));
 
         // Auto-included DHCP (IPv4 UDP 67/68 + IPv6 UDP 546/547)
         List<WfpFilterSpec> dhcpAllows = normalCompiled.Filters
@@ -440,8 +440,8 @@ public sealed class FirewallServiceRegressionTests
             Assert.True(applyRes.DryRunMode);
             Assert.Equal(FirewallMode.Normal, applyRes.ActiveProtectionMode);
             Assert.Equal(0, applyRes.RejectedCoreRuleCount);
-            // 4 DefaultDeny + 8 DHCP (v4+v6) + 10 narrow DNS (dnscache) + 4 Loopback + 2 core IPv4 (TCP+UDP Outbound) + 14 LAN IPv4 (Both) + 8 LAN IPv6 (Both) = 50 filters
-            Assert.Equal(50, applyRes.CompiledFilterCount);
+            // 4 DefaultDeny (ALE) + 4 DefaultDeny (ICMP_ERROR) + 2 RawSocketBlock + 2 InboundSilentDrop + 8 DHCP (v4+v6) + 10 narrow DNS (dnscache) + 4 Loopback + 2 core IPv4 (TCP+UDP Outbound) + 14 LAN IPv4 (Both) + 8 LAN IPv6 (Both) = 58 filters
+            Assert.Equal(58, applyRes.CompiledFilterCount);
 
             // Verify HostsProtectionPolicy typed enum round-trip over IPC
             IpcResponse approveResp = await client.SendAsync(IpcCommands.HostsApproveBaseline);
