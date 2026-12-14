@@ -645,7 +645,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     try
                     {
                         string rollbackCoreExeName = _activePolicy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
-                        string? rollbackCoreExe = EssentialRuleConventions.FindCoreExecutable(rollbackCoreExeName);
+                        string? rollbackCoreExe = CoreExecutableOverrideForTest ?? EssentialRuleConventions.FindCoreExecutable(rollbackCoreExeName);
                         FirewallPlanDto rollbackPlan = CompileFirewallPlan(
                             _activePolicy,
                             simulateFailure: false,

@@ -727,4 +727,5 @@
   <data name="ProxyActiveStatus" xml:space="preserve"><value>Active</value></data>
   <data name="ProxyInactiveStatus" xml:space="preserve"><value>Inactive</value></data>
   <data name="ProxyOffFirewallActiveStatus" xml:space="preserve"><value>Off (FireWall active)</value></data>
+  <data name="TunActiveManagedStatus" xml:space="preserve"><value>Active (Managed by PolicyCoordinator)</value></data>
 </root>

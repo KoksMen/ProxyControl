@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using ProxyControl.Contracts;
 using ProxyControl.Domain;
 using ProxyControl.Models;
@@ -52,6 +53,28 @@ public sealed class UiPolicySynchronizer
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter() }
     };
+
+    public static void CancelAndDisposeCts(ref CancellationTokenSource? field, CancellationTokenSource? replacement = null)
+    {
+        CancellationTokenSource? prev = Interlocked.Exchange(ref field, replacement);
+        if (prev == null) return;
+        try
+        {
+            prev.Cancel();
+        }
+        catch (ObjectDisposedException ex)
+        {
+            AppLoggerService.Instance.Debug("Cancellation", $"CTS already disposed during cancel: {ex.Message}");
+        }
+        try
+        {
+            prev.Dispose();
+        }
+        catch (ObjectDisposedException ex)
+        {
+            AppLoggerService.Instance.Debug("Cancellation", $"CTS already disposed during dispose: {ex.Message}");
+        }
+    }
 
     public static PolicyDocument DeserializePolicyDocument(string? primaryJson, string? fallbackJson = null)
     {

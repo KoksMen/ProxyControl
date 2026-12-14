@@ -268,7 +268,11 @@ public sealed class Ticket15bHonestUiAndSyncTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { Directory.Delete(tempDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Test temp dir cleanup skipped: {ex.Message}");
+            }
         }
     }
 
@@ -317,7 +321,11 @@ public sealed class Ticket15bHonestUiAndSyncTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { Directory.Delete(tempDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Test temp dir cleanup skipped: {ex.Message}");
+            }
         }
     }
 
@@ -350,7 +358,11 @@ public sealed class Ticket15bHonestUiAndSyncTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { Directory.Delete(tempDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Test temp dir cleanup skipped: {ex.Message}");
+            }
         }
     }
 
@@ -404,7 +416,11 @@ public sealed class Ticket15bHonestUiAndSyncTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { Directory.Delete(tempDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Test temp dir cleanup skipped: {ex.Message}");
+            }
         }
     }
 
@@ -536,7 +552,11 @@ public sealed class Ticket15bHonestUiAndSyncTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try { Directory.Delete(tempDir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Test temp dir cleanup skipped: {ex.Message}");
+            }
         }
     }
 

@@ -4895,11 +4895,10 @@ namespace ProxyControl.ViewModels
 
         private (long Seq, CancellationToken Token) BeginFirewallModeApply()
         {
-            var prev = Interlocked.Exchange(ref _firewallModeApplyCts, new CancellationTokenSource());
-            try { prev?.Cancel(); } catch { }
-            try { prev?.Dispose(); } catch { }
+            var nextCts = new CancellationTokenSource();
+            UiPolicySynchronizer.CancelAndDisposeCts(ref _firewallModeApplyCts, nextCts);
             long seq = Interlocked.Increment(ref _firewallModeApplySeq);
-            return (seq, _firewallModeApplyCts!.Token);
+            return (seq, nextCts.Token);
         }
 
         internal Task? LastFirewallSettingsApplyTask { get; private set; }
@@ -5215,6 +5214,10 @@ namespace ProxyControl.ViewModels
 
                 await RunOnUiThreadAsync(() =>
                 {
+                    if (!IsLatestApply() || cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
                     if (applyResult.State != null)
                     {
                         HasPendingRestart = applyResult.State.HasPendingRestart;
@@ -8312,7 +8315,7 @@ namespace ProxyControl.ViewModels
                 await _tunService.StopAsync();
                 TunStatusDescription = (!UseImmediateRuleReapplyV350 && HasPendingRestart && RoutingMode != _activePolicyRoutingMode)
                     ? GetLocalizedString("PendingApplyStatus", "Pending apply")
-                    : "Active (Managed by PolicyCoordinator)";
+                    : GetLocalizedString("TunActiveManagedStatus", "Active (Managed by PolicyCoordinator)");
                 OnPropertyChanged(nameof(TunModeStatus));
                 OnPropertyChanged(nameof(TunStatusDescription));
             }
@@ -9322,9 +9325,7 @@ namespace ProxyControl.ViewModels
                 _monitorPeriodCts = null;
                 _hostsPollCts?.Cancel();
                 _hostsPollCts = null;
-                var fwCts = Interlocked.Exchange(ref _firewallModeApplyCts, null);
-                try { fwCts?.Cancel(); } catch { }
-                try { fwCts?.Dispose(); } catch { }
+                UiPolicySynchronizer.CancelAndDisposeCts(ref _firewallModeApplyCts);
                 _appLogger.FlushFirewallHistory();
                 _logFilterDebounceCts?.Cancel();
                 _logFilterDebounceCts?.Dispose();
