@@ -723,4 +723,8 @@
   <data name="Filter_DirectionLabel" xml:space="preserve"><value>Направление</value></data>
   <data name="RulesNext_SimulatorDirectionLabel" xml:space="preserve"><value>Направление трафика</value></data>
   <data name="RulesNext_SimDirectionFormat" xml:space="preserve"><value>Направление: {0}</value></data>
+  <data name="PendingApplyStatus" xml:space="preserve"><value>Ожидает применения</value></data>
+  <data name="ProxyActiveStatus" xml:space="preserve"><value>Активен</value></data>
+  <data name="ProxyInactiveStatus" xml:space="preserve"><value>Выключен</value></data>
+  <data name="ProxyOffFirewallActiveStatus" xml:space="preserve"><value>Выкл (FireWall активен)</value></data>
 </root>

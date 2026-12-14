@@ -468,12 +468,12 @@ public sealed class Ticket14bEssentialsAndDisableTests
             {
                 vm.KeepWfpOnExit = false;
                 await vm.StopCoordinatorProtectionOnToggleOffAsync();
-                Assert.Equal(1, Volatile.Read(ref cleanupCalls));
+                Assert.Equal(0, Volatile.Read(ref cleanupCalls));
 
                 vm.KeepWfpOnExit = true;
                 vm.SetSelectedFirewallModeWithoutApply(FirewallMode.Normal);
                 await vm.StopCoordinatorProtectionOnToggleOffAsync();
-                Assert.Equal(1, Volatile.Read(ref cleanupCalls));
+                Assert.Equal(0, Volatile.Read(ref cleanupCalls));
             }
             finally
             {

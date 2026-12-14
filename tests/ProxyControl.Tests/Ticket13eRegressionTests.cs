@@ -87,9 +87,19 @@ public sealed class Ticket13eRegressionTests
         {
             SaveDraftCalls++;
             DraftDoc = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, PolicyStore.JsonOptions) ?? DraftDoc;
-            var diff = ProxyControl.Policy.PolicyEvaluator.ClassifyChanges(ActiveDoc, DraftDoc);
-            HasPendingRestart = diff.RequiresTunnelRestart;
-            PendingRestartReasons = diff.PendingRestartReasons.ToList();
+            if (DraftDoc.RuleApplicationMode == RuleApplicationMode.ImmediateV350)
+            {
+                ActiveDoc = DraftDoc with { Generation = ActiveDoc.Generation + 1 };
+                DraftDoc = ActiveDoc;
+                HasPendingRestart = false;
+                PendingRestartReasons.Clear();
+            }
+            else
+            {
+                var diff = ProxyControl.Policy.PolicyEvaluator.ClassifyChanges(ActiveDoc, DraftDoc);
+                HasPendingRestart = diff.RequiresTunnelRestart;
+                PendingRestartReasons = diff.PendingRestartReasons.ToList();
+            }
             PolicyChanged?.Invoke();
             return Task.FromResult(BuildEnvelope());
         }
@@ -919,7 +929,8 @@ public sealed class Ticket13eRegressionTests
                     RoutingMode = ProxyRoutingMode.Tun,
                     DefaultProxyProfileId = "p1",
                     BlackListRules = new List<TrafficRule> { uiRule },
-                    LocalProxyPort = TestPortAllocator.AllocateConsecutiveCoreBasePort()
+                    LocalProxyPort = TestPortAllocator.AllocateConsecutiveCoreBasePort(),
+                    UseImmediateRuleReapplyV350 = true
                 }
             });
 
@@ -929,6 +940,7 @@ public sealed class Ticket13eRegressionTests
                 Generation = 2,
                 GlobalTransportMode = TransportMode.TunOnly,
                 ListMode = PolicyListMode.BlackList,
+                RuleApplicationMode = RuleApplicationMode.ImmediateV350,
                 Profiles = new[] { profile },
                 DefaultProxyProfileId = "p1",
                 Rules = new[]
@@ -941,7 +953,7 @@ public sealed class Ticket13eRegressionTests
             var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps(), skipStartupSideEffects: true);
             try
             {
-                // Part A: 1-click AllowDomainProxy in TunOnly must update ActiveDoc, FirewallRules, and trigger core apply
+                // Part A: 1-click AllowDomainProxy in ImmediateV350 TunOnly must update ActiveDoc, FirewallRules, and core config without silent ApplyAndRestart
                 await vm.FirewallMonitorVm.ApplyOneClickActionAsync(
                     new FirewallMonitorEvent
                     {
@@ -952,7 +964,6 @@ public sealed class Ticket13eRegressionTests
                     },
                     OneClickRuleActionKind.AllowDomainProxy);
 
-                Assert.Equal(1, coord.ApplyAndRestartCalls);
                 Assert.Contains(coord.ActiveDoc.Rules, r => r.DestinationPattern == "oneclick-proxy.test" && r.Decision.Action == RouteAction.Proxy);
                 Assert.Contains(settingsSvc.Load().Config.FirewallRules, r => r.DestinationPattern == "oneclick-proxy.test");
 
@@ -970,12 +981,11 @@ public sealed class Ticket13eRegressionTests
 
                 vm.FirewallMonitorVm.DeleteRuleCommand.Execute(uiItem);
                 var delDeadline = DateTime.UtcNow.AddSeconds(3);
-                while (DateTime.UtcNow < delDeadline && coord.ApplyAndRestartCalls < 2)
+                while (DateTime.UtcNow < delDeadline && coord.ActiveDoc.Rules.Any(r => r.RuleId == "ui-BlackList-r-ui-1"))
                 {
                     await Task.Delay(20);
                 }
 
-                Assert.Equal(2, coord.ApplyAndRestartCalls);
                 Assert.DoesNotContain(coord.ActiveDoc.Rules, r => r.RuleId == "ui-BlackList-r-ui-1");
                 Assert.Empty(vm.RulesList);
                 Assert.Empty(settingsSvc.Load().Config.BlackListRules);

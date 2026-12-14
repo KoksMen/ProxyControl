@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using ProxyControl.Contracts;
@@ -6,6 +7,8 @@ using ProxyControl.Cores;
 using ProxyControl.Diagnostics;
 using ProxyControl.Domain;
 using ProxyControl.Policy;
+
+[assembly: InternalsVisibleTo("ProxyControl.Tests")]
 
 namespace ProxyControl.Network.Service;
 
@@ -36,6 +39,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     private PolicyGenerationStatus _status;
     private bool _isInitialSetupRequired;
     private bool _hasPendingRestart;
+    private bool _coreNeedsRestart;
     private bool _autoRestoredOnStartup;
     private RuleApplicationMode _ruleApplicationMode;
     private int _localProxyPort;
@@ -74,11 +78,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         {
             PolicyChangeClassification startupDiff = PolicyEvaluator.ClassifyChanges(_activePolicy, _draftPolicy);
             _hasPendingRestart = startupDiff.RequiresTunnelRestart;
+            _coreNeedsRestart = startupDiff.RequiresTunnelRestart;
             _pendingRestartReasons = startupDiff.PendingRestartReasons.ToList();
         }
         else
         {
             _hasPendingRestart = false;
+            _coreNeedsRestart = false;
             _pendingRestartReasons = new List<string>();
         }
 
@@ -178,10 +184,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         if (cliRes.IsValid)
                         {
                             await StartCoreWithTrackingAsync(_activePolicy, activeCore, coreExe, activeConfigPath, "startup-restore", "Auto-restored managed", cancellationToken).ConfigureAwait(false);
+                            _coreNeedsRestart = false;
                         }
                         else
                         {
                             _coreManager.Stop();
+                            _coreNeedsRestart = true;
                             _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
                                 SecretSanitizer.Sanitize($"Skipped core auto-restore due to CLI check failure: {cliRes.SanitizedOutput}"));
                         }
@@ -189,6 +197,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     catch (Exception ex)
                     {
                         _coreManager.Stop();
+                        _coreNeedsRestart = true;
                         _diagnostics.Record("Warning", "PolicyCoordinator", "startup-restore",
                             SecretSanitizer.Sanitize($"Managed core auto-restore warning: {ex.Message}"));
                     }
@@ -366,12 +375,14 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 _store.SaveEffective(_activePolicy);
                 _store.SaveDraft(_draftPolicy);
 
+                string? coreError = null;
                 if (diff.RequiresTunnelRestart || _isInitialSetupRequired || !_coreManager.IsRunning)
                 {
                     List<ProxyProfile> enabledProfiles = promoted.Profiles.Where(p => p.IsEnabled).ToList();
                     CoreEngineKind activeCore = promoted.ActiveCore;
                     string coreExeName = activeCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
-                    string? coreExe = enabledProfiles.Count > 0 ? EssentialRuleConventions.FindCoreExecutable(coreExeName) : null;
+                    string? coreExe = CoreExecutableOverrideForTest
+                        ?? (enabledProfiles.Count > 0 ? EssentialRuleConventions.FindCoreExecutable(coreExeName) : null);
                     if (coreExe != null)
                     {
                         try
@@ -383,30 +394,38 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                             string activeConfigPath = Path.Combine(genDir, activeConfigName);
                             File.WriteAllText(activeConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-                            CliConfigValidationResult cliRes = await _coreManager.ValidateConfigViaCliAsync(
-                                activeCore, coreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
+                            CliConfigValidationResult cliRes = SkipCoreCliValidationForTest
+                                ? new CliConfigValidationResult(true, 0, string.Empty)
+                                : await _coreManager.ValidateConfigViaCliAsync(
+                                    activeCore, coreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
                             if (cliRes.IsValid)
                             {
                                 await StartCoreWithTrackingAsync(promoted, activeCore, coreExe, activeConfigPath, correlationId, "ImmediateV350 restarted managed", cancellationToken).ConfigureAwait(false);
+                                _coreNeedsRestart = false;
                                 _lastError = null;
                             }
                             else
                             {
                                 _coreManager.Stop();
-                                _lastError = SecretSanitizer.Sanitize($"ImmediateV350 core validation failed: {cliRes.SanitizedOutput}");
-                                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, _lastError);
+                                _coreNeedsRestart = true;
+                                coreError = SecretSanitizer.Sanitize($"ImmediateV350 core validation failed: {cliRes.SanitizedOutput}");
+                                _lastError = coreError;
+                                _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, coreError);
                             }
                         }
                         catch (Exception ex)
                         {
                             _coreManager.Stop();
-                            _lastError = SecretSanitizer.Sanitize($"ImmediateV350 core restart failed: {ex.Message}");
-                            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, _lastError);
+                            _coreNeedsRestart = true;
+                            coreError = SecretSanitizer.Sanitize($"ImmediateV350 core restart failed: {ex.Message}");
+                            _lastError = coreError;
+                            _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, coreError);
                         }
                     }
                     else
                     {
                         _coreManager.Stop();
+                        _coreNeedsRestart = false;
                     }
                 }
 
@@ -423,13 +442,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     if (!fwResp.Success)
                     {
                         string fwErr = SecretSanitizer.Sanitize($"ImmediateV350 firewall sync returned error: {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
-                        _lastError = fwErr;
+                        _lastError = coreError != null ? $"{coreError}; {fwErr}" : fwErr;
                         _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fwErr);
                         LogFirewallAudit("Warning", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} failed: {fwErr}");
                     }
                     else
                     {
-                        _lastError = null;
+                        _lastError = coreError;
                         LogFirewallAudit("Info", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} rules={fwPlan.Rules.Count} overlays={fwPlan.BlockOverlayRules.Count} success=True");
                     }
                 }
@@ -457,6 +476,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             if (diff.RequiresTunnelRestart || _isInitialSetupRequired)
             {
                 _hasPendingRestart = true;
+                if (_isInitialSetupRequired || HasCoreOrTunnelDiff(_activePolicy, proposed))
+                {
+                    _coreNeedsRestart = true;
+                }
                 _pendingRestartReasons = diff.PendingRestartReasons.Count > 0
                     ? diff.PendingRestartReasons.ToList()
                     : new List<string> { "Initial protection activation or routing update requires tunnel restart." };
@@ -464,9 +487,16 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
             else
             {
-                _hasPendingRestart = false;
-                _pendingRestartReasons.Clear();
-                _status = PolicyGenerationStatus.Active;
+                _hasPendingRestart = _coreNeedsRestart;
+                if (!_hasPendingRestart)
+                {
+                    _pendingRestartReasons.Clear();
+                    _status = PolicyGenerationStatus.Active;
+                }
+                else
+                {
+                    _status = PolicyGenerationStatus.PendingRestart;
+                }
             }
 
             return GetStateEnvelope();
@@ -522,11 +552,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     File.WriteAllText(stagedConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
                     // If core binary exists in sibling cores\ folder, run real CLI config validation before activation
-                    coreExe = EssentialRuleConventions.FindCoreExecutable(coreExeName);
+                    coreExe = CoreExecutableOverrideForTest ?? EssentialRuleConventions.FindCoreExecutable(coreExeName);
                     if (coreExe != null)
                     {
-                        CliConfigValidationResult cliRes = await _coreManager.ValidateConfigViaCliAsync(
-                            activeCore, coreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
+                        CliConfigValidationResult cliRes = SkipCoreCliValidationForTest
+                            ? new CliConfigValidationResult(true, 0, string.Empty)
+                            : await _coreManager.ValidateConfigViaCliAsync(
+                                activeCore, coreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
                         if (!cliRes.IsValid)
                         {
                             throw new InvalidOperationException($"{activeCore} check failed (exit {cliRes.ExitCode}): {cliRes.SanitizedOutput}");
@@ -608,7 +640,37 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 catch (Exception ex)
                 {
                     _coreManager.Stop();
+                    _coreNeedsRestart = true;
                     string err = SecretSanitizer.Sanitize($"Managed {activeCore} core failed to start (fail-closed): {ex.Message}");
+                    try
+                    {
+                        string rollbackCoreExeName = _activePolicy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
+                        string? rollbackCoreExe = EssentialRuleConventions.FindCoreExecutable(rollbackCoreExeName);
+                        FirewallPlanDto rollbackPlan = CompileFirewallPlan(
+                            _activePolicy,
+                            simulateFailure: false,
+                            rollbackCoreExe,
+                            coreInternalMixedPort: _coreInternalMixedPort);
+                        IpcResponse rollbackResp = await _firewallClient.SendAsync(
+                            IpcCommands.FirewallApplyPlan,
+                            rollbackPlan,
+                            correlationId: correlationId,
+                            connectTimeout: TimeSpan.FromSeconds(2),
+                            requestTimeout: TimeSpan.FromSeconds(5),
+                            cancellationToken: CancellationToken.None).ConfigureAwait(false);
+                        if (!rollbackResp.Success)
+                        {
+                            err = SecretSanitizer.Sanitize($"{err}; WFP rollback warning: {rollbackResp.ErrorMessage ?? rollbackResp.ErrorCode.ToString()}");
+                        }
+                        else
+                        {
+                            LogFirewallAudit("Warning", "RollbackPlan", $"WFP rolled back to gen={prevGen} mode={_activePolicy.ProtectionMode} after core start failure.");
+                        }
+                    }
+                    catch (Exception rollbackEx)
+                    {
+                        err = SecretSanitizer.Sanitize($"{err}; WFP rollback error: {rollbackEx.Message}");
+                    }
                     _lastError = err;
                     _status = PolicyGenerationStatus.RolledBack;
                     _diagnostics.Record("Error", "PolicyCoordinator", correlationId, err);
@@ -623,6 +685,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             _draftPolicy = candidate;
             _isInitialSetupRequired = false;
             _hasPendingRestart = false;
+            _coreNeedsRestart = false;
             _pendingRestartReasons.Clear();
             _status = PolicyGenerationStatus.Active;
             _lastError = null;
@@ -748,13 +811,22 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
             _activePolicy = candidate;
             PolicyChangeClassification remainingDiff = PolicyEvaluator.ClassifyChanges(candidate, _draftPolicy);
+            if (_isInitialSetupRequired && candidate.Profiles.Any(p => p.IsEnabled) && !_coreManager.IsRunning)
+            {
+                _coreNeedsRestart = true;
+            }
             _isInitialSetupRequired = false;
             _lastError = null;
 
-            if (remainingDiff.RequiresTunnelRestart)
+            bool stillPending = remainingDiff.RequiresTunnelRestart || _coreNeedsRestart;
+            if (stillPending)
             {
                 _hasPendingRestart = true;
-                _pendingRestartReasons = remainingDiff.PendingRestartReasons.ToList();
+                _pendingRestartReasons = remainingDiff.PendingRestartReasons.Count > 0
+                    ? remainingDiff.PendingRestartReasons.ToList()
+                    : (_pendingRestartReasons.Count > 0
+                        ? _pendingRestartReasons
+                        : new List<string> { "Core tunnel restart is still required." });
                 _status = PolicyGenerationStatus.PendingRestart;
             }
             else
@@ -976,12 +1048,14 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 _draftPolicy = _activePolicy;
                 _isInitialSetupRequired = true;
                 _hasPendingRestart = false;
+                _coreNeedsRestart = false;
                 _pendingRestartReasons.Clear();
                 _status = PolicyGenerationStatus.Active;
                 _diagnostics.Record("Info", "PolicyCoordinator", correlationId, "Full cleanup executed.");
             }
             else
             {
+                _coreNeedsRestart = true;
                 _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Protection stopped (keepWfpPolicy={keepWfpPolicy}).");
             }
 
@@ -1695,6 +1769,36 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         return compiled;
     }
 
+    internal string? CoreExecutableOverrideForTest { get; set; }
+    internal bool SkipCoreCliValidationForTest { get; set; }
+    internal Func<CoreEngineKind, string, Task>? CoreStartHookForTest { get; set; }
+
+    private static bool HasCoreOrTunnelDiff(PolicyDocument active, PolicyDocument proposed)
+    {
+        if (active.GlobalTransportMode != proposed.GlobalTransportMode
+            || active.GlobalDefaultRoute != proposed.GlobalDefaultRoute
+            || active.ListMode != proposed.ListMode
+            || !string.Equals(active.DefaultProxyProfileId, proposed.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase)
+            || active.LocalProxyPort != proposed.LocalProxyPort
+            || active.ActiveCore != proposed.ActiveCore
+            || active.DisableIpv6Dns != proposed.DisableIpv6Dns
+            || !string.Equals(active.BootstrapDnsServer, proposed.BootstrapDnsServer, StringComparison.OrdinalIgnoreCase)
+            || active.EnableDoh != proposed.EnableDoh
+            || !string.Equals(active.DohEndpoint, proposed.DohEndpoint, StringComparison.OrdinalIgnoreCase)
+            || active.EnableLocalDnsProxy != proposed.EnableLocalDnsProxy
+            || active.LocalDnsPort != proposed.LocalDnsPort)
+        {
+            return true;
+        }
+
+        // Check if any non-firewall-scoped rule or profile/app/group changed
+        var activeNonFwRules = active.Rules.Where(r => !IsFirewallScopedRuleId(r.RuleId)).ToList();
+        var proposedNonFwRules = proposed.Rules.Where(r => !IsFirewallScopedRuleId(r.RuleId)).ToList();
+        PolicyDocument activeNonFwDoc = active with { Rules = activeNonFwRules, ProtectionMode = proposed.ProtectionMode, EnabledSystemExceptions = proposed.EnabledSystemExceptions };
+        PolicyDocument proposedNonFwDoc = proposed with { Rules = proposedNonFwRules };
+        return PolicyEvaluator.ClassifyChanges(activeNonFwDoc, proposedNonFwDoc).RequiresTunnelRestart;
+    }
+
     private async Task StartCoreWithTrackingAsync(
         PolicyDocument policy,
         CoreEngineKind activeCore,
@@ -1705,6 +1809,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         CancellationToken cancellationToken)
     {
         _coreManager.Stop();
+        if (CoreStartHookForTest != null)
+        {
+            await CoreStartHookForTest(activeCore, coreExe).ConfigureAwait(false);
+        }
         string? tunName = policy.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
             ? "ProxyControlNextTUN"
             : null;

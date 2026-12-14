@@ -355,20 +355,7 @@ namespace ProxyControl.Services
         public void UpdateConfig(AppConfig config, List<ProxyItem> proxies)
         {
             _config = config;
-            _localProxies = proxies.Select(p => new ProxyItem
-            {
-                Id = p.Id,
-                Name = p.Name,
-                IpAddress = p.IpAddress,
-                Port = p.Port,
-                Username = p.Username,
-                Password = p.Password,
-                IsEnabled = p.IsEnabled,
-                CountryCode = p.CountryCode,
-                Type = p.Type,
-                UseTls = p.UseTls,
-                UseSsl = p.UseSsl
-            }).ToList();
+            _localProxies = CloneAndFlattenProxies(proxies);
 
             _localBlackList = config.BlackListRules?.ToList() ?? new List<TrafficRule>();
             _localWhiteList = config.WhiteListRules?.ToList() ?? new List<TrafficRule>();
@@ -376,7 +363,9 @@ namespace ProxyControl.Services
             _fastBlackIndex = new FastRuleIndex(_localBlackList);
             _fastWhiteIndex = new FastRuleIndex(_localWhiteList);
 
-            _blackListProxyId = config.BlackListSelectedProxyId.ToString();
+            _blackListProxyId = !string.IsNullOrWhiteSpace(config.DefaultProxyProfileId)
+                ? config.DefaultProxyProfileId
+                : config.BlackListSelectedProxyId?.ToString();
             _currentMode = config.CurrentMode;
             _isWebRtcBlockingEnabled = config.IsWebRtcBlockingEnabled;
 
@@ -391,6 +380,44 @@ namespace ProxyControl.Services
                 ApplySystemDnsIfNeeded(force: false);
             }
         }
+
+        private static List<ProxyItem> CloneAndFlattenProxies(IEnumerable<ProxyItem> proxies)
+        {
+            var result = new List<ProxyItem>();
+            foreach (var p in proxies)
+            {
+                if (p.IsSubscription)
+                {
+                    foreach (var srv in p.SubscriptionServers)
+                    {
+                        result.Add(CloneProxyItem(srv));
+                    }
+                    continue;
+                }
+                result.Add(CloneProxyItem(p));
+            }
+            return result;
+        }
+
+        private static ProxyItem CloneProxyItem(ProxyItem p) => new()
+        {
+            Id = p.Id,
+            Name = p.Name,
+            IpAddress = p.IpAddress,
+            Port = p.Port,
+            Username = p.Username,
+            Password = p.Password,
+            IsEnabled = p.IsEnabled,
+            CountryCode = p.CountryCode,
+            Type = p.Type,
+            UseTls = p.UseTls,
+            UseSsl = p.UseSsl,
+            SubscriptionId = p.SubscriptionId,
+            IsPinned = p.IsPinned
+        };
+
+        private static bool IsSelectableRuleProxy(ProxyItem p) =>
+            !p.IsSubscription && p.IsEnabled && (string.IsNullOrEmpty(p.SubscriptionId) || p.IsPinned);
 
         private void EvictSocks5UdpSession(string proxyId, Socks5UdpSession session)
         {
@@ -1328,7 +1355,7 @@ namespace ProxyControl.Services
                     else if (!string.IsNullOrWhiteSpace(sim.ProfileId))
                     {
                         targetProxy = _localProxies.FirstOrDefault(x =>
-                            x.IsEnabled && !x.IsSubscription && string.Equals(x.Id, sim.ProfileId, StringComparison.OrdinalIgnoreCase));
+                            IsSelectableRuleProxy(x) && string.Equals(x.Id, sim.ProfileId, StringComparison.OrdinalIgnoreCase));
                     }
 
                     // Fail-closed: if Proxy is required but neither active core nor enabled legacy proxy exists,
@@ -1350,7 +1377,7 @@ namespace ProxyControl.Services
                     if (matchedRule.ProxyId != null)
                     {
                         var p = _localProxies.FirstOrDefault(x => x.Id.Equals(matchedRule.ProxyId, StringComparison.OrdinalIgnoreCase));
-                        if (p != null && p.IsEnabled) return (RuleAction.Proxy, p, DnsResponseCode.NoError);
+                        if (p != null && IsSelectableRuleProxy(p)) return (RuleAction.Proxy, p, DnsResponseCode.NoError);
                         return (RuleAction.Block, null, DnsResponseCode.ServFail);
                     }
                     if (mainProxy != null) return (RuleAction.Proxy, mainProxy, DnsResponseCode.NoError);
@@ -1370,7 +1397,7 @@ namespace ProxyControl.Services
                     if (matchedRule.ProxyId != null)
                     {
                         var p = _localProxies.FirstOrDefault(x => x.Id.Equals(matchedRule.ProxyId, StringComparison.OrdinalIgnoreCase));
-                        if (p != null && p.IsEnabled) return (RuleAction.Proxy, p, DnsResponseCode.NoError);
+                        if (p != null && IsSelectableRuleProxy(p)) return (RuleAction.Proxy, p, DnsResponseCode.NoError);
                         return (RuleAction.Block, null, DnsResponseCode.ServFail);
                     }
 
@@ -1385,9 +1412,20 @@ namespace ProxyControl.Services
 
         private ProxyItem? GetMainProxy()
         {
-            return _localProxies.FirstOrDefault(p => p.IsEnabled &&
-                       string.Equals(p.Id, _blackListProxyId, StringComparison.OrdinalIgnoreCase))
-                   ?? _localProxies.FirstOrDefault(p => p.IsEnabled);
+            if (string.IsNullOrWhiteSpace(_blackListProxyId))
+            {
+                return null;
+            }
+
+            return _localProxies.FirstOrDefault(p =>
+                IsSelectableRuleProxy(p)
+                && string.Equals(p.Id, _blackListProxyId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal (RuleAction Action, ProxyItem? Proxy, int BlockCode) ResolveDnsDecisionForTest(string host)
+        {
+            var res = ResolveDnsAction(host);
+            return (res.Action, res.Proxy, (int)res.BlockCode);
         }
 
 
