@@ -389,7 +389,7 @@ public static class XrayConfigGenerator
             });
             servers.Add(bootstrapServer);
         }
-        else if (options.EnableDoh && CorePolicyCompilationHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
+        else if (options.EnableDoh && WfpPathAndEndpointHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
         {
             string formattedHost = IPAddress.TryParse(dohHost, out IPAddress? parsedIp) && parsedIp.AddressFamily == AddressFamily.InterNetworkV6
                 ? $"[{dohHost}]"

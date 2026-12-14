@@ -54,9 +54,6 @@ internal static class CorePolicyCompilationHelper
     public static readonly string[] ExternalIpv6Cidrs =
         WfpFilterPlanCompiler.ExternalIpv6Subnets.Select(s => $"{s.Address}/{s.Prefix}").ToArray();
 
-    public static bool TryParseDohEndpoint(string? endpoint, out string host, out int port, out string path) =>
-        WfpPathAndEndpointHelper.TryParseDohEndpoint(endpoint, out host, out port, out path);
-
     public static readonly string[] DefaultCoreBypassProcesses =
     {
         "ProxyControl.exe",

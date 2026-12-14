@@ -370,7 +370,7 @@ public static class SingBoxConfigGenerator
             });
             finalDnsTag = "local-dns-proxy";
         }
-        else if (options.EnableDoh && CorePolicyCompilationHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
+        else if (options.EnableDoh && WfpPathAndEndpointHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
         {
             var dohObj = new JsonObject
             {

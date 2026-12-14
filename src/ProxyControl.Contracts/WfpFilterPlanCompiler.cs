@@ -378,6 +378,20 @@ public static class WfpFilterPlanCompiler
         }
     }
 
+    private readonly struct DohEndpointSpec
+    {
+        public IPAddress Ip { get; }
+        public byte Prefix { get; }
+        public ushort Port { get; }
+
+        public DohEndpointSpec(IPAddress ip, byte prefix, ushort port)
+        {
+            Ip = ip;
+            Prefix = prefix;
+            Port = port;
+        }
+    }
+
     private static void CompileNarrowDhcpExceptions(
         FirewallPlanDto plan,
         Func<string, bool> fileExists,
@@ -399,12 +413,43 @@ public static class WfpFilterPlanCompiler
             return;
         }
 
-        foreach (var (addr, prefix) in DhcpV4Subnets)
+        EmitDhcpSubnetFilters(
+            compiled,
+            svchostPath,
+            DhcpV4Subnets,
+            "DHCP",
+            WfpLayerKind.AleAuthConnectV4,
+            67,
+            WfpLayerKind.AleAuthRecvAcceptV4,
+            68);
+
+        EmitDhcpSubnetFilters(
+            compiled,
+            svchostPath,
+            DhcpV6Subnets,
+            "DHCPv6",
+            WfpLayerKind.AleAuthConnectV6,
+            547,
+            WfpLayerKind.AleAuthRecvAcceptV6,
+            546);
+    }
+
+    private static void EmitDhcpSubnetFilters(
+        WfpCompiledPlan compiled,
+        string svchostPath,
+        (string Address, byte Prefix)[] subnets,
+        string label,
+        WfpLayerKind outboundLayer,
+        ushort serverPort,
+        WfpLayerKind inboundLayer,
+        ushort clientPort)
+    {
+        foreach (var (addr, prefix) in subnets)
         {
             compiled.Filters.Add(new WfpFilterSpec
             {
-                Layer = WfpLayerKind.AleAuthConnectV4,
-                Name = $"PCN SystemException DHCP Out dhcp UDP:67 ({addr}/{prefix})",
+                Layer = outboundLayer,
+                Name = $"PCN SystemException {label} Out dhcp UDP:{serverPort} ({addr}/{prefix})",
                 Reason = "SystemExceptionDhcp",
                 Action = FirewallRuleAction.Allow,
                 Weight = WeightSystemException,
@@ -415,13 +460,13 @@ public static class WfpFilterPlanCompiler
                 RemoteAddress = addr,
                 RemotePrefixLength = prefix,
                 Protocol = WfpIpProtocol.Udp,
-                RemotePort = 67
+                RemotePort = serverPort
             });
 
             compiled.Filters.Add(new WfpFilterSpec
             {
-                Layer = WfpLayerKind.AleAuthRecvAcceptV4,
-                Name = $"PCN SystemException DHCP In dhcp UDP:68 ({addr}/{prefix})",
+                Layer = inboundLayer,
+                Name = $"PCN SystemException {label} In dhcp UDP:{clientPort} ({addr}/{prefix})",
                 Reason = "SystemExceptionDhcp",
                 Action = FirewallRuleAction.Allow,
                 Weight = WeightSystemException,
@@ -432,44 +477,7 @@ public static class WfpFilterPlanCompiler
                 RemoteAddress = addr,
                 RemotePrefixLength = prefix,
                 Protocol = WfpIpProtocol.Udp,
-                LocalPort = 68
-            });
-        }
-
-        foreach (var (addr, prefix) in DhcpV6Subnets)
-        {
-            compiled.Filters.Add(new WfpFilterSpec
-            {
-                Layer = WfpLayerKind.AleAuthConnectV6,
-                Name = $"PCN SystemException DHCPv6 Out dhcp UDP:547 ({addr}/{prefix})",
-                Reason = "SystemExceptionDhcp",
-                Action = FirewallRuleAction.Allow,
-                Weight = WeightSystemException,
-                Persistent = true,
-                BootTime = false,
-                AppPath = svchostPath,
-                ServiceName = "dhcp",
-                RemoteAddress = addr,
-                RemotePrefixLength = prefix,
-                Protocol = WfpIpProtocol.Udp,
-                RemotePort = 547
-            });
-
-            compiled.Filters.Add(new WfpFilterSpec
-            {
-                Layer = WfpLayerKind.AleAuthRecvAcceptV6,
-                Name = $"PCN SystemException DHCPv6 In dhcp UDP:546 ({addr}/{prefix})",
-                Reason = "SystemExceptionDhcp",
-                Action = FirewallRuleAction.Allow,
-                Weight = WeightSystemException,
-                Persistent = true,
-                BootTime = false,
-                AppPath = svchostPath,
-                ServiceName = "dhcp",
-                RemoteAddress = addr,
-                RemotePrefixLength = prefix,
-                Protocol = WfpIpProtocol.Udp,
-                LocalPort = 546
+                LocalPort = clientPort
             });
         }
     }
@@ -479,7 +487,7 @@ public static class WfpFilterPlanCompiler
         Func<string, bool> fileExists,
         WfpCompiledPlan compiled)
     {
-        List<(IPAddress Ip, byte Prefix, ushort Port)> dohEndpoints = ParseAllowedDohEndpoints(plan.AllowedDohEndpoints, compiled);
+        List<DohEndpointSpec> dohEndpoints = ParseAllowedDohEndpoints(plan.AllowedDohEndpoints, compiled);
 
         string svchostPath = !string.IsNullOrWhiteSpace(plan.SvchostExePath)
             ? plan.SvchostExePath!.Trim()
@@ -556,11 +564,11 @@ public static class WfpFilterPlanCompiler
         }
     }
 
-    private static List<(IPAddress Ip, byte Prefix, ushort Port)> ParseAllowedDohEndpoints(
+    private static List<DohEndpointSpec> ParseAllowedDohEndpoints(
         IReadOnlyList<string>? rawEndpoints,
         WfpCompiledPlan compiled)
     {
-        var result = new List<(IPAddress Ip, byte Prefix, ushort Port)>();
+        var result = new List<DohEndpointSpec>();
         if (rawEndpoints == null || rawEndpoints.Count == 0)
         {
             return result;
@@ -590,7 +598,7 @@ public static class WfpFilterPlanCompiler
             string dedupeKey = $"{ip}/{prefix}:{port}";
             if (seen.Add(dedupeKey))
             {
-                result.Add((ip, prefix, port));
+                result.Add(new DohEndpointSpec(ip, prefix, port));
             }
         }
 
@@ -785,7 +793,7 @@ public static class WfpFilterPlanCompiler
         string targetLabel,
         string appPath,
         string? serviceName,
-        IReadOnlyList<(IPAddress Ip, byte Prefix, ushort Port)> dohEndpoints,
+        IReadOnlyList<DohEndpointSpec> dohEndpoints,
         WfpCompiledPlan compiled)
     {
         foreach (WfpLayerKind layer in OutboundCoreLayers)
@@ -809,19 +817,19 @@ public static class WfpFilterPlanCompiler
             }
         }
 
-        foreach (var (ip, prefix, port) in dohEndpoints)
+        foreach (DohEndpointSpec endpoint in dohEndpoints)
         {
-            WfpLayerKind layer = ip.AddressFamily == AddressFamily.InterNetworkV6
+            WfpLayerKind layer = endpoint.Ip.AddressFamily == AddressFamily.InterNetworkV6
                 ? WfpLayerKind.AleAuthConnectV6
                 : WfpLayerKind.AleAuthConnectV4;
-            string addrText = ip.ToString();
+            string addrText = endpoint.Ip.ToString();
 
             foreach (WfpIpProtocol proto in new[] { WfpIpProtocol.Tcp, WfpIpProtocol.Udp })
             {
                 compiled.Filters.Add(new WfpFilterSpec
                 {
                     Layer = layer,
-                    Name = $"PCN SystemException DoH Out {targetLabel} {addrText}/{prefix} {proto}:{port} ({layer})",
+                    Name = $"PCN SystemException DoH Out {targetLabel} {addrText}/{endpoint.Prefix} {proto}:{endpoint.Port} ({layer})",
                     Reason = "SystemExceptionDns",
                     Action = FirewallRuleAction.Allow,
                     Weight = WeightSystemException,
@@ -830,9 +838,9 @@ public static class WfpFilterPlanCompiler
                     AppPath = appPath,
                     ServiceName = serviceName,
                     RemoteAddress = addrText,
-                    RemotePrefixLength = prefix,
+                    RemotePrefixLength = endpoint.Prefix,
                     Protocol = proto,
-                    RemotePort = port
+                    RemotePort = endpoint.Port
                 });
             }
         }

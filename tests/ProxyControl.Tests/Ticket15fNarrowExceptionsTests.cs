@@ -220,7 +220,7 @@ public sealed class Ticket15fNarrowExceptionsTests
         // DisableIpv6Dns = true omits external IPv6 DoH endpoints
         Assert.DoesNotContain(plan.AllowedDohEndpoints, e => e.Contains("2001:db8::77", StringComparison.OrdinalIgnoreCase));
 
-        // Known DoH provider (dns.google) resolves deterministically even without live DNS
+        // Known DoH provider (dns.google, cloudflare-dns.com) resolves deterministically even without live DNS
         var googleDohPolicy = policy with { DohEndpoint = "https://dns.google/dns-query" };
         FirewallPlanDto googlePlan = FirewallPlanBuilder.Build(
             googleDohPolicy,
@@ -232,6 +232,95 @@ public sealed class Ticket15fNarrowExceptionsTests
             });
         Assert.Contains("8.8.8.8:443", googlePlan.AllowedDohEndpoints, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("8.8.4.4:443", googlePlan.AllowedDohEndpoints, StringComparer.OrdinalIgnoreCase);
+
+        var cloudflareDohPolicy = policy with { DohEndpoint = "https://cloudflare-dns.com/dns-query" };
+        FirewallPlanDto cloudflarePlan = FirewallPlanBuilder.Build(
+            cloudflareDohPolicy,
+            new FirewallPlanBuildOptions
+            {
+                ActiveCoreExePath = SingBoxExe,
+                ProxyControlExePath = ProxyControlExe,
+                HostResolver = _ => Array.Empty<IPAddress>()
+            });
+        Assert.Contains("104.16.248.249:443", cloudflarePlan.AllowedDohEndpoints, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("104.16.249.249:443", cloudflarePlan.AllowedDohEndpoints, StringComparer.OrdinalIgnoreCase);
+
+        // When EnableDoh = false, AllowedDohEndpoints stays empty (do not open BootstrapDnsServer:443 unnecessarily)
+        var noDohPolicy = policy with { EnableDoh = false };
+        FirewallPlanDto noDohPlan = FirewallPlanBuilder.Build(
+            noDohPolicy,
+            new FirewallPlanBuildOptions
+            {
+                ActiveCoreExePath = SingBoxExe,
+                ProxyControlExePath = ProxyControlExe,
+                HostResolver = _ => Array.Empty<IPAddress>()
+            });
+        Assert.Empty(noDohPlan.AllowedDohEndpoints);
+    }
+
+    [Fact]
+    public void FirewallPlanBuilder_StandaloneServiceFallbackAndDisabledCore_PreserveLoopbackAndBlockHiddenDns()
+    {
+        var profile = new ProxyProfile("p1", "Main", ProfileProtocol.VLess, "203.0.113.10", 443, IsEnabled: true, Username: Guid.NewGuid().ToString(), Password: Guid.NewGuid().ToString());
+
+        // 1. Under standalone Network.Service (no explicit ProxyControlExePath and ProcessPath != ProxyControl.exe),
+        //    essential-proxycontrol's ScopeId is used for loopback proxy & core forwarding.
+        var standalonePolicy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 1,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            Profiles = new[] { profile },
+            Rules = new[]
+            {
+                new PolicyRule(EssentialRuleConventions.ProxyControlRuleId, RuleScopeKind.App, ProxyControlExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
+            }
+        };
+        FirewallPlanDto standalonePlan = FirewallPlanBuilder.Build(
+            standalonePolicy,
+            new FirewallPlanBuildOptions
+            {
+                ActiveCoreExePath = SingBoxExe,
+                ProxyControlExePath = null,
+                CoreInternalMixedPort = 10808
+            });
+        WfpCompiledPlan standaloneCompiled = WfpFilterPlanCompiler.Compile(standalonePlan, fileExists: _ => true);
+        Assert.Contains(standaloneCompiled.Filters, f =>
+            f.Layer == WfpLayerKind.AleAuthRecvAcceptV4
+            && f.Action == FirewallRuleAction.Allow
+            && string.Equals(f.AppPath, ProxyControlExe, StringComparison.OrdinalIgnoreCase)
+            && f.LocalPort == 8000);
+        Assert.Contains(standaloneCompiled.Filters, f =>
+            f.Layer == WfpLayerKind.AleAuthConnectV4
+            && f.Action == FirewallRuleAction.Allow
+            && string.Equals(f.AppPath, ProxyControlExe, StringComparison.OrdinalIgnoreCase)
+            && f.RemotePort == 10808
+            && f.Weight == WfpFilterPlanCompiler.WeightCoreLoopbackAllow);
+
+        // 2. When essential-sing-box is manually disabled, sing-box.exe receives ZERO core-upstream, loopback, or DNS/DoH allow filters.
+        var disabledCorePolicy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 2,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            EnableDoh = true,
+            DohEndpoint = "https://cloudflare-dns.com/dns-query",
+            Profiles = new[] { profile },
+            Rules = new[]
+            {
+                new PolicyRule(EssentialRuleConventions.SingBoxRuleId, RuleScopeKind.App, SingBoxExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), IsEnabled: false)
+            }
+        };
+        FirewallPlanDto disabledCorePlan = FirewallPlanBuilder.Build(
+            disabledCorePolicy,
+            new FirewallPlanBuildOptions
+            {
+                ActiveCoreExePath = SingBoxExe,
+                ProxyControlExePath = ProxyControlExe,
+                CoreInternalMixedPort = 10808
+            });
+        WfpCompiledPlan disabledCoreCompiled = WfpFilterPlanCompiler.Compile(disabledCorePlan, fileExists: _ => true);
+        Assert.DoesNotContain(disabledCoreCompiled.Filters, f =>
+            f.Action == FirewallRuleAction.Allow
+            && string.Equals(f.AppPath, SingBoxExe, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

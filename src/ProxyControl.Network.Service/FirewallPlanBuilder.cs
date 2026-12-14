@@ -16,7 +16,6 @@ public sealed record FirewallPlanBuildOptions
     public string? ProxyControlExePath { get; init; }
     public Func<string, IPAddress[]>? HostResolver { get; init; }
     public DateTimeOffset? Now { get; init; }
-    public IReadOnlyList<string>? AdditionalDohEndpoints { get; init; }
 }
 
 /// <summary>
@@ -41,50 +40,62 @@ public static class FirewallPlanBuilder
             ? options.ActiveCoreExePath!
             : (EssentialRuleConventions.FindCoreExecutable(activeCoreExeName) ?? Path.Combine(AppContext.BaseDirectory, "cores", activeCoreExeName));
 
+        // 15c: Check ANY matching essential rule (even disabled/blocking) so manually disabled essentials are NEVER
+        // silently replaced by hidden auto-essential Allow * rules or hidden core-upstream/DNS rules.
+        bool hasExplicitProxyControlEssential = policy.Rules.Any(IsExplicitProxyControlEssentialRule);
+        bool hasExplicitActiveCoreEssential = policy.Rules.Any(r => IsExplicitCoreEssentialRule(r, policy.ActiveCore));
+        bool isProxyControlBlockedOrDisabled = hasExplicitProxyControlEssential
+            && !policy.Rules.Any(r => IsExplicitProxyControlEssentialRule(r) && r.IsEnabled && r.Decision.Action != RouteAction.Block);
+        bool isActiveCoreBlockedOrDisabled = hasExplicitActiveCoreEssential
+            && !policy.Rules.Any(r => IsExplicitCoreEssentialRule(r, policy.ActiveCore) && r.IsEnabled && r.Decision.Action != RouteAction.Block);
+
         // Explicit narrow rules for the ACTIVE core to enabled proxy upstream endpoints ONLY (no hidden allow-all!)
         bool hasDomainUpstream = false;
-        foreach (ProxyProfile profile in policy.Profiles.Where(p => p.IsEnabled && !string.IsNullOrWhiteSpace(p.Host)))
+        if (!isActiveCoreBlockedOrDisabled)
         {
-            string host = profile.Host.Trim();
-            if (WfpFilterPlanCompiler.TryParseEndpointOrCidr(host, out _, out byte? parsedPrefix, out ushort? parsedPort))
+            foreach (ProxyProfile profile in policy.Profiles.Where(p => p.IsEnabled && !string.IsNullOrWhiteSpace(p.Host)))
             {
-                string destination = parsedPort.HasValue
-                    ? host
-                    : (parsedPrefix.HasValue ? $"{host}:{profile.Port}" : FormatCoreUpstreamDestination(host, profile.Port));
-                rules.Add(new FirewallRuleEntryDto
+                string host = profile.Host.Trim();
+                if (WfpFilterPlanCompiler.TryParseEndpointOrCidr(host, out _, out byte? parsedPrefix, out ushort? parsedPort))
                 {
-                    RuleId = $"core-upstream-{profile.ProfileId}",
-                    Action = FirewallRuleAction.Allow,
-                    Direction = TrafficDirection.Outbound,
-                    ScopeKind = FirewallRuleScopeKind.App,
-                    AppPathOrId = coreAppPath,
-                    DestinationPattern = destination,
-                    NetworkZone = FirewallNetworkZone.Internet,
-                    IsCoreBootstrapRule = true,
-                    Reason = $"Explicit narrow upstream allow for profile '{profile.Name}' (Outbound)"
-                });
-            }
-            else
-            {
-                hasDomainUpstream = true;
-                IPAddress[] resolvedIps = ResolveHostAddressesSafe(host, options.HostResolver);
-                if (resolvedIps.Length > 0)
-                {
-                    for (int i = 0; i < resolvedIps.Length; i++)
+                    string destination = parsedPort.HasValue
+                        ? host
+                        : (parsedPrefix.HasValue ? $"{host}:{profile.Port}" : FormatCoreUpstreamDestination(host, profile.Port));
+                    rules.Add(new FirewallRuleEntryDto
                     {
-                        string ipDest = FormatCoreUpstreamDestination(resolvedIps[i].ToString(), profile.Port);
-                        rules.Add(new FirewallRuleEntryDto
+                        RuleId = $"core-upstream-{profile.ProfileId}",
+                        Action = FirewallRuleAction.Allow,
+                        Direction = TrafficDirection.Outbound,
+                        ScopeKind = FirewallRuleScopeKind.App,
+                        AppPathOrId = coreAppPath,
+                        DestinationPattern = destination,
+                        NetworkZone = FirewallNetworkZone.Internet,
+                        IsCoreBootstrapRule = true,
+                        Reason = $"Explicit narrow upstream allow for profile '{profile.Name}' (Outbound)"
+                    });
+                }
+                else
+                {
+                    hasDomainUpstream = true;
+                    IPAddress[] resolvedIps = ResolveHostAddressesSafe(host, options.HostResolver);
+                    if (resolvedIps.Length > 0)
+                    {
+                        for (int i = 0; i < resolvedIps.Length; i++)
                         {
-                            RuleId = i == 0 ? $"core-upstream-{profile.ProfileId}" : $"core-upstream-{profile.ProfileId}-{i}",
-                            Action = FirewallRuleAction.Allow,
-                            Direction = TrafficDirection.Outbound,
-                            ScopeKind = FirewallRuleScopeKind.App,
-                            AppPathOrId = coreAppPath,
-                            DestinationPattern = ipDest,
-                            NetworkZone = FirewallNetworkZone.Internet,
-                            IsCoreBootstrapRule = true,
-                            Reason = $"Resolved upstream IP allow for profile '{profile.Name}' ({host}, Outbound)"
-                        });
+                            string ipDest = FormatCoreUpstreamDestination(resolvedIps[i].ToString(), profile.Port);
+                            rules.Add(new FirewallRuleEntryDto
+                            {
+                                RuleId = i == 0 ? $"core-upstream-{profile.ProfileId}" : $"core-upstream-{profile.ProfileId}-{i}",
+                                Action = FirewallRuleAction.Allow,
+                                Direction = TrafficDirection.Outbound,
+                                ScopeKind = FirewallRuleScopeKind.App,
+                                AppPathOrId = coreAppPath,
+                                DestinationPattern = ipDest,
+                                NetworkZone = FirewallNetworkZone.Internet,
+                                IsCoreBootstrapRule = true,
+                                Reason = $"Resolved upstream IP allow for profile '{profile.Name}' ({host}, Outbound)"
+                            });
+                        }
                     }
                 }
             }
@@ -96,20 +107,9 @@ public static class FirewallPlanBuilder
             : DefaultLocalProxyPort;
         int localDnsPort = NormalizePort(policy.LocalDnsPort, DefaultLocalDnsPort);
 
-        string? resolvedProxyControlExe = !string.IsNullOrWhiteSpace(options.ProxyControlExePath)
-            ? options.ProxyControlExePath
-            : Environment.ProcessPath;
+        string? resolvedProxyControlExe = ResolveProxyControlExePath(policy, options.ProxyControlExePath);
         bool preferCurrentRuntimePaths = !string.IsNullOrWhiteSpace(options.ProxyControlExePath)
-            || IsProxyControlProcessExecutable(resolvedProxyControlExe);
-
-        // 15c: Check ANY matching essential rule (even disabled/blocking) so manually disabled essentials are NEVER
-        // silently replaced by hidden auto-essential Allow * rules.
-        bool hasExplicitProxyControlEssential = policy.Rules.Any(IsExplicitProxyControlEssentialRule);
-        bool hasExplicitActiveCoreEssential = policy.Rules.Any(r => IsExplicitCoreEssentialRule(r, policy.ActiveCore));
-        bool isProxyControlBlockedOrDisabled = hasExplicitProxyControlEssential
-            && !policy.Rules.Any(r => IsExplicitProxyControlEssentialRule(r) && r.IsEnabled && r.Decision.Action != RouteAction.Block);
-        bool isActiveCoreBlockedOrDisabled = hasExplicitActiveCoreEssential
-            && !policy.Rules.Any(r => IsExplicitCoreEssentialRule(r, policy.ActiveCore) && r.IsEnabled && r.Decision.Action != RouteAction.Block);
+            || IsProxyControlProcessExecutable(Environment.ProcessPath);
 
         bool needsTunDirectBypass = policy.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
             || policy.Apps.Any(a => a.TransportOverride is TransportMode.TunOnly or TransportMode.Mixed);
@@ -158,29 +158,18 @@ public static class FirewallPlanBuilder
         // - In Normal (Default Deny) mode: NEVER emit global loopback Allow; scope strictly to ProxyControl, active core, and allowed apps.
         if (policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing)
         {
-            rules.Add(new FirewallRuleEntryDto
-            {
-                RuleId = "loopback-local-proxy",
-                Action = FirewallRuleAction.Allow,
-                Direction = TrafficDirection.Outbound,
-                ScopeKind = FirewallRuleScopeKind.Global,
-                DestinationPattern = $"127.0.0.1:{localProxyPort}",
-                NetworkZone = FirewallNetworkZone.Loopback,
-                IsLoopbackProxyRule = true,
-                Reason = "Local proxy endpoint (app + final destination re-validated by Network Coordinator, Outbound)"
-            });
-
-            rules.Add(new FirewallRuleEntryDto
-            {
-                RuleId = "loopback-local-dns",
-                Action = FirewallRuleAction.Allow,
-                Direction = TrafficDirection.Outbound,
-                ScopeKind = FirewallRuleScopeKind.Global,
-                DestinationPattern = $"127.0.0.1:{localDnsPort}",
-                NetworkZone = FirewallNetworkZone.Loopback,
-                IsLoopbackProxyRule = true,
-                Reason = "Local DNS proxy endpoint (Outbound)"
-            });
+            rules.Add(CreateLoopbackAllowRule(
+                "loopback-local-proxy",
+                TrafficDirection.Outbound,
+                appPath: null,
+                $"127.0.0.1:{localProxyPort}",
+                "Local proxy endpoint (app + final destination re-validated by Network Coordinator, Outbound)"));
+            rules.Add(CreateLoopbackAllowRule(
+                "loopback-local-dns",
+                TrafficDirection.Outbound,
+                appPath: null,
+                $"127.0.0.1:{localDnsPort}",
+                "Local DNS proxy endpoint (Outbound)"));
 
             if (!isProxyControlBlockedOrDisabled
                 && !string.IsNullOrWhiteSpace(resolvedProxyControlExe)
@@ -202,18 +191,12 @@ public static class FirewallPlanBuilder
                 && !string.IsNullOrWhiteSpace(coreAppPath)
                 && Path.IsPathRooted(coreAppPath))
             {
-                rules.Add(new FirewallRuleEntryDto
-                {
-                    RuleId = "loopback-local-dns",
-                    Action = FirewallRuleAction.Allow,
-                    Direction = TrafficDirection.Outbound,
-                    ScopeKind = FirewallRuleScopeKind.App,
-                    AppPathOrId = coreAppPath,
-                    DestinationPattern = $"127.0.0.1:{localDnsPort}",
-                    NetworkZone = FirewallNetworkZone.Loopback,
-                    IsLoopbackProxyRule = true,
-                    Reason = "Active core access to local DNS proxy endpoint (Outbound)"
-                });
+                rules.Add(CreateLoopbackAllowRule(
+                    "loopback-local-dns",
+                    TrafficDirection.Outbound,
+                    coreAppPath,
+                    $"127.0.0.1:{localDnsPort}",
+                    "Active core access to local DNS proxy endpoint (Outbound)"));
             }
         }
 
@@ -257,64 +240,40 @@ public static class FirewallPlanBuilder
                     && !string.IsNullOrWhiteSpace(resolvedProxyControlExe)
                     && Path.IsPathRooted(resolvedProxyControlExe))
                 {
-                    rules.Add(new FirewallRuleEntryDto
-                    {
-                        RuleId = $"loopback-core-mixed{portSuffix}",
-                        Action = FirewallRuleAction.Allow,
-                        Direction = TrafficDirection.Outbound,
-                        ScopeKind = FirewallRuleScopeKind.App,
-                        AppPathOrId = resolvedProxyControlExe,
-                        DestinationPattern = $"127.0.0.1:{corePort}",
-                        NetworkZone = FirewallNetworkZone.Loopback,
-                        IsLoopbackProxyRule = true,
-                        IsCoreLoopbackRule = true,
-                        Reason = "ProxyControl local forwarding to managed core port (IPv4, Outbound)"
-                    });
-                    rules.Add(new FirewallRuleEntryDto
-                    {
-                        RuleId = $"loopback-core-mixed-v6{portSuffix}",
-                        Action = FirewallRuleAction.Allow,
-                        Direction = TrafficDirection.Outbound,
-                        ScopeKind = FirewallRuleScopeKind.App,
-                        AppPathOrId = resolvedProxyControlExe,
-                        DestinationPattern = $"[::1]:{corePort}",
-                        NetworkZone = FirewallNetworkZone.Loopback,
-                        IsLoopbackProxyRule = true,
-                        IsCoreLoopbackRule = true,
-                        Reason = "ProxyControl local forwarding to managed core port (IPv6, Outbound)"
-                    });
+                    rules.Add(CreateLoopbackAllowRule(
+                        $"loopback-core-mixed{portSuffix}",
+                        TrafficDirection.Outbound,
+                        resolvedProxyControlExe,
+                        $"127.0.0.1:{corePort}",
+                        "ProxyControl local forwarding to managed core port (IPv4, Outbound)",
+                        isCoreLoopbackRule: true));
+                    rules.Add(CreateLoopbackAllowRule(
+                        $"loopback-core-mixed-v6{portSuffix}",
+                        TrafficDirection.Outbound,
+                        resolvedProxyControlExe,
+                        $"[::1]:{corePort}",
+                        "ProxyControl local forwarding to managed core port (IPv6, Outbound)",
+                        isCoreLoopbackRule: true));
                 }
 
                 if (!isActiveCoreBlockedOrDisabled
                     && !string.IsNullOrWhiteSpace(coreAppPath)
                     && Path.IsPathRooted(coreAppPath))
                 {
-                    rules.Add(new FirewallRuleEntryDto
-                    {
-                        RuleId = $"loopback-core-accept-v4{portSuffix}",
-                        Action = FirewallRuleAction.Allow,
-                        Direction = TrafficDirection.Inbound,
-                        ScopeKind = FirewallRuleScopeKind.App,
-                        AppPathOrId = coreAppPath,
-                        DestinationPattern = $"127.0.0.1:{corePort}",
-                        NetworkZone = FirewallNetworkZone.Loopback,
-                        IsLoopbackProxyRule = true,
-                        IsCoreLoopbackRule = true,
-                        Reason = "Managed core inbound accept from ProxyControl on loopback port (IPv4, Inbound)"
-                    });
-                    rules.Add(new FirewallRuleEntryDto
-                    {
-                        RuleId = $"loopback-core-accept-v6{portSuffix}",
-                        Action = FirewallRuleAction.Allow,
-                        Direction = TrafficDirection.Inbound,
-                        ScopeKind = FirewallRuleScopeKind.App,
-                        AppPathOrId = coreAppPath,
-                        DestinationPattern = $"[::1]:{corePort}",
-                        NetworkZone = FirewallNetworkZone.Loopback,
-                        IsLoopbackProxyRule = true,
-                        IsCoreLoopbackRule = true,
-                        Reason = "Managed core inbound accept from ProxyControl on loopback port (IPv6, Inbound)"
-                    });
+                    rules.Add(CreateLoopbackAllowRule(
+                        $"loopback-core-accept-v4{portSuffix}",
+                        TrafficDirection.Inbound,
+                        coreAppPath,
+                        $"127.0.0.1:{corePort}",
+                        "Managed core inbound accept from ProxyControl on loopback port (IPv4, Inbound)",
+                        isCoreLoopbackRule: true));
+                    rules.Add(CreateLoopbackAllowRule(
+                        $"loopback-core-accept-v6{portSuffix}",
+                        TrafficDirection.Inbound,
+                        coreAppPath,
+                        $"[::1]:{corePort}",
+                        "Managed core inbound accept from ProxyControl on loopback port (IPv6, Inbound)",
+                        isCoreLoopbackRule: true));
                 }
             }
         }
@@ -529,42 +488,24 @@ public static class FirewallPlanBuilder
                     continue;
                 }
 
-                rules.Add(new FirewallRuleEntryDto
-                {
-                    RuleId = $"loopback-local-proxy-app-{appLoopbackIdx}",
-                    Action = FirewallRuleAction.Allow,
-                    Direction = TrafficDirection.Outbound,
-                    ScopeKind = FirewallRuleScopeKind.App,
-                    AppPathOrId = allowedAppPath,
-                    DestinationPattern = $"127.0.0.1:{localProxyPort}",
-                    NetworkZone = FirewallNetworkZone.Loopback,
-                    IsLoopbackProxyRule = true,
-                    Reason = "Allowed app access to local proxy endpoint (IPv4, Outbound)"
-                });
-                rules.Add(new FirewallRuleEntryDto
-                {
-                    RuleId = $"loopback-local-proxy-app-v6-{appLoopbackIdx}",
-                    Action = FirewallRuleAction.Allow,
-                    Direction = TrafficDirection.Outbound,
-                    ScopeKind = FirewallRuleScopeKind.App,
-                    AppPathOrId = allowedAppPath,
-                    DestinationPattern = $"[::1]:{localProxyPort}",
-                    NetworkZone = FirewallNetworkZone.Loopback,
-                    IsLoopbackProxyRule = true,
-                    Reason = "Allowed app access to local proxy endpoint (IPv6, Outbound)"
-                });
-                rules.Add(new FirewallRuleEntryDto
-                {
-                    RuleId = $"loopback-local-dns-app-{appLoopbackIdx}",
-                    Action = FirewallRuleAction.Allow,
-                    Direction = TrafficDirection.Outbound,
-                    ScopeKind = FirewallRuleScopeKind.App,
-                    AppPathOrId = allowedAppPath,
-                    DestinationPattern = $"127.0.0.1:{localDnsPort}",
-                    NetworkZone = FirewallNetworkZone.Loopback,
-                    IsLoopbackProxyRule = true,
-                    Reason = "Allowed app access to local DNS proxy endpoint (Outbound)"
-                });
+                rules.Add(CreateLoopbackAllowRule(
+                    $"loopback-local-proxy-app-{appLoopbackIdx}",
+                    TrafficDirection.Outbound,
+                    allowedAppPath,
+                    $"127.0.0.1:{localProxyPort}",
+                    "Allowed app access to local proxy endpoint (IPv4, Outbound)"));
+                rules.Add(CreateLoopbackAllowRule(
+                    $"loopback-local-proxy-app-v6-{appLoopbackIdx}",
+                    TrafficDirection.Outbound,
+                    allowedAppPath,
+                    $"[::1]:{localProxyPort}",
+                    "Allowed app access to local proxy endpoint (IPv6, Outbound)"));
+                rules.Add(CreateLoopbackAllowRule(
+                    $"loopback-local-dns-app-{appLoopbackIdx}",
+                    TrafficDirection.Outbound,
+                    allowedAppPath,
+                    $"127.0.0.1:{localDnsPort}",
+                    "Allowed app access to local DNS proxy endpoint (Outbound)"));
                 appLoopbackIdx++;
             }
         }
@@ -612,8 +553,8 @@ public static class FirewallPlanBuilder
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
             ["dns.google"] = new[] { "8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844" },
-            ["cloudflare-dns.com"] = new[] { "1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001" },
-            ["dns.cloudflare.com"] = new[] { "1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001" },
+            ["cloudflare-dns.com"] = new[] { "104.16.248.249", "104.16.249.249", "1.1.1.1", "1.0.0.1", "2606:4700::6810:f8f9", "2606:4700::6810:f9f9", "2606:4700:4700::1111", "2606:4700:4700::1001" },
+            ["dns.cloudflare.com"] = new[] { "104.16.248.249", "104.16.249.249", "1.1.1.1", "1.0.0.1", "2606:4700::6810:f8f9", "2606:4700::6810:f9f9", "2606:4700:4700::1111", "2606:4700:4700::1001" },
             ["dns.quad9.net"] = new[] { "9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9" },
             ["doh.opendns.com"] = new[] { "208.67.222.222", "208.67.220.220", "208.67.222.220", "208.67.220.222" },
             ["dns.opendns.com"] = new[] { "208.67.222.222", "208.67.220.220", "208.67.222.220", "208.67.220.222" }
@@ -622,9 +563,14 @@ public static class FirewallPlanBuilder
     internal static List<string> CollectAllowedDohEndpoints(PolicyDocument policy, FirewallPlanBuildOptions options)
     {
         var result = new List<string>();
+        if (!policy.EnableDoh)
+        {
+            return result;
+        }
+
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        void TryAddIpEndpoint(IPAddress ip, int port)
+        void TryAddEndpoint(IPAddress ip, byte? prefix, int port)
         {
             if (policy.DisableIpv6Dns && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
             {
@@ -632,7 +578,8 @@ public static class FirewallPlanBuilder
             }
 
             int effectivePort = port is >= 1 and <= 65535 ? port : 443;
-            string formatted = FormatCoreUpstreamDestination(ip.ToString(), effectivePort);
+            string target = prefix.HasValue ? $"{ip}/{prefix.Value}" : ip.ToString();
+            string formatted = FormatCoreUpstreamDestination(target, effectivePort);
             if (seen.Add(formatted))
             {
                 result.Add(formatted);
@@ -647,19 +594,7 @@ public static class FirewallPlanBuilder
             if (WfpFilterPlanCompiler.TryParseEndpointOrCidr(trimmed, out IPAddress? parsedIp, out byte? prefix, out ushort? parsedPort)
                 && parsedIp != null)
             {
-                if (policy.DisableIpv6Dns && parsedIp.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
-                {
-                    return;
-                }
-
-                int effectivePort = parsedPort ?? defaultPort;
-                string formatted = prefix.HasValue
-                    ? FormatCoreUpstreamDestination($"{parsedIp}/{prefix.Value}", effectivePort)
-                    : FormatCoreUpstreamDestination(parsedIp.ToString(), effectivePort);
-                if (seen.Add(formatted))
-                {
-                    result.Add(formatted);
-                }
+                TryAddEndpoint(parsedIp, prefix, parsedPort ?? defaultPort);
                 return;
             }
 
@@ -669,35 +604,26 @@ public static class FirewallPlanBuilder
                 {
                     if (IPAddress.TryParse(rawIp, out IPAddress? knownIp))
                     {
-                        TryAddIpEndpoint(knownIp, defaultPort);
+                        TryAddEndpoint(knownIp, prefix: null, defaultPort);
                     }
                 }
             }
 
             foreach (IPAddress resolvedIp in ResolveHostAddressesSafe(trimmed, options.HostResolver))
             {
-                TryAddIpEndpoint(resolvedIp, defaultPort);
+                TryAddEndpoint(resolvedIp, prefix: null, defaultPort);
             }
+        }
+
+        if (WfpPathAndEndpointHelper.TryParseDohEndpoint(policy.DohEndpoint, out string dohHost, out int dohPort, out _))
+        {
+            AddHostOrIp(dohHost, dohPort);
         }
 
         string bootstrapServer = string.IsNullOrWhiteSpace(policy.BootstrapDnsServer)
             ? "1.1.1.1"
             : policy.BootstrapDnsServer.Trim();
         AddHostOrIp(bootstrapServer, 443);
-
-        if (policy.EnableDoh
-            && WfpPathAndEndpointHelper.TryParseDohEndpoint(policy.DohEndpoint, out string dohHost, out int dohPort, out _))
-        {
-            AddHostOrIp(dohHost, dohPort);
-        }
-
-        if (options.AdditionalDohEndpoints != null)
-        {
-            foreach (string extra in options.AdditionalDohEndpoints)
-            {
-                AddHostOrIp(extra, 443);
-            }
-        }
 
         return result;
     }
@@ -888,6 +814,53 @@ public static class FirewallPlanBuilder
             || string.Equals(fileName, "xray.exe", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static string? ResolveProxyControlExePath(PolicyDocument policy, string? explicitPath)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitPath))
+        {
+            return explicitPath;
+        }
+
+        string? currentProcessPath = Environment.ProcessPath;
+        if (IsProxyControlProcessExecutable(currentProcessPath))
+        {
+            return currentProcessPath;
+        }
+
+        string? configuredEssentialPath = policy.Rules
+            .FirstOrDefault(r => IsExplicitProxyControlEssentialRule(r)
+                && !string.IsNullOrWhiteSpace(r.ScopeId)
+                && Path.IsPathRooted(r.ScopeId))
+            ?.ScopeId;
+        if (!string.IsNullOrWhiteSpace(configuredEssentialPath))
+        {
+            return configuredEssentialPath;
+        }
+
+        return currentProcessPath;
+    }
+
+    private static FirewallRuleEntryDto CreateLoopbackAllowRule(
+        string ruleId,
+        TrafficDirection direction,
+        string? appPath,
+        string destinationPattern,
+        string reason,
+        bool isCoreLoopbackRule = false) =>
+        new()
+        {
+            RuleId = ruleId,
+            Action = FirewallRuleAction.Allow,
+            Direction = direction,
+            ScopeKind = string.IsNullOrWhiteSpace(appPath) ? FirewallRuleScopeKind.Global : FirewallRuleScopeKind.App,
+            AppPathOrId = string.IsNullOrWhiteSpace(appPath) ? null : appPath,
+            DestinationPattern = destinationPattern,
+            NetworkZone = FirewallNetworkZone.Loopback,
+            IsLoopbackProxyRule = true,
+            IsCoreLoopbackRule = isCoreLoopbackRule,
+            Reason = reason
+        };
+
     private static void AddProxyControlLoopbackRules(
         List<FirewallRuleEntryDto> rules,
         string proxyControlExePath,
@@ -895,56 +868,31 @@ public static class FirewallPlanBuilder
         int localDnsPort,
         TrafficDirection direction)
     {
-        string proxyRuleId = direction == TrafficDirection.Inbound ? "loopback-local-proxy-accept" : "loopback-local-proxy";
-        string proxyV6RuleId = direction == TrafficDirection.Inbound ? "loopback-local-proxy-accept-v6" : "loopback-local-proxy-v6";
-        rules.Add(new FirewallRuleEntryDto
-        {
-            RuleId = proxyRuleId,
-            Action = FirewallRuleAction.Allow,
-            Direction = direction,
-            ScopeKind = FirewallRuleScopeKind.App,
-            AppPathOrId = proxyControlExePath,
-            DestinationPattern = $"127.0.0.1:{localProxyPort}",
-            NetworkZone = FirewallNetworkZone.Loopback,
-            IsLoopbackProxyRule = true,
-            Reason = $"ProxyControl local proxy loopback endpoint (IPv4, {direction})"
-        });
-        rules.Add(new FirewallRuleEntryDto
-        {
-            RuleId = proxyV6RuleId,
-            Action = FirewallRuleAction.Allow,
-            Direction = direction,
-            ScopeKind = FirewallRuleScopeKind.App,
-            AppPathOrId = proxyControlExePath,
-            DestinationPattern = $"[::1]:{localProxyPort}",
-            NetworkZone = FirewallNetworkZone.Loopback,
-            IsLoopbackProxyRule = true,
-            Reason = $"ProxyControl local proxy loopback endpoint (IPv6, {direction})"
-        });
-        rules.Add(new FirewallRuleEntryDto
-        {
-            RuleId = "loopback-local-dns-accept",
-            Action = FirewallRuleAction.Allow,
-            Direction = direction,
-            ScopeKind = FirewallRuleScopeKind.App,
-            AppPathOrId = proxyControlExePath,
-            DestinationPattern = $"127.0.0.1:{localDnsPort}",
-            NetworkZone = FirewallNetworkZone.Loopback,
-            IsLoopbackProxyRule = true,
-            Reason = $"ProxyControl local DNS loopback endpoint (IPv4, {direction})"
-        });
-        rules.Add(new FirewallRuleEntryDto
-        {
-            RuleId = "loopback-local-dns-accept-v6",
-            Action = FirewallRuleAction.Allow,
-            Direction = direction,
-            ScopeKind = FirewallRuleScopeKind.App,
-            AppPathOrId = proxyControlExePath,
-            DestinationPattern = $"[::1]:{localDnsPort}",
-            NetworkZone = FirewallNetworkZone.Loopback,
-            IsLoopbackProxyRule = true,
-            Reason = $"ProxyControl local DNS loopback endpoint (IPv6, {direction})"
-        });
+        bool inboundOnly = direction == TrafficDirection.Inbound;
+        rules.Add(CreateLoopbackAllowRule(
+            inboundOnly ? "loopback-local-proxy-accept" : "loopback-local-proxy",
+            direction,
+            proxyControlExePath,
+            $"127.0.0.1:{localProxyPort}",
+            $"ProxyControl local proxy loopback endpoint (IPv4, {direction})"));
+        rules.Add(CreateLoopbackAllowRule(
+            inboundOnly ? "loopback-local-proxy-accept-v6" : "loopback-local-proxy-v6",
+            direction,
+            proxyControlExePath,
+            $"[::1]:{localProxyPort}",
+            $"ProxyControl local proxy loopback endpoint (IPv6, {direction})"));
+        rules.Add(CreateLoopbackAllowRule(
+            inboundOnly ? "loopback-local-dns-accept" : "loopback-local-dns-proxy",
+            direction,
+            proxyControlExePath,
+            $"127.0.0.1:{localDnsPort}",
+            $"ProxyControl local DNS loopback endpoint (IPv4, {direction})"));
+        rules.Add(CreateLoopbackAllowRule(
+            inboundOnly ? "loopback-local-dns-accept-v6" : "loopback-local-dns-proxy-v6",
+            direction,
+            proxyControlExePath,
+            $"[::1]:{localDnsPort}",
+            $"ProxyControl local DNS loopback endpoint (IPv6, {direction})"));
     }
 
     internal static FirewallMode MapProtectionMode(FirewallProtectionMode mode) => mode switch
