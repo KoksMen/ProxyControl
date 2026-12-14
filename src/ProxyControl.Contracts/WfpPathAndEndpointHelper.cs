@@ -132,6 +132,30 @@ public static class WfpPathAndEndpointHelper
         return (trimmed, 0);
     }
 
+    public static bool TryParseDohEndpoint(string? endpoint, out string host, out int port, out string path)
+    {
+        host = string.Empty;
+        port = 443;
+        path = "/dns-query";
+        if (string.IsNullOrWhiteSpace(endpoint)) return false;
+
+        if (!Uri.TryCreate(endpoint!.Trim(), UriKind.Absolute, out Uri? uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return false;
+        }
+
+        host = uri.Host;
+        port = uri.Port > 0 ? uri.Port : 443;
+        path = string.IsNullOrWhiteSpace(uri.AbsolutePath) ? "/dns-query" : uri.AbsolutePath;
+        if (!string.IsNullOrEmpty(uri.Query))
+        {
+            path += uri.Query;
+        }
+        return true;
+    }
+
     /// <summary>
     /// Resolves WFP traffic direction ("Inbound" or "Outbound") from native FwpmDirection
     /// (FWP_DIRECTION_IN = 0x00003900, FWP_DIRECTION_OUT = 0x00003901) with fallback to the

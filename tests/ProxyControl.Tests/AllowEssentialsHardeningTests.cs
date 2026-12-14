@@ -35,19 +35,25 @@ public sealed class AllowEssentialsHardeningTests
             ProtectionMode = FirewallMode.Normal,
             SvchostExePath = svchostExe,
             DnsAllowedAppPaths = new List<string> { proxyControlExe, singBoxExe, xrayExe },
+            AllowedDohEndpoints = new List<string> { "1.1.1.1:443", "[2606:4700:4700::1111]:443" },
             EnabledSystemExceptions = new List<SystemExceptionKind> { SystemExceptionKind.Dns, SystemExceptionKind.Dhcp }
         };
 
         WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, fileExists: _ => true);
 
-        // 1. CRITICAL ADR 0008 invariant: ZERO global (unscoped) DNS/53/853/443 filters
+        // 1. CRITICAL ADR 0008 + 15f invariant: ZERO global (unscoped) DNS/53/853/443 filters and ZERO wildcard 443 DNS filters
         Assert.DoesNotContain(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
             && string.IsNullOrWhiteSpace(f.AppPath)
             && string.IsNullOrWhiteSpace(f.ServiceName)
             && (f.RemotePort is 53 or 853 or 443 || f.Reason == "SystemExceptionDns"));
+        Assert.DoesNotContain(compiled.Filters, f =>
+            f.Action == FirewallRuleAction.Allow
+            && f.Reason == "SystemExceptionDns"
+            && f.RemotePort == 443
+            && string.IsNullOrWhiteSpace(f.RemoteAddress));
 
-        // 2. DNS (UDP/TCP 53, TCP 853 DoT, TCP/UDP 443 DoH) strictly scoped to dnscache/svchost, ProxyControl, sing-box, xray
+        // 2. Classic DNS (UDP/TCP 53, TCP 853 DoT) + targeted DoH (TCP/UDP 443 to configured IPs) strictly scoped to dnscache/svchost, ProxyControl, sing-box, xray
         var dnsFilters = compiled.Filters
             .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionDns")
             .ToList();
@@ -55,18 +61,16 @@ public sealed class AllowEssentialsHardeningTests
         Assert.NotEmpty(dnsFilters);
         Assert.All(dnsFilters, f => Assert.False(string.IsNullOrWhiteSpace(f.AppPath)));
 
-        var expectedPairs = new (WfpIpProtocol Proto, ushort Port)[]
+        var classicPairs = new (WfpIpProtocol Proto, ushort Port)[]
         {
             (WfpIpProtocol.Udp, 53),
             (WfpIpProtocol.Tcp, 53),
-            (WfpIpProtocol.Tcp, 853),
-            (WfpIpProtocol.Tcp, 443),
-            (WfpIpProtocol.Udp, 443)
+            (WfpIpProtocol.Tcp, 853)
         };
 
         foreach (WfpLayerKind layer in new[] { WfpLayerKind.AleAuthConnectV4, WfpLayerKind.AleAuthConnectV6 })
         {
-            foreach (var (proto, port) in expectedPairs)
+            foreach (var (proto, port) in classicPairs)
             {
                 Assert.Contains(dnsFilters, f =>
                     f.Layer == layer
@@ -85,28 +89,51 @@ public sealed class AllowEssentialsHardeningTests
                         && f.RemotePort == port);
                 }
             }
+
+            string expectedDohIp = layer == WfpLayerKind.AleAuthConnectV6 ? "2606:4700:4700::1111" : "1.1.1.1";
+            foreach (WfpIpProtocol dohProto in new[] { WfpIpProtocol.Tcp, WfpIpProtocol.Udp })
+            {
+                Assert.Contains(dnsFilters, f =>
+                    f.Layer == layer
+                    && string.Equals(f.AppPath, svchostExe, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(f.ServiceName, "dnscache", StringComparison.OrdinalIgnoreCase)
+                    && f.Protocol == dohProto
+                    && f.RemoteAddress == expectedDohIp
+                    && f.RemotePort == 443);
+
+                foreach (string appPath in new[] { proxyControlExe, singBoxExe, xrayExe })
+                {
+                    Assert.Contains(dnsFilters, f =>
+                        f.Layer == layer
+                        && string.Equals(f.AppPath, appPath, StringComparison.OrdinalIgnoreCase)
+                        && string.IsNullOrWhiteSpace(f.ServiceName)
+                        && f.Protocol == dohProto
+                        && f.RemoteAddress == expectedDohIp
+                        && f.RemotePort == 443);
+                }
+            }
         }
 
         // Arbitrary third-party apps have no DNS filters
         Assert.DoesNotContain(dnsFilters, f =>
             string.Equals(Path.GetFileName(f.AppPath), "curl.exe", StringComparison.OrdinalIgnoreCase));
 
-        // 3. DHCP includes IPv4 (67/68) AND IPv6 (546/547)
+        // 3. DHCP includes IPv4 (67/68) AND IPv6 (546/547), strictly scoped to svchost.exe + dhcp service + local/broadcast subnets (15f)
         var dhcpFilters = compiled.Filters
             .Where(f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionDhcp")
             .ToList();
 
-        Assert.Equal(8, dhcpFilters.Count);
-        foreach (ushort v4Port in new ushort[] { 67, 68 })
+        Assert.Equal(16, dhcpFilters.Count);
+        Assert.All(dhcpFilters, f =>
         {
-            Assert.Contains(dhcpFilters, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == v4Port);
-            Assert.Contains(dhcpFilters, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == v4Port);
-        }
-        foreach (ushort v6Port in new ushort[] { 546, 547 })
-        {
-            Assert.Contains(dhcpFilters, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == v6Port);
-            Assert.Contains(dhcpFilters, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV6 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == v6Port);
-        }
+            Assert.Equal(svchostExe, f.AppPath, StringComparer.OrdinalIgnoreCase);
+            Assert.Equal("dhcp", f.ServiceName, StringComparer.OrdinalIgnoreCase);
+            Assert.False(string.IsNullOrWhiteSpace(f.RemoteAddress));
+        });
+        Assert.Contains(dhcpFilters, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 67 && f.RemoteAddress == "255.255.255.255");
+        Assert.Contains(dhcpFilters, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == 68 && f.RemoteAddress == "192.168.0.0");
+        Assert.Contains(dhcpFilters, f => f.Layer == WfpLayerKind.AleAuthConnectV6 && f.Protocol == WfpIpProtocol.Udp && f.RemotePort == 547 && f.RemoteAddress == "ff02::");
+        Assert.Contains(dhcpFilters, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV6 && f.Protocol == WfpIpProtocol.Udp && f.LocalPort == 546 && f.RemoteAddress == "fe80::");
     }
 
     [Fact]

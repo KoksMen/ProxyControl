@@ -14,6 +14,7 @@ public sealed class FirewallRuleEntryDto
     public FirewallNetworkZone NetworkZone { get; set; } = FirewallNetworkZone.Any;
     public bool IsCoreBootstrapRule { get; set; }
     public bool IsLoopbackProxyRule { get; set; }
+    public bool IsCoreLoopbackRule { get; set; }
     public bool IsProxyOnlyBypassBlock { get; set; }
     public bool IsBlockOverlay { get; set; }
     public string Reason { get; set; } = string.Empty;
@@ -29,6 +30,7 @@ public sealed class FirewallPlanDto
     public string? SvchostExePath { get; set; }
     public string? PingExePath { get; set; }
     public List<string> DnsAllowedAppPaths { get; set; } = new List<string>();
+    public List<string> AllowedDohEndpoints { get; set; } = new List<string>();
     public List<FirewallRuleEntryDto> Rules { get; set; } = new List<FirewallRuleEntryDto>();
     public List<FirewallRuleEntryDto> BlockOverlayRules { get; set; } = new List<FirewallRuleEntryDto>();
 }

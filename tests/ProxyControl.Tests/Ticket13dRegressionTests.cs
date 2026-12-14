@@ -680,23 +680,32 @@ public sealed class Ticket13dRegressionTests
         FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(policy, simulateFailure: false, activeCoreExePath: @"C:\Cores\sing-box.exe");
         WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, fileExists: _ => true);
 
-        // ProxyOnly apps/rules MUST NOT get direct Internet Allow filters in WFP
+        // ProxyOnly apps/rules MUST NOT get direct Internet Allow filters in WFP (only narrow app-scoped loopback proxy/DNS)
         Assert.DoesNotContain(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
-            && string.Equals(f.AppPath, @"C:\Apps\proxyonly-app.exe", StringComparison.OrdinalIgnoreCase));
+            && string.Equals(f.AppPath, @"C:\Apps\proxyonly-app.exe", StringComparison.OrdinalIgnoreCase)
+            && f.RemoteAddress is not ("127.0.0.1" or "::1"));
         Assert.DoesNotContain(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
-            && string.Equals(f.AppPath, @"C:\Apps\proxyonly-grp.exe", StringComparison.OrdinalIgnoreCase));
+            && string.Equals(f.AppPath, @"C:\Apps\proxyonly-grp.exe", StringComparison.OrdinalIgnoreCase)
+            && f.RemoteAddress is not ("127.0.0.1" or "::1"));
         Assert.DoesNotContain(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
-            && string.Equals(f.AppPath, @"C:\Apps\proxyonly-rule.exe", StringComparison.OrdinalIgnoreCase));
+            && string.Equals(f.AppPath, @"C:\Apps\proxyonly-rule.exe", StringComparison.OrdinalIgnoreCase)
+            && f.RemoteAddress is not ("127.0.0.1" or "::1"));
         Assert.DoesNotContain(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
             && f.RemoteAddress == "198.51.100.44");
 
-        // Loopback local proxy endpoint IS still allowed so ProxyOnly apps can connect to 127.0.0.1:8000
+        // Loopback local proxy endpoint IS allowed narrowly for ProxyOnly apps so they can connect to 127.0.0.1:8000 (not globally!)
         Assert.Contains(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
+            && string.Equals(f.AppPath, @"C:\Apps\proxyonly-app.exe", StringComparison.OrdinalIgnoreCase)
+            && f.RemoteAddress == "127.0.0.1"
+            && f.RemotePort == 8000);
+        Assert.DoesNotContain(compiled.Filters, f =>
+            f.Action == FirewallRuleAction.Allow
+            && string.IsNullOrWhiteSpace(f.AppPath)
             && f.RemoteAddress == "127.0.0.1"
             && f.RemotePort == 8000);
 

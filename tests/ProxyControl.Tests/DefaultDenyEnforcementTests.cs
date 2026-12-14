@@ -304,7 +304,10 @@ public sealed class DefaultDenyEnforcementTests
             File.WriteAllText(singBoxExe, string.Empty);
             File.WriteAllText(xrayExe, string.Empty);
 
-            PolicyDocument policy = CreateNormalPolicy();
+            PolicyDocument policy = CreateNormalPolicy() with
+            {
+                GlobalTransportMode = TransportMode.ProxyOnly
+            };
             FirewallPlanDto dto = PolicyCoordinator.CompileFirewallPlan(
                 policy,
                 simulateFailure: false,
@@ -318,7 +321,7 @@ public sealed class DefaultDenyEnforcementTests
                 r.Action == FirewallRuleAction.Allow
                 && r.ScopeKind == FirewallRuleScopeKind.App
                 && string.Equals(r.AppPathOrId, proxyControlExe, StringComparison.OrdinalIgnoreCase));
-            // Active core (sing-box.exe) gets narrow IP upstream rule (no wildcard '*' since upstream is an IP)
+            // Active core (sing-box.exe) gets narrow IP upstream rule (no wildcard '*' in ProxyOnly since upstream is an IP)
             Assert.Contains(dto.Rules, r =>
                 r.Action == FirewallRuleAction.Allow
                 && r.ScopeKind == FirewallRuleScopeKind.App
@@ -336,7 +339,8 @@ public sealed class DefaultDenyEnforcementTests
             WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(dto, fileExists: _ => true);
             Assert.Contains(compiled.Filters, f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionDns");
             Assert.Contains(compiled.Filters, f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionDhcp");
-            Assert.Contains(compiled.Filters, f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionLoopback");
+            // 15f: Global SystemExceptionLoopback (127.0.0.0/8) is closed; loopback is scoped to ProxyControl/core/allowed apps
+            Assert.DoesNotContain(compiled.Filters, f => f.Action == FirewallRuleAction.Allow && f.Reason == "SystemExceptionLoopback");
             Assert.DoesNotContain(compiled.Filters, f =>
                 f.Action == FirewallRuleAction.Allow
                 && string.Equals(f.AppPath, @"C:\Apps\browser.exe", StringComparison.OrdinalIgnoreCase));
@@ -398,11 +402,10 @@ public sealed class DefaultDenyEnforcementTests
 
             WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(dto, fileExists: _ => true);
 
-            // General loopback (127.0.0.0/8, ::1/128) is preserved at WeightSystemException
-            Assert.Contains(compiled.Filters, f =>
+            // 15f: Global 127.0.0.0/8 loopback is closed in Normal mode; narrow app-scoped loopback is used instead
+            Assert.DoesNotContain(compiled.Filters, f =>
                 f.Action == FirewallRuleAction.Allow
-                && f.Reason == "SystemExceptionLoopback"
-                && f.Weight == WfpFilterPlanCompiler.WeightSystemException);
+                && f.Reason == "SystemExceptionLoopback");
 
             // Internal core port (10809 & Xray HTTP 10810) is blocked for all other processes at WeightBlockRule > WeightSystemException
             foreach (ushort protectedPort in new ushort[] { 10809, 10810 })
@@ -491,10 +494,11 @@ public sealed class DefaultDenyEnforcementTests
             string activeCoreExe = activeCore == CoreEngineKind.Xray ? xrayExe : singBoxExe;
             string inactiveCoreExe = activeCore == CoreEngineKind.Xray ? singBoxExe : xrayExe;
 
-            // 1. Without explicit essential-* rules, IP/CIDR upstream keeps active core narrow (203.0.113.10:443) and does not grant wildcard '*'
+            // 1. Without explicit essential-* rules, ProxyOnly + IP/CIDR upstream keeps active core narrow (203.0.113.10:443) and does not grant wildcard '*'
             PolicyDocument autoOnlyIpPolicy = CreateNormalPolicy() with
             {
-                ActiveCore = activeCore
+                ActiveCore = activeCore,
+                GlobalTransportMode = TransportMode.ProxyOnly
             };
             FirewallPlanDto autoOnlyPlan = PolicyCoordinator.CompileFirewallPlan(
                 autoOnlyIpPolicy,

@@ -54,29 +54,8 @@ internal static class CorePolicyCompilationHelper
     public static readonly string[] ExternalIpv6Cidrs =
         WfpFilterPlanCompiler.ExternalIpv6Subnets.Select(s => $"{s.Address}/{s.Prefix}").ToArray();
 
-    public static bool TryParseDohEndpoint(string? endpoint, out string host, out int port, out string path)
-    {
-        host = string.Empty;
-        port = 443;
-        path = "/dns-query";
-        if (string.IsNullOrWhiteSpace(endpoint)) return false;
-
-        if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out Uri? uri)
-            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-            || string.IsNullOrWhiteSpace(uri.Host))
-        {
-            return false;
-        }
-
-        host = uri.Host;
-        port = uri.Port > 0 ? uri.Port : 443;
-        path = string.IsNullOrWhiteSpace(uri.AbsolutePath) ? "/dns-query" : uri.AbsolutePath;
-        if (!string.IsNullOrEmpty(uri.Query))
-        {
-            path += uri.Query;
-        }
-        return true;
-    }
+    public static bool TryParseDohEndpoint(string? endpoint, out string host, out int port, out string path) =>
+        WfpPathAndEndpointHelper.TryParseDohEndpoint(endpoint, out host, out port, out path);
 
     public static readonly string[] DefaultCoreBypassProcesses =
     {
