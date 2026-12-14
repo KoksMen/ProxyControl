@@ -780,7 +780,7 @@ public static class FirewallPlanBuilder
         return null;
     }
 
-    private static (int SocksPort, int HttpPort) ResolveEffectiveCorePorts(PolicyDocument doc, int baseCorePort)
+    internal static (int SocksPort, int HttpPort) ResolveEffectiveCorePorts(PolicyDocument doc, int baseCorePort)
     {
         int localProxyPort = NormalizePort(doc.LocalProxyPort, DefaultLocalProxyPort);
         int localDnsPort = NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
@@ -788,7 +788,7 @@ public static class FirewallPlanBuilder
         return CorePortResolver.ResolveRuntimePorts(baseCorePort, desiredHttpPort, localProxyPort, localDnsPort);
     }
 
-    private static int NormalizePort(int port, int fallback) =>
+    internal static int NormalizePort(int port, int fallback) =>
         port is >= 1 and <= 65535 ? port : fallback;
 
     private static SystemExceptionKind MapSystemException(FirewallSystemException ex) => ex switch

@@ -83,6 +83,7 @@ namespace ProxyControl.Services
         private readonly object _lifecycleLock = new object();
         private UdpClient? _udpListener;
         private volatile bool _isRunning;
+        public bool IsRunning => _isRunning;
         private ShutdownTokenScope? _ctsScope;
 
         private sealed class ShutdownTokenScope

@@ -279,13 +279,9 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             ? (FirewallMonitorViewModel.ResolveProcessPath(request.ProcessName, request.ProcessPath) ?? request.ProcessName)
             : null;
 
-        string? targetProfileId = null;
-        if (action == ProxyControl.Domain.RouteAction.Proxy)
-        {
-            targetProfileId = !string.IsNullOrWhiteSpace(doc.DefaultProxyProfileId)
-                ? doc.DefaultProxyProfileId
-                : null;
-        }
+        string? targetProfileId = action == ProxyControl.Domain.RouteAction.Proxy
+            ? ResolveFallbackProxyProfileId(doc)
+            : null;
 
         var newRule = new ProxyControl.Domain.PolicyRule(
             RuleId: ruleId,
@@ -314,6 +310,27 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             saveState,
             shouldApplyFirewallOnlyInPendingMode: !isPendingProxyDomainRule,
             cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string? ResolveFallbackProxyProfileId(ProxyControl.Domain.PolicyDocument doc)
+    {
+        static bool IsUsable(ProxyControl.Domain.ProxyProfile p) =>
+            p.IsEnabled && (string.IsNullOrEmpty(p.SubscriptionId) || p.IsPinned);
+
+        string? requested = !string.IsNullOrWhiteSpace(doc.DefaultProxyProfileId)
+            ? doc.DefaultProxyProfileId
+            : (doc.GlobalDefaultRoute?.Action == ProxyControl.Domain.RouteAction.Proxy
+                ? doc.GlobalDefaultRoute.ProfileId
+                : null);
+
+        if (string.IsNullOrWhiteSpace(requested))
+        {
+            return null;
+        }
+
+        var matched = doc.Profiles.FirstOrDefault(p =>
+            string.Equals(p.ProfileId, requested, StringComparison.OrdinalIgnoreCase) && IsUsable(p));
+        return matched?.ProfileId ?? requested;
     }
 
     public async Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)

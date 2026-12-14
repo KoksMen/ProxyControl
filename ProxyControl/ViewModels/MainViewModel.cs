@@ -5313,6 +5313,8 @@ namespace ProxyControl.ViewModels
             try
             {
                 bool hadActiveTunnel = _isProxyRunning || _isTunMode || IsTunMode || _tunService.IsRunning;
+                bool hadManagedDnsOrTunnel = hadActiveTunnel || _dnsProxyService.IsRunning;
+                bool hasActivePolicy = _networkCoordinator.HasActivePolicy;
                 _proxyService.Stop();
                 _dnsProxyService.Stop();
                 if (_tunService.IsRunning || IsTunMode)
@@ -5327,7 +5329,7 @@ namespace ProxyControl.ViewModels
                     }
                 }
 
-                if (hadActiveTunnel)
+                if (hadActiveTunnel || hasActivePolicy)
                 {
                     try
                     {
@@ -5345,7 +5347,7 @@ namespace ProxyControl.ViewModels
 
                 _lifecycleOps.StopOrphanedManagedProcesses();
                 _lifecycleOps.RestoreSystemProxy();
-                if (_lifecycleOps.IsAdministrator)
+                if (hadManagedDnsOrTunnel && _lifecycleOps.IsAdministrator)
                 {
                     _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl();
                     _lifecycleOps.FlushSystemDnsCache();

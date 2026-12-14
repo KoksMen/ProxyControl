@@ -62,7 +62,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
         _firewallAuditLogger = firewallAuditLogger;
         _onBlockedEventRecorded = onBlockedEventRecorded;
-        _coreInternalMixedPort = NormalizePort(coreInternalMixedPort, CoreInternalMixedPort);
+        _coreInternalMixedPort = FirewallPlanBuilder.NormalizePort(coreInternalMixedPort, CoreInternalMixedPort);
         _activeCoreSocksPort = _coreInternalMixedPort;
         _coreManager = new CoreProcessManager(_diagnostics);
 
@@ -72,7 +72,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         _isInitialSetupRequired = loaded.IsFirstRun;
         _lastError = loaded.Error;
         _ruleApplicationMode = _activePolicy.RuleApplicationMode;
-        _localProxyPort = NormalizePort(_activePolicy.LocalProxyPort, DefaultLocalProxyPort);
+        _localProxyPort = FirewallPlanBuilder.NormalizePort(_activePolicy.LocalProxyPort, DefaultLocalProxyPort);
 
         if (!_isInitialSetupRequired && !loaded.IsDegraded)
         {
@@ -110,7 +110,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     public int LocalProxyPort
     {
         get => _localProxyPort;
-        set => _localProxyPort = NormalizePort(value, DefaultLocalProxyPort);
+        set => _localProxyPort = FirewallPlanBuilder.NormalizePort(value, DefaultLocalProxyPort);
     }
 
     public int LocalDnsPort => DefaultLocalDnsPort;
@@ -121,9 +121,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         set => _ruleApplicationMode = value;
     }
 
-    private static int NormalizePort(int port, int fallback) =>
-        port is >= 1 and <= 65535 ? port : fallback;
-
     public async Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -131,7 +128,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         {
             if (!_isInitialSetupRequired && _status != PolicyGenerationStatus.Degraded && _activePolicy.Generation > 0)
             {
-                _localProxyPort = NormalizePort(_activePolicy.LocalProxyPort, DefaultLocalProxyPort);
+                _localProxyPort = FirewallPlanBuilder.NormalizePort(_activePolicy.LocalProxyPort, DefaultLocalProxyPort);
                 _ruleApplicationMode = _activePolicy.RuleApplicationMode;
                 _autoRestoredOnStartup = true;
 
@@ -351,11 +348,12 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             // 2. Apply mode: honor proposed.RuleApplicationMode so switching PendingRestart <-> ImmediateV350 works in both directions
             RuleApplicationMode effectiveApplyMode = proposed.RuleApplicationMode;
             _ruleApplicationMode = effectiveApplyMode;
-            _localProxyPort = NormalizePort(proposed.LocalProxyPort, _localProxyPort);
+            _localProxyPort = FirewallPlanBuilder.NormalizePort(proposed.LocalProxyPort, _localProxyPort);
 
             if (effectiveApplyMode == RuleApplicationMode.ImmediateV350)
             {
-                long nextGen = diff.RequiresTunnelRestart || _isInitialSetupRequired
+                bool wasInitialSetup = _isInitialSetupRequired;
+                long nextGen = diff.RequiresTunnelRestart || wasInitialSetup
                     ? _activePolicy.Generation + 1
                     : _activePolicy.Generation;
                 PolicyDocument promoted = proposed with
@@ -376,7 +374,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 _store.SaveDraft(_draftPolicy);
 
                 string? coreError = null;
-                if (diff.RequiresTunnelRestart || _isInitialSetupRequired || !_coreManager.IsRunning)
+                if (diff.RequiresTunnelRestart || wasInitialSetup || !_coreManager.IsRunning)
                 {
                     List<ProxyProfile> enabledProfiles = promoted.Profiles.Where(p => p.IsEnabled).ToList();
                     CoreEngineKind activeCore = promoted.ActiveCore;
@@ -439,10 +437,17 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                         connectTimeout: TimeSpan.FromMilliseconds(500),
                         requestTimeout: TimeSpan.FromSeconds(2),
                         cancellationToken: cancellationToken).ConfigureAwait(false);
+                    bool fwOffline = fwResp.ErrorCode is IpcErrorCode.DependencyUnavailable or IpcErrorCode.Timeout;
                     if (!fwResp.Success)
                     {
                         string fwErr = SecretSanitizer.Sanitize($"ImmediateV350 firewall sync returned error: {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
                         _lastError = coreError != null ? $"{coreError}; {fwErr}" : fwErr;
+                        if (!fwOffline)
+                        {
+                            _hasPendingRestart = true;
+                            _pendingRestartReasons = new List<string> { fwErr };
+                            _status = PolicyGenerationStatus.PendingRestart;
+                        }
                         _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fwErr);
                         LogFirewallAudit("Warning", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} failed: {fwErr}");
                     }
@@ -455,7 +460,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 catch (Exception ex)
                 {
                     string fwErr = SecretSanitizer.Sanitize($"ImmediateV350 applied locally; firewall sync failed: {ex.Message}");
-                    _lastError = fwErr;
+                    _lastError = coreError != null ? $"{coreError}; {fwErr}" : fwErr;
                     _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fwErr);
                     LogFirewallAudit("Warning", "ApplyPlan", fwErr);
                 }
@@ -1142,18 +1147,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             ? "ProxyControlNextTUN"
             : null;
         await _coreManager.StartAsync(activeCore, coreExe, activeConfigPath, correlationId, cancellationToken, tunName).ConfigureAwait(false);
-        _activeCoreSocksPort = ResolveEffectiveCorePorts(policy, _coreInternalMixedPort).SocksPort;
+        _activeCoreSocksPort = FirewallPlanBuilder.ResolveEffectiveCorePorts(policy, _coreInternalMixedPort).SocksPort;
         _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"{logPrefix} {activeCore} core on 127.0.0.1:{_activeCoreSocksPort}.");
-    }
-
-    private static (int SocksPort, int HttpPort) ResolveEffectiveCorePorts(
-        PolicyDocument doc,
-        int baseCorePort)
-    {
-        int localProxyPort = NormalizePort(doc.LocalProxyPort, DefaultLocalProxyPort);
-        int localDnsPort = NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
-        int desiredHttpPort = baseCorePort >= 65535 ? 10809 : baseCorePort + 1;
-        return CorePortResolver.ResolveRuntimePorts(baseCorePort, desiredHttpPort, localProxyPort, localDnsPort);
     }
 
     private static string GenerateCoreConfig(
@@ -1171,9 +1166,9 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         string? defaultProfileId = defaultProfileObj != null && (string.IsNullOrEmpty(defaultProfileObj.SubscriptionId) || defaultProfileObj.IsPinned)
             ? defaultProfileObj.ProfileId
             : null;
-        int localProxyPort = NormalizePort(doc.LocalProxyPort, DefaultLocalProxyPort);
-        int localDnsPort = NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
-        var (effectiveSocksPort, effectiveHttpPort) = ResolveEffectiveCorePorts(doc, coreInternalMixedPort);
+        int localProxyPort = FirewallPlanBuilder.NormalizePort(doc.LocalProxyPort, DefaultLocalProxyPort);
+        int localDnsPort = FirewallPlanBuilder.NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
+        var (effectiveSocksPort, effectiveHttpPort) = FirewallPlanBuilder.ResolveEffectiveCorePorts(doc, coreInternalMixedPort);
         string bootstrapDns = string.IsNullOrWhiteSpace(doc.BootstrapDnsServer) ? "1.1.1.1" : doc.BootstrapDnsServer.Trim();
 
         string? proxyControlExe = FirewallPlanBuilder.IsProxyControlProcessExecutable(Environment.ProcessPath)
@@ -1221,32 +1216,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             doc,
             defaultProfileId);
     }
-
-    private static List<string> CollectDnsAllowedAppPaths(
-        PolicyDocument policy,
-        string? resolvedProxyControlExe,
-        string? activeCoreExePath,
-        bool preferCurrentRuntimePaths) =>
-        FirewallPlanBuilder.CollectDnsAllowedAppPaths(
-            policy,
-            resolvedProxyControlExe,
-            activeCoreExePath,
-            preferCurrentRuntimePaths);
-
-    private static string? ResolveEssentialAppPath(
-        string ruleId,
-        string? ruleScopeId,
-        CoreEngineKind activeCore,
-        string? resolvedProxyControlExe,
-        string? activeCoreExePath,
-        bool preferCurrentRuntimePaths = false) =>
-        FirewallPlanBuilder.ResolveEssentialAppPath(
-            ruleId,
-            ruleScopeId,
-            activeCore,
-            resolvedProxyControlExe,
-            activeCoreExePath,
-            preferCurrentRuntimePaths);
 
     #region INetworkCoordinator implementation
 

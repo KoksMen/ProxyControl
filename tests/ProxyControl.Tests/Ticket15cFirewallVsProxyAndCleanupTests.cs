@@ -573,7 +573,14 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
         finally
         {
             await fwServer.StopAsync();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Cleanup skipped for '{tempDir}': {ex.Message}");
+            }
         }
     }
 
@@ -604,5 +611,190 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
         int cleanupIdx = calls.FindIndex(c => c.Contains("--cleanup-wfp", StringComparison.OrdinalIgnoreCase));
         Assert.True(stopIdx >= 0 && deleteIdx > stopIdx && cleanupIdx > deleteIdx);
         Assert.True(stopPoll >= 2);
+    }
+
+    [Fact]
+    public void ManualConflictWinner_OverridesFirewallBlockRule_InEvaluatorSingBoxAndXray()
+    {
+        ProxyProfile profile = CreateTestProfile();
+        const string telegramExe = @"C:\Apps\Telegram Desktop\Telegram.exe";
+
+        var blockRule = new PolicyRule(
+            "fw-block-tg",
+            RuleScopeKind.App,
+            telegramExe,
+            DestinationMatchKind.Any,
+            "*",
+            new RouteDecision(RouteAction.Block),
+            Origin: PolicyRuleOrigin.Firewall);
+        var allowRule = new PolicyRule(
+            "fw-allow-tg",
+            RuleScopeKind.App,
+            telegramExe,
+            DestinationMatchKind.Any,
+            "*",
+            new RouteDecision(RouteAction.Direct),
+            Origin: PolicyRuleOrigin.Firewall);
+
+        string conflictKey = PolicyEvaluator.BuildConflictKey(
+            RuleScopeKind.App,
+            telegramExe.ToLowerInvariant(),
+            new[] { blockRule.RuleId, allowRule.RuleId });
+
+        var policy = PolicyDocument.CreateEmpty() with
+        {
+            Generation = 2,
+            ProtectionMode = FirewallProtectionMode.Normal,
+            GlobalTransportMode = TransportMode.Mixed,
+            DefaultProxyProfileId = profile.ProfileId,
+            Profiles = new[] { profile },
+            Rules = new[] { blockRule, allowRule },
+            ManualConflictWinners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [conflictKey] = allowRule.RuleId
+            }
+        };
+
+        var evaluator = new PolicyEvaluator(policy);
+        PolicyEvaluationResult evalRes = evaluator.Evaluate(new ConnectionQuery(telegramExe, "api.telegram.org"));
+        Assert.Equal(RouteAction.Direct, evalRes.Action);
+        Assert.Equal(allowRule.RuleId, evalRes.WinningRuleId);
+
+        string sbJson = SingBoxConfigGenerator.GenerateTransportConfig(
+            profile,
+            new SingBoxRuntimeOptions(TransportMode: TransportMode.Mixed),
+            policy);
+        JsonArray sbRules = JsonNode.Parse(sbJson)!["route"]!["rules"]!.AsArray();
+        Assert.DoesNotContain(sbRules, r =>
+            r?["outbound"]?.GetValue<string>() == "block"
+            && r["process_path"]?.AsArray().Any(p => (p?.GetValue<string>() ?? string.Empty).Contains("Telegram.exe", StringComparison.OrdinalIgnoreCase)) == true);
+
+        string xrayJson = XrayConfigGenerator.GenerateTransportConfig(
+            profile,
+            new XrayRuntimeOptions(TransportMode: TransportMode.Mixed, LocalSocksPort: 10809, LocalHttpPort: 10810),
+            policy);
+        JsonArray xrayRules = JsonNode.Parse(xrayJson)!["routing"]!["rules"]!.AsArray();
+        Assert.DoesNotContain(xrayRules, r =>
+            r?["outboundTag"]?.GetValue<string>() == "block"
+            && r["process"]?.AsArray().Any(p => (p?.GetValue<string>() ?? string.Empty).EndsWith("/telegram.exe", StringComparison.OrdinalIgnoreCase)) == true);
+    }
+
+    [Fact]
+    public async Task CoordinatorFirewallMonitorRuleApplier_AllowAppProxy_ResolvesFallbackProfile_WhenDefaultProfileIdIsNull()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-15c-mon-fallback-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string pipeName = $"pcn-fw-15c-fb-{Guid.NewGuid():N}";
+        using var fwServer = new NamedPipeIpcServer(pipeName, (req, _) =>
+            Task.FromResult(IpcResponse.Ok(req.CorrelationId, JsonSerializer.Serialize(new FirewallApplyResultDto
+            {
+                Applied = true,
+                DryRunMode = true
+            }, IpcFraming.JsonOptions))));
+        fwServer.Start();
+
+        try
+        {
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient(pipeName, "test", "1.0"),
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: 19851);
+            coord.CoreExecutableOverrideForTest = @"C:\fake\sing-box.exe";
+            coord.SkipCoreCliValidationForTest = true;
+            coord.CoreStartHookForTest = (_, _) => Task.CompletedTask;
+
+            ProxyProfile profile = CreateTestProfile("p1");
+            var initial = PolicyDocument.CreateEmpty() with
+            {
+                PolicyId = "pol-15c-fb",
+                ProtectionMode = FirewallProtectionMode.Normal,
+                GlobalTransportMode = TransportMode.Mixed,
+                GlobalDefaultRoute = new RouteDecision(RouteAction.Proxy, "p1"),
+                DefaultProxyProfileId = null,
+                Profiles = new[] { profile }
+            };
+
+            await coord.SaveDraftAsync(initial, "init", CancellationToken.None);
+            await coord.ApplyAndRestartAsync("init-apply", simulateFirewallFailure: false, CancellationToken.None);
+
+            PolicyDocument? savedDoc = null;
+            var applier = new CoordinatorFirewallMonitorRuleApplier(coord, doc => savedDoc = doc);
+            await applier.ApplyRuleAsync(new FirewallMonitorRuleRequest
+            {
+                ActionKind = OneClickRuleActionKind.AllowAppProxy,
+                ProcessName = "Telegram.exe",
+                ProcessPath = @"C:\Apps\Telegram.exe",
+                DomainPattern = "*"
+            }, CancellationToken.None);
+
+            Assert.NotNull(savedDoc);
+            PolicyRule addedRule = Assert.Single(savedDoc!.Rules, r => r.RuleId.StartsWith("monitor-", StringComparison.Ordinal));
+            Assert.Equal("p1", addedRule.Decision.ProfileId);
+
+            FirewallPlanDto fwPlan = FirewallPlanBuilder.Build(savedDoc);
+            FirewallRuleEntryDto? compiledRule = fwPlan.Rules.FirstOrDefault(r => r.RuleId == addedRule.RuleId);
+            Assert.True(
+                compiledRule != null,
+                $"Expected compiledRule '{addedRule.RuleId}'. Transport={savedDoc.GlobalTransportMode}, Rules=[{string.Join(", ", fwPlan.Rules.Select(r => $"{r.RuleId}:{r.Action}"))}]");
+            Assert.Equal(FirewallRuleAction.Allow, compiledRule!.Action);
+        }
+        finally
+        {
+            await fwServer.StopAsync();
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Cleanup skipped for '{tempDir}': {ex.Message}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task PolicyCoordinator_ImmediateV350_SetsPendingRestart_WhenFirewallApplyPlanFails()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-15c-imm-fail-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string pipeName = $"pcn-fw-15c-imm-{Guid.NewGuid():N}";
+        using var fwServer = new NamedPipeIpcServer(pipeName, (req, _) =>
+            Task.FromResult(IpcResponse.Fail(req.CorrelationId, IpcErrorCode.InternalError, "Simulated WFP apply failure")));
+        fwServer.Start();
+
+        try
+        {
+            using var coord = new PolicyCoordinator(
+                new PolicyStore(tempDir),
+                new NamedPipeIpcClient(pipeName, "test", "1.0"),
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: 19852);
+
+            var doc = PolicyDocument.CreateEmpty() with
+            {
+                PolicyId = "pol-15c-imm",
+                ProtectionMode = FirewallProtectionMode.Normal,
+                GlobalTransportMode = TransportMode.ProxyOnly,
+                RuleApplicationMode = RuleApplicationMode.ImmediateV350
+            };
+
+            PolicyStateEnvelopeDto state = await coord.SaveDraftAsync(doc, "save-imm", CancellationToken.None);
+            Assert.Equal("PendingRestart", state.GenerationStatus);
+            Assert.True(state.HasPendingRestart);
+            Assert.Contains("Simulated WFP apply failure", state.LastError ?? string.Empty, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await fwServer.StopAsync();
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Debug.WriteLine($"Cleanup skipped for '{tempDir}': {ex.Message}");
+            }
+        }
     }
 }

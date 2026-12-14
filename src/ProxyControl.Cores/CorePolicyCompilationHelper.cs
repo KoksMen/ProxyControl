@@ -1,5 +1,6 @@
 using ProxyControl.Contracts;
 using ProxyControl.Domain;
+using ProxyControl.Policy;
 
 namespace ProxyControl.Cores;
 
@@ -180,6 +181,7 @@ internal static class CorePolicyCompilationHelper
     {
         bool isBlockAll = policy.ProtectionMode == FirewallProtectionMode.BlockAll;
         bool isDisabled = policy.ProtectionMode == FirewallProtectionMode.Disabled;
+        IReadOnlySet<string> loserRuleIds = PolicyEvaluator.GetManualConflictLoserRuleIds(policy, effectiveNow);
         var preAuth = new List<CompiledCoreRuleSpec>();
         var postAuth = new List<CompiledCoreRuleSpec>();
 
@@ -235,6 +237,7 @@ internal static class CorePolicyCompilationHelper
         // PolicyRule entries (active at effectiveNow, Outbound/Both)
         foreach (PolicyRule pRule in policy.Rules)
         {
+            if (loserRuleIds.Contains(pRule.RuleId)) continue;
             if (!PolicyRuleSchedule.IsActiveAt(pRule, effectiveNow)) continue;
             if (pRule.Direction == TrafficDirection.Inbound) continue;
             if (pRule.ScopeKind == RuleScopeKind.Group) continue;
