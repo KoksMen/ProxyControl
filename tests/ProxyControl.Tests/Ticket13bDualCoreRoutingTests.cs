@@ -184,13 +184,13 @@ public sealed class Ticket13bDualCoreRoutingTests
             {
                 new AppPolicyEntry(@"C:\Apps\DirectApp\app.exe", "DirectApp", Array.Empty<string>(), DefaultRoute: new RouteDecision(RouteAction.Direct)),
                 new AppPolicyEntry(@"C:\Apps\ProxyApp\app.exe", "ProxyApp", Array.Empty<string>(), DefaultRoute: new RouteDecision(RouteAction.Proxy, "p1")),
-                new AppPolicyEntry(@"C:\Apps\GroupMember\member.exe", "GroupMember", new[] { "grp-child" }, DefaultRoute: null),
+                new AppPolicyEntry(@"C:\Apps\GroupMember\member.exe", "GroupMember", new[] { "grp-child" }, DefaultRoute: new RouteDecision(RouteAction.Direct)),
                 new AppPolicyEntry(@"C:\Apps\ModeDefault\mode.exe", "ModeDefault", Array.Empty<string>(), DefaultRoute: null)
             },
             Rules = new[]
             {
-                // Level 6 Group destination rule on parent group: must beat Child Group.DefaultRoute (Level 7)!
-                new PolicyRule("r-grp-dest", RuleScopeKind.Group, "grp-parent", DestinationMatchKind.ExactDomain, "proxied-group.example", new RouteDecision(RouteAction.Proxy, "p1")),
+                // Level 2 App destination rule: must beat App DefaultRoute (Level 5)!
+                new PolicyRule("r-app-dest", RuleScopeKind.App, @"C:\Apps\GroupMember\member.exe", DestinationMatchKind.ExactDomain, "proxied-group.example", new RouteDecision(RouteAction.Proxy, "p1")),
                 // Expired rule must NOT be emitted
                 new PolicyRule("r-expired", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "expired.example", new RouteDecision(RouteAction.Direct), ExpiresAtUtc: now.AddMinutes(-5)),
                 // Out-of-schedule rule must NOT be emitted
@@ -367,12 +367,12 @@ public sealed class Ticket13bDualCoreRoutingTests
             Apps = new[]
             {
                 new AppPolicyEntry(@"C:\Apps\Tool\tool.exe", "Tool", Array.Empty<string>(), DefaultRoute: new RouteDecision(RouteAction.Direct)),
-                new AppPolicyEntry(@"C:\Apps\Member\member.exe", "Member", new[] { "grp-child" }, DefaultRoute: null)
+                new AppPolicyEntry(@"C:\Apps\Member\member.exe", "Member", new[] { "grp-child" }, DefaultRoute: new RouteDecision(RouteAction.Direct))
             },
             Rules = new[]
             {
                 new PolicyRule("r-global-block", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "blocked-by-policy.example", new RouteDecision(RouteAction.Block)),
-                new PolicyRule("r-grp-dest", RuleScopeKind.Group, "grp-parent", DestinationMatchKind.ExactDomain, "grp-site.example", new RouteDecision(RouteAction.Proxy, "p1")),
+                new PolicyRule("r-app-dest", RuleScopeKind.App, @"C:\Apps\Member\member.exe", DestinationMatchKind.ExactDomain, "grp-site.example", new RouteDecision(RouteAction.Proxy, "p1")),
                 new PolicyRule("r-expired", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "expired.example", new RouteDecision(RouteAction.Block), ExpiresAtUtc: now.AddMinutes(-1)),
                 new PolicyRule("r-lan-domain", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "nas.local", new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true)),
                 new PolicyRule("r-lan-mdns", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "224.0.0.251", new RouteDecision(RouteAction.Direct, LanOnly: true))

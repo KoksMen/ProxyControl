@@ -300,7 +300,7 @@ public sealed class FirewallServiceRegressionTests
     }
 
     [Fact]
-    public void PolicyCoordinator_CompileFirewallPlan_ExpandsNestedGroups_AppGroupDefaults_AndBlockOverlays()
+    public void PolicyCoordinator_CompileFirewallPlan_IgnoresDormantGroups_UsesAppOrListModeDefaults_AndResolvesBlockOverlays()
     {
         const string childAppPath = @"C:\Apps\childapp.exe";
         const string overrideAppPath = @"C:\Apps\overrideapp.exe";
@@ -309,6 +309,7 @@ public sealed class FirewallServiceRegressionTests
         {
             Generation = 1,
             ProtectionMode = FirewallProtectionMode.Normal,
+            ListMode = PolicyListMode.WhiteList,
             Groups = new[]
             {
                 new PolicyGroup("grp-parent", "ParentGroup", ParentGroupId: null, DefaultRoute: new RouteDecision(RouteAction.Direct, LanOnly: true)),
@@ -321,7 +322,8 @@ public sealed class FirewallServiceRegressionTests
             },
             Rules = new[]
             {
-                new PolicyRule("r-grp-dest", RuleScopeKind.Group, "grp-parent", DestinationMatchKind.ExactIp, "198.51.100.10", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("r-app-dest", RuleScopeKind.App, childAppPath, DestinationMatchKind.ExactIp, "198.51.100.10", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-grp-dormant", RuleScopeKind.Group, "grp-parent", DestinationMatchKind.ExactIp, "198.51.100.11", new RouteDecision(RouteAction.Direct))
             },
             BlockOverlays = new[]
             {
@@ -332,42 +334,30 @@ public sealed class FirewallServiceRegressionTests
 
         FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(policy, simulateFailure: false);
 
-        // AppPolicyEntry.DefaultRoute & recursive PolicyGroup.DefaultRoute
+        // App without explicit DefaultRoute compiles via ListMode (WhiteList -> Direct -> Allow)
         FirewallRuleEntryDto childDefault = Assert.Single(plan.Rules, r =>
             string.Equals(r.AppPathOrId, childAppPath, StringComparison.OrdinalIgnoreCase) && r.DestinationPattern == "*");
-        Assert.Equal(FirewallNetworkZone.Lan, childDefault.NetworkZone);
+        Assert.Equal(FirewallNetworkZone.Any, childDefault.NetworkZone);
         Assert.Equal(FirewallRuleAction.Allow, childDefault.Action);
 
         FirewallRuleEntryDto overrideDefault = Assert.Single(plan.Rules, r =>
             string.Equals(r.AppPathOrId, overrideAppPath, StringComparison.OrdinalIgnoreCase) && r.DestinationPattern == "*");
         Assert.Equal(FirewallNetworkZone.Any, overrideDefault.NetworkZone);
 
-        // Recursive Group rule expansion
+        // App destination rule emitted; dormant Group rule NOT emitted
         Assert.Contains(plan.Rules, r =>
             string.Equals(r.AppPathOrId, childAppPath, StringComparison.OrdinalIgnoreCase)
             && r.DestinationPattern == "198.51.100.10"
             && r.Action == FirewallRuleAction.Allow);
-        Assert.Contains(plan.Rules, r =>
-            string.Equals(r.AppPathOrId, overrideAppPath, StringComparison.OrdinalIgnoreCase)
-            && r.DestinationPattern == "198.51.100.10"
-            && r.Action == FirewallRuleAction.Allow);
+        Assert.DoesNotContain(plan.Rules, r => r.DestinationPattern == "198.51.100.11");
 
-        // CompileBlockOverlays resolves unrooted app path and expands Group overlays recursively
+        // CompileBlockOverlays resolves unrooted app path and ignores dormant Group overlays
         Assert.Contains(plan.BlockOverlayRules, o =>
             o.IsBlockOverlay
             && o.ScopeKind == FirewallRuleScopeKind.App
             && string.Equals(o.AppPathOrId, childAppPath, StringComparison.OrdinalIgnoreCase)
             && o.DestinationPattern == "203.0.113.5");
-        Assert.Contains(plan.BlockOverlayRules, o =>
-            o.IsBlockOverlay
-            && o.ScopeKind == FirewallRuleScopeKind.App
-            && string.Equals(o.AppPathOrId, childAppPath, StringComparison.OrdinalIgnoreCase)
-            && o.DestinationPattern == "203.0.113.6");
-        Assert.Contains(plan.BlockOverlayRules, o =>
-            o.IsBlockOverlay
-            && o.ScopeKind == FirewallRuleScopeKind.App
-            && string.Equals(o.AppPathOrId, overrideAppPath, StringComparison.OrdinalIgnoreCase)
-            && o.DestinationPattern == "203.0.113.6");
+        Assert.DoesNotContain(plan.BlockOverlayRules, o => o.DestinationPattern == "203.0.113.6");
     }
 
     [Fact]
@@ -450,8 +440,8 @@ public sealed class FirewallServiceRegressionTests
             Assert.True(applyRes.DryRunMode);
             Assert.Equal(FirewallMode.Normal, applyRes.ActiveProtectionMode);
             Assert.Equal(0, applyRes.RejectedCoreRuleCount);
-            // 4 DefaultDeny + 8 DHCP (v4+v6) + 10 narrow DNS (dnscache) + 4 Loopback + 1 core IPv4 (Outbound) + 14 LAN IPv4 (Both) + 8 LAN IPv6 (Both) = 49 filters
-            Assert.Equal(49, applyRes.CompiledFilterCount);
+            // 4 DefaultDeny + 8 DHCP (v4+v6) + 10 narrow DNS (dnscache) + 4 Loopback + 2 core IPv4 (TCP+UDP Outbound) + 14 LAN IPv4 (Both) + 8 LAN IPv6 (Both) = 50 filters
+            Assert.Equal(50, applyRes.CompiledFilterCount);
 
             // Verify HostsProtectionPolicy typed enum round-trip over IPC
             IpcResponse approveResp = await client.SendAsync(IpcCommands.HostsApproveBaseline);

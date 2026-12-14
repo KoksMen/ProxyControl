@@ -1010,29 +1010,14 @@ public sealed class Ticket13eRegressionTests
     }
 
     [Fact]
-    public async Task RulesNextAndMonitor_TransportAndDirectionDropdowns_GuardFalseMutations()
+    public void FirewallMonitor_DirectionDropdown_GuardsFalseMutations()
     {
-        var appEntry = new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), TransportOverride: TransportMode.Mixed);
-        var doc = PolicyDocument.CreateEmpty() with
-        {
-            Generation = 1,
-            Apps = new[] { appEntry }
-        };
-        var coord = new FakeCoordinator(doc);
-        var rulesNextVm = new RulesNextViewModel(coord);
-        await rulesNextVm.LoadAsync();
-
-        AppPolicyItemViewModel appVm = Assert.Single(rulesNextVm.UnassignedApps);
-        await rulesNextVm.UpdateAppTransportAsync(appVm, TransportMode.Mixed);
-        Assert.Equal(0, coord.SaveDraftCalls);
-        Assert.False(coord.HasPendingRestart);
-
         // ComboBox guard helper must reject unloaded / no-removed / unfocused tab-switch and recycling events
-        Assert.False(ProxyControl.Views.RulesNextView.ShouldCommitTransportSelection(isLoaded: false, isDropDownOpen: true, isKeyboardFocusWithin: true, removedItemsCount: 1));
-        Assert.False(ProxyControl.Views.RulesNextView.ShouldCommitTransportSelection(isLoaded: true, isDropDownOpen: false, isKeyboardFocusWithin: false, removedItemsCount: 1));
-        Assert.False(ProxyControl.Views.RulesNextView.ShouldCommitTransportSelection(isLoaded: true, isDropDownOpen: true, isKeyboardFocusWithin: true, removedItemsCount: 0));
-        Assert.True(ProxyControl.Views.RulesNextView.ShouldCommitTransportSelection(isLoaded: true, isDropDownOpen: true, isKeyboardFocusWithin: false, removedItemsCount: 1));
-        Assert.True(ProxyControl.Views.RulesNextView.ShouldCommitTransportSelection(isLoaded: true, isDropDownOpen: false, isKeyboardFocusWithin: true, removedItemsCount: 1));
+        Assert.False(ProxyControl.Views.FirewallMonitorView.ShouldCommitSelection(isLoaded: false, isDropDownOpen: true, isKeyboardFocusWithin: true, removedItemsCount: 1));
+        Assert.False(ProxyControl.Views.FirewallMonitorView.ShouldCommitSelection(isLoaded: true, isDropDownOpen: false, isKeyboardFocusWithin: false, removedItemsCount: 1));
+        Assert.False(ProxyControl.Views.FirewallMonitorView.ShouldCommitSelection(isLoaded: true, isDropDownOpen: true, isKeyboardFocusWithin: true, removedItemsCount: 0));
+        Assert.True(ProxyControl.Views.FirewallMonitorView.ShouldCommitSelection(isLoaded: true, isDropDownOpen: true, isKeyboardFocusWithin: false, removedItemsCount: 1));
+        Assert.True(ProxyControl.Views.FirewallMonitorView.ShouldCommitSelection(isLoaded: true, isDropDownOpen: false, isKeyboardFocusWithin: true, removedItemsCount: 1));
     }
 
     [Fact]

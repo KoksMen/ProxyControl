@@ -418,6 +418,19 @@ public sealed class RulesSyncAndLifecycleTests
 
                 await vm.SaveFirewallOnlyRuleFromModalAsync(null, "notepad.exe", "proxy.example", RuleAction.Proxy, "p1");
                 Assert.Equal(1, coord.ApplyAndRestartCalls);
+
+                // 15c: In TunOnly or Mixed modes, even FireWall Direct allow rules require updating core routing immediately
+                await coord.SaveDraftAsync(new PolicySaveRequestDto
+                {
+                    PolicyJson = JsonSerializer.Serialize(PolicyDocument.CreateEmpty() with
+                    {
+                        GlobalTransportMode = TransportMode.TunOnly,
+                        ProtectionMode = FirewallProtectionMode.Normal
+                    }, PolicyStore.JsonOptions)
+                });
+                int prevRestartCalls = coord.ApplyAndRestartCalls;
+                await vm.SaveFirewallOnlyRuleFromModalAsync(null, @"C:\Apps\Telegram.exe", "*", RuleAction.Direct, null);
+                Assert.Equal(prevRestartCalls + 1, coord.ApplyAndRestartCalls);
             }
             finally
             {

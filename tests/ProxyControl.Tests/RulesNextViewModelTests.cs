@@ -46,7 +46,7 @@ public sealed class RulesNextViewModelTests
     }
 
     [Fact]
-    public async Task LoadAsync_BuildsMultiLevelTree_AndConflicts_AndPendingRestart()
+    public async Task LoadAsync_LoadsConflictsAndPendingRestart_IgnoringPolicyGroupTree()
     {
         var doc = CreateSampleDocument();
         var coordinator = new FakeNetworkCoordinator(doc)
@@ -58,44 +58,19 @@ public sealed class RulesNextViewModelTests
         var vm = new RulesNextViewModel(coordinator);
         await vm.LoadAsync();
 
-        Assert.Single(vm.RootGroups);
-        Assert.Equal("Browsers", vm.RootGroups[0].Name);
-        Assert.Single(vm.RootGroups[0].Children);
-        Assert.Equal("Work Browsers", vm.RootGroups[0].Children[0].Name);
-        Assert.Single(vm.RootGroups[0].Children[0].Apps);
-        Assert.Equal("chrome.exe", vm.RootGroups[0].Children[0].Apps[0].AppId);
-        Assert.Single(vm.UnassignedApps);
-        Assert.Equal("notepad.exe", vm.UnassignedApps[0].AppId);
-        Assert.True(vm.UnassignedApps[0].IsLanOnly);
         Assert.Single(vm.Conflicts);
+        Assert.False(vm.HasNoConflicts);
         Assert.True(vm.HasPendingRestart);
         Assert.Contains("Direct/Proxy", vm.PendingRestartSummary);
     }
 
     [Fact]
-    public async Task AddGroup_AssignApp_ToggleLanOnly_ResolveConflict_AndApplyPending()
+    public async Task ResolveConflict_AndApplyPending_UpdateDocumentAndPendingState()
     {
         var doc = CreateSampleDocument();
         var coordinator = new FakeNetworkCoordinator(doc);
         var vm = new RulesNextViewModel(coordinator);
         await vm.LoadAsync();
-
-        // Add subgroup under grp-root
-        vm.SelectedParentGroupId = "grp-root";
-        vm.NewGroupName = "Dev Browsers";
-        await vm.AddGroupAsync();
-        Assert.Equal(2, vm.RootGroups[0].Children.Count);
-
-        // Assign notepad.exe to grp-root (single political parent)
-        await vm.AssignAppToGroupAsync("notepad.exe", "grp-root");
-        Assert.Empty(vm.UnassignedApps);
-        Assert.Single(vm.RootGroups[0].Apps);
-
-        // Toggle LAN-only on chrome.exe
-        var chrome = vm.RootGroups[0].Children[0].Apps[0];
-        Assert.False(chrome.IsLanOnly);
-        await vm.ToggleAppLanOnlyAsync(chrome);
-        Assert.True(vm.RootGroups[0].Children[0].Apps[0].IsLanOnly);
 
         // Resolve conflict
         var conflict = vm.Conflicts[0];
@@ -144,7 +119,6 @@ public sealed class RulesNextViewModelTests
         var vm = new RulesNextViewModel(coordinator);
         await vm.LoadAsync();
 
-        Assert.Single(vm.RootGroups);
         Assert.Single(vm.Conflicts);
         Assert.True(string.IsNullOrEmpty(vm.StatusMessage));
     }

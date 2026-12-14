@@ -315,4 +315,14 @@ public static class FirewallServiceInstaller
     }
 
     private static string BuildBinPath(string serviceExePath) => $"\\\"{serviceExePath}\\\" --enable-wfp";
+
+    internal static string ParseScQueryState(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return "UNKNOWN";
+        if (output.Contains("STOPPED", StringComparison.OrdinalIgnoreCase)) return "STOPPED";
+        if (output.Contains("STOP_PENDING", StringComparison.OrdinalIgnoreCase)) return "STOP_PENDING";
+        if (output.Contains("START_PENDING", StringComparison.OrdinalIgnoreCase)) return "START_PENDING";
+        if (output.Contains("RUNNING", StringComparison.OrdinalIgnoreCase)) return "RUNNING";
+        return "UNKNOWN";
+    }
 }

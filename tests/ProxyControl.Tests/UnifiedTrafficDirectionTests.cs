@@ -228,7 +228,7 @@ public sealed class UnifiedTrafficDirectionTests
                 Rules = new[]
                 {
                     new PolicyRule("r-allow-both", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Both),
-                    new PolicyRule("r-grp-in", RuleScopeKind.Group, "grp-srv", DestinationMatchKind.ExactIp, "198.51.100.5", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Inbound)
+                    new PolicyRule("r-app-in", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.5", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Inbound)
                 }
             };
             store.SaveEffective(gen1);
@@ -281,8 +281,8 @@ public sealed class UnifiedTrafficDirectionTests
             FirewallRuleEntryDto overlayDto = Assert.Single(plan.BlockOverlayRules);
             Assert.Equal(TrafficDirection.Outbound, overlayDto.Direction);
 
-            FirewallRuleEntryDto grpExpanded = Assert.Single(plan.Rules, r => r.RuleId == "r-grp-in@C:\\Apps\\srv.exe");
-            Assert.Equal(TrafficDirection.Inbound, grpExpanded.Direction);
+            FirewallRuleEntryDto appIn = Assert.Single(plan.Rules, r => r.RuleId == "r-app-in");
+            Assert.Equal(TrafficDirection.Inbound, appIn.Direction);
 
             WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, fileExists: _ => true);
             Assert.Contains(compiled.Filters, f => f.IsOverlay && f.Layer == WfpLayerKind.BlockOverlayV4 && string.Equals(f.AppPath, @"C:\Apps\srv.exe", StringComparison.OrdinalIgnoreCase));

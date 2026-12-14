@@ -92,7 +92,8 @@ public sealed record PolicyRule(
     TimeSpan? ScheduleEnd = null,
     IReadOnlyList<DayOfWeek>? ScheduleDays = null,
     DateTimeOffset? ExpiresAtUtc = null,
-    TrafficDirection Direction = TrafficDirection.Both);
+    TrafficDirection Direction = TrafficDirection.Both,
+    PolicyRuleOrigin Origin = PolicyRuleOrigin.Unspecified);
 
 public sealed record BlockOverlayEntry(
     string OverlayId,
@@ -103,7 +104,8 @@ public sealed record BlockOverlayEntry(
     DateTimeOffset AppliedAtUtc,
     string Reason = "ImmediateBlockOverlay",
     TrafficDirection Direction = TrafficDirection.Both,
-    DateTimeOffset? ExpiresAtUtc = null);
+    DateTimeOffset? ExpiresAtUtc = null,
+    PolicyRuleOrigin Origin = PolicyRuleOrigin.Unspecified);
 
 public sealed record PolicyConflict(
     string ConflictId,
@@ -285,4 +287,84 @@ public static class EssentialRuleConventions
 
         return null;
     }
+}
+
+/// <summary>
+/// Distinguishes FireWall rules/overlays (fw-, monitor-, essential-) from Proxy rules/overlays (ui-).
+/// </summary>
+public static class PolicyRuleClassifier
+{
+    public static bool IsFirewallRuleId(string? ruleId) =>
+        !string.IsNullOrWhiteSpace(ruleId)
+        && (ruleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
+            || ruleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
+            || EssentialRuleConventions.IsEssentialRuleId(ruleId));
+
+    public static bool IsProxyRuleId(string? ruleId) =>
+        !string.IsNullOrWhiteSpace(ruleId)
+        && ruleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsFirewallOverlayId(string? overlayId) =>
+        !string.IsNullOrWhiteSpace(overlayId)
+        && (overlayId.StartsWith("overlay-fw-", StringComparison.OrdinalIgnoreCase)
+            || overlayId.StartsWith("overlay-monitor-", StringComparison.OrdinalIgnoreCase)
+            || overlayId.StartsWith("overlay-essential-", StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsProxyOverlayId(string? overlayId) =>
+        !string.IsNullOrWhiteSpace(overlayId)
+        && overlayId.StartsWith("overlay-ui-", StringComparison.OrdinalIgnoreCase);
+
+    public static PolicyRuleOrigin ResolveOrigin(PolicyRule rule)
+    {
+        if (rule.Origin != PolicyRuleOrigin.Unspecified)
+        {
+            return rule.Origin;
+        }
+
+        if (IsProxyRuleId(rule.RuleId))
+        {
+            return PolicyRuleOrigin.Proxy;
+        }
+
+        return IsFirewallRuleId(rule.RuleId)
+            ? PolicyRuleOrigin.Firewall
+            : PolicyRuleOrigin.Unspecified;
+    }
+
+    public static PolicyRuleOrigin ResolveOverlayOrigin(BlockOverlayEntry overlay)
+    {
+        if (overlay.Origin != PolicyRuleOrigin.Unspecified)
+        {
+            return overlay.Origin;
+        }
+
+        if (IsProxyOverlayId(overlay.OverlayId))
+        {
+            return PolicyRuleOrigin.Proxy;
+        }
+
+        return IsFirewallOverlayId(overlay.OverlayId)
+            ? PolicyRuleOrigin.Firewall
+            : PolicyRuleOrigin.Unspecified;
+    }
+
+    public static bool IsFirewallScopedRule(PolicyRule rule) =>
+        ResolveOrigin(rule) == PolicyRuleOrigin.Firewall;
+
+    public static bool IsFirewallBlockRule(PolicyRule rule) =>
+        rule.Decision.Action == RouteAction.Block
+        && ResolveOrigin(rule) == PolicyRuleOrigin.Firewall;
+
+    public static bool IsProxyRule(PolicyRule rule) =>
+        ResolveOrigin(rule) == PolicyRuleOrigin.Proxy;
+
+    public static bool IsProxyBlockRule(PolicyRule rule) =>
+        rule.Decision.Action == RouteAction.Block
+        && ResolveOrigin(rule) == PolicyRuleOrigin.Proxy;
+
+    public static bool IsFirewallOverlay(BlockOverlayEntry overlay) =>
+        ResolveOverlayOrigin(overlay) == PolicyRuleOrigin.Firewall;
+
+    public static bool IsProxyOverlay(BlockOverlayEntry overlay) =>
+        ResolveOverlayOrigin(overlay) == PolicyRuleOrigin.Proxy;
 }

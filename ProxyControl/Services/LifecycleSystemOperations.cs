@@ -266,17 +266,34 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
             allowUacElevation: allowUacElevation);
     }
 
-    public Task<int> UnregisterFirewallServiceAsync(CancellationToken cancellationToken = default) =>
-        UnregisterFirewallServiceCoreAsync(
+    public Task<int> UnregisterFirewallServiceAsync(CancellationToken cancellationToken = default)
+    {
+        var scRunner = new ProcessScRunner();
+        return UnregisterFirewallServiceCoreAsync(
             RunElevatedAsync,
             () => FirewallServiceInstaller.ResolveServiceExecutablePath(),
             File.Exists,
+            serviceName => QueryServiceStateAsync(scRunner, serviceName),
+            cancellationToken);
+    }
+
+    internal static Task<int> UnregisterFirewallServiceCoreAsync(
+        Func<string, string, CancellationToken, Task<int>> commandRunner,
+        Func<string> serviceExeResolver,
+        Func<string, bool>? fileExists = null,
+        CancellationToken cancellationToken = default) =>
+        UnregisterFirewallServiceCoreAsync(
+            commandRunner,
+            serviceExeResolver,
+            fileExists,
+            queryServiceState: null,
             cancellationToken);
 
     internal static async Task<int> UnregisterFirewallServiceCoreAsync(
         Func<string, string, CancellationToken, Task<int>> commandRunner,
         Func<string> serviceExeResolver,
-        Func<string, bool>? fileExists = null,
+        Func<string, bool>? fileExists,
+        Func<string, Task<string>>? queryServiceState,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(commandRunner);
@@ -285,6 +302,22 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
 
         cancellationToken.ThrowIfCancellationRequested();
         await commandRunner("sc.exe", $"stop {FirewallServiceInstaller.ServiceName}", cancellationToken).ConfigureAwait(false);
+
+        if (queryServiceState != null)
+        {
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string state = await queryServiceState(FirewallServiceInstaller.ServiceName).ConfigureAwait(false);
+                if (string.Equals(state, "STOPPED", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(state, "NOT_INSTALLED", StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         int deleteExitCode = await commandRunner("sc.exe", $"delete {FirewallServiceInstaller.ServiceName}", cancellationToken).ConfigureAwait(false);
 
         int cleanupExitCode = 0;
@@ -295,6 +328,16 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
         }
 
         return deleteExitCode != 0 ? deleteExitCode : cleanupExitCode;
+    }
+
+    private static async Task<string> QueryServiceStateAsync(IScRunner scRunner, string serviceName)
+    {
+        var (exitCode, output) = await scRunner.RunAsync($"query {serviceName}").ConfigureAwait(false);
+        if (exitCode == 1060)
+        {
+            return "NOT_INSTALLED";
+        }
+        return FirewallServiceInstaller.ParseScQueryState(output);
     }
 
     private static bool IsReparsePoint(string path)

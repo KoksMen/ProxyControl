@@ -4468,7 +4468,8 @@ namespace ProxyControl.ViewModels
                             Decision: new RouteDecision(routeAction, routeAction == RouteAction.Proxy ? proxyId : null, effectiveLanOnly),
                             IsEnabled: true,
                             Notes: notes,
-                            Direction: direction));
+                            Direction: direction,
+                            Origin: PolicyRuleOrigin.Firewall));
                     }
                 }
 
@@ -4486,9 +4487,12 @@ namespace ProxyControl.ViewModels
                 }
 
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
-                var applyResp = routeAction != RouteAction.Proxy
-                    ? await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false)
-                    : await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
+                bool requiresTunnelApply = routeAction == RouteAction.Proxy
+                    || (updatedDoc.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
+                        && updatedDoc.ProtectionMode != FirewallProtectionMode.Disabled);
+                var applyResp = requiresTunnelApply
+                    ? await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false)
+                    : await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
                 if (applyResp.State != null)
                 {
                     await RunOnUiThreadAsync(() =>
@@ -5308,6 +5312,46 @@ namespace ProxyControl.ViewModels
 
             try
             {
+                bool hadActiveTunnel = _isProxyRunning || _isTunMode || IsTunMode || _tunService.IsRunning;
+                _proxyService.Stop();
+                _dnsProxyService.Stop();
+                if (_tunService.IsRunning || IsTunMode)
+                {
+                    try
+                    {
+                        await _tunService.StopAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception tunEx)
+                    {
+                        AppLoggerService.Instance.Warning("TUN", SecretSanitizer.Sanitize($"TUN stop warning during firewall service removal: {tunEx.Message}"));
+                    }
+                }
+
+                if (hadActiveTunnel)
+                {
+                    try
+                    {
+                        await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                        {
+                            KeepWfpPolicy = false,
+                            FullCleanup = false
+                        }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception stopEx)
+                    {
+                        AppLoggerService.Instance.Warning("Firewall", SecretSanitizer.Sanitize($"Coordinator stop warning during firewall service removal: {stopEx.Message}"));
+                    }
+                }
+
+                _lifecycleOps.StopOrphanedManagedProcesses();
+                _lifecycleOps.RestoreSystemProxy();
+                if (_lifecycleOps.IsAdministrator)
+                {
+                    _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl();
+                    _lifecycleOps.FlushSystemDnsCache();
+                }
+
+                await _lifecycleOps.RemoveTunAdaptersAsync().ConfigureAwait(false);
                 int exitCode = await _lifecycleOps.UnregisterFirewallServiceAsync(cancellationToken).ConfigureAwait(false);
                 var removedStatus = exitCode == 0
                     ? GetLocalizedString("Loc_Cleanup_RemovedStatus", "Removed")
@@ -5315,7 +5359,23 @@ namespace ProxyControl.ViewModels
                         System.Globalization.CultureInfo.CurrentUICulture,
                         GetLocalizedString("MainVm_ExitCodeFormat", "Exit code {0}"),
                         exitCode);
-                await RunOnUiThreadAsync(() => FirewallServiceStatusText = removedStatus).ConfigureAwait(false);
+                await RunOnUiThreadAsync(() =>
+                {
+                    if (_isProxyRunning || _isTunMode)
+                    {
+                        _isProxyRunning = false;
+                        _isTunMode = false;
+                        _config.IsTunMode = false;
+                        OnPropertyChanged(nameof(IsProxyRunning));
+                        OnPropertyChanged(nameof(IsProxyRunningToggle));
+                        OnPropertyChanged(nameof(ToggleProxyMenuText));
+                        OnPropertyChanged(nameof(ProxyStatusText));
+                        OnPropertyChanged(nameof(ProxyStatusColor));
+                        OnPropertyChanged(nameof(IsTunMode));
+                        OnPropertyChanged(nameof(TunModeStatus));
+                    }
+                    FirewallServiceStatusText = removedStatus;
+                }).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

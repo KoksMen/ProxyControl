@@ -131,7 +131,7 @@
   <data name="Fw_ServiceRunningStatus" xml:space="preserve"><value>Работает</value></data>
   <data name="Fw_AdminRequiredStatus" xml:space="preserve"><value>WFP отключён (требуются права администратора)</value></data>
   <data name="Fw_EssentialsSavedModeInactiveFormat" xml:space="preserve"><value>Базовые правила сохранены, но текущий режим фаервола «{0}» блокирует или отключает разрешения WFP — переключите режим на Normal или AllowOutgoing.</value></data>
-  <data name="RulesNext_TabHeader" xml:space="preserve"><value>🧩 Группы, LAN-only, Конфликты и Симулятор</value></data>
+  <data name="RulesNext_TabHeader" xml:space="preserve"><value>🩺 Диагностика и симулятор</value></data>
   <data name="RulesNext_ApplyChangesButton" xml:space="preserve"><value>Применить изменения</value></data>
   <data name="RulesNext_PendingBannerTitle" xml:space="preserve"><value>Ожидается применение изменений (PendingRestart)</value></data>
   <data name="RulesNext_ImmediateReapply" xml:space="preserve"><value>Немедленное переприменение v3.5.0</value></data>

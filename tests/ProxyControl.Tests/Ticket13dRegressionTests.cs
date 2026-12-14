@@ -496,10 +496,10 @@ public sealed class Ticket13dRegressionTests
         Assert.Equal(RouteAction.Proxy, emptyGrpRes.Action);
         Assert.Equal(PriorityLevel.AppDefault, emptyGrpRes.WinningLevel);
 
-        // Level 7 Group DefaultRoute still applies when app has DefaultRoute == null
+        // 15c: PolicyGroup is dormant; grp-direct member without App.DefaultRoute falls back to BlackList mode default (Proxy)
         PolicyEvaluationResult grpDefaultRes = blEval.Evaluate(new ConnectionQuery("directgrp.exe", "example.com"));
-        Assert.Equal(RouteAction.Direct, grpDefaultRes.Action);
-        Assert.Equal(PriorityLevel.GroupDefault, grpDefaultRes.WinningLevel);
+        Assert.Equal(RouteAction.Proxy, grpDefaultRes.Action);
+        Assert.Equal(PriorityLevel.AppDefault, grpDefaultRes.WinningLevel);
 
         // WhiteList mode default (Direct) beats Level 8 Global Proxy
         var whiteListPolicy = blackListPolicy with
@@ -718,6 +718,7 @@ public sealed class Ticket13dRegressionTests
             Generation = 1,
             ProtectionMode = FirewallProtectionMode.Normal,
             GlobalTransportMode = TransportMode.TunOnly,
+            ListMode = PolicyListMode.WhiteList,
             Profiles = new[] { profile },
             Groups = new[]
             {
@@ -736,9 +737,8 @@ public sealed class Ticket13dRegressionTests
         Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery(@"C:\Apps\out-only.exe", "example.com", Direction: TrafficDirection.Outbound)).Action);
         Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery(@"C:\Apps\out-only.exe", "example.com", Direction: TrafficDirection.Inbound)).Action);
 
-        // grp-member.exe: Inbound Direct (inherited from grp-in), Outbound DefaultDeny
-        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery(@"C:\Apps\grp-member.exe", "example.com", Direction: TrafficDirection.Inbound)).Action);
-        Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery(@"C:\Apps\grp-member.exe", "example.com", Direction: TrafficDirection.Outbound)).Action);
+        // grp-member.exe: 15c retires PolicyGroup inheritance; in Normal+WhiteList without explicit App.DefaultRoute, mode default is Direct (Outbound)
+        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery(@"C:\Apps\grp-member.exe", "example.com", Direction: TrafficDirection.Outbound)).Action);
 
         // WFP filters must honor Outbound-only / Inbound-only layers
         FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(policy, simulateFailure: false, activeCoreExePath: @"C:\Cores\sing-box.exe");
@@ -750,10 +750,10 @@ public sealed class Ticket13dRegressionTests
         Assert.Contains(outOnlyFilters, f => f.Layer == WfpLayerKind.AleAuthConnectV6);
         Assert.DoesNotContain(outOnlyFilters, f => f.Layer is WfpLayerKind.AleAuthRecvAcceptV4 or WfpLayerKind.AleAuthRecvAcceptV6);
 
-        var grpInFilters = compiled.Filters.Where(f => string.Equals(f.AppPath, @"C:\Apps\grp-member.exe", StringComparison.OrdinalIgnoreCase)).ToList();
-        Assert.Equal(2, grpInFilters.Count);
-        Assert.Contains(grpInFilters, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4);
-        Assert.Contains(grpInFilters, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV6);
-        Assert.DoesNotContain(grpInFilters, f => f.Layer is WfpLayerKind.AleAuthConnectV4 or WfpLayerKind.AleAuthConnectV6);
+        // Explicit app without DefaultRoute gets WhiteList Direct WFP Allow rules instead of being blocked in Normal mode
+        var memberFilters = compiled.Filters.Where(f => string.Equals(f.AppPath, @"C:\Apps\grp-member.exe", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.Equal(4, memberFilters.Count);
+        Assert.Contains(memberFilters, f => f.Layer == WfpLayerKind.AleAuthConnectV4 && f.Action == FirewallRuleAction.Allow);
+        Assert.Contains(memberFilters, f => f.Layer == WfpLayerKind.AleAuthRecvAcceptV4 && f.Action == FirewallRuleAction.Allow);
     }
 }

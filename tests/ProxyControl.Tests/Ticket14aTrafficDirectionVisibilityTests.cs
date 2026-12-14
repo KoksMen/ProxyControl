@@ -77,7 +77,7 @@ public sealed class Ticket14aTrafficDirectionVisibilityTests
             Rules = new[]
             {
                 new PolicyRule("r-in", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.5", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Inbound),
-                new PolicyRule("r-out", RuleScopeKind.Group, "grp-srv", DestinationMatchKind.ExactIp, "198.51.100.6", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound),
+                new PolicyRule("r-out", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.6", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound),
                 new PolicyRule("r-both", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "198.51.100.7", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Both)
             },
             BlockOverlays = new[]
@@ -91,7 +91,7 @@ public sealed class Ticket14aTrafficDirectionVisibilityTests
         FirewallRuleEntryDto rIn = Assert.Single(plan.Rules, r => r.RuleId == "r-in");
         Assert.Contains("Inbound", rIn.Reason, StringComparison.Ordinal);
 
-        FirewallRuleEntryDto rOut = Assert.Single(plan.Rules, r => r.RuleId == @"r-out@C:\Apps\srv.exe");
+        FirewallRuleEntryDto rOut = Assert.Single(plan.Rules, r => r.RuleId == "r-out");
         Assert.Contains("Outbound", rOut.Reason, StringComparison.Ordinal);
 
         FirewallRuleEntryDto rBoth = Assert.Single(plan.Rules, r => r.RuleId == "r-both");

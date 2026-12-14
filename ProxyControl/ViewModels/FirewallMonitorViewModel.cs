@@ -295,7 +295,8 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             DestinationPattern: destPattern,
             Decision: new ProxyControl.Domain.RouteDecision(action, targetProfileId, isLanOnly),
             IsEnabled: true,
-            Notes: isLanOnly ? "LanOnly" : null);
+            Notes: isLanOnly ? "LanOnly" : null,
+            Origin: ProxyControl.Domain.PolicyRuleOrigin.Firewall);
 
         var updatedRules = doc.Rules.ToList();
         updatedRules.Add(newRule);
@@ -305,10 +306,13 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
         var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
 
         var saveState = await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
+        bool isPendingProxyDomainRule = ruleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase)
+            || (action == ProxyControl.Domain.RouteAction.Proxy
+                && matchKind is ProxyControl.Domain.DestinationMatchKind.ExactDomain or ProxyControl.Domain.DestinationMatchKind.WildcardDomain);
         await ApplyPostSaveAsync(
             doc,
             saveState,
-            shouldApplyFirewallOnlyInPendingMode: !RequiresCoreApply(doc, ruleId, action, matchKind),
+            shouldApplyFirewallOnlyInPendingMode: !isPendingProxyDomainRule,
             cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
@@ -404,16 +408,6 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             throw new InvalidOperationException(ProxyControl.Diagnostics.SecretSanitizer.Sanitize(deleteAllResp.ErrorMessage ?? deleteAllResp.ErrorCode.ToString()));
         }
     }
-
-    private static bool RequiresCoreApply(
-        ProxyControl.Domain.PolicyDocument doc,
-        string ruleId,
-        ProxyControl.Domain.RouteAction action,
-        ProxyControl.Domain.DestinationMatchKind matchKind) =>
-        ruleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase)
-        || action == ProxyControl.Domain.RouteAction.Proxy
-        || (doc.GlobalTransportMode is ProxyControl.Domain.TransportMode.TunOnly or ProxyControl.Domain.TransportMode.Mixed
-            && matchKind is ProxyControl.Domain.DestinationMatchKind.ExactDomain or ProxyControl.Domain.DestinationMatchKind.WildcardDomain);
 }
 
 public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposable

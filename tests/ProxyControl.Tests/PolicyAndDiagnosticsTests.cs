@@ -159,14 +159,15 @@ public sealed class PolicyAndDiagnosticsTests
     }
 
     [Fact]
-    public void MultiplePoliticalParents_CreatesConflict_AndBlocksOnlyThatApp()
+    public void LegacyMultiplePoliticalParents_DoesNotCreateConflict_AndRoutesViaAppDefaultOrListMode()
     {
         var policy = PolicyDocument.CreateEmpty() with
         {
+            ListMode = PolicyListMode.WhiteList,
             Groups = new[]
             {
                 new PolicyGroup("g1", "Browsers", DefaultRoute: new RouteDecision(RouteAction.Direct)),
-                new PolicyGroup("g2", "Work", DefaultRoute: new RouteDecision(RouteAction.Direct))
+                new PolicyGroup("g2", "Work", DefaultRoute: new RouteDecision(RouteAction.Block))
             },
             Apps = new[]
             {
@@ -176,7 +177,8 @@ public sealed class PolicyAndDiagnosticsTests
         };
 
         var eval = new PolicyEvaluator(policy);
-        Assert.Equal(RouteAction.Block, eval.Evaluate(new ConnectionQuery("dual.exe", "example.com")).Action);
+        Assert.DoesNotContain(eval.Validate().Conflicts, c => c.Code == "MultiplePoliticalParents");
+        Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery("dual.exe", "example.com")).Action);
         Assert.Equal(RouteAction.Direct, eval.Evaluate(new ConnectionQuery("single.exe", "example.com")).Action);
     }
 

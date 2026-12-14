@@ -98,20 +98,16 @@ public sealed class PolicyEvaluator10aTests
     }
 
     [Fact]
-    public void R03_GlobalConflict_DoesNotBlockValidAppOrGroupRules_Levels2To7()
+    public void R03_GlobalConflict_DoesNotBlockValidAppRules()
     {
         var policy = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
-            Groups = new[]
-            {
-                new PolicyGroup("grp-dev", "Dev", DefaultRoute: new RouteDecision(RouteAction.Direct))
-            },
             Apps = new[]
             {
                 new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a")),
-                new AppPolicyEntry("code.exe", "VS Code", new[] { "grp-dev" }, DefaultRoute: null)
+                new AppPolicyEntry("code.exe", "VS Code", Array.Empty<string>(), DefaultRoute: new RouteDecision(RouteAction.Direct))
             },
             Rules = new[]
             {
@@ -136,10 +132,9 @@ public sealed class PolicyEvaluator10aTests
         Assert.Equal(RouteAction.Proxy, appDefault.Action);
         Assert.Equal(PriorityLevel.AppDefault, appDefault.WinningLevel);
 
-        // Level 7 (Group default) must NOT be blocked by global conflict
-        PolicyEvaluationResult grpDefault = eval.Evaluate(new ConnectionQuery("code.exe", "example.com"));
-        Assert.Equal(RouteAction.Direct, grpDefault.Action);
-        Assert.Equal(PriorityLevel.GroupDefault, grpDefault.WinningLevel);
+        PolicyEvaluationResult codeDefault = eval.Evaluate(new ConnectionQuery("code.exe", "example.com"));
+        Assert.Equal(RouteAction.Direct, codeDefault.Action);
+        Assert.Equal(PriorityLevel.AppDefault, codeDefault.WinningLevel);
 
         // Unknown app falling through to Level 8 IS blocked by the global conflict
         PolicyEvaluationResult globalHit = eval.Evaluate(new ConnectionQuery("other.exe", "example.com"));
@@ -148,7 +143,7 @@ public sealed class PolicyEvaluator10aTests
     }
 
     [Fact]
-    public void R03_DetectConflicts_DeduplicatesDuplicateProfileIds_AndChecksAppAndGroupDefaultRoutes()
+    public void R03_DetectConflicts_DeduplicatesDuplicateProfileIds_AndChecksAppDefaultRoutes()
     {
         var policy = PolicyDocument.CreateEmpty() with
         {
@@ -158,11 +153,6 @@ public sealed class PolicyEvaluator10aTests
                 ServerA("dup-id", isEnabled: true),
                 ServerA("dup-id", isEnabled: true),
                 ServerA("disabled-id", isEnabled: false)
-            },
-            Groups = new[]
-            {
-                new PolicyGroup("grp-missing", "Missing", DefaultRoute: new RouteDecision(RouteAction.Proxy, "no-such-profile")),
-                new PolicyGroup("grp-disabled", "Disabled", DefaultRoute: new RouteDecision(RouteAction.Proxy, "disabled-id"))
             },
             Apps = new[]
             {
@@ -178,30 +168,20 @@ public sealed class PolicyEvaluator10aTests
         Assert.True(validation.HasConflicts);
         Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.App && c.ScopeId == "missing-app.exe" && c.Code == "MissingProxyProfile");
         Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.App && c.ScopeId == "disabled-app.exe" && c.Code == "DisabledProxyProfile");
-        Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.Group && c.ScopeId == "grp-missing" && c.Code == "MissingProxyProfile");
-        Assert.Contains(validation.Conflicts, c => c.ScopeKind == RuleScopeKind.Group && c.ScopeId == "grp-disabled" && c.Code == "DisabledProxyProfile");
     }
 
     [Fact]
-    public void R06_Level6GroupDest_And_Level8GlobalDest_PreferExactOverWildcardOverAny()
+    public void R06_AppDest_And_Level8GlobalDest_PreferExactOverWildcardOverAny()
     {
         var policy = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
-            Groups = new[]
-            {
-                new PolicyGroup("grp-work", "Work")
-            },
-            Apps = new[]
-            {
-                new AppPolicyEntry("work.exe", "WorkApp", new[] { "grp-work" }, DefaultRoute: null)
-            },
             Rules = new[]
             {
-                // Level 6: Group Exact vs Group Wildcard on same domain family
-                new PolicyRule("r-grp-wild", RuleScopeKind.Group, "grp-work", DestinationMatchKind.WildcardDomain, "*.example.com", new RouteDecision(RouteAction.Proxy, "server-a")),
-                new PolicyRule("r-grp-exact", RuleScopeKind.Group, "grp-work", DestinationMatchKind.ExactDomain, "api.example.com", new RouteDecision(RouteAction.Direct)),
+                // Level 2/3: App Exact vs App Wildcard on same domain family
+                new PolicyRule("r-app-wild", RuleScopeKind.App, "work.exe", DestinationMatchKind.WildcardDomain, "*.example.com", new RouteDecision(RouteAction.Proxy, "server-a")),
+                new PolicyRule("r-app-exact", RuleScopeKind.App, "work.exe", DestinationMatchKind.ExactDomain, "api.example.com", new RouteDecision(RouteAction.Direct)),
                 // Level 8: Global Exact vs Global Wildcard vs Global Any
                 new PolicyRule("r-glb-any", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a")),
                 new PolicyRule("r-glb-wild", RuleScopeKind.Global, null, DestinationMatchKind.WildcardDomain, "*.corp.test", new RouteDecision(RouteAction.Direct)),
@@ -214,16 +194,16 @@ public sealed class PolicyEvaluator10aTests
 
         var eval = new PolicyEvaluator(policy);
 
-        // Level 6: Exact beats Wildcard without false AmbiguousSameLevelRules conflict
-        PolicyEvaluationResult grpExact = eval.Evaluate(new ConnectionQuery("work.exe", "api.example.com"));
-        Assert.Equal(RouteAction.Direct, grpExact.Action);
-        Assert.Equal(PriorityLevel.GroupDestination, grpExact.WinningLevel);
-        Assert.Equal("r-grp-exact", grpExact.WinningRuleId);
+        // App Exact beats App Wildcard without false AmbiguousSameLevelRules conflict
+        PolicyEvaluationResult appExact = eval.Evaluate(new ConnectionQuery("work.exe", "api.example.com"));
+        Assert.Equal(RouteAction.Direct, appExact.Action);
+        Assert.Equal(PriorityLevel.AppExactDestination, appExact.WinningLevel);
+        Assert.Equal("r-app-exact", appExact.WinningRuleId);
 
-        PolicyEvaluationResult grpWild = eval.Evaluate(new ConnectionQuery("work.exe", "www.example.com"));
-        Assert.Equal(RouteAction.Proxy, grpWild.Action);
-        Assert.Equal(PriorityLevel.GroupDestination, grpWild.WinningLevel);
-        Assert.Equal("r-grp-wild", grpWild.WinningRuleId);
+        PolicyEvaluationResult appWild = eval.Evaluate(new ConnectionQuery("work.exe", "www.example.com"));
+        Assert.Equal(RouteAction.Proxy, appWild.Action);
+        Assert.Equal(PriorityLevel.AppWildcardOrCidr, appWild.WinningLevel);
+        Assert.Equal("r-app-wild", appWild.WinningRuleId);
 
         // Level 8: Exact > Wildcard > Any
         PolicyEvaluationResult glbExact = eval.Evaluate(new ConnectionQuery("other.exe", "vpn.corp.test"));
@@ -347,7 +327,6 @@ public sealed class PolicyEvaluator10aTests
         Assert.True(validation.HasConflicts);
         Assert.Contains(validation.Conflicts, c => c.Code == "UnpinnedSubscriptionProfile" && c.ConflictingRuleIds.Contains("r-unpinned"));
         Assert.Contains(validation.Conflicts, c => c.Code == "UnpinnedSubscriptionProfile" && c.ScopeKind == RuleScopeKind.App && c.ScopeId == "app-unpinned.exe");
-        Assert.Contains(validation.Conflicts, c => c.Code == "UnpinnedSubscriptionProfile" && c.ScopeKind == RuleScopeKind.Group && c.ScopeId == "grp-unpinned");
 
         // Unpinned subscription profile in rule -> Conflict (Block)
         PolicyEvaluationResult ruleBlocked = eval.Evaluate(new ConnectionQuery("browser.exe", "site.test"));
@@ -597,11 +576,12 @@ public sealed class PolicyEvaluator10aTests
     }
 
     [Fact]
-    public void CodeReview_GroupBlockOverlay_RespectsNearestToFarthestGroupChain()
+    public void CodeReview_LegacyGroupBlockOverlayAndGroupRule_DoNotAffectActiveRouting()
     {
         var policy = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
+            ListMode = PolicyListMode.WhiteList,
             Groups = new[]
             {
                 new PolicyGroup("grp-parent", "Parent"),
@@ -609,7 +589,7 @@ public sealed class PolicyEvaluator10aTests
             },
             Apps = new[]
             {
-                new AppPolicyEntry("childapp.exe", "ChildApp", new[] { "grp-child" })
+                new AppPolicyEntry("childapp.exe", "ChildApp", new[] { "grp-child" }, DefaultRoute: new RouteDecision(RouteAction.Direct))
             },
             Rules = new[]
             {
@@ -624,6 +604,5 @@ public sealed class PolicyEvaluator10aTests
         var eval = new PolicyEvaluator(policy);
         PolicyEvaluationResult res = eval.Evaluate(new ConnectionQuery("childapp.exe", "allowed.test"), hasPendingRestart: true);
         Assert.Equal(RouteAction.Direct, res.Action);
-        Assert.Equal("r-child-allow", res.WinningRuleId);
     }
 }

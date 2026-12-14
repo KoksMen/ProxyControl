@@ -126,3 +126,10 @@ public enum PriorityLevel
     GlobalDefault = 9,
     DefaultDeny = 10
 }
+
+public enum PolicyRuleOrigin
+{
+    Unspecified = 0,
+    Firewall = 1,
+    Proxy = 2
+}

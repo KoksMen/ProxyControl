@@ -313,7 +313,7 @@ public sealed class LanOnlyFullSupportTests
     }
 
     [Fact]
-    public async Task RulesNextViewModel_ToggleAppLanOnly_SwitchesProxyDefaultRouteToDirect()
+    public async Task Coordinator_LanOnlyAppRule_OverridesProxyAndBlocksInternet()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-12c-rn-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -325,7 +325,7 @@ public sealed class LanOnlyFullSupportTests
                 Profiles = new[] { new ProxyProfile("p1", "P1", ProfileProtocol.Socks5, "203.0.113.10", 1080) },
                 Apps = new[]
                 {
-                    new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1", LanOnly: false))
+                    new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Direct, null, LanOnly: true))
                 }
             };
             var store = new PolicyStore(tempDir);
@@ -338,18 +338,21 @@ public sealed class LanOnlyFullSupportTests
                 coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
             await coord.InitializeAsync();
 
-            var vm = new RulesNextViewModel(coord);
-            await vm.LoadAsync();
+            var vm = new RulesNextViewModel(coord)
+            {
+                SimulatorAppId = "chrome.exe",
+                SimulatorDestination = "192.168.1.10",
+                SimulatorZone = "LAN",
+                SimulatorViaLocalProxyEndpoint = false
+            };
+            vm.RunSimulation();
+            Assert.Equal("Direct", vm.SimulationResult!.Action);
 
-            await vm.ToggleAppLanOnlyAsync(vm.UnassignedApps[0]);
-
-            var state = await ((INetworkCoordinator)coord).GetPolicyStateAsync();
-            var updatedDoc = JsonSerializer.Deserialize<PolicyDocument>(state.DraftPolicyJson!, PolicyStore.JsonOptions)!;
-            RouteDecision? updated = updatedDoc.Apps[0].DefaultRoute;
-            Assert.NotNull(updated);
-            Assert.True(updated!.LanOnly);
-            Assert.Equal(RouteAction.Direct, updated.Action);
-            Assert.Null(updated.ProfileId);
+            vm.SimulatorDestination = "1.1.1.1";
+            vm.SimulatorZone = "Internet";
+            vm.RunSimulation();
+            Assert.Equal("Block", vm.SimulationResult!.Action);
+            Assert.True(vm.SimulationResult.IsLanOnly);
         }
         finally
         {

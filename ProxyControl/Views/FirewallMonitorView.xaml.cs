@@ -15,7 +15,7 @@ public partial class FirewallMonitorView : UserControl
     {
         if (e.AddedItems.Count == 0
             || sender is not ComboBox combo
-            || !RulesNextView.ShouldCommitTransportSelection(
+            || !ShouldCommitSelection(
                 combo.IsLoaded,
                 combo.IsDropDownOpen,
                 combo.IsKeyboardFocusWithin,
@@ -39,4 +39,11 @@ public partial class FirewallMonitorView : UserControl
             }
         }
     }
+
+    internal static bool ShouldCommitSelection(
+        bool isLoaded,
+        bool isDropDownOpen,
+        bool isKeyboardFocusWithin,
+        int removedItemsCount) =>
+        isLoaded && removedItemsCount > 0 && (isDropDownOpen || isKeyboardFocusWithin);
 }

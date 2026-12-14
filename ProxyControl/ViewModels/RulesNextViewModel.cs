@@ -52,26 +52,6 @@ public abstract class RulesObservableObject : INotifyPropertyChanged
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
-public sealed class AppPolicyItemViewModel : RulesObservableObject
-{
-    public string AppId { get; init; } = string.Empty;
-    public string DisplayName { get; init; } = string.Empty;
-    public string? PoliticalParentGroupId { get; set; }
-    public bool IsLanOnly { get; set; }
-    public TransportMode? TransportOverride { get; set; }
-    public RouteAction DefaultAction { get; set; } = RouteAction.Block;
-    public string? ProfileId { get; set; }
-}
-
-public sealed class GroupTreeItemViewModel : RulesObservableObject
-{
-    public string GroupId { get; init; } = string.Empty;
-    public string Name { get; init; } = string.Empty;
-    public string? ParentGroupId { get; init; }
-    public ObservableCollection<GroupTreeItemViewModel> Children { get; } = new();
-    public ObservableCollection<AppPolicyItemViewModel> Apps { get; } = new();
-}
-
 public sealed class PolicyConflictItemViewModel : RulesObservableObject
 {
     public string ConflictId { get; init; } = string.Empty;
@@ -136,10 +116,6 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     private bool _hasPendingRestart;
     private string _pendingRestartSummary = string.Empty;
     private bool _isImmediateMode;
-    private string _newGroupName = string.Empty;
-    private string? _selectedParentGroupId;
-    private GroupTreeItemViewModel? _selectedGroup;
-    private AppPolicyItemViewModel? _selectedApp;
     private string _simulatorAppId = string.Empty;
     private string _simulatorDestination = string.Empty;
     private string _simulatorZone = "Internet";
@@ -155,26 +131,15 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         _onRulesApplied = onRulesApplied;
 
         RefreshCommand = new RulesRelayCommand(_ => _ = LoadAsync());
-        AddGroupCommand = new RulesRelayCommand(_ => _ = AddGroupAsync(), _ => !string.IsNullOrWhiteSpace(NewGroupName));
         ApplyPendingChangesCommand = new RulesRelayCommand(_ => _ = ApplyPendingChangesAsync(), _ => HasPendingRestart);
         SimulateCommand = new RulesRelayCommand(_ => RunSimulation());
-        ToggleAppLanOnlyCommand = new RulesRelayCommand(p => _ = ToggleAppLanOnlyAsync(p as AppPolicyItemViewModel));
-        SetAppTransportCommand = new RulesRelayCommand(p => _ = SetAppTransportAsync(p));
         ResolveConflictCommand = new RulesRelayCommand(p => _ = ResolveConflictAsync(p as PolicyConflictItemViewModel));
-        AssignSelectedAppToSelectedGroupCommand = new RulesRelayCommand(
-            _ => _ = AssignAppToGroupAsync(SelectedApp?.AppId ?? string.Empty, SelectedGroup?.GroupId),
-            _ => SelectedApp != null && SelectedGroup != null);
 
         App.LocalizationReloaded += OnLocalizationReloaded;
     }
 
-    public ObservableCollection<GroupTreeItemViewModel> RootGroups { get; } = new();
-    public ObservableCollection<AppPolicyItemViewModel> UnassignedApps { get; } = new();
     public ObservableCollection<PolicyConflictItemViewModel> Conflicts { get; } = new();
     public ObservableCollection<string> PendingRestartReasons { get; } = new();
-
-    public IReadOnlyList<TransportMode> AvailableTransports { get; } =
-        new[] { TransportMode.ProxyOnly, TransportMode.TunOnly, TransportMode.Mixed };
 
     public IReadOnlyList<string> AvailableZones { get; } = new[] { "Internet", "LAN" };
 
@@ -214,49 +179,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         }
     }
 
-    public string NewGroupName
-    {
-        get => _newGroupName;
-        set
-        {
-            if (SetProperty(ref _newGroupName, value))
-                ((RulesRelayCommand)AddGroupCommand).RaiseCanExecuteChanged();
-        }
-    }
-
-    public string? SelectedParentGroupId
-    {
-        get => _selectedParentGroupId;
-        set => SetProperty(ref _selectedParentGroupId, value);
-    }
-
-    public GroupTreeItemViewModel? SelectedGroup
-    {
-        get => _selectedGroup;
-        set
-        {
-            if (SetProperty(ref _selectedGroup, value))
-            {
-                if (value != null)
-                    SelectedParentGroupId = value.GroupId;
-                ((RulesRelayCommand)AssignSelectedAppToSelectedGroupCommand).RaiseCanExecuteChanged();
-            }
-        }
-    }
-
-    public AppPolicyItemViewModel? SelectedApp
-    {
-        get => _selectedApp;
-        set
-        {
-            if (SetProperty(ref _selectedApp, value))
-                ((RulesRelayCommand)AssignSelectedAppToSelectedGroupCommand).RaiseCanExecuteChanged();
-        }
-    }
-
-    public bool HasNoGroups => RootGroups.Count == 0;
     public bool HasNoConflicts => Conflicts.Count == 0;
-    public bool HasUnassignedApps => UnassignedApps.Count > 0;
 
     public string SimulatorAppId
     {
@@ -384,7 +307,6 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
             "ProtectionModeAllowOutgoing" => GetLocalizedString("RulesNext_SimReason_AllowOutgoing", result.Explanation),
             "ProtectionModeDisabled" => GetLocalizedString("RulesNext_SimReason_Disabled", result.Explanation),
             "LanOnlyBlocked" or "LanOnlyInternetBlocked" => GetLocalizedString("RulesNext_SimReason_LanOnlyBlocked", result.Explanation),
-            "MultiplePoliticalParents" => GetLocalizedString("RulesNext_SimReason_MultipleParents", result.Explanation),
             "IncompatibleProxyOnlyApp" => GetLocalizedString("RulesNext_SimReason_IncompatibleProxyOnly", result.Explanation),
             "MissingOrDisabledProxyProfile" or "MissingProxyProfile" or "DisabledProxyProfile" => GetLocalizedString("RulesNext_SimReason_MissingOrDisabledProfile", result.Explanation),
             "UnpinnedSubscriptionProfile" => GetLocalizedString("RulesNext_SimReason_UnpinnedProfile", result.Explanation),
@@ -399,8 +321,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
                 or "GlobalDirectOrProxyDestination"
                 or "BlackListModeDefaultProxy"
                 or "WhiteListModeDefaultDirect"
-                or "GlobalDefaultRoute"
-                || result.ReasonCode.StartsWith("Group", StringComparison.Ordinal) => GetLocalizedFormat(
+                or "GlobalDefaultRoute" => GetLocalizedFormat(
                     "RulesNext_SimReason_MatchedFormat",
                     result.Explanation,
                     result.WinningLevel,
@@ -412,7 +333,6 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 
     internal static string LocalizeConflictCode(string code) => code switch
     {
-        "MultiplePoliticalParents" => GetLocalizedString("RulesNext_ConflictCode_MultipleParents", code),
         "DuplicateRuleDifferentDecision" or "AmbiguousSameLevelRules" => GetLocalizedString("RulesNext_ConflictCode_DuplicateRule", code),
         "MissingProxyProfile" => GetLocalizedString("RulesNext_ConflictCode_MissingProfile", code),
         "DisabledProxyProfile" => GetLocalizedString("RulesNext_ConflictCode_DisabledProfile", code),
@@ -428,7 +348,6 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 
         return conflict.Code switch
         {
-            "MultiplePoliticalParents" => GetLocalizedFormat("RulesNext_ConflictDesc_MultipleParents", conflict.Description, conflict.ScopeId ?? target),
             "DuplicateRuleDifferentDecision" or "AmbiguousSameLevelRules" => GetLocalizedFormat("RulesNext_ConflictDesc_DuplicateRule", conflict.Description, target),
             "MissingProxyProfile" => GetLocalizedFormat("RulesNext_ConflictDesc_MissingProfile", conflict.Description, target),
             "DisabledProxyProfile" => GetLocalizedFormat("RulesNext_ConflictDesc_DisabledProfile", conflict.Description, target),
@@ -463,13 +382,9 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     }
 
     public ICommand RefreshCommand { get; }
-    public ICommand AddGroupCommand { get; }
     public ICommand ApplyPendingChangesCommand { get; }
     public ICommand SimulateCommand { get; }
-    public ICommand ToggleAppLanOnlyCommand { get; }
-    public ICommand SetAppTransportCommand { get; }
     public ICommand ResolveConflictCommand { get; }
-    public ICommand AssignSelectedAppToSelectedGroupCommand { get; }
 
     public Task LoadAsync() => RunSafeAsync(async () =>
     {
@@ -514,59 +429,12 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
             if (_currentDocument == null)
                 return;
 
-            RebuildTree(_currentDocument);
             RebuildConflicts(_currentDocument);
-            OnPropertyChanged(nameof(HasNoGroups));
             OnPropertyChanged(nameof(HasNoConflicts));
-            OnPropertyChanged(nameof(HasUnassignedApps));
         }
         finally
         {
             _isApplyingState = false;
-        }
-    }
-
-    private void RebuildTree(PolicyDocument doc)
-    {
-        RootGroups.Clear();
-        UnassignedApps.Clear();
-
-        var groupMap = doc.Groups.ToDictionary(
-            g => g.GroupId,
-            g => new GroupTreeItemViewModel
-            {
-                GroupId = g.GroupId,
-                Name = g.Name,
-                ParentGroupId = g.ParentGroupId
-            },
-            StringComparer.OrdinalIgnoreCase);
-
-        foreach (var g in groupMap.Values)
-        {
-            if (!string.IsNullOrWhiteSpace(g.ParentGroupId) && groupMap.TryGetValue(g.ParentGroupId, out var parent))
-                parent.Children.Add(g);
-            else
-                RootGroups.Add(g);
-        }
-
-        foreach (var app in doc.Apps)
-        {
-            var singleParentId = app.PoliticalParentGroupIds.FirstOrDefault();
-            var vm = new AppPolicyItemViewModel
-            {
-                AppId = app.AppId,
-                DisplayName = app.DisplayName,
-                PoliticalParentGroupId = singleParentId,
-                IsLanOnly = app.DefaultRoute?.LanOnly ?? false,
-                TransportOverride = app.TransportOverride,
-                DefaultAction = app.DefaultRoute?.Action ?? RouteAction.Block,
-                ProfileId = app.DefaultRoute?.ProfileId
-            };
-
-            if (!string.IsNullOrWhiteSpace(singleParentId) && groupMap.TryGetValue(singleParentId, out var parentGroup))
-                parentGroup.Apps.Add(vm);
-            else
-                UnassignedApps.Add(vm);
         }
     }
 
@@ -592,113 +460,6 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
                 vm.ConflictingRuleIds.Add(r);
             Conflicts.Add(vm);
         }
-    }
-
-    public Task AddGroupAsync()
-    {
-        if (_currentDocument == null || string.IsNullOrWhiteSpace(NewGroupName))
-            return Task.CompletedTask;
-
-        return RunSafeAsync(async () =>
-        {
-            var groupId = $"grp-{Guid.NewGuid():N}"[..12];
-            var newGroup = new PolicyGroup(
-                GroupId: groupId,
-                Name: NewGroupName.Trim(),
-                ParentGroupId: string.IsNullOrWhiteSpace(SelectedParentGroupId) ? null : SelectedParentGroupId);
-
-            var updated = _currentDocument with
-            {
-                Groups = _currentDocument.Groups.Append(newGroup).ToList()
-            };
-
-            NewGroupName = string.Empty;
-            await SaveDocumentAsync(updated).ConfigureAwait(false);
-        }, nameof(AddGroupAsync));
-    }
-
-    public Task AssignAppToGroupAsync(string appId, string? targetGroupId)
-    {
-        if (_currentDocument == null || string.IsNullOrWhiteSpace(appId))
-            return Task.CompletedTask;
-
-        return RunSafeAsync(async () =>
-        {
-            var updatedApps = _currentDocument.Apps.Select(a =>
-            {
-                if (!string.Equals(a.AppId, appId, StringComparison.OrdinalIgnoreCase))
-                    return a;
-
-                var parents = string.IsNullOrWhiteSpace(targetGroupId)
-                    ? Array.Empty<string>()
-                    : new[] { targetGroupId };
-
-                return a with { PoliticalParentGroupIds = parents };
-            }).ToList();
-
-            await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
-        }, nameof(AssignAppToGroupAsync));
-    }
-
-    public Task ToggleAppLanOnlyAsync(AppPolicyItemViewModel? appVm)
-    {
-        if (_currentDocument == null || appVm == null)
-            return Task.CompletedTask;
-
-        return RunSafeAsync(async () =>
-        {
-            var newLanOnly = !appVm.IsLanOnly;
-            var updatedApps = _currentDocument.Apps.Select(a =>
-            {
-                if (!string.Equals(a.AppId, appVm.AppId, StringComparison.OrdinalIgnoreCase))
-                    return a;
-
-                var currentRoute = a.DefaultRoute ?? new RouteDecision(RouteAction.Direct);
-                var updatedRoute = newLanOnly
-                    ? new RouteDecision(RouteAction.Direct, ProfileId: null, LanOnly: true)
-                    : currentRoute with { LanOnly = false };
-                return a with { DefaultRoute = updatedRoute };
-            }).ToList();
-
-            await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
-        }, nameof(ToggleAppLanOnlyAsync));
-    }
-
-    public Task UpdateAppTransportAsync(AppPolicyItemViewModel? appVm, TransportMode? mode)
-    {
-        if (appVm == null || mode == null)
-            return Task.CompletedTask;
-
-        return UpdateAppTransportCoreAsync(appVm.AppId, mode.Value, nameof(UpdateAppTransportAsync));
-    }
-
-    private Task SetAppTransportAsync(object? parameter)
-    {
-        if (SelectedApp == null || parameter is not TransportMode mode)
-            return Task.CompletedTask;
-
-        return UpdateAppTransportCoreAsync(SelectedApp.AppId, mode, nameof(SetAppTransportAsync));
-    }
-
-    private Task UpdateAppTransportCoreAsync(string appId, TransportMode mode, string operationName)
-    {
-        if (_currentDocument == null || string.IsNullOrWhiteSpace(appId))
-            return Task.CompletedTask;
-
-        AppPolicyEntry? existing = _currentDocument.Apps.FirstOrDefault(a =>
-            string.Equals(a.AppId, appId, StringComparison.OrdinalIgnoreCase));
-        if (existing == null || existing.TransportOverride == mode)
-            return Task.CompletedTask;
-
-        return RunSafeAsync(async () =>
-        {
-            var updatedApps = _currentDocument.Apps.Select(a =>
-                string.Equals(a.AppId, appId, StringComparison.OrdinalIgnoreCase)
-                    ? a with { TransportOverride = mode }
-                    : a).ToList();
-
-            await SaveDocumentAsync(_currentDocument with { Apps = updatedApps }).ConfigureAwait(false);
-        }, operationName);
     }
 
     public Task ResolveConflictAsync(PolicyConflictItemViewModel? conflictVm)

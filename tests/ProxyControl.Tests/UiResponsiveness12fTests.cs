@@ -416,12 +416,7 @@ public sealed class UiResponsiveness12fTests
         });
 
         var rnTrees = rulesNextDoc.Descendants(wpf + "TreeView").ToList();
-        Assert.NotEmpty(rnTrees);
-        Assert.All(rnTrees, tv =>
-        {
-            Assert.Equal("True", (string?)tv.Attribute("VirtualizingPanel.IsVirtualizing"));
-            Assert.Equal("Recycling", (string?)tv.Attribute("VirtualizingPanel.VirtualizationMode"));
-        });
+        Assert.Empty(rnTrees);
 
         var rnListBoxes = rulesNextDoc.Descendants(wpf + "ListBox").ToList();
         Assert.NotEmpty(rnListBoxes);

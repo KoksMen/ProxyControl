@@ -263,11 +263,11 @@ public sealed class DefaultDenyEnforcementTests
     }
 
     [Fact]
-    public void WfpFilterPlanCompiler_NormalMode_AppWithoutRulesIsBlocked_AndGroupRuleNeverWidensToGlobal()
+    public void WfpFilterPlanCompiler_NormalMode_AppWithoutRulesIsBlocked_AndAppOrGroupRuleNeverWidensToGlobal()
     {
         var apps = new[]
         {
-            new AppPolicyEntry(@"C:\Apps\browser.exe", "browser.exe", new[] { "grp-browsers" })
+            new AppPolicyEntry(@"C:\Apps\browser.exe", "browser.exe", new[] { "grp-browsers" }, DefaultRoute: new RouteDecision(RouteAction.Direct, null, LanOnly: true))
         };
         var rules = new[]
         {
@@ -283,7 +283,7 @@ public sealed class DefaultDenyEnforcementTests
             f.Action == FirewallRuleAction.Allow
             && f.AppPath == null
             && f.RemoteAddress == null
-            && f.Reason.Contains("User group rule"));
+            && !f.Reason.StartsWith("SystemException", StringComparison.Ordinal));
         Assert.Contains(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
             && string.Equals(f.AppPath, @"C:\Apps\browser.exe", StringComparison.OrdinalIgnoreCase)
