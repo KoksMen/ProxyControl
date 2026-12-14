@@ -196,6 +196,20 @@ public sealed class Ticket15eWfpLayersTests
             && f.IcmpType == 0
             && string.Equals(f.AppPath, pingExe, StringComparison.OrdinalIgnoreCase));
 
+        // Windows IcmpSendEcho2 executes in kernel ("System"), so ALE_AUTH_CONNECT/RECV_ACCEPT see AppId="System".
+        Assert.Contains(compiled.Filters, f =>
+            f.Layer == WfpLayerKind.AleAuthConnectV4
+            && f.Action == FirewallRuleAction.Allow
+            && f.Protocol == WfpIpProtocol.IcmpV4
+            && f.IcmpType == 8
+            && string.Equals(f.AppPath, "System", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(compiled.Filters, f =>
+            f.Layer == WfpLayerKind.AleAuthRecvAcceptV4
+            && f.Action == FirewallRuleAction.Allow
+            && f.Protocol == WfpIpProtocol.IcmpV4
+            && f.IcmpType == 0
+            && string.Equals(f.AppPath, "System", StringComparison.OrdinalIgnoreCase));
+
         // PING.EXE (IcmpCreateFile / IcmpSendEcho2) must be allowed on ALE_RESOURCE_ASSIGNMENT_V4/V6
         // above RawSocketBlock weight, scoped strictly to PING.EXE and ICMPv4/ICMPv6.
         Assert.Contains(compiled.Filters, f =>

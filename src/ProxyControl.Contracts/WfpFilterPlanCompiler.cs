@@ -547,6 +547,22 @@ public static class WfpFilterPlanCompiler
                 Protocol = proto,
                 IcmpType = icmpType
             });
+
+            // Windows IcmpSendEcho2/Icmp6SendEcho2 sends Echo packets from the kernel ("System"),
+            // so ALE_AUTH_CONNECT/RECV_ACCEPT classify them under AppId="System" rather than PING.EXE.
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"PCN SystemException ICMP {label} System ({layer})",
+                Reason = "SystemExceptionIcmpKernel",
+                Action = FirewallRuleAction.Allow,
+                Weight = WeightSystemException,
+                Persistent = true,
+                BootTime = false,
+                AppPath = "System",
+                Protocol = proto,
+                IcmpType = icmpType
+            });
         }
 
         // Windows ping.exe (IcmpCreateFile / IcmpSendEcho2) opens an ICMP raw endpoint that hits
@@ -567,6 +583,19 @@ public static class WfpFilterPlanCompiler
                 Persistent = true,
                 BootTime = false,
                 AppPath = pingPath,
+                Protocol = proto
+            });
+
+            compiled.Filters.Add(new WfpFilterSpec
+            {
+                Layer = layer,
+                Name = $"PCN SystemException ICMP RawEndpoint System ({layer})",
+                Reason = "SystemExceptionIcmpKernel",
+                Action = FirewallRuleAction.Allow,
+                Weight = WeightRawSocketException,
+                Persistent = true,
+                BootTime = false,
+                AppPath = "System",
                 Protocol = proto
             });
         }
