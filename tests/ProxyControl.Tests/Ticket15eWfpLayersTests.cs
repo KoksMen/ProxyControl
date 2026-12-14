@@ -211,21 +211,19 @@ public sealed class Ticket15eWfpLayersTests
             && f.Weight > WfpFilterPlanCompiler.WeightRawSocketBlock
             && string.Equals(f.AppPath, pingExe, StringComparison.OrdinalIgnoreCase));
 
-        // Inbound ICMP Error (Dest Unreachable / Time Exceeded / Packet Too Big) allowed without AppId
+        // Inbound ICMP Error (Dest Unreachable / Time Exceeded / Packet Too Big) allowed without AppId or IP_PROTOCOL
         Assert.Contains(compiled.Filters, f =>
             f.Layer == WfpLayerKind.InboundIcmpErrorV4
             && f.Action == FirewallRuleAction.Allow
-            && f.Protocol == WfpIpProtocol.IcmpV4
             && f.IcmpType == 3
             && f.Reason == "SystemExceptionIcmpError");
         Assert.Contains(compiled.Filters, f =>
             f.Layer == WfpLayerKind.InboundIcmpErrorV6
             && f.Action == FirewallRuleAction.Allow
-            && f.Protocol == WfpIpProtocol.IcmpV6
             && f.IcmpType == 2
             && f.Reason == "SystemExceptionIcmpError");
 
-        // Invariant: BFE rejects ALE_APP_ID, ALE_USER_ID, and PORT conditions on ICMP_ERROR layers
+        // Invariant: BFE rejects ALE_APP_ID, ALE_USER_ID, IP_PROTOCOL, and PORT conditions on ICMP_ERROR layers
         var icmpErrorFilters = compiled.Filters.Where(f =>
             f.Layer is WfpLayerKind.OutboundIcmpErrorV4
                 or WfpLayerKind.OutboundIcmpErrorV6
@@ -236,6 +234,7 @@ public sealed class Ticket15eWfpLayersTests
         {
             Assert.Null(f.AppPath);
             Assert.Null(f.ServiceName);
+            Assert.Null(f.Protocol);
             Assert.Null(f.RemotePort);
             Assert.Null(f.LocalPort);
         });

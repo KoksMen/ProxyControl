@@ -571,18 +571,19 @@ public static class WfpFilterPlanCompiler
             });
         }
 
-        // BFE rejects FWPM_CONDITION_ALE_APP_ID on ICMP_ERROR layers; allow essential inbound ICMP errors
-        // (Dest Unreachable, Time Exceeded, Packet Too Big for PMTUD) globally at SystemException weight.
-        var icmpErrorSpecs = new (WfpLayerKind Layer, WfpIpProtocol Protocol, ushort IcmpType, string Label)[]
+        // BFE rejects FWPM_CONDITION_ALE_APP_ID and FWPM_CONDITION_IP_PROTOCOL on ICMP_ERROR layers;
+        // allow essential inbound ICMP errors (Dest Unreachable, Time Exceeded, Packet Too Big for PMTUD)
+        // globally at SystemException weight using only FWPM_CONDITION_ICMP_TYPE.
+        var icmpErrorSpecs = new (WfpLayerKind Layer, ushort IcmpType, string Label)[]
         {
-            (WfpLayerKind.InboundIcmpErrorV4, WfpIpProtocol.IcmpV4, 3, "DestUnreachableV4"),
-            (WfpLayerKind.InboundIcmpErrorV4, WfpIpProtocol.IcmpV4, 11, "TimeExceededV4"),
-            (WfpLayerKind.InboundIcmpErrorV6, WfpIpProtocol.IcmpV6, 1, "DestUnreachableV6"),
-            (WfpLayerKind.InboundIcmpErrorV6, WfpIpProtocol.IcmpV6, 2, "PacketTooBigV6"),
-            (WfpLayerKind.InboundIcmpErrorV6, WfpIpProtocol.IcmpV6, 3, "TimeExceededV6")
+            (WfpLayerKind.InboundIcmpErrorV4, 3, "DestUnreachableV4"),
+            (WfpLayerKind.InboundIcmpErrorV4, 11, "TimeExceededV4"),
+            (WfpLayerKind.InboundIcmpErrorV6, 1, "DestUnreachableV6"),
+            (WfpLayerKind.InboundIcmpErrorV6, 2, "PacketTooBigV6"),
+            (WfpLayerKind.InboundIcmpErrorV6, 3, "TimeExceededV6")
         };
 
-        foreach (var (layer, proto, icmpType, label) in icmpErrorSpecs)
+        foreach (var (layer, icmpType, label) in icmpErrorSpecs)
         {
             compiled.Filters.Add(new WfpFilterSpec
             {
@@ -593,7 +594,6 @@ public static class WfpFilterPlanCompiler
                 Weight = WeightSystemException,
                 Persistent = true,
                 BootTime = false,
-                Protocol = proto,
                 IcmpType = icmpType
             });
         }
