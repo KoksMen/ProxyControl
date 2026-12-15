@@ -126,10 +126,13 @@ public sealed class AuditRegressionTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             Profiles = new[] { realityNoFp },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-empty-grp", RuleScopeKind.Group, "grp-empty", DestinationMatchKind.ExactDomain, "secret.test", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-lan", RuleScopeKind.App, "lanapp.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true))
+                new PolicyRule("r-lan", RuleScopeKind.App, "lanapp.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-empty-grp", RuleScopeKind.Group, "grp-empty", DestinationMatchKind.ExactDomain, "secret.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 

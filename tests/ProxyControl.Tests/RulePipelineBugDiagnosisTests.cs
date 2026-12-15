@@ -349,7 +349,12 @@ public sealed class RulePipelineBugDiagnosisTests
             Profiles: new[] { profile },
             Groups: Array.Empty<PolicyGroup>(),
             Apps: Array.Empty<AppPolicyEntry>(),
-            Rules: new[] { broadRule, specificBlock },
+            Rules: Array.Empty<PolicyRule>(),
+            FirewallRules: new[]
+            {
+                new PolicyRule("fw-curl", RuleScopeKind.App, @"C:\Windows\System32\curl.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules: new[] { broadRule with { Origin = PolicyRuleOrigin.Proxy }, specificBlock with { Origin = PolicyRuleOrigin.Proxy } },
             BlockOverlays: Array.Empty<BlockOverlayEntry>());
 
         string json = SingBoxConfigGenerator.GenerateTransportConfig(

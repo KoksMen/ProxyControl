@@ -615,18 +615,33 @@ public sealed class Ticket13dRegressionTests
                 && string.Equals(f.AppPath, appPath, StringComparison.OrdinalIgnoreCase));
         }
 
-        // Also verify Normal mode emits explicit Block at WeightBlockRule for ConflictBlock (beating any lower-priority Group/Global Allow)
+        // 16c: WFP ignores Apps/ProxyProfiles in Normal mode (unpermitted apps never emit Allow wildcard).
+        // Explicit FireWall Block / unresolved FireWall conflicts still emit WeightBlockRule in Normal and AllowOutgoing.
+        var fwBlockedPolicy = policy with
+        {
+            FirewallRules = policy.Apps.Select((a, idx) => new PolicyRule(
+                $"fw-blk-{idx}",
+                RuleScopeKind.App,
+                a.AppId,
+                DestinationMatchKind.Any,
+                "*",
+                new RouteDecision(RouteAction.Block),
+                Origin: PolicyRuleOrigin.Firewall)).ToArray()
+        };
+        FirewallPlanDto fwBlockedPlan = PolicyCoordinator.CompileFirewallPlan(fwBlockedPolicy, simulateFailure: false, activeCoreExePath: @"C:\Cores\sing-box.exe");
+        WfpCompiledPlan fwBlockedCompiled = WfpFilterPlanCompiler.Compile(fwBlockedPlan, fileExists: _ => true);
+
         foreach (string appPath in policy.Apps.Select(a => a.AppId))
         {
-            Assert.Contains(compiled.Filters, f =>
+            Assert.Contains(fwBlockedCompiled.Filters, f =>
                 f.Action == FirewallRuleAction.Block
                 && f.Weight == WfpFilterPlanCompiler.WeightBlockRule
                 && string.Equals(f.AppPath, appPath, StringComparison.OrdinalIgnoreCase));
         }
 
-        // Also verify AllowOutgoing emits explicit Block for broken/unpinned defaults
+        // Also verify AllowOutgoing emits explicit Block for FireWall Block rules
         FirewallPlanDto allowOutPlan = PolicyCoordinator.CompileFirewallPlan(
-            policy with { ProtectionMode = FirewallProtectionMode.AllowOutgoing },
+            fwBlockedPolicy with { ProtectionMode = FirewallProtectionMode.AllowOutgoing },
             simulateFailure: false,
             activeCoreExePath: @"C:\Cores\sing-box.exe");
         WfpCompiledPlan allowOutCompiled = WfpFilterPlanCompiler.Compile(allowOutPlan, fileExists: _ => true);
@@ -649,6 +664,10 @@ public sealed class Ticket13dRegressionTests
             GlobalTransportMode = TransportMode.ProxyOnly,
             DefaultProxyProfileId = "p1",
             Profiles = new[] { validProfile },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-proxyonly-app", RuleScopeKind.App, @"C:\Apps\proxyonly-app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry(@"C:\Apps\proxyonly-app.exe", "ProxyOnlyApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1"))
@@ -693,6 +712,12 @@ public sealed class Ticket13dRegressionTests
             {
                 new PolicyGroup("grp-proxy", "ProxyGrp", DefaultRoute: new RouteDecision(RouteAction.Proxy, "p1"))
             },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-proxyonly-app", RuleScopeKind.App, @"C:\Apps\proxyonly-app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-proxyonly-grp", RuleScopeKind.App, @"C:\Apps\proxyonly-grp.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-proxyonly-rule", RuleScopeKind.App, @"C:\Apps\proxyonly-rule.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry(@"C:\Apps\proxyonly-app.exe", "ProxyOnlyApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1")),
@@ -700,10 +725,10 @@ public sealed class Ticket13dRegressionTests
                 new AppPolicyEntry(@"C:\Apps\tun-override.exe", "TunOverrideApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1"), TransportOverride: TransportMode.TunOnly),
                 new AppPolicyEntry(@"C:\Apps\direct-app.exe", "DirectApp", Array.Empty<string>(), new RouteDecision(RouteAction.Direct))
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
-                new PolicyRule("r-app-proxy-ip", RuleScopeKind.App, @"C:\Apps\proxyonly-rule.exe", DestinationMatchKind.ExactIp, "93.184.216.34", new RouteDecision(RouteAction.Proxy, "p1")),
-                new PolicyRule("r-global-proxy-ip", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "198.51.100.44", new RouteDecision(RouteAction.Proxy, "p1"))
+                new PolicyRule("r-app-proxy-ip", RuleScopeKind.App, @"C:\Apps\proxyonly-rule.exe", DestinationMatchKind.ExactIp, "93.184.216.34", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-global-proxy-ip", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "198.51.100.44", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -739,11 +764,11 @@ public sealed class Ticket13dRegressionTests
             && f.RemoteAddress == "127.0.0.1"
             && f.RemotePort == 8000);
 
-        // TunOnly override and explicit Direct still receive Allow in WFP
-        Assert.Contains(compiled.Filters, f =>
+        // 16c: WFP ignores Apps (even TransportOverride = TunOnly or Direct) without FirewallRules.
+        Assert.DoesNotContain(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
             && string.Equals(f.AppPath, @"C:\Apps\tun-override.exe", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(compiled.Filters, f =>
+        Assert.DoesNotContain(compiled.Filters, f =>
             f.Action == FirewallRuleAction.Allow
             && string.Equals(f.AppPath, @"C:\Apps\direct-app.exe", StringComparison.OrdinalIgnoreCase));
     }

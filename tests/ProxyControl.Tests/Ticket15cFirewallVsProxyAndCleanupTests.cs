@@ -268,7 +268,7 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
             .Select((n, i) => (n, i))
             .First(x => x.n?["outbound"]?.GetValue<string>() == "proxy"
                         && x.n["domain"]?.AsArray().Any(d => d?.GetValue<string>() == "cdn.example.org") == true
-                        && x.n["process_path"] == null)
+                        && x.n["process_path"]?.AsArray().Any(p => string.Equals(p?.GetValue<string>(), telegramExe, StringComparison.OrdinalIgnoreCase)) == true)
             .i;
         Assert.True(sbAppDomainProxy < sbAppWildcardBlock && sbAppWildcardBlock < sbGlobalDomainProxy);
     }
@@ -360,7 +360,6 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
         const string telegramExe = @"C:\Apps\Telegram.exe";
         const string toolExe = @"C:\Apps\Tool.exe";
 
-        // 1. BlackList + TunOnly + app without DefaultRoute -> Proxy -> must emit WFP Allow in Normal mode
         var blackListTunPolicy = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
@@ -369,7 +368,11 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
             ListMode = PolicyListMode.BlackList,
             DefaultProxyProfileId = profile.ProfileId,
             Profiles = new[] { profile },
-            Apps = new[] { new AppPolicyEntry(telegramExe, "Telegram", Array.Empty<string>(), DefaultRoute: null) }
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-telegram", RuleScopeKind.App, telegramExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            Apps = new[] { new AppPolicyEntry(toolExe, "Tool", Array.Empty<string>(), DefaultRoute: new RouteDecision(RouteAction.Proxy, profile.ProfileId)) }
         };
 
         FirewallPlanDto blackListPlan = FirewallPlanBuilder.Build(blackListTunPolicy);
@@ -377,32 +380,30 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
             r.Action == FirewallRuleAction.Allow
             && string.Equals(r.AppPathOrId, telegramExe, StringComparison.OrdinalIgnoreCase)
             && r.DestinationPattern == "*");
+        Assert.DoesNotContain(blackListPlan.Rules, r =>
+            string.Equals(r.AppPathOrId, toolExe, StringComparison.OrdinalIgnoreCase)
+            && r.Action == FirewallRuleAction.Allow);
 
-        // 2. WhiteList + app without DefaultRoute -> Direct -> must emit WFP Allow in Normal mode
-        var whiteListPolicy = PolicyDocument.CreateEmpty() with
-        {
-            Generation = 1,
-            ProtectionMode = FirewallProtectionMode.Normal,
-            GlobalTransportMode = TransportMode.ProxyOnly,
-            ListMode = PolicyListMode.WhiteList,
-            DefaultProxyProfileId = profile.ProfileId,
-            Profiles = new[] { profile },
-            Apps = new[] { new AppPolicyEntry(toolExe, "Tool", Array.Empty<string>(), DefaultRoute: null) }
-        };
-
+        // 2. WhiteList produces the exact same WFP plan (16c: WFP ignores ListMode & Apps)
+        var whiteListPolicy = blackListTunPolicy with { ListMode = PolicyListMode.WhiteList };
         FirewallPlanDto whiteListPlan = FirewallPlanBuilder.Build(whiteListPolicy);
         Assert.Contains(whiteListPlan.Rules, r =>
             r.Action == FirewallRuleAction.Allow
-            && string.Equals(r.AppPathOrId, toolExe, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(r.AppPathOrId, telegramExe, StringComparison.OrdinalIgnoreCase)
             && r.DestinationPattern == "*");
 
-        // 3. BlackList + ProxyOnly + app without DefaultRoute -> Proxy in ProxyOnly must NOT open direct internet Allow *
+        // 3. ProxyOnly + Normal -> opens ONLY narrow loopback (no wildcard internet Allow * for telegramExe)
         var blackListProxyOnlyPolicy = blackListTunPolicy with { GlobalTransportMode = TransportMode.ProxyOnly };
         FirewallPlanDto proxyOnlyPlan = FirewallPlanBuilder.Build(blackListProxyOnlyPolicy);
         Assert.DoesNotContain(proxyOnlyPlan.Rules, r =>
             r.Action == FirewallRuleAction.Allow
             && string.Equals(r.AppPathOrId, telegramExe, StringComparison.OrdinalIgnoreCase)
             && r.DestinationPattern == "*");
+        Assert.Contains(proxyOnlyPlan.Rules, r =>
+            r.Action == FirewallRuleAction.Allow
+            && r.IsLoopbackProxyRule
+            && string.Equals(r.AppPathOrId, telegramExe, StringComparison.OrdinalIgnoreCase)
+            && r.DestinationPattern == "127.0.0.1:8000");
     }
 
     [Fact]

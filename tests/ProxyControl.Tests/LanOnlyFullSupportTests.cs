@@ -234,7 +234,12 @@ public sealed class LanOnlyFullSupportTests
             {
                 new AppPolicyEntry("lan-default.exe", "LanDefaultApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true))
             },
-            Rules = new[]
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-lan-default", RuleScopeKind.App, "lan-default.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-special", RuleScopeKind.App, "special.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
             {
                 new PolicyRule(
                     "r-app-override",
@@ -242,14 +247,16 @@ public sealed class LanOnlyFullSupportTests
                     "special.exe",
                     DestinationMatchKind.ExactDomain,
                     "allowed.example",
-                    new RouteDecision(RouteAction.Proxy, "p1", LanOnly: false)),
+                    new RouteDecision(RouteAction.Proxy, "p1", LanOnly: false),
+                    Origin: PolicyRuleOrigin.Proxy),
                 new PolicyRule(
                     "r-lan-proxy",
                     RuleScopeKind.Global,
                     null,
                     DestinationMatchKind.ExactDomain,
                     "nas.local",
-                    new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true))
+                    new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true),
+                    Origin: PolicyRuleOrigin.Proxy)
             }
         };
 

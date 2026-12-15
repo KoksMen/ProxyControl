@@ -432,8 +432,10 @@ public sealed class Ticket15fNarrowExceptionsTests
                 new AppPolicyEntry(lanOnlyExe, "LanOnly", Array.Empty<string>(), new RouteDecision(RouteAction.Direct, LanOnly: true)),
                 new AppPolicyEntry(noProxyProtoExe, "NoProxyProto", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1"), SupportsProxyProtocol: false)
             },
-            Rules = new[]
+            FirewallRules = new[]
             {
+                new PolicyRule("fw-allow-browser", RuleScopeKind.App, AllowedBrowserExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-lanonly-app", RuleScopeKind.App, lanOnlyExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
                 new PolicyRule("fw-block-app", RuleScopeKind.App, fwBlockedExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Firewall)
             }
         };
@@ -630,11 +632,12 @@ public sealed class Ticket15fNarrowExceptionsTests
             {
                 new AppPolicyEntry(AllowedBrowserExe, "Browser", Array.Empty<string>(), DefaultRoute: null)
             },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule(EssentialRuleConventions.ProxyControlRuleId, RuleScopeKind.App, ProxyControlExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule(EssentialRuleConventions.SingBoxRuleId, RuleScopeKind.App, SingBoxExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule(EssentialRuleConventions.XrayRuleId, RuleScopeKind.App, XrayExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-browser", RuleScopeKind.App, AllowedBrowserExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule(EssentialRuleConventions.ProxyControlRuleId, RuleScopeKind.App, ProxyControlExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule(EssentialRuleConventions.SingBoxRuleId, RuleScopeKind.App, SingBoxExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule(EssentialRuleConventions.XrayRuleId, RuleScopeKind.App, XrayExe, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
             }
         };
 
@@ -663,8 +666,9 @@ public sealed class Ticket15fNarrowExceptionsTests
             && f.IcmpType == 8
             && string.Equals(f.AppPath, pingExe, StringComparison.OrdinalIgnoreCase));
 
-        // Allowed browser can reach local proxy (either via narrow 127.0.0.1:8000 in ProxyOnly+BlackList, or via its outbound Allow *)
-        bool expectDirectAllowForBrowser = listMode == PolicyListMode.WhiteList || transportMode != TransportMode.ProxyOnly;
+        // 16c: WFP does not depend on ListMode. Allowed browser gets narrow 127.0.0.1:8000 in ProxyOnly+Normal,
+        // and outbound Allow * in TunOnly / Mixed regardless of WhiteList vs BlackList.
+        bool expectDirectAllowForBrowser = transportMode != TransportMode.ProxyOnly;
         Assert.Equal(
             expectDirectAllowForBrowser,
             compiled.Filters.Any(f =>

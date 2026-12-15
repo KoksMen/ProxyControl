@@ -40,6 +40,7 @@ public static class CoreBypassProcessHelper
 
 internal static class CorePolicyCompilationHelper
 {
+    private const int RankFirewallBlockOverlay = 100;
     private const int RankFirewallBlock = 120;
     private const int RankAppOverlay = 150;
     private const int RankAppExactBase = 200;
@@ -50,6 +51,7 @@ internal static class CorePolicyCompilationHelper
     private const int RankModeDefault = 850;
     private const int RankGlobalLanOnlyBase = 900;
     private const int RankGlobalAllowBase = 920;
+    private const int RankKpp1AdmittedFallback = 940;
 
     public static readonly string[] ExternalIpv6Cidrs =
         WfpFilterPlanCompiler.ExternalIpv6Subnets.Select(s => $"{s.Address}/{s.Prefix}").ToArray();
@@ -182,91 +184,66 @@ internal static class CorePolicyCompilationHelper
         IReadOnlyDictionary<string, string> profileTagMap,
         DateTimeOffset effectiveNow)
     {
-        bool isBlockAll = policy.ProtectionMode == FirewallProtectionMode.BlockAll;
-        bool isDisabled = policy.ProtectionMode == FirewallProtectionMode.Disabled;
-        IReadOnlySet<string> loserRuleIds = PolicyEvaluator.GetManualConflictLoserRuleIds(policy, effectiveNow);
-        IReadOnlyList<PolicyConflict> conflicts = PolicyEvaluator.DetectConflicts(policy, effectiveNow);
-        var unresolvedConflictRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (policy.ProtectionMode == FirewallProtectionMode.BlockAll)
+        {
+            return (Array.Empty<CompiledCoreRuleSpec>(), Array.Empty<CompiledCoreRuleSpec>());
+        }
+
+        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(policy);
+        bool isDisabled = normalized.ProtectionMode == FirewallProtectionMode.Disabled;
+        bool isNormal = normalized.ProtectionMode == FirewallProtectionMode.Normal;
+
+        List<PolicyRule> firewallRules = (normalized.FirewallRules ?? Array.Empty<PolicyRule>())
+            .Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule)
+            .ToList();
+        List<PolicyRule> proxyRules = (normalized.ProxyRules ?? Array.Empty<PolicyRule>()).ToList();
+
         var preAuth = new List<CompiledCoreRuleSpec>();
         var postAuth = new List<CompiledCoreRuleSpec>();
 
-        foreach (PolicyConflict conflict in conflicts)
+        IReadOnlySet<string> manualLoserIds = PolicyEvaluator.GetManualConflictLoserRuleIds(normalized, effectiveNow);
+        var fwLoserIds = new HashSet<string>(manualLoserIds, StringComparer.OrdinalIgnoreCase);
+        var fwUnresolvedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var proxyLoserIds = new HashSet<string>(manualLoserIds, StringComparer.OrdinalIgnoreCase);
+        var proxyUnresolvedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (!isDisabled)
         {
-            if (!string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)
-                || !string.IsNullOrWhiteSpace(conflict.ManualWinnerRuleId))
-            {
-                continue;
-            }
-
-            PolicyRule? sample = null;
-            foreach (string id in conflict.ConflictingRuleIds)
-            {
-                unresolvedConflictRuleIds.Add(id);
-                sample ??= policy.Rules.FirstOrDefault(r =>
-                    string.Equals(r.RuleId, id, StringComparison.OrdinalIgnoreCase)
-                    && r.Direction != TrafficDirection.Inbound
-                    && !IsCoreOrProxyControlEssentialRule(r));
-            }
-
-            if (sample == null || (isDisabled && PolicyRuleClassifier.IsFirewallScopedRule(sample)))
-            {
-                continue;
-            }
-
-            if (sample.ScopeKind == RuleScopeKind.App && !string.IsNullOrWhiteSpace(sample.ScopeId))
-            {
-                int rank = sample.MatchKind switch
-                {
-                    DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => RankAppExactBase,
-                    DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => RankAppWildcardBase,
-                    _ => RankAppAnyBase
-                };
-                preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: rank,
-                    ScopeKind: RuleScopeKind.App,
-                    AppTargets: new[] { sample.ScopeId! },
-                    MatchKind: sample.MatchKind,
-                    DestinationPattern: sample.DestinationPattern,
-                    OutboundTag: "block",
-                    LanOnly: false,
-                    IsGlobalPostAuth: false));
-            }
-            else if (sample.ScopeKind == RuleScopeKind.Global)
-            {
-                int rank = RankGlobalBlockBase + GetDestinationSpecificityOffset(sample.MatchKind);
-                preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: rank,
-                    ScopeKind: RuleScopeKind.Global,
-                    AppTargets: Array.Empty<string>(),
-                    MatchKind: sample.MatchKind,
-                    DestinationPattern: sample.DestinationPattern,
-                    OutboundTag: "block",
-                    LanOnly: false,
-                    IsGlobalPostAuth: false));
-            }
+            CollectStageConflicts(
+                FirewallEvaluator.DetectConflicts(normalized, effectiveNow),
+                firewallRules,
+                fwLoserIds,
+                fwUnresolvedIds,
+                preAuth,
+                isFirewallStage: true);
         }
 
-        // 15c: PolicyGroup hierarchy and MultiplePoliticalParents conflict blocking are retired from active routing.
+        CollectStageConflicts(
+            ProxyEvaluator.DetectConflicts(normalized, effectiveNow),
+            proxyRules,
+            proxyLoserIds,
+            proxyUnresolvedIds,
+            preAuth,
+            isFirewallStage: false);
 
-        // Immediate BlockOverlays (FireWall=120/150, Proxy App+Any=500, Global=400)
-        foreach (BlockOverlayEntry overlay in policy.BlockOverlays)
+        // Emit active BlockOverlays:
+        // - FireWall overlays (skipped when Disabled) precede ALL Stage 2 rules (ranks 100..120).
+        // - Proxy overlays run at Stage 2 specificity (App=200/300/500, Global=400).
+        foreach (BlockOverlayEntry overlay in normalized.BlockOverlays)
         {
             if (overlay.ExpiresAtUtc.HasValue && effectiveNow >= overlay.ExpiresAtUtc.Value) continue;
             if (overlay.Direction == TrafficDirection.Inbound) continue;
             if (overlay.ScopeKind == RuleScopeKind.Group) continue;
-            if (isDisabled && PolicyRuleClassifier.IsFirewallOverlay(overlay)) continue;
+
+            bool isProxyOverlay = PolicyRuleClassifier.IsProxyOverlay(overlay);
+            if (isDisabled && !isProxyOverlay) continue;
 
             if (overlay.ScopeKind == RuleScopeKind.App)
             {
                 if (string.IsNullOrWhiteSpace(overlay.ScopeId)) continue;
-                int appOverlayRank = PolicyRuleClassifier.IsProxyOverlay(overlay)
-                    ? overlay.MatchKind switch
-                    {
-                        DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => RankAppExactBase,
-                        DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => RankAppWildcardBase,
-                        _ => RankAppAnyBase
-                    }
-                    : (PolicyRuleClassifier.IsFirewallOverlay(overlay) ? RankFirewallBlock : RankAppOverlay);
+                int appOverlayRank = isProxyOverlay
+                    ? GetAppRuleBaseRank(overlay.MatchKind)
+                    : RankFirewallBlockOverlay + GetDestinationSpecificityOffset(overlay.MatchKind);
 
                 preAuth.Add(new CompiledCoreRuleSpec(
                     Rank: appOverlayRank,
@@ -280,9 +257,9 @@ internal static class CorePolicyCompilationHelper
                 continue;
             }
 
-            int globalOverlayRank = PolicyRuleClassifier.IsFirewallOverlay(overlay)
-                ? RankFirewallBlock
-                : RankGlobalBlockBase + GetDestinationSpecificityOffset(overlay.MatchKind);
+            int globalOverlayRank = isProxyOverlay
+                ? RankGlobalBlockBase + GetDestinationSpecificityOffset(overlay.MatchKind)
+                : RankFirewallBlock + 5 + GetDestinationSpecificityOffset(overlay.MatchKind);
 
             preAuth.Add(new CompiledCoreRuleSpec(
                 Rank: globalOverlayRank,
@@ -295,49 +272,253 @@ internal static class CorePolicyCompilationHelper
                 IsGlobalPostAuth: false));
         }
 
-        // PolicyRule entries (active at effectiveNow, Outbound/Both)
-        foreach (PolicyRule pRule in policy.Rules)
+        // Stage 1 (KPP 1): compile FirewallRules blocks, LanOnly restrictions, and track KPP 1 admissions.
+        var activeNonEssentialKpp1Allows = new List<PolicyRule>();
+        var kpp1WildcardBlockApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool hasGlobalWildcardFirewallBlock = false;
+        bool hasGlobalWildcardFirewallAllow = false;
+
+        if (!isDisabled)
         {
-            if (loserRuleIds.Contains(pRule.RuleId) || unresolvedConflictRuleIds.Contains(pRule.RuleId)) continue;
-            if (!PolicyRuleSchedule.IsActiveAt(pRule, effectiveNow)) continue;
-            if (pRule.Direction == TrafficDirection.Inbound) continue;
-            if (pRule.ScopeKind == RuleScopeKind.Group) continue;
-            if (isDisabled && PolicyRuleClassifier.IsFirewallScopedRule(pRule)) continue;
-            // Only skip ProxyControl/core essential rules (already scoped to tun-in self-bypass) so ProxyControl->mixed-in forwarding doesn't short-circuit
-            if (IsCoreOrProxyControlEssentialRule(pRule)) continue;
-            if (isBlockAll && pRule.Decision.Action is RouteAction.Direct or RouteAction.Proxy) continue;
-
-            string outboundTag = ResolveOutboundTag(pRule.Decision, policy, profileTagMap, "block");
-            int actionTie = pRule.Decision.Action == RouteAction.Block ? 0 : 1;
-
-            // FireWall Block rules (fw-*, monitor-* Block) are absolute and precede all Proxy domain rules.
-            if (!isDisabled && PolicyRuleClassifier.IsFirewallBlockRule(pRule))
+            foreach (BlockOverlayEntry overlay in normalized.BlockOverlays)
             {
-                if (pRule.ScopeKind == RuleScopeKind.App && string.IsNullOrWhiteSpace(pRule.ScopeId)) continue;
+                if (overlay.ExpiresAtUtc.HasValue && effectiveNow >= overlay.ExpiresAtUtc.Value) continue;
+                if (overlay.Direction == TrafficDirection.Inbound || PolicyRuleClassifier.IsProxyOverlay(overlay)) continue;
+                if (overlay.MatchKind != DestinationMatchKind.Any) continue;
+                if (overlay.ScopeKind == RuleScopeKind.Global)
+                {
+                    hasGlobalWildcardFirewallBlock = true;
+                }
+                else if (overlay.ScopeKind == RuleScopeKind.App && !string.IsNullOrWhiteSpace(overlay.ScopeId))
+                {
+                    kpp1WildcardBlockApps.Add(NormalizeAppKey(overlay.ScopeId!));
+                }
+            }
+
+            foreach (PolicyRule fwRule in firewallRules)
+            {
+                if (fwLoserIds.Contains(fwRule.RuleId) || fwUnresolvedIds.Contains(fwRule.RuleId)) continue;
+                if (!PolicyRuleSchedule.IsActiveAt(fwRule, effectiveNow)) continue;
+                if (fwRule.Direction == TrafficDirection.Inbound) continue;
+                if (fwRule.ScopeKind == RuleScopeKind.Group) continue;
+                if (IsCoreOrProxyControlEssentialRule(fwRule)) continue;
+
+                if (fwRule.Decision.Action == RouteAction.Block)
+                {
+                    if (fwRule.ScopeKind == RuleScopeKind.App && string.IsNullOrWhiteSpace(fwRule.ScopeId)) continue;
+                    if (fwRule.MatchKind == DestinationMatchKind.Any)
+                    {
+                        if (fwRule.ScopeKind == RuleScopeKind.Global) hasGlobalWildcardFirewallBlock = true;
+                        else if (fwRule.ScopeKind == RuleScopeKind.App) kpp1WildcardBlockApps.Add(NormalizeAppKey(fwRule.ScopeId!));
+                    }
+
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: ComputeKpp1Rank(fwRule.ScopeKind, fwRule.MatchKind, isLanOnly: false),
+                        ScopeKind: fwRule.ScopeKind,
+                        AppTargets: fwRule.ScopeKind == RuleScopeKind.App ? new[] { fwRule.ScopeId! } : Array.Empty<string>(),
+                        MatchKind: fwRule.MatchKind,
+                        DestinationPattern: fwRule.DestinationPattern,
+                        OutboundTag: "block",
+                        LanOnly: false,
+                        IsGlobalPostAuth: false));
+                    continue;
+                }
+
+                if (fwRule.Decision.LanOnly)
+                {
+                    if (fwRule.ScopeKind == RuleScopeKind.App && string.IsNullOrWhiteSpace(fwRule.ScopeId)) continue;
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: ComputeKpp1Rank(fwRule.ScopeKind, fwRule.MatchKind, isLanOnly: true),
+                        ScopeKind: fwRule.ScopeKind,
+                        AppTargets: fwRule.ScopeKind == RuleScopeKind.App ? new[] { fwRule.ScopeId! } : Array.Empty<string>(),
+                        MatchKind: fwRule.MatchKind,
+                        DestinationPattern: fwRule.DestinationPattern,
+                        OutboundTag: "direct",
+                        LanOnly: true,
+                        IsGlobalPostAuth: false));
+                    continue;
+                }
+
+                if (fwRule.ScopeKind == RuleScopeKind.App && IsProxyControlOrCoreTarget(fwRule.ScopeId)) continue;
+                activeNonEssentialKpp1Allows.Add(fwRule);
+            }
+
+            if (!hasGlobalWildcardFirewallBlock)
+            {
+                hasGlobalWildcardFirewallAllow = activeNonEssentialKpp1Allows.Any(r =>
+                    r.ScopeKind == RuleScopeKind.Global && r.MatchKind == DestinationMatchKind.Any);
+            }
+        }
+
+        // In Disabled, AllowOutgoing, or Normal with explicit Global Firewall Allow *, Stage 2 runs unrestricted
+        // (aside from any explicit Stage 1 Block / LanOnly rules already emitted above).
+        bool stage2RunsUnrestricted = !isNormal || hasGlobalWildcardFirewallAllow;
+
+        if (stage2RunsUnrestricted)
+        {
+            CompileUnrestrictedStage2(normalized, proxyRules, proxyLoserIds, proxyUnresolvedIds, profileTagMap, effectiveNow, preAuth, postAuth);
+            return (
+                preAuth.OrderBy(r => r.Rank).ToList(),
+                postAuth.OrderBy(r => r.Rank).ToList());
+        }
+
+        // Normal mode without Global Firewall Allow *:
+        // Stage 2 (KPP 2) executes ONLY for KPP 1-admitted traffic; all other traffic reaches final = "block".
+        var kpp1WildcardApps = new List<string>();
+        var kpp1WildcardAppKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var kpp1ScopedAppAllows = new List<PolicyRule>();
+        var kpp1GlobalScopedAllows = new List<PolicyRule>();
+
+        foreach (PolicyRule fwAllow in activeNonEssentialKpp1Allows)
+        {
+            if (fwAllow.ScopeKind == RuleScopeKind.App)
+            {
+                if (string.IsNullOrWhiteSpace(fwAllow.ScopeId)) continue;
+                string key = NormalizeAppKey(fwAllow.ScopeId!);
+                if (fwAllow.MatchKind == DestinationMatchKind.Any)
+                {
+                    if (!kpp1WildcardBlockApps.Contains(key) && kpp1WildcardAppKeys.Add(key))
+                    {
+                        kpp1WildcardApps.Add(fwAllow.ScopeId!.Trim());
+                    }
+                }
+                else
+                {
+                    kpp1ScopedAppAllows.Add(fwAllow);
+                }
+            }
+            else if (fwAllow.ScopeKind == RuleScopeKind.Global && fwAllow.MatchKind != DestinationMatchKind.Any)
+            {
+                kpp1GlobalScopedAllows.Add(fwAllow);
+            }
+        }
+
+        CompileNormalKpp1AdmittedStage2(
+            normalized,
+            proxyRules,
+            firewallRules,
+            proxyLoserIds,
+            proxyUnresolvedIds,
+            kpp1WildcardApps,
+            kpp1WildcardAppKeys,
+            kpp1ScopedAppAllows,
+            kpp1GlobalScopedAllows,
+            profileTagMap,
+            effectiveNow,
+            preAuth,
+            postAuth);
+
+        return (
+            preAuth.OrderBy(r => r.Rank).ToList(),
+            postAuth.OrderBy(r => r.Rank).ToList());
+    }
+
+    private static void CollectStageConflicts(
+        IReadOnlyList<PolicyConflict> conflicts,
+        IReadOnlyList<PolicyRule> stageRules,
+        HashSet<string> loserRuleIds,
+        HashSet<string> unresolvedConflictRuleIds,
+        List<CompiledCoreRuleSpec> preAuth,
+        bool isFirewallStage)
+    {
+        foreach (PolicyConflict conflict in conflicts)
+        {
+            if (!string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(conflict.ManualWinnerRuleId))
+            {
+                foreach (string id in conflict.ConflictingRuleIds)
+                {
+                    if (!string.Equals(id, conflict.ManualWinnerRuleId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        loserRuleIds.Add(id);
+                    }
+                }
+                continue;
+            }
+
+            PolicyRule? sample = null;
+            foreach (string id in conflict.ConflictingRuleIds)
+            {
+                unresolvedConflictRuleIds.Add(id);
+                sample ??= stageRules.FirstOrDefault(r =>
+                    string.Equals(r.RuleId, id, StringComparison.OrdinalIgnoreCase)
+                    && r.Direction != TrafficDirection.Inbound
+                    && !IsCoreOrProxyControlEssentialRule(r));
+            }
+
+            if (sample == null) continue;
+
+            if (loserRuleIds.Contains(sample.RuleId)) continue;
+
+            if (sample.ScopeKind == RuleScopeKind.App && !string.IsNullOrWhiteSpace(sample.ScopeId))
+            {
+                int rank = isFirewallStage
+                    ? ComputeKpp1Rank(RuleScopeKind.App, sample.MatchKind, isLanOnly: false)
+                    : GetAppRuleBaseRank(sample.MatchKind);
                 preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: RankFirewallBlock,
-                    ScopeKind: pRule.ScopeKind,
-                    AppTargets: pRule.ScopeKind == RuleScopeKind.App ? new[] { pRule.ScopeId! } : Array.Empty<string>(),
-                    MatchKind: pRule.MatchKind,
-                    DestinationPattern: pRule.DestinationPattern,
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: new[] { sample.ScopeId! },
+                    MatchKind: sample.MatchKind,
+                    DestinationPattern: sample.DestinationPattern,
                     OutboundTag: "block",
                     LanOnly: false,
                     IsGlobalPostAuth: false));
-                continue;
             }
+            else if (sample.ScopeKind == RuleScopeKind.Global)
+            {
+                int rank = isFirewallStage
+                    ? ComputeKpp1Rank(RuleScopeKind.Global, sample.MatchKind, isLanOnly: false)
+                    : RankGlobalBlockBase + GetDestinationSpecificityOffset(sample.MatchKind);
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.Global,
+                    AppTargets: Array.Empty<string>(),
+                    MatchKind: sample.MatchKind,
+                    DestinationPattern: sample.DestinationPattern,
+                    OutboundTag: "block",
+                    LanOnly: false,
+                    IsGlobalPostAuth: false));
+            }
+        }
+    }
+
+    private static void CompileUnrestrictedStage2(
+        PolicyDocument normalized,
+        IReadOnlyList<PolicyRule> proxyRules,
+        HashSet<string> proxyLoserIds,
+        HashSet<string> proxyUnresolvedIds,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        DateTimeOffset effectiveNow,
+        List<CompiledCoreRuleSpec> preAuth,
+        List<CompiledCoreRuleSpec> postAuth)
+    {
+        foreach (PolicyRule pRule in proxyRules)
+        {
+            if (proxyLoserIds.Contains(pRule.RuleId) || proxyUnresolvedIds.Contains(pRule.RuleId)) continue;
+            if (!PolicyRuleSchedule.IsActiveAt(pRule, effectiveNow)) continue;
+            if (pRule.Direction == TrafficDirection.Inbound || pRule.ScopeKind == RuleScopeKind.Group) continue;
+            if (IsCoreOrProxyControlEssentialRule(pRule)) continue;
+
+            string outboundTag = ResolveOutboundTag(pRule.Decision, normalized, profileTagMap, "block");
+            int actionTie = pRule.Decision.Action == RouteAction.Block ? 0 : 1;
 
             if (pRule.ScopeKind == RuleScopeKind.App)
             {
                 if (string.IsNullOrWhiteSpace(pRule.ScopeId)) continue;
-                int fwAllowOffset = PolicyRuleClassifier.IsFirewallScopedRule(pRule) ? 4 : 0;
-                int rank = pRule.MatchKind switch
+                if (pRule.Decision.Action != RouteAction.Block
+                    && pRule.MatchKind == DestinationMatchKind.Any
+                    && IsProxyControlOrCoreTarget(pRule.ScopeId))
                 {
-                    DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => RankAppExactBase + actionTie + fwAllowOffset,
-                    DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => RankAppWildcardBase + actionTie + fwAllowOffset,
-                    _ => RankAppAnyBase + actionTie + fwAllowOffset
-                };
+                    continue;
+                }
+
                 preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: rank,
+                    Rank: GetAppRuleBaseRank(pRule.MatchKind) + actionTie,
                     ScopeKind: RuleScopeKind.App,
                     AppTargets: new[] { pRule.ScopeId! },
                     MatchKind: pRule.MatchKind,
@@ -348,12 +529,10 @@ internal static class CorePolicyCompilationHelper
                 continue;
             }
 
-            // Global rules
             if (pRule.Decision.Action == RouteAction.Block)
             {
-                int rank = RankGlobalBlockBase + GetDestinationSpecificityOffset(pRule.MatchKind);
                 preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: rank,
+                    Rank: RankGlobalBlockBase + GetDestinationSpecificityOffset(pRule.MatchKind),
                     ScopeKind: RuleScopeKind.Global,
                     AppTargets: Array.Empty<string>(),
                     MatchKind: pRule.MatchKind,
@@ -364,10 +543,8 @@ internal static class CorePolicyCompilationHelper
             }
             else if (pRule.Decision.LanOnly)
             {
-                // Global LanOnly non-Block rules precede auth_user/user forwarding so LAN domains aren't sent to proxy
-                int rank = RankGlobalLanOnlyBase + GetDestinationSpecificityOffset(pRule.MatchKind);
                 preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: rank,
+                    Rank: RankGlobalLanOnlyBase + GetDestinationSpecificityOffset(pRule.MatchKind),
                     ScopeKind: RuleScopeKind.Global,
                     AppTargets: Array.Empty<string>(),
                     MatchKind: pRule.MatchKind,
@@ -378,9 +555,8 @@ internal static class CorePolicyCompilationHelper
             }
             else
             {
-                int rank = RankGlobalAllowBase + GetDestinationSpecificityOffset(pRule.MatchKind) + actionTie;
                 postAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: rank,
+                    Rank: RankGlobalAllowBase + GetDestinationSpecificityOffset(pRule.MatchKind) + actionTie,
                     ScopeKind: RuleScopeKind.Global,
                     AppTargets: Array.Empty<string>(),
                     MatchKind: pRule.MatchKind,
@@ -391,50 +567,407 @@ internal static class CorePolicyCompilationHelper
             }
         }
 
-        // AppPolicyEntry.DefaultRoute (Level 5b) and BlackList/WhiteList mode defaults (Rank 850)
-        if (!isBlockAll)
+        foreach (AppPolicyEntry app in normalized.Apps)
         {
-            foreach (AppPolicyEntry app in policy.Apps)
+            if (IsProxyControlOrCoreTarget(app.AppId)) continue;
+            EmitAppEntryStage2Rule(normalized, app, profileTagMap, preAuth);
+        }
+    }
+
+    private static void CompileNormalKpp1AdmittedStage2(
+        PolicyDocument normalized,
+        IReadOnlyList<PolicyRule> proxyRules,
+        IReadOnlyList<PolicyRule> firewallRules,
+        HashSet<string> proxyLoserIds,
+        HashSet<string> proxyUnresolvedIds,
+        List<string> kpp1WildcardApps,
+        HashSet<string> kpp1WildcardAppKeys,
+        List<PolicyRule> kpp1ScopedAppAllows,
+        List<PolicyRule> kpp1GlobalScopedAllows,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        DateTimeOffset effectiveNow,
+        List<CompiledCoreRuleSpec> preAuth,
+        List<CompiledCoreRuleSpec> postAuth)
+    {
+        var activeProxyRules = proxyRules
+            .Where(p => !proxyLoserIds.Contains(p.RuleId)
+                && !proxyUnresolvedIds.Contains(p.RuleId)
+                && PolicyRuleSchedule.IsActiveAt(p, effectiveNow)
+                && p.Direction != TrafficDirection.Inbound
+                && p.ScopeKind != RuleScopeKind.Group
+                && !IsCoreOrProxyControlEssentialRule(p))
+            .ToList();
+
+        // Always emit KPP 2 Block rules (never widen access) + collect KPP 2 Allow/Proxy rules.
+        var globalProxyAllows = new List<PolicyRule>();
+        var appProxyAllows = new List<PolicyRule>();
+        foreach (PolicyRule pRule in activeProxyRules)
+        {
+            if (pRule.Decision.Action == RouteAction.Block)
             {
-                if (app.DefaultRoute != null)
+                if (pRule.ScopeKind == RuleScopeKind.App)
                 {
-                    if (app.DefaultRouteDirection != TrafficDirection.Inbound)
-                    {
-                        string outboundTag = ResolveOutboundTag(app.DefaultRoute, policy, profileTagMap, "block");
-                        preAuth.Add(new CompiledCoreRuleSpec(
-                            Rank: RankAppDefault,
-                            ScopeKind: RuleScopeKind.App,
-                            AppTargets: new[] { app.AppId },
-                            MatchKind: DestinationMatchKind.Any,
-                            DestinationPattern: "*",
-                            OutboundTag: outboundTag,
-                            LanOnly: app.DefaultRoute.LanOnly,
-                            IsGlobalPostAuth: false));
-                    }
-                    continue;
+                    if (string.IsNullOrWhiteSpace(pRule.ScopeId)) continue;
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: GetAppRuleBaseRank(pRule.MatchKind),
+                        ScopeKind: RuleScopeKind.App,
+                        AppTargets: new[] { pRule.ScopeId! },
+                        MatchKind: pRule.MatchKind,
+                        DestinationPattern: pRule.DestinationPattern,
+                        OutboundTag: "block",
+                        LanOnly: false,
+                        IsGlobalPostAuth: false));
+                }
+                else
+                {
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: RankGlobalBlockBase + GetDestinationSpecificityOffset(pRule.MatchKind),
+                        ScopeKind: RuleScopeKind.Global,
+                        AppTargets: Array.Empty<string>(),
+                        MatchKind: pRule.MatchKind,
+                        DestinationPattern: pRule.DestinationPattern,
+                        OutboundTag: "block",
+                        LanOnly: pRule.Decision.LanOnly,
+                        IsGlobalPostAuth: false));
+                }
+                continue;
+            }
+
+            if (pRule.ScopeKind == RuleScopeKind.App)
+            {
+                appProxyAllows.Add(pRule);
+            }
+            else
+            {
+                globalProxyAllows.Add(pRule);
+            }
+        }
+
+        // Apps explicitly permitted at KPP 1 with wildcard (*): full KPP 2 applies to those apps.
+        var wildcardAppsCoveredByAppEntriesOrAnyRules = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (kpp1WildcardApps.Count > 0)
+        {
+            foreach (PolicyRule pRule in appProxyAllows)
+            {
+                if (string.IsNullOrWhiteSpace(pRule.ScopeId)) continue;
+                string key = NormalizeAppKey(pRule.ScopeId!);
+                if (!kpp1WildcardAppKeys.Contains(key)) continue;
+
+                if (pRule.MatchKind == DestinationMatchKind.Any && !pRule.Decision.LanOnly)
+                {
+                    wildcardAppsCoveredByAppEntriesOrAnyRules.Add(key);
                 }
 
-                // Mode-derived default for explicitly listed apps without an explicit DefaultRoute (BlackList -> Proxy, WhiteList -> Direct)
-                RouteDecision modeDecision = policy.ListMode == PolicyListMode.BlackList
-                    ? new RouteDecision(RouteAction.Proxy, policy.DefaultProxyProfileId ?? policy.GlobalDefaultRoute?.ProfileId)
-                    : new RouteDecision(RouteAction.Direct);
-                string modeOutbound = ResolveOutboundTag(modeDecision, policy, profileTagMap, "block");
-
+                string outboundTag = ResolveOutboundTag(pRule.Decision, normalized, profileTagMap, "block");
                 preAuth.Add(new CompiledCoreRuleSpec(
-                    Rank: RankModeDefault,
+                    Rank: GetAppRuleBaseRank(pRule.MatchKind) + 1,
                     ScopeKind: RuleScopeKind.App,
-                    AppTargets: new[] { app.AppId },
+                    AppTargets: new[] { pRule.ScopeId! },
+                    MatchKind: pRule.MatchKind,
+                    DestinationPattern: pRule.DestinationPattern,
+                    OutboundTag: outboundTag,
+                    LanOnly: pRule.Decision.LanOnly,
+                    IsGlobalPostAuth: false));
+            }
+
+            foreach (AppPolicyEntry app in normalized.Apps)
+            {
+                if (IsProxyControlOrCoreTarget(app.AppId)) continue;
+                string key = NormalizeAppKey(app.AppId);
+                if (!kpp1WildcardAppKeys.Contains(key)) continue;
+
+                wildcardAppsCoveredByAppEntriesOrAnyRules.Add(key);
+                EmitAppEntryStage2Rule(normalized, app, profileTagMap, preAuth);
+            }
+
+            // Level 8 (Global Direct/Proxy/LanOnly ProxyRules) scoped strictly to KPP 1 wildcard-allowed apps
+            // so apps without KPP 1 permission never match them and still fall through to final = "block".
+            foreach (PolicyRule gRule in globalProxyAllows)
+            {
+                string outboundTag = ResolveOutboundTag(gRule.Decision, normalized, profileTagMap, "block");
+                int rank = (gRule.Decision.LanOnly ? RankGlobalLanOnlyBase : RankGlobalAllowBase)
+                    + GetDestinationSpecificityOffset(gRule.MatchKind) + 1;
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: rank,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: kpp1WildcardApps,
+                    MatchKind: gRule.MatchKind,
+                    DestinationPattern: gRule.DestinationPattern,
+                    OutboundTag: outboundTag,
+                    LanOnly: gRule.Decision.LanOnly,
+                    IsGlobalPostAuth: false));
+            }
+
+            // Level 9 fallback for KPP 1 wildcard-allowed apps without an AppPolicyEntry or unconditional App+* ProxyRule
+            List<string> unconfiguredWildcardApps = kpp1WildcardApps
+                .Where(a => !wildcardAppsCoveredByAppEntriesOrAnyRules.Contains(NormalizeAppKey(a)))
+                .ToList();
+            if (unconfiguredWildcardApps.Count > 0)
+            {
+                string level9Outbound = ResolveStage2Level9OutboundTag(normalized, profileTagMap, disabledMode: false);
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: RankKpp1AdmittedFallback,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: unconfiguredWildcardApps,
                     MatchKind: DestinationMatchKind.Any,
                     DestinationPattern: "*",
-                    OutboundTag: modeOutbound,
+                    OutboundTag: level9Outbound,
                     LanOnly: false,
                     IsGlobalPostAuth: false));
             }
         }
 
-        return (
-            preAuth.OrderBy(r => r.Rank).ToList(),
-            postAuth.OrderBy(r => r.Rank).ToList());
+        // Emit explicit AppPolicyEntry Block defaults even if the app lacked KPP 1 wildcard allow (harmless fail-closed).
+        foreach (AppPolicyEntry app in normalized.Apps)
+        {
+            if (app.DefaultRoute?.Action == RouteAction.Block
+                && app.DefaultRouteDirection != TrafficDirection.Inbound
+                && !IsProxyControlOrCoreTarget(app.AppId)
+                && !kpp1WildcardAppKeys.Contains(NormalizeAppKey(app.AppId)))
+            {
+                EmitAppEntryStage2Rule(normalized, app, profileTagMap, preAuth);
+            }
+        }
+
+        // Destination-scoped KPP 1 Allow rules (e.g. chrome.exe Allow google.com, without Allow *)
+        if (kpp1ScopedAppAllows.Count > 0 || kpp1GlobalScopedAllows.Count > 0)
+        {
+            var proxyEvaluator = new ProxyEvaluator(normalized, new FixedClockTimeProvider(effectiveNow));
+
+            foreach (PolicyRule fwAllow in kpp1ScopedAppAllows)
+            {
+                string appKey = NormalizeAppKey(fwAllow.ScopeId!);
+                string appTarget = fwAllow.ScopeId!.Trim();
+                int ceilingRank = FindMinWeakerKpp1BlockRank(fwAllow, firewallRules, effectiveNow);
+                int fwSpecificRank = Math.Min(RankAppExactBase + GetDestinationSpecificityOffset(fwAllow.MatchKind) + 2, ceilingRank);
+
+                // If fwAllow is WildcardDomain or Cidr, preserve any narrower matching KPP 2 rules inside fwAllow's scope first.
+                foreach (PolicyRule pRule in appProxyAllows.Concat(globalProxyAllows))
+                {
+                    if (pRule.ScopeKind == RuleScopeKind.App
+                        && (string.IsNullOrWhiteSpace(pRule.ScopeId) || !string.Equals(NormalizeAppKey(pRule.ScopeId!), appKey, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+
+                    if (!IsStrictlyNarrowerWithinFirewallScope(pRule, fwAllow)) continue;
+                    int innerRank = Math.Min(GetAppRuleBaseRank(pRule.MatchKind) + 1, Math.Max(RankFirewallBlockOverlay, fwSpecificRank - 1));
+                    string innerOutbound = ResolveOutboundTag(pRule.Decision, normalized, profileTagMap, "block");
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: innerRank,
+                        ScopeKind: RuleScopeKind.App,
+                        AppTargets: new[] { appTarget },
+                        MatchKind: pRule.MatchKind,
+                        DestinationPattern: pRule.DestinationPattern,
+                        OutboundTag: innerOutbound,
+                        LanOnly: pRule.Decision.LanOnly,
+                        IsGlobalPostAuth: false));
+                }
+
+                string evaluatedOutbound = EvaluateKpp2OutboundForScopedRule(normalized, proxyEvaluator, appTarget, fwAllow, profileTagMap, effectiveNow);
+                preAuth.Add(new CompiledCoreRuleSpec(
+                    Rank: fwSpecificRank,
+                    ScopeKind: RuleScopeKind.App,
+                    AppTargets: new[] { appTarget },
+                    MatchKind: fwAllow.MatchKind,
+                    DestinationPattern: fwAllow.DestinationPattern,
+                    OutboundTag: evaluatedOutbound,
+                    LanOnly: false,
+                    IsGlobalPostAuth: false));
+            }
+
+            foreach (PolicyRule fwGlobalAllow in kpp1GlobalScopedAllows)
+            {
+                string evaluatedOutbound = EvaluateKpp2OutboundForScopedRule(normalized, proxyEvaluator, "__global-kpp1__.exe", fwGlobalAllow, profileTagMap, effectiveNow);
+                int globalRank = RankGlobalAllowBase + GetDestinationSpecificityOffset(fwGlobalAllow.MatchKind) + 1;
+                if (fwGlobalAllow.Decision.LanOnly)
+                {
+                    preAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: RankGlobalLanOnlyBase + GetDestinationSpecificityOffset(fwGlobalAllow.MatchKind),
+                        ScopeKind: RuleScopeKind.Global,
+                        AppTargets: Array.Empty<string>(),
+                        MatchKind: fwGlobalAllow.MatchKind,
+                        DestinationPattern: fwGlobalAllow.DestinationPattern,
+                        OutboundTag: "direct",
+                        LanOnly: true,
+                        IsGlobalPostAuth: false));
+                }
+                else
+                {
+                    postAuth.Add(new CompiledCoreRuleSpec(
+                        Rank: globalRank,
+                        ScopeKind: RuleScopeKind.Global,
+                        AppTargets: Array.Empty<string>(),
+                        MatchKind: fwGlobalAllow.MatchKind,
+                        DestinationPattern: fwGlobalAllow.DestinationPattern,
+                        OutboundTag: evaluatedOutbound,
+                        LanOnly: false,
+                        IsGlobalPostAuth: true));
+                }
+            }
+        }
+    }
+
+    private static void EmitAppEntryStage2Rule(
+        PolicyDocument normalized,
+        AppPolicyEntry app,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        List<CompiledCoreRuleSpec> preAuth)
+    {
+        if (app.DefaultRoute != null)
+        {
+            if (app.DefaultRouteDirection == TrafficDirection.Inbound) return;
+            string outboundTag = ResolveOutboundTag(app.DefaultRoute, normalized, profileTagMap, "block");
+            preAuth.Add(new CompiledCoreRuleSpec(
+                Rank: RankAppDefault,
+                ScopeKind: RuleScopeKind.App,
+                AppTargets: new[] { app.AppId },
+                MatchKind: DestinationMatchKind.Any,
+                DestinationPattern: "*",
+                OutboundTag: outboundTag,
+                LanOnly: app.DefaultRoute.LanOnly,
+                IsGlobalPostAuth: false));
+            return;
+        }
+
+        RouteDecision modeDecision = normalized.ListMode == PolicyListMode.BlackList
+            ? new RouteDecision(RouteAction.Proxy, normalized.DefaultProxyProfileId ?? normalized.GlobalDefaultRoute?.ProfileId)
+            : new RouteDecision(RouteAction.Direct);
+        string modeOutbound = ResolveOutboundTag(modeDecision, normalized, profileTagMap, "block");
+
+        preAuth.Add(new CompiledCoreRuleSpec(
+            Rank: RankModeDefault,
+            ScopeKind: RuleScopeKind.App,
+            AppTargets: new[] { app.AppId },
+            MatchKind: DestinationMatchKind.Any,
+            DestinationPattern: "*",
+            OutboundTag: modeOutbound,
+            LanOnly: false,
+            IsGlobalPostAuth: false));
+    }
+
+    private static string EvaluateKpp2OutboundForScopedRule(
+        PolicyDocument normalized,
+        ProxyEvaluator proxyEvaluator,
+        string appTarget,
+        PolicyRule fwRule,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        DateTimeOffset effectiveNow)
+    {
+        string sampleDest = BuildSampleDestination(fwRule);
+        NetworkZone zone = fwRule.MatchKind is DestinationMatchKind.ExactIp or DestinationMatchKind.Cidr
+            && IsLanOrMulticastPattern(fwRule.DestinationPattern)
+            ? NetworkZone.Lan
+            : NetworkZone.Internet;
+        ProxyEvaluationResult result = proxyEvaluator.Evaluate(
+            new ConnectionQuery(appTarget, sampleDest, zone),
+            forceLanOnly: false,
+            effectiveNow);
+
+        return result.Action switch
+        {
+            RouteAction.Block => "block",
+            RouteAction.Direct => "direct",
+            RouteAction.Proxy => ResolveOutboundTag(new RouteDecision(RouteAction.Proxy, result.ProfileId), normalized, profileTagMap, "block"),
+            _ => "block"
+        };
+    }
+
+    private sealed class FixedClockTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now.ToUniversalTime();
+    }
+
+    private static string BuildSampleDestination(PolicyRule rule)
+    {
+        string pattern = (rule.DestinationPattern ?? string.Empty).Trim();
+        return rule.MatchKind switch
+        {
+            DestinationMatchKind.WildcardDomain => "_kpp2probe." + pattern.TrimStart('*').TrimStart('.'),
+            DestinationMatchKind.Cidr => pattern.Split('/')[0],
+            _ => pattern
+        };
+    }
+
+    private static bool IsStrictlyNarrowerWithinFirewallScope(PolicyRule candidateProxyRule, PolicyRule outerFirewallRule)
+    {
+        int outerSpecificity = GetDestinationSpecificityOffset(outerFirewallRule.MatchKind);
+        int innerSpecificity = GetDestinationSpecificityOffset(candidateProxyRule.MatchKind);
+        if (innerSpecificity >= outerSpecificity) return false;
+        if (candidateProxyRule.MatchKind is not (DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain or DestinationMatchKind.ExactIp or DestinationMatchKind.Cidr))
+        {
+            return false;
+        }
+
+        string sample = BuildSampleDestination(candidateProxyRule);
+        return !string.IsNullOrWhiteSpace(sample)
+            && DestinationMatcher.Matches(outerFirewallRule.MatchKind, outerFirewallRule.DestinationPattern, sample);
+    }
+
+    private static int FindMinWeakerKpp1BlockRank(
+        PolicyRule fwAllow,
+        IReadOnlyList<PolicyRule> firewallRules,
+        DateTimeOffset effectiveNow)
+    {
+        int allowRank = ComputeKpp1Rank(fwAllow.ScopeKind, fwAllow.MatchKind, isLanOnly: false);
+        int minBlockRank = int.MaxValue;
+
+        foreach (PolicyRule r in firewallRules)
+        {
+            if (r.Decision.Action != RouteAction.Block || r.Direction == TrafficDirection.Inbound) continue;
+            if (!PolicyRuleSchedule.IsActiveAt(r, effectiveNow)) continue;
+            if (r.ScopeKind == RuleScopeKind.App && fwAllow.ScopeKind == RuleScopeKind.App
+                && !string.Equals(NormalizeAppKey(r.ScopeId ?? string.Empty), NormalizeAppKey(fwAllow.ScopeId ?? string.Empty), StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            int blockRank = ComputeKpp1Rank(r.ScopeKind, r.MatchKind, isLanOnly: false);
+            if (blockRank > allowRank && blockRank < minBlockRank)
+            {
+                minBlockRank = blockRank;
+            }
+        }
+
+        return minBlockRank == int.MaxValue ? 950 : Math.Max(RankFirewallBlockOverlay + 1, minBlockRank - 1);
+    }
+
+    private static int GetAppRuleBaseRank(DestinationMatchKind matchKind) => matchKind switch
+    {
+        DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => RankAppExactBase,
+        DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => RankAppWildcardBase,
+        _ => RankAppAnyBase
+    };
+
+    private static int ComputeKpp1Rank(RuleScopeKind scopeKind, DestinationMatchKind matchKind, bool isLanOnly)
+    {
+        int lanOffset = isLanOnly ? 1 : 0;
+        if (scopeKind == RuleScopeKind.App)
+        {
+            return matchKind switch
+            {
+                DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => 104 + lanOffset,
+                DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => 108 + lanOffset,
+                _ => 128 + lanOffset
+            };
+        }
+
+        return matchKind switch
+        {
+            DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp => 116 + lanOffset,
+            DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr => 122 + lanOffset,
+            _ => 134 + lanOffset
+        };
+    }
+
+    private static string NormalizeAppKey(string appIdOrPath) =>
+        EnsureExeSuffix(Path.GetFileName(appIdOrPath.Trim())).ToLowerInvariant();
+
+    private static bool IsProxyControlOrCoreTarget(string? appIdOrPath)
+    {
+        if (string.IsNullOrWhiteSpace(appIdOrPath)) return false;
+        string normalized = NormalizeAppKey(appIdOrPath);
+        return normalized is "proxycontrol.exe" or "sing-box.exe" or "xray.exe" or "proxycontrol.network.service.exe";
     }
 
     private static bool IsCoreOrProxyControlEssentialRule(PolicyRule rule) =>
@@ -457,25 +990,73 @@ internal static class CorePolicyCompilationHelper
             return "proxy";
         }
 
-        if (policy.ProtectionMode is FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll)
+        if (policy.ProtectionMode == FirewallProtectionMode.BlockAll)
         {
             return "block";
         }
 
-        if (policy.ProtectionMode == FirewallProtectionMode.Disabled)
+        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(policy);
+        if (normalized.ProtectionMode == FirewallProtectionMode.Normal)
         {
-            if (policy.GlobalDefaultRoute == null || policy.GlobalDefaultRoute.Action == RouteAction.Block)
+            return HasActiveGlobalWildcardFirewallAllow(normalized)
+                ? ResolveStage2Level9OutboundTag(normalized, profileTagMap, disabledMode: false)
+                : "block";
+        }
+
+        return ResolveStage2Level9OutboundTag(
+            normalized,
+            profileTagMap,
+            disabledMode: normalized.ProtectionMode == FirewallProtectionMode.Disabled);
+    }
+
+    private static string ResolveStage2Level9OutboundTag(
+        PolicyDocument normalized,
+        IReadOnlyDictionary<string, string> profileTagMap,
+        bool disabledMode)
+    {
+        if (normalized.GlobalDefaultRoute != null)
+        {
+            if (disabledMode && normalized.GlobalDefaultRoute.Action == RouteAction.Block)
             {
                 return "direct";
             }
 
-            string resolved = ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "direct");
-            return string.Equals(resolved, "block", StringComparison.Ordinal) ? "direct" : resolved;
+            string resolved = ResolveOutboundTag(normalized.GlobalDefaultRoute, normalized, profileTagMap, disabledMode ? "direct" : "block");
+            return disabledMode && string.Equals(resolved, "block", StringComparison.Ordinal) ? "direct" : resolved;
         }
 
-        return policy.GlobalDefaultRoute != null
-            ? ResolveOutboundTag(policy.GlobalDefaultRoute, policy, profileTagMap, "block")
-            : "direct";
+        if (normalized.ListMode == PolicyListMode.BlackList)
+        {
+            string? defaultProxyId = normalized.DefaultProxyProfileId;
+            if (string.IsNullOrWhiteSpace(defaultProxyId))
+            {
+                return "block";
+            }
+
+            return ResolveOutboundTag(new RouteDecision(RouteAction.Proxy, defaultProxyId), normalized, profileTagMap, "block");
+        }
+
+        return "direct";
+    }
+
+    private static bool HasActiveGlobalWildcardFirewallAllow(PolicyDocument normalized)
+    {
+        List<PolicyRule> firewallRules = (normalized.FirewallRules ?? Array.Empty<PolicyRule>())
+            .Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule)
+            .ToList();
+        return firewallRules.Any(r =>
+            r.IsEnabled
+            && r.Direction != TrafficDirection.Inbound
+            && r.ScopeKind == RuleScopeKind.Global
+            && r.MatchKind == DestinationMatchKind.Any
+            && r.Decision.Action != RouteAction.Block
+            && !r.Decision.LanOnly)
+            && !firewallRules.Any(r =>
+                r.IsEnabled
+                && r.Direction != TrafficDirection.Inbound
+                && r.ScopeKind == RuleScopeKind.Global
+                && r.MatchKind == DestinationMatchKind.Any
+                && r.Decision.Action == RouteAction.Block);
     }
 
     public static ProxyProfile? ResolveDefaultProfile(

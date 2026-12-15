@@ -316,11 +316,15 @@ public sealed class UnifiedTrafficDirectionTests
             ProtectionMode = FirewallProtectionMode.Normal,
             GlobalTransportMode = TransportMode.Mixed,
             Profiles = new[] { profile },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-in", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "inbound-only.example", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Inbound),
-                new PolicyRule("r-out", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "outbound-only.example", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound),
-                new PolicyRule("r-both", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "both.example", new RouteDecision(RouteAction.Proxy, "p1"), Direction: TrafficDirection.Both)
+                new PolicyRule("fw-app", RuleScopeKind.App, "app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-in", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "inbound-only.example", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Inbound, Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-out", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "outbound-only.example", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound, Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-both", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "both.example", new RouteDecision(RouteAction.Proxy, "p1"), Direction: TrafficDirection.Both, Origin: PolicyRuleOrigin.Proxy)
             },
             BlockOverlays = new[]
             {

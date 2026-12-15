@@ -246,8 +246,17 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
         }
 
-        IReadOnlySet<string> loserRuleIds = PolicyEvaluator.GetManualConflictLoserRuleIds(_activePolicy, effectiveNow);
-        IReadOnlyList<PolicyConflict> conflicts = PolicyEvaluator.DetectConflicts(_activePolicy, effectiveNow);
+        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(_activePolicy);
+        IReadOnlySet<string> loserRuleIds = PolicyEvaluator.GetManualConflictLoserRuleIds(normalized, effectiveNow);
+        IReadOnlyList<PolicyConflict> conflicts = isDisabled
+            ? ProxyEvaluator.DetectConflicts(normalized, effectiveNow)
+            : PolicyEvaluator.DetectConflicts(normalized, effectiveNow);
+        List<PolicyRule> effectiveRules = (isDisabled
+                ? Enumerable.Empty<PolicyRule>()
+                : (normalized.FirewallRules ?? Array.Empty<PolicyRule>()).Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule))
+            .Concat(normalized.ProxyRules ?? Array.Empty<PolicyRule>())
+            .ToList();
+
         foreach (PolicyConflict conflict in conflicts)
         {
             if (string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)
@@ -255,7 +264,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 && conflict.ScopeKind == RuleScopeKind.Global
                 && conflict.ConflictingRuleIds.Any(id =>
                 {
-                    PolicyRule? rule = _activePolicy.Rules.FirstOrDefault(r => string.Equals(r.RuleId, id, StringComparison.OrdinalIgnoreCase));
+                    PolicyRule? rule = effectiveRules.FirstOrDefault(r => string.Equals(r.RuleId, id, StringComparison.OrdinalIgnoreCase));
                     return rule != null
                         && rule.Direction != TrafficDirection.Inbound
                         && (!isDisabled || !PolicyRuleClassifier.IsFirewallScopedRule(rule))
@@ -266,7 +275,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
         }
 
-        foreach (PolicyRule rule in _activePolicy.Rules)
+        foreach (PolicyRule rule in effectiveRules)
         {
             if (loserRuleIds.Contains(rule.RuleId)) continue;
             if (isDisabled && PolicyRuleClassifier.IsFirewallScopedRule(rule)) continue;
@@ -1223,7 +1232,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         string? proxyControlExe = FirewallPlanBuilder.IsProxyControlProcessExecutable(Environment.ProcessPath)
             ? Environment.ProcessPath
-            : doc.Rules.FirstOrDefault(r =>
+            : (doc.FirewallRules ?? doc.Rules).FirstOrDefault(r =>
                 r.IsEnabled
                 && r.ScopeKind == RuleScopeKind.App
                 && string.Equals(r.RuleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase))?.ScopeId;

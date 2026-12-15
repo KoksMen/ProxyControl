@@ -32,22 +32,26 @@ public static class FirewallPlanBuilder
     {
         ArgumentNullException.ThrowIfNull(policy);
         options ??= new FirewallPlanBuildOptions();
+        policy = PolicyDocumentSchemaMigrator.Normalize(policy);
 
         DateTimeOffset effectiveNow = options.Now ?? DateTimeOffset.Now;
+        var firewallRules = (policy.FirewallRules ?? Array.Empty<PolicyRule>())
+            .Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule)
+            .ToList();
         var rules = new List<FirewallRuleEntryDto>();
         string activeCoreExeName = policy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
         string coreAppPath = !string.IsNullOrWhiteSpace(options.ActiveCoreExePath)
             ? options.ActiveCoreExePath!
             : (EssentialRuleConventions.FindCoreExecutable(activeCoreExeName) ?? Path.Combine(AppContext.BaseDirectory, "cores", activeCoreExeName));
 
-        // 15c: Check ANY matching essential rule (even disabled/blocking) so manually disabled essentials are NEVER
-        // silently replaced by hidden auto-essential Allow * rules or hidden core-upstream/DNS rules.
-        bool hasExplicitProxyControlEssential = policy.Rules.Any(IsExplicitProxyControlEssentialRule);
-        bool hasExplicitActiveCoreEssential = policy.Rules.Any(r => IsExplicitCoreEssentialRule(r, policy.ActiveCore));
+        // 15c/16c: Check ANY matching essential rule in KPP 1 FirewallRules (even disabled/blocking) so manually
+        // disabled essentials are NEVER silently replaced by hidden auto-essential Allow * or core-upstream/DNS rules.
+        bool hasExplicitProxyControlEssential = firewallRules.Any(IsExplicitProxyControlEssentialRule);
+        bool hasExplicitActiveCoreEssential = firewallRules.Any(r => IsExplicitCoreEssentialRule(r, policy.ActiveCore));
         bool isProxyControlBlockedOrDisabled = hasExplicitProxyControlEssential
-            && !policy.Rules.Any(r => IsExplicitProxyControlEssentialRule(r) && r.IsEnabled && r.Decision.Action != RouteAction.Block);
+            && !firewallRules.Any(r => IsExplicitProxyControlEssentialRule(r) && r.IsEnabled && r.Decision.Action != RouteAction.Block);
         bool isActiveCoreBlockedOrDisabled = hasExplicitActiveCoreEssential
-            && !policy.Rules.Any(r => IsExplicitCoreEssentialRule(r, policy.ActiveCore) && r.IsEnabled && r.Decision.Action != RouteAction.Block);
+            && !firewallRules.Any(r => IsExplicitCoreEssentialRule(r, policy.ActiveCore) && r.IsEnabled && r.Decision.Action != RouteAction.Block);
 
         // Explicit narrow rules for the ACTIVE core to enabled proxy upstream endpoints ONLY (no hidden allow-all!)
         bool hasDomainUpstream = false;
@@ -107,12 +111,11 @@ public static class FirewallPlanBuilder
             : DefaultLocalProxyPort;
         int localDnsPort = NormalizePort(policy.LocalDnsPort, DefaultLocalDnsPort);
 
-        string? resolvedProxyControlExe = ResolveProxyControlExePath(policy, options.ProxyControlExePath);
+        string? resolvedProxyControlExe = ResolveProxyControlExePath(firewallRules, options.ProxyControlExePath);
         bool preferCurrentRuntimePaths = !string.IsNullOrWhiteSpace(options.ProxyControlExePath)
             || IsProxyControlProcessExecutable(Environment.ProcessPath);
 
-        bool needsTunDirectBypass = policy.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
-            || policy.Apps.Any(a => a.TransportOverride is TransportMode.TunOnly or TransportMode.Mixed);
+        bool needsTunDirectBypass = policy.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed;
 
         if (policy.ProtectionMode == FirewallProtectionMode.Normal)
         {
@@ -278,11 +281,9 @@ public static class FirewallPlanBuilder
             }
         }
 
-        var evaluator = new PolicyEvaluator(policy, new FixedTimeProvider(effectiveNow));
-        var actionContext = new FirewallActionContext(evaluator, policy.ProtectionMode);
         var loserRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unresolvedConflictRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        IReadOnlyList<PolicyConflict> conflicts = evaluator.Validate().Conflicts;
+        IReadOnlyList<PolicyConflict> conflicts = FirewallEvaluator.DetectConflicts(policy, effectiveNow);
         foreach (PolicyConflict conflict in conflicts)
         {
             if (!string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)) continue;
@@ -309,6 +310,7 @@ public static class FirewallPlanBuilder
         var loopbackAllowedAppSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var appsWithWildcardOutboundAllow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var firewallBlockedOutboundApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool hasGlobalProxyOnlyLoopbackAllow = false;
 
         List<FirewallRuleEntryDto> blockOverlayRules = CompileBlockOverlays(policy, effectiveNow);
         foreach (FirewallRuleEntryDto overlay in blockOverlayRules)
@@ -325,8 +327,6 @@ public static class FirewallPlanBuilder
         void ConsiderAppForLoopbackAccess(
             string? appPath,
             RouteDecision decision,
-            TransportMode effectiveTransport,
-            bool supportsProxy,
             bool isUnresolvedConflict,
             TrafficDirection direction)
         {
@@ -334,12 +334,6 @@ public static class FirewallPlanBuilder
             if (string.IsNullOrWhiteSpace(appPath) || !Path.IsPathRooted(appPath)) return;
             if (direction == TrafficDirection.Inbound) return;
             if (isUnresolvedConflict || decision.Action == RouteAction.Block || decision.LanOnly) return;
-
-            if (decision.Action == RouteAction.Proxy)
-            {
-                if (!evaluator.IsProxyDecisionValid(decision)) return;
-                if (effectiveTransport == TransportMode.ProxyOnly && !supportsProxy) return;
-            }
 
             string trimmed = appPath!.Trim();
             if (IsProxyControlProcessExecutable(trimmed) || IsManagedCoreExecutable(trimmed)) return;
@@ -349,23 +343,25 @@ public static class FirewallPlanBuilder
             }
         }
 
-        // User policy rules (15c: skip Group hierarchy and skip Proxy Block rules so Proxy Block stays inside Proxy only)
-        foreach (PolicyRule r in policy.Rules.Where(r => PolicyRuleSchedule.IsActiveAt(r, effectiveNow)))
+        // 16c: WFP (KPP 1) compiles ONLY FirewallRules (never ProxyRules, ListMode, or Apps).
+        foreach (PolicyRule r in firewallRules.Where(r => PolicyRuleSchedule.IsActiveAt(r, effectiveNow)))
         {
             if (loserRuleIds.Contains(r.RuleId)) continue;
             if (r.ScopeKind == RuleScopeKind.Group) continue;
             if (PolicyRuleClassifier.IsProxyBlockRule(r)) continue;
 
-            TransportMode effectiveTransport = r.ScopeKind == RuleScopeKind.App
-                ? evaluator.ResolveEffectiveTransport(r.ScopeId)
-                : policy.GlobalTransportMode;
-            bool supportsProxy = r.ScopeKind != RuleScopeKind.App || evaluator.AppSupportsProxyProtocol(r.ScopeId);
             bool isUnresolvedConflict = unresolvedConflictRuleIds.Contains(r.RuleId);
 
             string? scopeAppPath = r.ScopeKind == RuleScopeKind.App
                 ? (ResolveEssentialAppPath(r.RuleId, r.ScopeId, policy.ActiveCore, resolvedProxyControlExe, options.ActiveCoreExePath, preferCurrentRuntimePaths)
-                    ?? ResolveRuleAppPath(r.ScopeId, policy))
+                    ?? ResolveRuleAppPath(r.ScopeId))
                 : r.ScopeId;
+
+            bool isEssentialRule = IsExplicitProxyControlEssentialRule(r)
+                || IsExplicitCoreEssentialRule(r, CoreEngineKind.SingBox)
+                || IsExplicitCoreEssentialRule(r, CoreEngineKind.Xray)
+                || (r.ScopeKind == RuleScopeKind.App
+                    && (IsProxyControlProcessExecutable(scopeAppPath) || IsManagedCoreExecutable(scopeAppPath)));
 
             if (r.ScopeKind == RuleScopeKind.App
                 && r.Decision.Action == RouteAction.Block
@@ -378,14 +374,34 @@ public static class FirewallPlanBuilder
 
             if (r.ScopeKind == RuleScopeKind.App)
             {
-                ConsiderAppForLoopbackAccess(scopeAppPath, r.Decision, effectiveTransport, supportsProxy, isUnresolvedConflict, r.Direction);
+                ConsiderAppForLoopbackAccess(scopeAppPath, r.Decision, isUnresolvedConflict, r.Direction);
             }
 
-            if (!TryMapDecisionToFirewallAction(
+            // In ProxyOnly + Normal, permitted non-essential outbound/both apps (except LanOnly and narrow IP/CIDR)
+            // get ONLY narrow loopback rules to LocalProxyPort/LocalDnsPort and NO broad Allow * / domain bypass in WFP.
+            bool isProxyOnlyNormalThirdPartyOutboundAllow =
+                policy.ProtectionMode == FirewallProtectionMode.Normal
+                && policy.GlobalTransportMode == TransportMode.ProxyOnly
+                && !isEssentialRule
+                && !isUnresolvedConflict
+                && r.Decision.Action != RouteAction.Block
+                && !r.Decision.LanOnly
+                && r.Direction != TrafficDirection.Inbound
+                && r.MatchKind is DestinationMatchKind.Any or DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain;
+
+            if (isProxyOnlyNormalThirdPartyOutboundAllow)
+            {
+                if (r.ScopeKind == RuleScopeKind.Global)
+                {
+                    hasGlobalProxyOnlyLoopbackAllow = true;
+                }
+                continue;
+            }
+
+            if (!TryMapFirewallDecisionToAction(
                 r.Decision,
-                effectiveTransport,
-                supportsProxy,
-                actionContext,
+                policy.GlobalTransportMode,
+                policy.ProtectionMode,
                 isUnresolvedConflict: isUnresolvedConflict,
                 out FirewallRuleAction ruleFwAction,
                 out bool ruleProxyOnlyBypassBlock))
@@ -417,68 +433,36 @@ public static class FirewallPlanBuilder
             }
         }
 
-        // 15c: Compile AppPolicyEntry (explicit DefaultRoute OR ListMode-derived default: BlackList->Proxy, WhiteList->Direct)
-        foreach (AppPolicyEntry app in policy.Apps)
-        {
-            TransportMode appTransport = evaluator.ResolveEffectiveTransport(app);
-            string appTarget = ResolveRuleAppPath(app.AppId, policy) ?? app.AppId;
-
-            RouteDecision effectiveDecision;
-            string reason;
-            string ruleId;
-            if (app.DefaultRoute != null)
-            {
-                effectiveDecision = app.DefaultRoute;
-                reason = $"App default route {app.AppId} ({app.DefaultRoute.Action}, {app.DefaultRouteDirection})";
-                ruleId = $"app-default-{app.AppId}";
-            }
-            else
-            {
-                effectiveDecision = policy.ListMode == PolicyListMode.BlackList
-                    ? new RouteDecision(RouteAction.Proxy, policy.DefaultProxyProfileId ?? policy.GlobalDefaultRoute?.ProfileId)
-                    : new RouteDecision(RouteAction.Direct);
-                reason = $"App mode-default route {app.AppId} ({policy.ListMode} -> {effectiveDecision.Action}, {app.DefaultRouteDirection})";
-                ruleId = $"app-mode-default-{app.AppId}";
-            }
-
-            ConsiderAppForLoopbackAccess(appTarget, effectiveDecision, appTransport, app.SupportsProxyProtocol, isUnresolvedConflict: false, app.DefaultRouteDirection);
-
-            if (!TryMapDecisionToFirewallAction(
-                effectiveDecision,
-                appTransport,
-                app.SupportsProxyProtocol,
-                actionContext,
-                isUnresolvedConflict: false,
-                out FirewallRuleAction defaultFwAction,
-                out bool defaultProxyOnlyBypassBlock))
-            {
-                continue;
-            }
-
-            rules.Add(new FirewallRuleEntryDto
-            {
-                RuleId = ruleId,
-                Action = defaultFwAction,
-                Direction = app.DefaultRouteDirection,
-                ScopeKind = FirewallRuleScopeKind.App,
-                AppPathOrId = appTarget,
-                DestinationPattern = "*",
-                NetworkZone = effectiveDecision.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
-                IsProxyOnlyBypassBlock = defaultProxyOnlyBypassBlock,
-                Reason = reason
-            });
-
-            if (defaultFwAction == FirewallRuleAction.Allow
-                && !effectiveDecision.LanOnly
-                && app.DefaultRouteDirection != TrafficDirection.Inbound
-                && !string.IsNullOrWhiteSpace(appTarget))
-            {
-                appsWithWildcardOutboundAllow.Add(appTarget.Trim());
-            }
-        }
-
         if (policy.ProtectionMode == FirewallProtectionMode.Normal)
         {
+            if (hasGlobalProxyOnlyLoopbackAllow)
+            {
+                rules.Add(CreateLoopbackAllowRule(
+                    "loopback-local-proxy-global",
+                    TrafficDirection.Outbound,
+                    appPath: null,
+                    $"127.0.0.1:{localProxyPort}",
+                    "Global Firewall allow access to local proxy endpoint (IPv4, Outbound)"));
+                rules.Add(CreateLoopbackAllowRule(
+                    "loopback-local-proxy-global-v6",
+                    TrafficDirection.Outbound,
+                    appPath: null,
+                    $"[::1]:{localProxyPort}",
+                    "Global Firewall allow access to local proxy endpoint (IPv6, Outbound)"));
+                rules.Add(CreateLoopbackAllowRule(
+                    "loopback-local-dns-global",
+                    TrafficDirection.Outbound,
+                    appPath: null,
+                    $"127.0.0.1:{localDnsPort}",
+                    "Global Firewall allow access to local DNS proxy endpoint (IPv4, Outbound)"));
+                rules.Add(CreateLoopbackAllowRule(
+                    "loopback-local-dns-global-v6",
+                    TrafficDirection.Outbound,
+                    appPath: null,
+                    $"[::1]:{localDnsPort}",
+                    "Global Firewall allow access to local DNS proxy endpoint (IPv6, Outbound)"));
+            }
+
             int appLoopbackIdx = 0;
             foreach (string allowedAppPath in loopbackAllowedApps)
             {
@@ -505,7 +489,13 @@ public static class FirewallPlanBuilder
                     TrafficDirection.Outbound,
                     allowedAppPath,
                     $"127.0.0.1:{localDnsPort}",
-                    "Allowed app access to local DNS proxy endpoint (Outbound)"));
+                    "Allowed app access to local DNS proxy endpoint (IPv4, Outbound)"));
+                rules.Add(CreateLoopbackAllowRule(
+                    $"loopback-local-dns-app-v6-{appLoopbackIdx}",
+                    TrafficDirection.Outbound,
+                    allowedAppPath,
+                    $"[::1]:{localDnsPort}",
+                    "Allowed app access to local DNS proxy endpoint (IPv6, Outbound)"));
                 appLoopbackIdx++;
             }
         }
@@ -645,7 +635,12 @@ public static class FirewallPlanBuilder
             }
         }
 
-        List<PolicyRule> pcRules = policy.Rules.Where(IsExplicitProxyControlEssentialRule).ToList();
+        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(policy);
+        var firewallRules = (normalized.FirewallRules ?? Array.Empty<PolicyRule>())
+            .Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule)
+            .ToList();
+
+        List<PolicyRule> pcRules = firewallRules.Where(IsExplicitProxyControlEssentialRule).ToList();
         if (pcRules.Count == 0)
         {
             TryAdd(ResolveEssentialAppPath(
@@ -676,7 +671,7 @@ public static class FirewallPlanBuilder
         foreach (CoreEngineKind core in new[] { CoreEngineKind.SingBox, CoreEngineKind.Xray })
         {
             string coreRuleId = EssentialRuleConventions.GetCoreRuleId(core);
-            List<PolicyRule> coreRules = policy.Rules
+            List<PolicyRule> coreRules = firewallRules
                 .Where(r => IsExplicitCoreEssentialRule(r, core))
                 .ToList();
 
@@ -814,7 +809,7 @@ public static class FirewallPlanBuilder
             || string.Equals(fileName, "xray.exe", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string? ResolveProxyControlExePath(PolicyDocument policy, string? explicitPath)
+    private static string? ResolveProxyControlExePath(IReadOnlyList<PolicyRule> firewallRules, string? explicitPath)
     {
         if (!string.IsNullOrWhiteSpace(explicitPath))
         {
@@ -827,7 +822,7 @@ public static class FirewallPlanBuilder
             return currentProcessPath;
         }
 
-        string? configuredEssentialPath = policy.Rules
+        string? configuredEssentialPath = firewallRules
             .FirstOrDefault(r => IsExplicitProxyControlEssentialRule(r)
                 && !string.IsNullOrWhiteSpace(r.ScopeId)
                 && Path.IsPathRooted(r.ScopeId))
@@ -933,26 +928,17 @@ public static class FirewallPlanBuilder
         public override TimeZoneInfo LocalTimeZone => _tz;
     }
 
-    private readonly record struct FirewallActionContext(PolicyEvaluator Evaluator, FirewallProtectionMode ProtectionMode);
-
-    private static bool TryMapDecisionToFirewallAction(
+    private static bool TryMapFirewallDecisionToAction(
         RouteDecision decision,
-        TransportMode effectiveTransport,
-        bool supportsProxyProtocol,
-        FirewallActionContext context,
+        TransportMode globalTransportMode,
+        FirewallProtectionMode protectionMode,
         bool isUnresolvedConflict,
         out FirewallRuleAction action,
         out bool isProxyOnlyBypassBlock)
     {
         isProxyOnlyBypassBlock = false;
 
-        if (decision.Action == RouteAction.Block)
-        {
-            action = FirewallRuleAction.Block;
-            return true;
-        }
-
-        if (isUnresolvedConflict)
+        if (decision.Action == RouteAction.Block || isUnresolvedConflict)
         {
             action = FirewallRuleAction.Block;
             return true;
@@ -964,29 +950,11 @@ public static class FirewallPlanBuilder
             return true;
         }
 
-        if (!context.Evaluator.IsProxyDecisionValid(decision))
+        if (globalTransportMode == TransportMode.ProxyOnly && protectionMode == FirewallProtectionMode.AllowOutgoing)
         {
             action = FirewallRuleAction.Block;
+            isProxyOnlyBypassBlock = true;
             return true;
-        }
-
-        if (effectiveTransport == TransportMode.ProxyOnly)
-        {
-            if (!supportsProxyProtocol)
-            {
-                action = FirewallRuleAction.Block;
-                return true;
-            }
-
-            if (context.ProtectionMode == FirewallProtectionMode.AllowOutgoing)
-            {
-                action = FirewallRuleAction.Block;
-                isProxyOnlyBypassBlock = true;
-                return true;
-            }
-
-            action = FirewallRuleAction.Block;
-            return false;
         }
 
         action = FirewallRuleAction.Allow;
@@ -1004,7 +972,7 @@ public static class FirewallPlanBuilder
             if (PolicyRuleClassifier.IsProxyOverlay(o)) continue;
 
             string? resolvedApp = o.ScopeKind == RuleScopeKind.App
-                ? (ResolveRuleAppPath(o.ScopeId, policy) ?? o.ScopeId)
+                ? (ResolveRuleAppPath(o.ScopeId) ?? o.ScopeId)
                 : o.ScopeId;
 
             compiled.Add(new FirewallRuleEntryDto
@@ -1023,7 +991,7 @@ public static class FirewallPlanBuilder
         return compiled;
     }
 
-    private static string? ResolveRuleAppPath(string? scopeId, PolicyDocument policy)
+    private static string? ResolveRuleAppPath(string? scopeId)
     {
         if (string.IsNullOrWhiteSpace(scopeId)) return scopeId;
         string trimmed = scopeId.Trim();
@@ -1032,10 +1000,6 @@ public static class FirewallPlanBuilder
         string targetFileName = trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             ? trimmed
             : trimmed + ".exe";
-
-        AppPolicyEntry? matchedApp = policy.Apps.FirstOrDefault(a =>
-            Path.IsPathRooted(a.AppId) && string.Equals(Path.GetFileName(a.AppId), targetFileName, StringComparison.OrdinalIgnoreCase));
-        if (matchedApp != null) return matchedApp.AppId;
 
         string baseCandidate = Path.Combine(AppContext.BaseDirectory, targetFileName);
         if (File.Exists(baseCandidate)) return baseCandidate;

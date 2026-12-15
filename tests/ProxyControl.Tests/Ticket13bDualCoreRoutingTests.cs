@@ -187,20 +187,26 @@ public sealed class Ticket13bDualCoreRoutingTests
                 new AppPolicyEntry(@"C:\Apps\GroupMember\member.exe", "GroupMember", new[] { "grp-child" }, DefaultRoute: new RouteDecision(RouteAction.Direct)),
                 new AppPolicyEntry(@"C:\Apps\ModeDefault\mode.exe", "ModeDefault", Array.Empty<string>(), DefaultRoute: null)
             },
-            Rules = new[]
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-direct-app", RuleScopeKind.App, @"C:\Apps\DirectApp\app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-proxy-app", RuleScopeKind.App, @"C:\Apps\ProxyApp\app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-member-app", RuleScopeKind.App, @"C:\Apps\GroupMember\member.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-mode-app", RuleScopeKind.App, @"C:\Apps\ModeDefault\mode.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("r-lan-global", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
             {
                 // Level 2 App destination rule: must beat App DefaultRoute (Level 5)!
-                new PolicyRule("r-app-dest", RuleScopeKind.App, @"C:\Apps\GroupMember\member.exe", DestinationMatchKind.ExactDomain, "proxied-group.example", new RouteDecision(RouteAction.Proxy, "p1")),
+                new PolicyRule("r-app-dest", RuleScopeKind.App, @"C:\Apps\GroupMember\member.exe", DestinationMatchKind.ExactDomain, "proxied-group.example", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy),
                 // Expired rule must NOT be emitted
-                new PolicyRule("r-expired", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "expired.example", new RouteDecision(RouteAction.Direct), ExpiresAtUtc: now.AddMinutes(-5)),
+                new PolicyRule("r-expired", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "expired.example", new RouteDecision(RouteAction.Direct), ExpiresAtUtc: now.AddMinutes(-5), Origin: PolicyRuleOrigin.Proxy),
                 // Out-of-schedule rule must NOT be emitted
                 new PolicyRule("r-night-only", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "night.example", new RouteDecision(RouteAction.Direct),
-                    IsScheduleEnabled: true, ScheduleStart: TimeSpan.FromHours(22), ScheduleEnd: TimeSpan.FromHours(23)),
+                    IsScheduleEnabled: true, ScheduleStart: TimeSpan.FromHours(22), ScheduleEnd: TimeSpan.FromHours(23), Origin: PolicyRuleOrigin.Proxy),
                 // Active scheduled rule MUST be emitted
                 new PolicyRule("r-day-active", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "day.example", new RouteDecision(RouteAction.Direct),
-                    IsScheduleEnabled: true, ScheduleStart: TimeSpan.FromHours(13), ScheduleEnd: TimeSpan.FromHours(15), ScheduleDays: new[] { DayOfWeek.Friday }),
-                // Global LanOnly rule must allow multicast/broadcast
-                new PolicyRule("r-lan-global", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true))
+                    IsScheduleEnabled: true, ScheduleStart: TimeSpan.FromHours(13), ScheduleEnd: TimeSpan.FromHours(15), ScheduleDays: new[] { DayOfWeek.Friday }, Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -795,9 +801,13 @@ public sealed class Ticket13bDualCoreRoutingTests
             {
                 new AppPolicyEntry(@"C:\Apps\Chrome\chrome.exe", "Chrome", Array.Empty<string>(), DefaultRoute: null)
             },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-app-dir", RuleScopeKind.App, @"C:\Apps\Chrome\chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-chrome", RuleScopeKind.App, @"C:\Apps\Chrome\chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-app-dir", RuleScopeKind.App, @"C:\Apps\Chrome\chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             },
             ActiveCore = core
         };

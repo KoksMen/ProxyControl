@@ -214,10 +214,15 @@ public sealed class LiveServiceRuntimeTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             Profiles = new[] { p1, p2 },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r1", RuleScopeKind.App, "appA.exe", DestinationMatchKind.ExactDomain, "a.test", new RouteDecision(RouteAction.Proxy, "p1")),
-                new PolicyRule("r2", RuleScopeKind.App, "appB.exe", DestinationMatchKind.ExactDomain, "b.test", new RouteDecision(RouteAction.Proxy, "p2"))
+                new PolicyRule("fw-appA", RuleScopeKind.App, "appA.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-appB", RuleScopeKind.App, "appB.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r1", RuleScopeKind.App, "appA.exe", DestinationMatchKind.ExactDomain, "a.test", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r2", RuleScopeKind.App, "appB.exe", DestinationMatchKind.ExactDomain, "b.test", new RouteDecision(RouteAction.Proxy, "p2"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 

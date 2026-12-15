@@ -74,11 +74,12 @@ public sealed class Ticket14aTrafficDirectionVisibilityTests
                     DefaultRoute: new RouteDecision(RouteAction.Direct),
                     DefaultRouteDirection: TrafficDirection.Inbound)
             },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-in", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.5", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Inbound),
-                new PolicyRule("r-out", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.6", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound),
-                new PolicyRule("r-both", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "198.51.100.7", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Both)
+                new PolicyRule("app-default-C:\\Apps\\srv.exe", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.4", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Inbound, Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("r-in", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.5", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Inbound, Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("r-out", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.6", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound, Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("r-both", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "198.51.100.7", new RouteDecision(RouteAction.Block), Direction: TrafficDirection.Both, Origin: PolicyRuleOrigin.Firewall)
             },
             BlockOverlays = new[]
             {

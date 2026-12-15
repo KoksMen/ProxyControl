@@ -76,9 +76,10 @@ public sealed class DefaultDenyEnforcementTests
     {
         var rules = new[]
         {
-            new PolicyRule("r1", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "one.example.com", new RouteDecision(RouteAction.Proxy, "p1", false)),
-            new PolicyRule("r2", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "two.example.com", new RouteDecision(RouteAction.Proxy, "p1", false)),
-            new PolicyRule("r3", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "three.example.com", new RouteDecision(RouteAction.Proxy, "p1", false))
+            new PolicyRule("fw-browser", RuleScopeKind.App, @"C:\Apps\browser.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+            new PolicyRule("r1", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "one.example.com", new RouteDecision(RouteAction.Proxy, "p1", false), Origin: PolicyRuleOrigin.Proxy),
+            new PolicyRule("r2", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "two.example.com", new RouteDecision(RouteAction.Proxy, "p1", false), Origin: PolicyRuleOrigin.Proxy),
+            new PolicyRule("r3", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "three.example.com", new RouteDecision(RouteAction.Proxy, "p1", false), Origin: PolicyRuleOrigin.Proxy)
         };
         PolicyDocument policy = CreateNormalPolicy(rules);
 
@@ -106,7 +107,7 @@ public sealed class DefaultDenyEnforcementTests
     {
         var rules = new[]
         {
-            new PolicyRule("r-lan", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, null, LanOnly: true))
+            new PolicyRule("r-lan", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, null, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
         };
         PolicyDocument policy = CreateNormalPolicy(rules);
 
@@ -224,12 +225,12 @@ public sealed class DefaultDenyEnforcementTests
     {
         var rules = new[]
         {
-            new PolicyRule("r-lan-domain", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "nas.local", new RouteDecision(RouteAction.Direct, LanOnly: true)),
-            new PolicyRule("r-lan-public-ip", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "8.8.8.8", new RouteDecision(RouteAction.Direct, LanOnly: true)),
-            new PolicyRule("r-lan-supernet-v4", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "10.0.0.0/1", new RouteDecision(RouteAction.Direct, LanOnly: true)),
-            new PolicyRule("r-lan-supernet-v6", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "fc00::/1", new RouteDecision(RouteAction.Direct, LanOnly: true)),
-            new PolicyRule("r-lan-valid-cidr", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "10.10.0.0/16", new RouteDecision(RouteAction.Direct, LanOnly: true)),
-            new PolicyRule("r-lan-private-v6", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "fd00::1", new RouteDecision(RouteAction.Direct, LanOnly: true))
+            new PolicyRule("r-lan-domain", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "nas.local", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
+            new PolicyRule("r-lan-public-ip", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "8.8.8.8", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
+            new PolicyRule("r-lan-supernet-v4", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "10.0.0.0/1", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
+            new PolicyRule("r-lan-supernet-v6", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "fc00::/1", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
+            new PolicyRule("r-lan-valid-cidr", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "10.10.0.0/16", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
+            new PolicyRule("r-lan-private-v6", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "fd00::1", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
         };
         PolicyDocument policy = CreateNormalPolicy(rules);
 
@@ -271,7 +272,8 @@ public sealed class DefaultDenyEnforcementTests
         };
         var rules = new[]
         {
-            new PolicyRule("r-grp", RuleScopeKind.Group, "grp-browsers", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, null, LanOnly: true))
+            new PolicyRule("fw-browser-lan", RuleScopeKind.App, @"C:\Apps\browser.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, null, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
+            new PolicyRule("r-grp", RuleScopeKind.Group, "grp-browsers", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, null, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
         };
         PolicyDocument policy = CreateNormalPolicy(rules, apps);
 
