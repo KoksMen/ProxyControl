@@ -313,7 +313,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 
         return GetLocalizedFormat(
             "RulesNext_SimCheckpoint1Format",
-            "КПП 1 (FireWall): {0} — rule: {1} ({2})",
+            "Checkpoint 1 (FireWall): {0} — rule: {1} ({2})",
             fwActionLocalized,
             fwRule,
             fwReason);
@@ -327,7 +327,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 
         if (!proxyRan)
         {
-            return GetLocalizedString("RulesNext_SimCheckpoint2Skipped", "КПП 2 (Proxy): Skipped (blocked at КПП 1)");
+            return GetLocalizedString("RulesNext_SimCheckpoint2Skipped", "Checkpoint 2 (Proxy): Skipped (blocked at Checkpoint 1)");
         }
 
         string proxyActionRaw = !string.IsNullOrWhiteSpace(result.ProxyAction) && !string.Equals(result.ProxyAction, "Skipped", StringComparison.OrdinalIgnoreCase)
@@ -353,7 +353,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 
         return GetLocalizedFormat(
             "RulesNext_SimCheckpoint2Format",
-            "КПП 2 (Proxy): {0} — rule: {1} ({2})",
+            "Checkpoint 2 (Proxy): {0} — rule: {1} ({2})",
             proxyActionLabel,
             proxyRule,
             proxyReason);

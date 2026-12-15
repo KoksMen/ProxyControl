@@ -304,6 +304,19 @@ internal static class RuleEvaluationHelpers
         return (null, null);
     }
 
+    public static bool IsActiveGlobalOrAppRuleCandidate(PolicyRule r, DateTimeOffset now) =>
+        r.IsEnabled
+        && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
+        && r.ScopeKind != RuleScopeKind.Group;
+
+    public static bool IsLanOnlyBlockedForZone(bool isLanOnly, NetworkZone zone) =>
+        isLanOnly && zone is NetworkZone.Internet or NetworkZone.Any;
+
+    public static string BuildLanOnlyBlockedExplanation(string context, bool viaLocalProxyEndpoint) =>
+        viaLocalProxyEndpoint
+            ? $"Blocked {context} because effective policy is LAN-only and destination is Internet. Loopback proxy endpoint does not bypass LAN-only restriction."
+            : $"Blocked {context} because effective policy is LAN-only and destination is Internet.";
+
     public static HashSet<string> CollectManualConflictLosers(
         IReadOnlyList<PolicyRule> rules,
         IReadOnlyDictionary<string, string>? manualConflictWinners,
@@ -332,9 +345,7 @@ internal static class RuleEvaluationHelpers
         if (manualConflictWinners is { Count: > 0 })
         {
             var crossDirGroups = rules
-                .Where(r => r.IsEnabled
-                    && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
-                    && r.ScopeKind != RuleScopeKind.Group)
+                .Where(r => IsActiveGlobalOrAppRuleCandidate(r, now))
                 .GroupBy(r => (
                     r.ScopeKind,
                     ScopeId: r.ScopeKind == RuleScopeKind.Global ? string.Empty : NormalizeScopeIdForKey(r.ScopeKind, r.ScopeId),
@@ -388,9 +399,7 @@ internal static class RuleEvaluationHelpers
     {
         var conflicts = new List<PolicyConflict>();
         var groups = rules
-            .Where(r => r.IsEnabled
-                && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
-                && r.ScopeKind != RuleScopeKind.Group)
+            .Where(r => IsActiveGlobalOrAppRuleCandidate(r, now))
             .GroupBy(r => (
                 r.ScopeKind,
                 ScopeId: r.ScopeKind == RuleScopeKind.Global ? string.Empty : NormalizeScopeIdForKey(r.ScopeKind, r.ScopeId),

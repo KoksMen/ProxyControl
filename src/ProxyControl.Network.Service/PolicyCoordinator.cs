@@ -1164,19 +1164,19 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             ? (normProposed.FirewallRules ?? Array.Empty<PolicyRule>()).Where(r => !EssentialRuleConventions.IsEssentialRuleId(r.RuleId)).ToArray()
             : Array.Empty<PolicyRule>();
 
-        PolicyDocument activeNonFwDoc = normActive with
+        PolicyDocument activeTunnelDoc = normActive with
         {
             Rules = activeNonFwRules,
             FirewallRules = activeFwForCore,
             ProtectionMode = normProposed.ProtectionMode,
             EnabledSystemExceptions = normProposed.EnabledSystemExceptions
         };
-        PolicyDocument proposedNonFwDoc = normProposed with
+        PolicyDocument proposedTunnelDoc = normProposed with
         {
             Rules = proposedNonFwRules,
             FirewallRules = proposedFwForCore
         };
-        return PolicyEvaluator.ClassifyChanges(activeNonFwDoc, proposedNonFwDoc).RequiresTunnelRestart;
+        return PolicyEvaluator.ClassifyChanges(activeTunnelDoc, proposedTunnelDoc).RequiresTunnelRestart;
     }
 
     private async Task StartCoreWithTrackingAsync(

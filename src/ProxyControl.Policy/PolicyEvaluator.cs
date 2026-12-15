@@ -116,7 +116,8 @@ public sealed class PolicyEvaluator
             fwRules,
             normalized.ManualConflictWinners,
             FirewallEvaluator.DetectConflicts(normalized, now),
-            now);
+            now,
+            FirewallEvaluator.AreFirewallDecisionsEqual);
 
         foreach (string proxyLoser in RuleEvaluationHelpers.CollectManualConflictLosers(
             proxyRules,
@@ -217,10 +218,10 @@ public sealed class PolicyEvaluator
         }
 
         IReadOnlyList<PolicyRule> activeRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
-            normActive.FirewallRules ?? Array.Empty<PolicyRule>(),
+            (normActive.FirewallRules ?? Array.Empty<PolicyRule>()).Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule).ToArray(),
             normActive.ProxyRules ?? Array.Empty<PolicyRule>());
         IReadOnlyList<PolicyRule> proposedRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
-            normProposed.FirewallRules ?? Array.Empty<PolicyRule>(),
+            (normProposed.FirewallRules ?? Array.Empty<PolicyRule>()).Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule).ToArray(),
             normProposed.ProxyRules ?? Array.Empty<PolicyRule>());
 
         Dictionary<string, PolicyRule> activeRulesById = RuleEvaluationHelpers.ToFirstWinsDictionary(activeRules, r => r.RuleId);

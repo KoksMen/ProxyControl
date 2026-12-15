@@ -149,6 +149,28 @@ public sealed class Ticket16bTwoCheckpointEvaluatorsTests
         var allowOutFw = new FirewallEvaluator(policy with { ProtectionMode = FirewallProtectionMode.AllowOutgoing });
         Assert.Equal(FirewallCheckpointDecision.Allow, allowOutFw.Evaluate(new ConnectionQuery("unknown.exe", "example.com", Direction: TrafficDirection.Outbound)).Action);
         Assert.Equal(FirewallCheckpointDecision.Block, allowOutFw.Evaluate(new ConnectionQuery("unknown.exe", "example.com", Direction: TrafficDirection.Inbound)).Action);
+
+        // Specificity and conflict handling inside FirewallEvaluator:
+        // App Exact Allow overrides Global Block; App* Block + App* Allow raises AmbiguousSameLevelRules conflict
+        var specConflictPolicy = PolicyDocument.CreateEmpty() with
+        {
+            ProtectionMode = FirewallProtectionMode.Normal,
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-global-block", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "allowed.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-app-exact-allow", RuleScopeKind.App, "app.exe", DestinationMatchKind.ExactDomain, "allowed.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-dup-allow", RuleScopeKind.App, "dup.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-dup-block", RuleScopeKind.App, "dup.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Firewall)
+            }
+        };
+        var specFw = new FirewallEvaluator(specConflictPolicy);
+        FirewallEvaluationResult appExactRes = specFw.Evaluate(new ConnectionQuery("app.exe", "allowed.test"));
+        Assert.Equal(FirewallCheckpointDecision.Allow, appExactRes.Action);
+        Assert.Equal("fw-app-exact-allow", appExactRes.WinningRuleId);
+
+        FirewallEvaluationResult conflictRes = specFw.Evaluate(new ConnectionQuery("dup.exe", "example.com"));
+        Assert.Equal(FirewallCheckpointDecision.Block, conflictRes.Action);
+        Assert.Equal("AmbiguousSameLevelRules", conflictRes.ReasonCode);
     }
 
     [Fact]
@@ -231,6 +253,25 @@ public sealed class Ticket16bTwoCheckpointEvaluatorsTests
         ProxyEvaluationResult failClosed = unhealthyEval.Evaluate(new ConnectionQuery("chrome.exe", "youtube.com"));
         Assert.Equal(RouteAction.Block, failClosed.Action);
         Assert.Equal("ProxyUnavailableAutoProtect", failClosed.ReasonCode);
+
+        // Disabled and AllowOutgoing with valid DefaultProxyProfileId in BlackList mode must still route Proxy(p1)
+        var disabledBlack = new ProxyEvaluator(policy with
+        {
+            ProtectionMode = FirewallProtectionMode.Disabled,
+            ListMode = PolicyListMode.BlackList
+        });
+        ProxyEvaluationResult disabledBlackRes = disabledBlack.Evaluate(new ConnectionQuery("chrome.exe", "youtube.com"));
+        Assert.Equal(RouteAction.Proxy, disabledBlackRes.Action);
+        Assert.Equal("p1", disabledBlackRes.ProfileId);
+
+        var allowOutBlack = new ProxyEvaluator(policy with
+        {
+            ProtectionMode = FirewallProtectionMode.AllowOutgoing,
+            ListMode = PolicyListMode.BlackList
+        });
+        ProxyEvaluationResult allowOutBlackRes = allowOutBlack.Evaluate(new ConnectionQuery("chrome.exe", "youtube.com"));
+        Assert.Equal(RouteAction.Proxy, allowOutBlackRes.Action);
+        Assert.Equal("p1", allowOutBlackRes.ProfileId);
     }
 
     [Fact]
@@ -367,14 +408,15 @@ public sealed class Ticket16bTwoCheckpointEvaluatorsTests
             Assert.False(vm.SimulationResult.ProxyEvaluated);
             Assert.Equal("Skipped", vm.SimulationResult.ProxyAction);
             Assert.Contains("DefaultDeny", vm.SimulationCheckpoint1Text, StringComparison.Ordinal);
-            Assert.Contains("КПП 1", vm.SimulationCheckpoint1Text, StringComparison.Ordinal);
-            Assert.Contains("КПП 2", vm.SimulationCheckpoint2Text, StringComparison.Ordinal);
+            Assert.Contains("Checkpoint 1", vm.SimulationCheckpoint1Text, StringComparison.Ordinal);
+            Assert.Contains("Checkpoint 2", vm.SimulationCheckpoint2Text, StringComparison.Ordinal);
 
             // 3. Russian localization updates both checkpoint texts dynamically
             CultureInfo.CurrentUICulture = new CultureInfo("ru-RU");
             CultureInfo.CurrentCulture = new CultureInfo("ru-RU");
             App.LoadLocalizationResources();
 
+            Assert.Contains("КПП 1", vm.SimulationCheckpoint1Text, StringComparison.Ordinal);
             Assert.Contains("Заблокировано на КПП 1", vm.SimulationCheckpoint2Text, StringComparison.OrdinalIgnoreCase);
         }
         finally

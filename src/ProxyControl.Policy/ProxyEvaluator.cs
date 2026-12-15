@@ -91,62 +91,28 @@ public sealed class ProxyEvaluator
         TransportMode transport = ResolveTransport(app);
 
         // Level 2: App + Exact destination
-        ProxyEvaluationResult? proxyAppExactOverlay = TryMatchProxyAppBlockOverlay(
+        ProxyEvaluationResult? appExact = EvaluateAppRuleLevel(
             m => m is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
             query,
+            transport,
             PriorityLevel.AppExactDestination,
+            "AppExactDestination",
+            app,
+            forceLanOnly,
             effectiveNow);
-        if (proxyAppExactOverlay != null)
-        {
-            return proxyAppExactOverlay;
-        }
-
-        var appExact = RuleEvaluationHelpers.FindWinningRule(
-            _proxyRules,
-            _policy.ManualConflictWinners,
-            RuleScopeKind.App,
-            query.AppId,
-            query.Destination,
-            r => r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
-            effectiveNow,
-            query.Direction);
-        if (appExact.Conflict != null)
-        {
-            return BlockConflict(appExact.Conflict.Code, appExact.Conflict.Description, appExact.Conflict.ConflictId);
-        }
-        if (appExact.Rule != null)
-        {
-            return FinalizeDecision(appExact.Rule.Decision, transport, PriorityLevel.AppExactDestination, appExact.Rule.RuleId, "AppExactDestination", query, app, forceLanOnly);
-        }
+        if (appExact != null) return appExact;
 
         // Level 3: App + Wildcard / CIDR
-        ProxyEvaluationResult? proxyAppWildcardOverlay = TryMatchProxyAppBlockOverlay(
+        ProxyEvaluationResult? appWildcard = EvaluateAppRuleLevel(
             m => m is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
             query,
+            transport,
             PriorityLevel.AppWildcardOrCidr,
+            "AppWildcardOrCidr",
+            app,
+            forceLanOnly,
             effectiveNow);
-        if (proxyAppWildcardOverlay != null)
-        {
-            return proxyAppWildcardOverlay;
-        }
-
-        var appWildcard = RuleEvaluationHelpers.FindWinningRule(
-            _proxyRules,
-            _policy.ManualConflictWinners,
-            RuleScopeKind.App,
-            query.AppId,
-            query.Destination,
-            r => r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
-            effectiveNow,
-            query.Direction);
-        if (appWildcard.Conflict != null)
-        {
-            return BlockConflict(appWildcard.Conflict.Code, appWildcard.Conflict.Description, appWildcard.Conflict.ConflictId);
-        }
-        if (appWildcard.Rule != null)
-        {
-            return FinalizeDecision(appWildcard.Rule.Decision, transport, PriorityLevel.AppWildcardOrCidr, appWildcard.Rule.RuleId, "AppWildcardOrCidr", query, app, forceLanOnly);
-        }
+        if (appWildcard != null) return appWildcard;
 
         // Level 4: Global Block destination (stronger than App default, weaker than Levels 2-3)
         ProxyEvaluationResult? globalOverlay = TryMatchBlockOverlayCore(
@@ -187,33 +153,16 @@ public sealed class ProxyEvaluator
         }
 
         // Level 5: App-wide rule (DestinationMatchKind.Any) or App default route / App mode default
-        ProxyEvaluationResult? proxyAppAnyOverlay = TryMatchProxyAppBlockOverlay(
+        ProxyEvaluationResult? appAny = EvaluateAppRuleLevel(
             m => m == DestinationMatchKind.Any,
             query,
+            transport,
             PriorityLevel.AppDefault,
+            "AppAnyRule",
+            app,
+            forceLanOnly,
             effectiveNow);
-        if (proxyAppAnyOverlay != null)
-        {
-            return proxyAppAnyOverlay;
-        }
-
-        var appAny = RuleEvaluationHelpers.FindWinningRule(
-            _proxyRules,
-            _policy.ManualConflictWinners,
-            RuleScopeKind.App,
-            query.AppId,
-            query.Destination,
-            r => r.MatchKind == DestinationMatchKind.Any,
-            effectiveNow,
-            query.Direction);
-        if (appAny.Conflict != null)
-        {
-            return BlockConflict(appAny.Conflict.Code, appAny.Conflict.Description, appAny.Conflict.ConflictId);
-        }
-        if (appAny.Rule != null)
-        {
-            return FinalizeDecision(appAny.Rule.Decision, transport, PriorityLevel.AppDefault, appAny.Rule.RuleId, "AppAnyRule", query, app, forceLanOnly);
-        }
+        if (appAny != null) return appAny;
 
         if (app?.DefaultRoute != null && RuleEvaluationHelpers.DirectionMatches(app.DefaultRouteDirection, query.Direction))
         {
@@ -251,7 +200,7 @@ public sealed class ProxyEvaluator
             return FinalizeDecision(globalAllow.Rule.Decision, transport, PriorityLevel.GlobalDirectOrProxyDestination, globalAllow.Rule.RuleId, "GlobalDirectOrProxyDestination", query, app, forceLanOnly);
         }
 
-        // Level 9: Global default route / ListMode default (КПП 1 already permitted the connection)
+        // Level 9: Global default route / ListMode default (Checkpoint 1 already permitted the connection)
         if (_policy.GlobalDefaultRoute != null)
         {
             ProxyEvaluationResult globalDefaultResult = FinalizeDecision(
@@ -267,22 +216,22 @@ public sealed class ProxyEvaluator
             {
                 return globalDefaultResult;
             }
-        }
 
-        if (_policy.ProtectionMode == FirewallProtectionMode.Disabled)
-        {
             return new ProxyEvaluationResult(
                 RouteAction.Direct,
                 null,
                 PriorityLevel.GlobalDefault,
                 null,
                 "ProtectionModeDisabled",
-                "Firewall protection is disabled; unmatched connections default to Direct at КПП 2.",
+                "Firewall protection is disabled; unmatched connections default to Direct at Checkpoint 2.",
                 AppliedFromBlockOverlay: false,
                 IsLanOnly: forceLanOnly);
         }
 
-        if (_policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing && query.Direction != TrafficDirection.Inbound)
+        if (_policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing
+            && query.Direction != TrafficDirection.Inbound
+            && _policy.ListMode == PolicyListMode.BlackList
+            && string.IsNullOrWhiteSpace(ResolveDefaultProxyProfileId()))
         {
             return new ProxyEvaluationResult(
                 RouteAction.Direct,
@@ -295,13 +244,64 @@ public sealed class ProxyEvaluator
                 IsLanOnly: forceLanOnly);
         }
 
-        return EvaluateModeDefault(
+        ProxyEvaluationResult modeDefaultResult = EvaluateModeDefault(
             transport,
             PriorityLevel.GlobalDefault,
             "global:",
             query,
             app,
             forceLanOnly);
+        if (_policy.ProtectionMode == FirewallProtectionMode.Disabled && modeDefaultResult.Action == RouteAction.Block)
+        {
+            return new ProxyEvaluationResult(
+                RouteAction.Direct,
+                null,
+                PriorityLevel.GlobalDefault,
+                null,
+                "ProtectionModeDisabled",
+                "Firewall protection is disabled; unmatched connections default to Direct at Checkpoint 2.",
+                AppliedFromBlockOverlay: false,
+                IsLanOnly: forceLanOnly);
+        }
+
+        return modeDefaultResult;
+    }
+
+    private ProxyEvaluationResult? EvaluateAppRuleLevel(
+        Func<DestinationMatchKind, bool> matchKindFilter,
+        ConnectionQuery query,
+        TransportMode transport,
+        PriorityLevel level,
+        string reasonCode,
+        AppPolicyEntry? app,
+        bool forceLanOnly,
+        DateTimeOffset now)
+    {
+        ProxyEvaluationResult? overlay = TryMatchProxyAppBlockOverlay(matchKindFilter, query, level, now);
+        if (overlay != null)
+        {
+            return overlay;
+        }
+
+        (PolicyRule? Rule, PolicyConflict? Conflict) match = RuleEvaluationHelpers.FindWinningRule(
+            _proxyRules,
+            _policy.ManualConflictWinners,
+            RuleScopeKind.App,
+            query.AppId,
+            query.Destination,
+            r => matchKindFilter(r.MatchKind),
+            now,
+            query.Direction);
+        if (match.Conflict != null)
+        {
+            return BlockConflict(match.Conflict.Code, match.Conflict.Description, match.Conflict.ConflictId);
+        }
+        if (match.Rule != null)
+        {
+            return FinalizeDecision(match.Rule.Decision, transport, level, match.Rule.RuleId, reasonCode, query, app, forceLanOnly);
+        }
+
+        return null;
     }
 
     private ProxyEvaluationResult EvaluateModeDefault(
@@ -353,18 +353,15 @@ public sealed class ProxyEvaluator
             decision = decision with { Action = RouteAction.Direct, ProfileId = null };
         }
 
-        if (effectiveLanOnly && query.Zone is NetworkZone.Internet or NetworkZone.Any)
+        if (RuleEvaluationHelpers.IsLanOnlyBlockedForZone(effectiveLanOnly, query.Zone))
         {
-            string extra = query.ViaLocalProxyEndpoint
-                ? " Loopback proxy endpoint does not bypass LAN-only restriction."
-                : string.Empty;
             return new ProxyEvaluationResult(
                 RouteAction.Block,
                 null,
                 level,
                 ruleId,
                 "LanOnlyInternetBlocked",
-                $"Blocked because effective policy is LAN-only and destination is Internet.{extra}",
+                RuleEvaluationHelpers.BuildLanOnlyBlockedExplanation("at Checkpoint 2", query.ViaLocalProxyEndpoint),
                 AppliedFromBlockOverlay: false,
                 IsLanOnly: true);
         }
