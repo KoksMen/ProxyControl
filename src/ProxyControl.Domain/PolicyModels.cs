@@ -472,6 +472,15 @@ public static class PolicyDocumentSchemaMigrator
         };
     }
 
+    public static IReadOnlyList<PolicyRule> GetNormalizedFirewallRules(PolicyDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        PolicyDocument normalized = Normalize(document);
+        return (normalized.FirewallRules ?? Array.Empty<PolicyRule>())
+            .Select(NormalizeFirewallRule)
+            .ToList();
+    }
+
     public static IReadOnlyList<PolicyRule> CombineRulesForCompatibility(
         IReadOnlyList<PolicyRule> firewallRules,
         IReadOnlyList<PolicyRule> proxyRules)

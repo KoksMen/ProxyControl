@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -451,7 +452,309 @@ public sealed class Ticket16cTransportSeparationTests
     }
 
     [Fact]
+    public void FirewallPlanBuilder_ProxyOnlyNormal_AppBlockWildcardWithNarrowDomainAllow_PreservesLoopback()
+    {
+        string appExe = Path.Combine(Path.GetTempPath(), "proxycontrol-16c-override-loopback.exe");
+        PolicyDocument policy = CreateBasePolicy(FirewallProtectionMode.Normal, TransportMode.ProxyOnly) with
+        {
+            FirewallRules = new[]
+            {
+                new PolicyRule(
+                    "fw-app-block-all",
+                    RuleScopeKind.App,
+                    appExe,
+                    DestinationMatchKind.Any,
+                    "*",
+                    new RouteDecision(RouteAction.Block),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule(
+                    "fw-app-allow-domain",
+                    RuleScopeKind.App,
+                    appExe,
+                    DestinationMatchKind.ExactDomain,
+                    "api.example.com",
+                    new RouteDecision(RouteAction.Direct),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Firewall)
+            }
+        };
+
+        FirewallPlanDto plan = FirewallPlanBuilder.Build(policy);
+        Assert.Contains(plan.Rules, r =>
+            r.IsLoopbackProxyRule && r.Action == FirewallRuleAction.Allow
+            && string.Equals(r.AppPathOrId, appExe, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(r.DestinationPattern, "127.0.0.1:18080", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Rules, r =>
+            !r.IsLoopbackProxyRule && r.Action == FirewallRuleAction.Allow
+            && string.Equals(r.AppPathOrId, appExe, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Cores_NormalMode_ScopedFirewallAllow_RespectsKpp2BlocksAndBlockOverlays_EvenWhenClamped()
+    {
+        PolicyDocument policy = CreateBasePolicy(FirewallProtectionMode.Normal, TransportMode.Mixed, PolicyListMode.WhiteList) with
+        {
+            FirewallRules = new[]
+            {
+                new PolicyRule(
+                    "fw-chrome-allow-google",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.WildcardDomain,
+                    "*.google.com",
+                    new RouteDecision(RouteAction.Direct),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule(
+                    "fw-chrome-block-all",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.Any,
+                    "*",
+                    new RouteDecision(RouteAction.Block),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule(
+                    "proxy-global-block-evil",
+                    RuleScopeKind.Global,
+                    null,
+                    DestinationMatchKind.ExactDomain,
+                    "evil.google.com",
+                    new RouteDecision(RouteAction.Block),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule(
+                    "proxy-app-docs",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "docs.google.com",
+                    new RouteDecision(RouteAction.Proxy, "p1"),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Proxy)
+            },
+            BlockOverlays = new[]
+            {
+                new BlockOverlayEntry(
+                    "ui-overlay-ads",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "ads.google.com",
+                    DateTimeOffset.UtcNow.AddHours(1),
+                    "ProxyBlockOverlay")
+            }
+        };
+
+        string sbJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
+            policy.Profiles,
+            new SingBoxRuntimeOptions(TransportMode: TransportMode.Mixed),
+            policy,
+            policy.DefaultProxyProfileId);
+        string xrJson = XrayConfigGenerator.GenerateMultiProfileTransportConfig(
+            policy.Profiles,
+            new XrayRuntimeOptions(TransportMode: TransportMode.Mixed),
+            policy,
+            policy.DefaultProxyProfileId);
+
+        Assert.Equal("block", EvaluateSingBoxRoute(sbJson, "tun-in", "chrome.exe", "evil.google.com"));
+        Assert.Equal("block", EvaluateXrayRoute(xrJson, "tun-in", "chrome.exe", "evil.google.com"));
+
+        Assert.Equal("block", EvaluateSingBoxRoute(sbJson, "tun-in", "chrome.exe", "ads.google.com"));
+        Assert.Equal("block", EvaluateXrayRoute(xrJson, "tun-in", "chrome.exe", "ads.google.com"));
+
+        Assert.Equal("proxy", EvaluateSingBoxRoute(sbJson, "tun-in", "chrome.exe", "docs.google.com"));
+        Assert.Equal("proxy", EvaluateXrayRoute(xrJson, "tun-in", "chrome.exe", "docs.google.com"));
+
+        Assert.Equal("direct", EvaluateSingBoxRoute(sbJson, "tun-in", "chrome.exe", "mail.google.com"));
+        Assert.Equal("direct", EvaluateXrayRoute(xrJson, "tun-in", "chrome.exe", "mail.google.com"));
+
+        Assert.Equal("block", EvaluateSingBoxRoute(sbJson, "tun-in", "chrome.exe", "example.org"));
+        Assert.Equal("block", EvaluateXrayRoute(xrJson, "tun-in", "chrome.exe", "example.org"));
+    }
+
+    [Fact]
+    public void Cores_NormalMode_GlobalScopedFirewallAllow_RespectsPerAppKpp2Rules()
+    {
+        PolicyDocument policy = CreateBasePolicy(FirewallProtectionMode.Normal, TransportMode.TunOnly, PolicyListMode.WhiteList) with
+        {
+            FirewallRules = new[]
+            {
+                new PolicyRule(
+                    "fw-global-example",
+                    RuleScopeKind.Global,
+                    null,
+                    DestinationMatchKind.ExactDomain,
+                    "example.com",
+                    new RouteDecision(RouteAction.Direct),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule(
+                    "proxy-chrome-example",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "example.com",
+                    new RouteDecision(RouteAction.Proxy, "p1"),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Proxy)
+            }
+        };
+
+        string sbJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
+            policy.Profiles,
+            new SingBoxRuntimeOptions(TransportMode: TransportMode.TunOnly),
+            policy,
+            policy.DefaultProxyProfileId);
+        string xrJson = XrayConfigGenerator.GenerateMultiProfileTransportConfig(
+            policy.Profiles,
+            new XrayRuntimeOptions(TransportMode: TransportMode.TunOnly),
+            policy,
+            policy.DefaultProxyProfileId);
+
+        Assert.Equal("proxy", EvaluateSingBoxRoute(sbJson, "tun-in", "chrome.exe", "example.com"));
+        Assert.Equal("proxy", EvaluateXrayRoute(xrJson, "tun-in", "chrome.exe", "example.com"));
+
+        Assert.Equal("direct", EvaluateSingBoxRoute(sbJson, "tun-in", "edge.exe", "example.com"));
+        Assert.Equal("direct", EvaluateXrayRoute(xrJson, "tun-in", "edge.exe", "example.com"));
+
+        Assert.Equal("block", EvaluateSingBoxRoute(sbJson, "tun-in", "chrome.exe", "other.org"));
+        Assert.Equal("block", EvaluateXrayRoute(xrJson, "tun-in", "chrome.exe", "other.org"));
+    }
+
+    [Fact]
+    public void Cores_DisabledMode_BlackListWithoutDefaultProfile_ResolvesToDirect()
+    {
+        PolicyDocument policy = CreateBasePolicy(FirewallProtectionMode.Disabled, TransportMode.TunOnly, PolicyListMode.BlackList) with
+        {
+            DefaultProxyProfileId = null
+        };
+
+        string sbJson = SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
+            policy.Profiles,
+            new SingBoxRuntimeOptions(TransportMode: TransportMode.TunOnly),
+            policy,
+            defaultProfileId: null);
+        string xrJson = XrayConfigGenerator.GenerateMultiProfileTransportConfig(
+            policy.Profiles,
+            new XrayRuntimeOptions(TransportMode: TransportMode.TunOnly),
+            policy,
+            defaultProfileId: null);
+
+        Assert.Equal("direct", EvaluateSingBoxRoute(sbJson, "tun-in", "edge.exe", "example.org"));
+        Assert.Equal("direct", EvaluateXrayRoute(xrJson, "tun-in", "edge.exe", "example.org"));
+    }
+
+    [Fact]
     public async Task TcpProxyService_ProxyOnlyNormal_EnforcesKpp1DomainsAndPermitsDirectWhiteListTraffic()
+    {
+        PolicyDocument policy = CreateBasePolicy(FirewallProtectionMode.Normal, TransportMode.ProxyOnly, PolicyListMode.WhiteList) with
+        {
+            FirewallRules = new[]
+            {
+                new PolicyRule(
+                    "fw-chrome",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.Any,
+                    "*",
+                    new RouteDecision(RouteAction.Direct),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule(
+                    "fw-domainapp",
+                    RuleScopeKind.App,
+                    "domainapp.exe",
+                    DestinationMatchKind.ExactDomain,
+                    "localhost",
+                    new RouteDecision(RouteAction.Direct),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule(
+                    "proxy-edge",
+                    RuleScopeKind.App,
+                    "edge.exe",
+                    DestinationMatchKind.Any,
+                    "*",
+                    new RouteDecision(RouteAction.Direct),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Proxy)
+            }
+        };
+
+        await RunWithLiveProxyAsync(policy, async (proxyPort, echoPort) =>
+        {
+            // 1. chrome.exe (Firewall Allow *) + WhiteList/Direct reaches echo server cleanly -> 200 OK
+            string chromeResp = await SendHttpConnectAsync(proxyPort, $"127.0.0.1:{echoPort}", "chrome.exe");
+            Assert.Contains("200", chromeResp, StringComparison.Ordinal);
+
+            // 2. domainapp.exe (Firewall Allow ExactDomain "localhost") reaches localhost -> 200 OK, but disallowed host -> 403
+            string domainOkResp = await SendHttpConnectAsync(proxyPort, $"localhost:{echoPort}", "domainapp.exe");
+            Assert.Contains("200", domainOkResp, StringComparison.Ordinal);
+
+            string domainBlockedResp = await SendHttpConnectAsync(proxyPort, "example.invalid:443", "domainapp.exe");
+            Assert.Contains("403", domainBlockedResp, StringComparison.Ordinal);
+
+            // 3. edge.exe has NO FirewallRules -> 403 Forbidden despite ProxyRules Allow
+            string edgeResp = await SendHttpConnectAsync(proxyPort, $"127.0.0.1:{echoPort}", "edge.exe");
+            Assert.Contains("403", edgeResp, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task TcpProxyService_DisabledMode_RoutesByKpp2EvenWhenFirewallBlocksAndPidUnknown()
+    {
+        PolicyDocument policy = CreateBasePolicy(FirewallProtectionMode.Disabled, TransportMode.ProxyOnly, PolicyListMode.WhiteList) with
+        {
+            FirewallRules = new[]
+            {
+                new PolicyRule(
+                    "fw-chrome-block",
+                    RuleScopeKind.App,
+                    "chrome.exe",
+                    DestinationMatchKind.Any,
+                    "*",
+                    new RouteDecision(RouteAction.Block),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule(
+                    "proxy-ads-block",
+                    RuleScopeKind.Global,
+                    null,
+                    DestinationMatchKind.ExactDomain,
+                    "ads.example",
+                    new RouteDecision(RouteAction.Block),
+                    IsEnabled: true,
+                    Origin: PolicyRuleOrigin.Proxy)
+            }
+        };
+
+        await RunWithLiveProxyAsync(policy, async (proxyPort, echoPort) =>
+        {
+            // FireWall Block is ignored in Disabled mode, Direct works even with Unknown PID
+            string directResp = await SendHttpConnectAsync(proxyPort, $"127.0.0.1:{echoPort}", appHeader: null);
+            Assert.Contains("200", directResp, StringComparison.Ordinal);
+
+            // KPP 2 ProxyRules Block is still enforced!
+            string adsResp = await SendHttpConnectAsync(proxyPort, "ads.example:443", "chrome.exe");
+            Assert.Contains("403", adsResp, StringComparison.Ordinal);
+        });
+    }
+
+    private static async Task RunWithLiveProxyAsync(PolicyDocument policy, Func<int, int, Task> exerciseAsync)
     {
         using var echoListener = new TcpListener(IPAddress.Loopback, 0);
         echoListener.Start();
@@ -473,7 +776,19 @@ public sealed class Ticket16cTransportSeparationTests
                         await s.WriteAsync(resp, cts.Token);
                     }
                 }
-                catch { break; }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+                catch (SocketException ex)
+                {
+                    Trace.WriteLine($"[Ticket16cTest] Echo listener stopped: {ex.SocketErrorCode}");
+                    break;
+                }
             }
         });
 
@@ -481,43 +796,6 @@ public sealed class Ticket16cTransportSeparationTests
         Directory.CreateDirectory(tempDir);
         try
         {
-            PolicyDocument policy = CreateBasePolicy(FirewallProtectionMode.Normal, TransportMode.ProxyOnly, PolicyListMode.WhiteList) with
-            {
-                FirewallRules = new[]
-                {
-                    new PolicyRule(
-                        "fw-chrome",
-                        RuleScopeKind.App,
-                        "chrome.exe",
-                        DestinationMatchKind.Any,
-                        "*",
-                        new RouteDecision(RouteAction.Direct),
-                        IsEnabled: true,
-                        Origin: PolicyRuleOrigin.Firewall),
-                    new PolicyRule(
-                        "fw-domainapp",
-                        RuleScopeKind.App,
-                        "domainapp.exe",
-                        DestinationMatchKind.ExactIp,
-                        "127.0.0.1",
-                        new RouteDecision(RouteAction.Direct),
-                        IsEnabled: true,
-                        Origin: PolicyRuleOrigin.Firewall)
-                },
-                ProxyRules = new[]
-                {
-                    new PolicyRule(
-                        "proxy-edge",
-                        RuleScopeKind.App,
-                        "edge.exe",
-                        DestinationMatchKind.Any,
-                        "*",
-                        new RouteDecision(RouteAction.Direct),
-                        IsEnabled: true,
-                        Origin: PolicyRuleOrigin.Proxy)
-                }
-            };
-
             var store = new PolicyStore(tempDir);
             store.SaveEffective(policy);
 
@@ -545,20 +823,7 @@ public sealed class Ticket16cTransportSeparationTests
             proxy.Start();
             try
             {
-                // 1. chrome.exe (Firewall Allow *) + WhiteList/Direct reaches echo server cleanly -> 200 OK
-                string chromeResp = await SendHttpConnectAsync(proxy.ListeningPort, $"127.0.0.1:{echoPort}", "chrome.exe");
-                Assert.Contains("200", chromeResp, StringComparison.Ordinal);
-
-                // 2. domainapp.exe (Firewall Allow 127.0.0.1) reaches 127.0.0.1 -> 200 OK, but disallowed host -> 403
-                string domainOkResp = await SendHttpConnectAsync(proxy.ListeningPort, $"127.0.0.1:{echoPort}", "domainapp.exe");
-                Assert.Contains("200", domainOkResp, StringComparison.Ordinal);
-
-                string domainBlockedResp = await SendHttpConnectAsync(proxy.ListeningPort, "example.invalid:443", "domainapp.exe");
-                Assert.Contains("403", domainBlockedResp, StringComparison.Ordinal);
-
-                // 3. edge.exe has NO FirewallRules -> 403 Forbidden despite ProxyRules Allow
-                string edgeResp = await SendHttpConnectAsync(proxy.ListeningPort, $"127.0.0.1:{echoPort}", "edge.exe");
-                Assert.Contains("403", edgeResp, StringComparison.Ordinal);
+                await exerciseAsync(proxy.ListeningPort, echoPort);
             }
             finally
             {
@@ -569,116 +834,23 @@ public sealed class Ticket16cTransportSeparationTests
         {
             cts.Cancel();
             echoListener.Stop();
-            try { await serverLoop; } catch { }
-            try { Directory.Delete(tempDir, true); } catch { }
-        }
-    }
-
-    [Fact]
-    public async Task TcpProxyService_DisabledMode_RoutesByKpp2EvenWhenFirewallBlocksAndPidUnknown()
-    {
-        using var echoListener = new TcpListener(IPAddress.Loopback, 0);
-        echoListener.Start();
-        int echoPort = ((IPEndPoint)echoListener.LocalEndpoint).Port;
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        Task serverLoop = Task.Run(async () =>
-        {
-            while (!cts.IsCancellationRequested)
-            {
-                try
-                {
-                    using TcpClient serverClient = await echoListener.AcceptTcpClientAsync(cts.Token);
-                    using NetworkStream s = serverClient.GetStream();
-                    byte[] buf = new byte[512];
-                    int read = await s.ReadAsync(buf, cts.Token);
-                    if (read > 0)
-                    {
-                        byte[] resp = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
-                        await s.WriteAsync(resp, cts.Token);
-                    }
-                }
-                catch { break; }
-            }
-        });
-
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pc-16c-disabled-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        try
-        {
-            PolicyDocument policy = CreateBasePolicy(FirewallProtectionMode.Disabled, TransportMode.ProxyOnly, PolicyListMode.WhiteList) with
-            {
-                FirewallRules = new[]
-                {
-                    new PolicyRule(
-                        "fw-chrome-block",
-                        RuleScopeKind.App,
-                        "chrome.exe",
-                        DestinationMatchKind.Any,
-                        "*",
-                        new RouteDecision(RouteAction.Block),
-                        IsEnabled: true,
-                        Origin: PolicyRuleOrigin.Firewall)
-                },
-                ProxyRules = new[]
-                {
-                    new PolicyRule(
-                        "proxy-ads-block",
-                        RuleScopeKind.Global,
-                        null,
-                        DestinationMatchKind.ExactDomain,
-                        "ads.example",
-                        new RouteDecision(RouteAction.Block),
-                        IsEnabled: true,
-                        Origin: PolicyRuleOrigin.Proxy)
-                }
-            };
-
-            var store = new PolicyStore(tempDir);
-            store.SaveEffective(policy);
-
-            using INetworkCoordinator coordinator = new PolicyCoordinator(
-                store,
-                new NamedPipeIpcClient($"unused-fw-{Guid.NewGuid():N}", "Test", "4.0.0"),
-                new InMemoryDiagnosticSink(),
-                coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
-            await coordinator.InitializeAsync();
-
-            var monitor = new TrafficMonitorService(Path.Combine(tempDir, "traffic"));
-            var proxy = new TcpProxyService(monitor)
-            {
-                BindAddress = IPAddress.Loopback,
-                LocalPort = 0,
-                EnableSystemProxyManagement = false,
-                AllowHeaderAppOverride = true,
-                PidLookupOverride = _ => Task.FromResult(0)
-            };
-            proxy.AttachCoordinator(coordinator);
-            proxy.UpdateConfig(
-                new AppConfig { LocalProxyPort = 0, IsSystemProxyEnabled = false, CurrentMode = RuleMode.WhiteList },
-                new List<ProxyItem>());
-
-            proxy.Start();
             try
             {
-                // FireWall Block is ignored in Disabled mode, Direct works even with Unknown PID
-                string directResp = await SendHttpConnectAsync(proxy.ListeningPort, $"127.0.0.1:{echoPort}", appHeader: null);
-                Assert.Contains("200", directResp, StringComparison.Ordinal);
-
-                // KPP 2 ProxyRules Block is still enforced!
-                string adsResp = await SendHttpConnectAsync(proxy.ListeningPort, "ads.example:443", "chrome.exe");
-                Assert.Contains("403", adsResp, StringComparison.Ordinal);
+                await serverLoop;
             }
-            finally
+            catch (OperationCanceledException ex)
             {
-                proxy.Stop();
+                Trace.WriteLine($"[Ticket16cTest] Echo loop canceled on teardown: {ex.Message}");
             }
-        }
-        finally
-        {
-            cts.Cancel();
-            echoListener.Stop();
-            try { await serverLoop; } catch { }
-            try { Directory.Delete(tempDir, true); } catch { }
+
+            try
+            {
+                Directory.Delete(tempDir, true);
+            }
+            catch (IOException ex)
+            {
+                Trace.WriteLine($"[Ticket16cTest] Failed to clean temp dir '{tempDir}': {ex.Message}");
+            }
         }
     }
 

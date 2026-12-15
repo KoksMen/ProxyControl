@@ -35,9 +35,7 @@ public static class FirewallPlanBuilder
         policy = PolicyDocumentSchemaMigrator.Normalize(policy);
 
         DateTimeOffset effectiveNow = options.Now ?? DateTimeOffset.Now;
-        var firewallRules = (policy.FirewallRules ?? Array.Empty<PolicyRule>())
-            .Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule)
-            .ToList();
+        IReadOnlyList<PolicyRule> firewallRules = PolicyDocumentSchemaMigrator.GetNormalizedFirewallRules(policy);
         var rules = new List<FirewallRuleEntryDto>();
         string activeCoreExeName = policy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
         string coreAppPath = !string.IsNullOrWhiteSpace(options.ActiveCoreExePath)
@@ -309,8 +307,9 @@ public static class FirewallPlanBuilder
         var loopbackAllowedApps = new List<string>();
         var loopbackAllowedAppSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var appsWithWildcardOutboundAllow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var firewallBlockedOutboundApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool hasGlobalProxyOnlyLoopbackAllow = false;
+        var firewallOverlayBlockedOutboundApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var firewallRuleBlockedOutboundWildcardApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var appsWithSpecificOutboundFirewallAllow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         List<FirewallRuleEntryDto> blockOverlayRules = CompileBlockOverlays(policy, effectiveNow);
         foreach (FirewallRuleEntryDto overlay in blockOverlayRules)
@@ -320,7 +319,7 @@ public static class FirewallPlanBuilder
                 && string.Equals((overlay.DestinationPattern ?? "*").Trim(), "*", StringComparison.Ordinal)
                 && overlay.Direction != TrafficDirection.Inbound)
             {
-                firewallBlockedOutboundApps.Add(overlay.AppPathOrId!.Trim());
+                firewallOverlayBlockedOutboundApps.Add(overlay.AppPathOrId!.Trim());
             }
         }
 
@@ -328,15 +327,21 @@ public static class FirewallPlanBuilder
             string? appPath,
             RouteDecision decision,
             bool isUnresolvedConflict,
-            TrafficDirection direction)
+            TrafficDirection direction,
+            DestinationMatchKind matchKind)
         {
             if (policy.ProtectionMode != FirewallProtectionMode.Normal) return;
+            if (policy.GlobalTransportMode is not (TransportMode.ProxyOnly or TransportMode.Mixed)) return;
             if (string.IsNullOrWhiteSpace(appPath) || !Path.IsPathRooted(appPath)) return;
             if (direction == TrafficDirection.Inbound) return;
             if (isUnresolvedConflict || decision.Action == RouteAction.Block || decision.LanOnly) return;
 
             string trimmed = appPath!.Trim();
             if (IsProxyControlProcessExecutable(trimmed) || IsManagedCoreExecutable(trimmed)) return;
+            if (matchKind != DestinationMatchKind.Any)
+            {
+                appsWithSpecificOutboundFirewallAllow.Add(trimmed);
+            }
             if (loopbackAllowedAppSet.Add(trimmed))
             {
                 loopbackAllowedApps.Add(trimmed);
@@ -369,12 +374,12 @@ public static class FirewallPlanBuilder
                 && r.Direction != TrafficDirection.Inbound
                 && !string.IsNullOrWhiteSpace(scopeAppPath))
             {
-                firewallBlockedOutboundApps.Add(scopeAppPath!.Trim());
+                firewallRuleBlockedOutboundWildcardApps.Add(scopeAppPath!.Trim());
             }
 
             if (r.ScopeKind == RuleScopeKind.App)
             {
-                ConsiderAppForLoopbackAccess(scopeAppPath, r.Decision, isUnresolvedConflict, r.Direction);
+                ConsiderAppForLoopbackAccess(scopeAppPath, r.Decision, isUnresolvedConflict, r.Direction, r.MatchKind);
             }
 
             // In ProxyOnly + Normal, permitted non-essential outbound/both apps (except LanOnly and narrow IP/CIDR)
@@ -391,10 +396,6 @@ public static class FirewallPlanBuilder
 
             if (isProxyOnlyNormalThirdPartyOutboundAllow)
             {
-                if (r.ScopeKind == RuleScopeKind.Global)
-                {
-                    hasGlobalProxyOnlyLoopbackAllow = true;
-                }
                 continue;
             }
 
@@ -435,67 +436,18 @@ public static class FirewallPlanBuilder
 
         if (policy.ProtectionMode == FirewallProtectionMode.Normal)
         {
-            if (hasGlobalProxyOnlyLoopbackAllow)
-            {
-                rules.Add(CreateLoopbackAllowRule(
-                    "loopback-local-proxy-global",
-                    TrafficDirection.Outbound,
-                    appPath: null,
-                    $"127.0.0.1:{localProxyPort}",
-                    "Global Firewall allow access to local proxy endpoint (IPv4, Outbound)"));
-                rules.Add(CreateLoopbackAllowRule(
-                    "loopback-local-proxy-global-v6",
-                    TrafficDirection.Outbound,
-                    appPath: null,
-                    $"[::1]:{localProxyPort}",
-                    "Global Firewall allow access to local proxy endpoint (IPv6, Outbound)"));
-                rules.Add(CreateLoopbackAllowRule(
-                    "loopback-local-dns-global",
-                    TrafficDirection.Outbound,
-                    appPath: null,
-                    $"127.0.0.1:{localDnsPort}",
-                    "Global Firewall allow access to local DNS proxy endpoint (IPv4, Outbound)"));
-                rules.Add(CreateLoopbackAllowRule(
-                    "loopback-local-dns-global-v6",
-                    TrafficDirection.Outbound,
-                    appPath: null,
-                    $"[::1]:{localDnsPort}",
-                    "Global Firewall allow access to local DNS proxy endpoint (IPv6, Outbound)"));
-            }
-
             int appLoopbackIdx = 0;
             foreach (string allowedAppPath in loopbackAllowedApps)
             {
-                if (firewallBlockedOutboundApps.Contains(allowedAppPath)
-                    || appsWithWildcardOutboundAllow.Contains(allowedAppPath))
+                bool blockedWithoutNarrowOverride = firewallOverlayBlockedOutboundApps.Contains(allowedAppPath)
+                    || (firewallRuleBlockedOutboundWildcardApps.Contains(allowedAppPath)
+                        && !appsWithSpecificOutboundFirewallAllow.Contains(allowedAppPath));
+                if (blockedWithoutNarrowOverride || appsWithWildcardOutboundAllow.Contains(allowedAppPath))
                 {
                     continue;
                 }
 
-                rules.Add(CreateLoopbackAllowRule(
-                    $"loopback-local-proxy-app-{appLoopbackIdx}",
-                    TrafficDirection.Outbound,
-                    allowedAppPath,
-                    $"127.0.0.1:{localProxyPort}",
-                    "Allowed app access to local proxy endpoint (IPv4, Outbound)"));
-                rules.Add(CreateLoopbackAllowRule(
-                    $"loopback-local-proxy-app-v6-{appLoopbackIdx}",
-                    TrafficDirection.Outbound,
-                    allowedAppPath,
-                    $"[::1]:{localProxyPort}",
-                    "Allowed app access to local proxy endpoint (IPv6, Outbound)"));
-                rules.Add(CreateLoopbackAllowRule(
-                    $"loopback-local-dns-app-{appLoopbackIdx}",
-                    TrafficDirection.Outbound,
-                    allowedAppPath,
-                    $"127.0.0.1:{localDnsPort}",
-                    "Allowed app access to local DNS proxy endpoint (IPv4, Outbound)"));
-                rules.Add(CreateLoopbackAllowRule(
-                    $"loopback-local-dns-app-v6-{appLoopbackIdx}",
-                    TrafficDirection.Outbound,
-                    allowedAppPath,
-                    $"[::1]:{localDnsPort}",
-                    "Allowed app access to local DNS proxy endpoint (IPv6, Outbound)"));
+                AddAppLoopbackQuad(rules, appLoopbackIdx, allowedAppPath, localProxyPort, localDnsPort);
                 appLoopbackIdx++;
             }
         }
@@ -635,10 +587,7 @@ public static class FirewallPlanBuilder
             }
         }
 
-        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(policy);
-        var firewallRules = (normalized.FirewallRules ?? Array.Empty<PolicyRule>())
-            .Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule)
-            .ToList();
+        IReadOnlyList<PolicyRule> firewallRules = PolicyDocumentSchemaMigrator.GetNormalizedFirewallRules(policy);
 
         List<PolicyRule> pcRules = firewallRules.Where(IsExplicitProxyControlEssentialRule).ToList();
         if (pcRules.Count == 0)
@@ -833,6 +782,39 @@ public static class FirewallPlanBuilder
         }
 
         return currentProcessPath;
+    }
+
+    private static void AddAppLoopbackQuad(
+        List<FirewallRuleEntryDto> rules,
+        int appLoopbackIdx,
+        string allowedAppPath,
+        int localProxyPort,
+        int localDnsPort)
+    {
+        rules.Add(CreateLoopbackAllowRule(
+            $"loopback-local-proxy-app-{appLoopbackIdx}",
+            TrafficDirection.Outbound,
+            allowedAppPath,
+            $"127.0.0.1:{localProxyPort}",
+            "Allowed app access to local proxy endpoint (IPv4, Outbound)"));
+        rules.Add(CreateLoopbackAllowRule(
+            $"loopback-local-proxy-app-v6-{appLoopbackIdx}",
+            TrafficDirection.Outbound,
+            allowedAppPath,
+            $"[::1]:{localProxyPort}",
+            "Allowed app access to local proxy endpoint (IPv6, Outbound)"));
+        rules.Add(CreateLoopbackAllowRule(
+            $"loopback-local-dns-app-{appLoopbackIdx}",
+            TrafficDirection.Outbound,
+            allowedAppPath,
+            $"127.0.0.1:{localDnsPort}",
+            "Allowed app access to local DNS proxy endpoint (IPv4, Outbound)"));
+        rules.Add(CreateLoopbackAllowRule(
+            $"loopback-local-dns-app-v6-{appLoopbackIdx}",
+            TrafficDirection.Outbound,
+            allowedAppPath,
+            $"[::1]:{localDnsPort}",
+            "Allowed app access to local DNS proxy endpoint (IPv6, Outbound)"));
     }
 
     private static FirewallRuleEntryDto CreateLoopbackAllowRule(

@@ -253,7 +253,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             : PolicyEvaluator.DetectConflicts(normalized, effectiveNow);
         List<PolicyRule> effectiveRules = (isDisabled
                 ? Enumerable.Empty<PolicyRule>()
-                : (normalized.FirewallRules ?? Array.Empty<PolicyRule>()).Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule))
+                : PolicyDocumentSchemaMigrator.GetNormalizedFirewallRules(normalized))
             .Concat(normalized.ProxyRules ?? Array.Empty<PolicyRule>())
             .ToList();
 
