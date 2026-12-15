@@ -30,14 +30,18 @@ public sealed class PolicyEvaluator10aTests
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a"))
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
-                new PolicyRule("r-app-exact", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "allowed.test", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-app-wild", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.WildcardDomain, "*.allowed-wild.test", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("r-app-exact", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "allowed.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-app-wild", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.WildcardDomain, "*.allowed-wild.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             },
             BlockOverlays = new[]
             {
@@ -76,13 +80,17 @@ public sealed class PolicyEvaluator10aTests
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a"))
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
-                new PolicyRule("r-app-exact", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "bad.test", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("r-app-exact", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "bad.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             },
             BlockOverlays = new[]
             {
@@ -104,18 +112,24 @@ public sealed class PolicyEvaluator10aTests
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-allow-code", RuleScopeKind.App, "code.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-allow-other", RuleScopeKind.App, "other.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a")),
                 new AppPolicyEntry("code.exe", "VS Code", Array.Empty<string>(), DefaultRoute: new RouteDecision(RouteAction.Direct))
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
                 // Valid Level 2 rule for chrome.exe
-                new PolicyRule("r-app-exact", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-app-exact", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
                 // Conflicting Global wildcard "*" rules (same scope/match/pattern, different decisions)
-                new PolicyRule("r-g1", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-g2", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"))
+                new PolicyRule("r-g1", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-g2", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -177,18 +191,23 @@ public sealed class PolicyEvaluator10aTests
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
-            Rules = new[]
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-work", RuleScopeKind.App, "work.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-allow-other", RuleScopeKind.App, "other.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
             {
                 // Level 2/3: App Exact vs App Wildcard on same domain family
-                new PolicyRule("r-app-wild", RuleScopeKind.App, "work.exe", DestinationMatchKind.WildcardDomain, "*.example.com", new RouteDecision(RouteAction.Proxy, "server-a")),
-                new PolicyRule("r-app-exact", RuleScopeKind.App, "work.exe", DestinationMatchKind.ExactDomain, "api.example.com", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-app-wild", RuleScopeKind.App, "work.exe", DestinationMatchKind.WildcardDomain, "*.example.com", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-app-exact", RuleScopeKind.App, "work.exe", DestinationMatchKind.ExactDomain, "api.example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
                 // Level 8: Global Exact vs Global Wildcard vs Global Any
-                new PolicyRule("r-glb-any", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a")),
-                new PolicyRule("r-glb-wild", RuleScopeKind.Global, null, DestinationMatchKind.WildcardDomain, "*.corp.test", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-glb-exact", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "vpn.corp.test", new RouteDecision(RouteAction.Proxy, "server-a")),
+                new PolicyRule("r-glb-any", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-glb-wild", RuleScopeKind.Global, null, DestinationMatchKind.WildcardDomain, "*.corp.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-glb-exact", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "vpn.corp.test", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy),
                 // Level 8: ExactIp vs Cidr
-                new PolicyRule("r-glb-cidr", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "203.0.113.0/24", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-glb-ip", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "203.0.113.42", new RouteDecision(RouteAction.Proxy, "server-a"))
+                new PolicyRule("r-glb-cidr", RuleScopeKind.Global, null, DestinationMatchKind.Cidr, "203.0.113.0/24", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-glb-ip", RuleScopeKind.Global, null, DestinationMatchKind.ExactIp, "203.0.113.42", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -238,6 +257,10 @@ public sealed class PolicyEvaluator10aTests
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-policy", RuleScopeKind.App, policyAppId, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry(policyAppId, "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a"))
@@ -304,6 +327,13 @@ public sealed class PolicyEvaluator10aTests
         {
             Generation = 1,
             Profiles = new[] { unpinnedSub, pinnedSub, manual },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-unpinned", RuleScopeKind.App, "app-unpinned.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-pinned", RuleScopeKind.App, "app-pinned.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-manual", RuleScopeKind.App, "app-manual.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-browser", RuleScopeKind.App, "browser.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Groups = new[]
             {
                 new PolicyGroup("grp-unpinned", "UnpinnedGroup", DefaultRoute: new RouteDecision(RouteAction.Proxy, "sub-unpinned"))
@@ -314,10 +344,10 @@ public sealed class PolicyEvaluator10aTests
                 new AppPolicyEntry("app-pinned.exe", "PinnedApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "sub-pinned")),
                 new AppPolicyEntry("app-manual.exe", "ManualApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "manual-1"))
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
-                new PolicyRule("r-unpinned", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactDomain, "site.test", new RouteDecision(RouteAction.Proxy, "sub-unpinned")),
-                new PolicyRule("r-pinned", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactDomain, "ok.test", new RouteDecision(RouteAction.Proxy, "sub-pinned"))
+                new PolicyRule("r-unpinned", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactDomain, "site.test", new RouteDecision(RouteAction.Proxy, "sub-unpinned"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-pinned", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactDomain, "ok.test", new RouteDecision(RouteAction.Proxy, "sub-pinned"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -376,8 +406,9 @@ public sealed class PolicyEvaluator10aTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
+            ListMode = PolicyListMode.WhiteList,
             Profiles = new[] { ServerA() },
-            Rules = new[]
+            FirewallRules = new[]
             {
                 new PolicyRule(
                     "r-work",
@@ -389,7 +420,8 @@ public sealed class PolicyEvaluator10aTests
                     IsScheduleEnabled: true,
                     ScheduleStart: new TimeSpan(9, 0, 0),
                     ScheduleEnd: new TimeSpan(18, 0, 0),
-                    ScheduleDays: new[] { DayOfWeek.Tuesday }),
+                    ScheduleDays: new[] { DayOfWeek.Tuesday },
+                    Origin: PolicyRuleOrigin.Firewall),
                 new PolicyRule(
                     "r-overnight",
                     RuleScopeKind.App,
@@ -399,7 +431,8 @@ public sealed class PolicyEvaluator10aTests
                     new RouteDecision(RouteAction.Direct),
                     IsScheduleEnabled: true,
                     ScheduleStart: new TimeSpan(22, 0, 0),
-                    ScheduleEnd: new TimeSpan(6, 0, 0)),
+                    ScheduleEnd: new TimeSpan(6, 0, 0),
+                    Origin: PolicyRuleOrigin.Firewall),
                 new PolicyRule(
                     "r-temp",
                     RuleScopeKind.App,
@@ -407,7 +440,8 @@ public sealed class PolicyEvaluator10aTests
                     DestinationMatchKind.ExactDomain,
                     "temp.test",
                     new RouteDecision(RouteAction.Direct),
-                    ExpiresAtUtc: expiry)
+                    ExpiresAtUtc: expiry,
+                    Origin: PolicyRuleOrigin.Firewall)
             }
         };
 
@@ -494,11 +528,15 @@ public sealed class PolicyEvaluator10aTests
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-g-exact", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "vpn.corp.test", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-g-any1", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-g-any2", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"))
+                new PolicyRule("fw-allow-other", RuleScopeKind.App, "other.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-g-exact", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "vpn.corp.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-g-any1", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-g-any2", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -521,10 +559,14 @@ public sealed class PolicyEvaluator10aTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-g-block", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Block)),
-                new PolicyRule("r-g-direct", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-other", RuleScopeKind.App, "other.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-g-block", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-g-direct", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -553,7 +595,8 @@ public sealed class PolicyEvaluator10aTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
-            Rules = new[]
+            ListMode = PolicyListMode.WhiteList,
+            FirewallRules = new[]
             {
                 new PolicyRule(
                     "r-tue-night",
@@ -565,7 +608,8 @@ public sealed class PolicyEvaluator10aTests
                     IsScheduleEnabled: true,
                     ScheduleStart: new TimeSpan(22, 0, 0),
                     ScheduleEnd: new TimeSpan(6, 0, 0),
-                    ScheduleDays: new[] { DayOfWeek.Tuesday })
+                    ScheduleDays: new[] { DayOfWeek.Tuesday },
+                    Origin: PolicyRuleOrigin.Firewall)
             }
         };
 
@@ -582,6 +626,10 @@ public sealed class PolicyEvaluator10aTests
         {
             Generation = 1,
             ListMode = PolicyListMode.WhiteList,
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-childapp", RuleScopeKind.App, "childapp.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Groups = new[]
             {
                 new PolicyGroup("grp-parent", "Parent"),

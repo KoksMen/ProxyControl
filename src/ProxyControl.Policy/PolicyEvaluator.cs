@@ -15,472 +15,129 @@ public sealed record PolicyChangeClassification(
     bool RequiresTunnelRestart,
     IReadOnlyList<string> PendingRestartReasons);
 
+/// <summary>
+/// Two-checkpoint policy orchestrator: evaluates КПП 1 (<see cref="FirewallEvaluator"/>) first,
+/// and only when КПП 1 returns <see cref="FirewallCheckpointDecision.Allow"/> (or ProtectionMode is Disabled)
+/// runs КПП 2 (<see cref="ProxyEvaluator"/>).
+/// </summary>
 public sealed class PolicyEvaluator
 {
     private readonly PolicyDocument _policy;
     private readonly TimeProvider _timeProvider;
-    private readonly Dictionary<string, ProxyProfile> _profilesById;
-    private readonly Dictionary<string, AppPolicyEntry> _appsByRootedPath;
-    private readonly Dictionary<string, AppPolicyEntry> _appsByLegacyName;
-    private readonly Dictionary<string, PolicyRule> _rulesById;
+    private readonly FirewallEvaluator _firewallEvaluator;
+    private readonly ProxyEvaluator _proxyEvaluator;
     private readonly IReadOnlyList<PolicyConflict> _conflicts;
-    private readonly IReadOnlySet<string> _loserRuleIds;
 
     public PolicyEvaluator(PolicyDocument policy, TimeProvider? timeProvider = null)
     {
-        _policy = policy ?? throw new ArgumentNullException(nameof(policy));
-        _timeProvider = timeProvider ?? TimeProvider.System;
-        _profilesById = ToFirstWinsDictionary(policy.Profiles, p => p.ProfileId);
-        _appsByRootedPath = policy.Apps
-            .Where(a => AppPathMatcher.IsRootedPath(a.AppId))
-            .Select(a => (Key: AppPathMatcher.NormalizeFullPath(a.AppId), Entry: a))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Key))
-            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
-        _appsByLegacyName = policy.Apps
-            .Where(a => !AppPathMatcher.IsRootedPath(a.AppId))
-            .Select(a => (Key: AppPathMatcher.NormalizeLegacyName(a.AppId), Entry: a))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Key))
-            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().Entry, StringComparer.OrdinalIgnoreCase);
-        _rulesById = ToFirstWinsDictionary(policy.Rules, r => r.RuleId);
-        _conflicts = DetectConflicts(policy, _timeProvider.GetLocalNow());
-        _loserRuleIds = GetManualConflictLoserRuleIds(policy, _timeProvider.GetLocalNow());
-    }
-
-    private static string? LookupManualWinner(
-        IReadOnlyDictionary<string, string>? winners,
-        RuleScopeKind scopeKind,
-        string? normalizedScopeId,
-        string? rawScopeId,
-        IEnumerable<string> ruleIds)
-    {
-        if (winners == null || winners.Count == 0)
-        {
-            return null;
-        }
-
-        var idList = ruleIds as IReadOnlyCollection<string> ?? ruleIds.ToList();
-        string key = BuildConflictKey(scopeKind, normalizedScopeId, idList);
-        if (winners.TryGetValue(key, out string? winner))
-        {
-            return winner;
-        }
-
-        if (scopeKind == RuleScopeKind.App)
-        {
-            string rawKey = BuildConflictKey(scopeKind, rawScopeId, idList);
-            if (winners.TryGetValue(rawKey, out winner))
-            {
-                return winner;
-            }
-        }
-
-        return null;
-    }
-
-    public static IReadOnlySet<string> GetManualConflictLoserRuleIds(PolicyDocument policy, DateTimeOffset now)
-    {
         ArgumentNullException.ThrowIfNull(policy);
-        HashSet<string> losers = CollectManualConflictLoserRuleIds(DetectConflicts(policy, now));
-
-        if (policy.ManualConflictWinners is { Count: > 0 })
-        {
-            var crossDirGroups = policy.Rules
-                .Where(r => r.IsEnabled
-                    && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
-                    && r.ScopeKind != RuleScopeKind.Group
-                    && !ShouldIgnoreRuleInCurrentMode(policy, r))
-                .GroupBy(r => (
-                    r.ScopeKind,
-                    ScopeId: r.ScopeKind == RuleScopeKind.Global ? string.Empty : NormalizeScopeIdForKey(r.ScopeKind, r.ScopeId),
-                    r.MatchKind,
-                    Pattern: r.DestinationPattern.Trim().ToLowerInvariant()));
-
-            foreach (var grp in crossDirGroups)
-            {
-                var items = FilterProxyOverPermitFirewallRules(grp.ToList());
-                if (items.Count <= 1) continue;
-
-                foreach (List<PolicyRule> cluster in FindOverlappingConflictClusters(items, now))
-                {
-                    if (!cluster.Any(a => cluster.Any(b =>
-                        a.Direction != b.Direction
-                        && (a.Direction == TrafficDirection.Both || b.Direction == TrafficDirection.Both))))
-                    {
-                        continue;
-                    }
-
-                    string? winner = LookupManualWinner(
-                        policy.ManualConflictWinners,
-                        grp.Key.ScopeKind,
-                        grp.Key.ScopeId,
-                        cluster[0].ScopeId,
-                        cluster.Select(i => i.RuleId));
-
-                    if (!string.IsNullOrWhiteSpace(winner) && cluster.Any(i => string.Equals(i.RuleId, winner, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        foreach (PolicyRule item in cluster)
-                        {
-                            if (!string.Equals(item.RuleId, winner, StringComparison.OrdinalIgnoreCase))
-                            {
-                                losers.Add(item.RuleId);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        return losers;
-    }
-
-    private static HashSet<string> CollectManualConflictLoserRuleIds(IReadOnlyList<PolicyConflict> conflicts)
-    {
-        var losers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (PolicyConflict conflict in conflicts)
-        {
-            if (!string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)
-                || string.IsNullOrWhiteSpace(conflict.ManualWinnerRuleId))
-            {
-                continue;
-            }
-
-            foreach (string id in conflict.ConflictingRuleIds)
-            {
-                if (!string.Equals(id, conflict.ManualWinnerRuleId, StringComparison.OrdinalIgnoreCase))
-                {
-                    losers.Add(id);
-                }
-            }
-        }
-
-        return losers;
+        _policy = PolicyDocumentSchemaMigrator.Normalize(policy);
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _firewallEvaluator = new FirewallEvaluator(_policy, _timeProvider);
+        _proxyEvaluator = new ProxyEvaluator(_policy, _timeProvider);
+        _conflicts = _firewallEvaluator.Conflicts
+            .Concat(_proxyEvaluator.Conflicts)
+            .ToList();
     }
 
     public PolicyValidationResult Validate() => new(_conflicts, _conflicts.Count > 0);
 
     public TransportMode ResolveEffectiveTransport(string? appId) =>
-        ResolveTransport(ResolveAppEntry(appId));
+        _proxyEvaluator.ResolveEffectiveTransport(appId);
 
-    public TransportMode ResolveEffectiveTransport(AppPolicyEntry app)
-    {
-        ArgumentNullException.ThrowIfNull(app);
-        return ResolveTransport(app);
-    }
+    public TransportMode ResolveEffectiveTransport(AppPolicyEntry app) =>
+        _proxyEvaluator.ResolveEffectiveTransport(app);
 
     public bool AppSupportsProxyProtocol(string? appId) =>
-        ResolveAppEntry(appId)?.SupportsProxyProtocol ?? true;
+        _proxyEvaluator.AppSupportsProxyProtocol(appId);
 
-    public bool IsProxyDecisionValid(RouteDecision decision)
-    {
-        ArgumentNullException.ThrowIfNull(decision);
-        if (decision.Action != RouteAction.Proxy || decision.LanOnly)
-        {
-            return true;
-        }
-
-        string? resolvedProfileId = !string.IsNullOrWhiteSpace(decision.ProfileId)
-            ? decision.ProfileId
-            : ResolveDefaultProxyProfileId();
-
-        return !string.IsNullOrWhiteSpace(resolvedProfileId)
-            && _profilesById.TryGetValue(resolvedProfileId!, out ProxyProfile? profile)
-            && profile.IsEnabled
-            && !IsUnpinnedSubscriptionProfile(profile);
-    }
+    public bool IsProxyDecisionValid(RouteDecision decision) =>
+        _proxyEvaluator.IsProxyDecisionValid(decision);
 
     public PolicyEvaluationResult Evaluate(ConnectionQuery query, bool hasPendingRestart = false, DateTimeOffset? now = null)
     {
         ArgumentNullException.ThrowIfNull(query);
         DateTimeOffset effectiveNow = now ?? _timeProvider.GetLocalNow();
+        TransportMode transport = _proxyEvaluator.ResolveEffectiveTransport(query.AppId);
 
-        AppPolicyEntry? app = ResolveAppEntry(query.AppId);
-        TransportMode transport = ResolveTransport(app);
-
-        // Global BlockAll mode
-        if (_policy.ProtectionMode == FirewallProtectionMode.BlockAll)
+        // КПП 1: FireWall gate
+        FirewallEvaluationResult checkpoint1 = _firewallEvaluator.Evaluate(query, effectiveNow);
+        if (!checkpoint1.IsAllowed)
         {
             return new PolicyEvaluationResult(
                 RouteAction.Block,
-                null,
+                ProfileId: null,
                 transport,
-                PriorityLevel.GlobalDefault,
-                null,
-                "ProtectionModeBlockAll",
-                "Global firewall protection mode is set to BlockAll.",
+                checkpoint1.WinningLevel,
+                checkpoint1.WinningRuleId,
+                checkpoint1.ReasonCode,
+                checkpoint1.Explanation,
                 _policy.Generation,
-                AppliedFromBlockOverlay: false,
+                checkpoint1.AppliedFromBlockOverlay,
                 HasPendingRestart: hasPendingRestart,
-                IsLanOnly: false);
+                checkpoint1.IsLanOnly,
+                Checkpoint1: checkpoint1,
+                Checkpoint2: null);
         }
 
-        // Level 1: FireWall-level blocks (absolute when FireWall is active — proxy domain rules never pierce them)
-        if (_policy.ProtectionMode != FirewallProtectionMode.Disabled)
-        {
-            PolicyEvaluationResult? firewallOverlay = TryMatchBlockOverlayCore(
-                overlay => !PolicyRuleClassifier.IsProxyOverlay(overlay)
-                    && overlay.ScopeKind != RuleScopeKind.Group
-                    // Global Unspecified (legacy ov-*) overlays remain at Level 4 so Level 2/3 App rules still outrank them.
-                    && (overlay.ScopeKind != RuleScopeKind.Global || PolicyRuleClassifier.IsFirewallOverlay(overlay)),
-                query,
-                transport,
-                PriorityLevel.ConflictBlock,
-                hasPendingRestart,
-                effectiveNow);
-            if (firewallOverlay != null)
-            {
-                return firewallOverlay;
-            }
-
-            PolicyRule? firewallBlock = FindActiveFirewallBlockRule(query, effectiveNow);
-            if (firewallBlock != null)
-            {
-                return new PolicyEvaluationResult(
-                    RouteAction.Block,
-                    null,
-                    transport,
-                    PriorityLevel.ConflictBlock,
-                    firewallBlock.RuleId,
-                    "FirewallBlockRule",
-                    $"Blocked by FireWall rule '{firewallBlock.RuleId}'; proxy domain rules cannot bypass a FireWall block.",
-                    _policy.Generation,
-                    AppliedFromBlockOverlay: false,
-                    HasPendingRestart: hasPendingRestart,
-                    IsLanOnly: false);
-            }
-        }
-
-        // Level 2: App + Exact destination
-        PolicyEvaluationResult? proxyAppExactOverlay = TryMatchProxyAppBlockOverlay(
-            m => m is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
+        // КПП 2: Proxy routing gate (runs only after КПП 1 Allow)
+        ProxyEvaluationResult checkpoint2 = _proxyEvaluator.Evaluate(
             query,
-            transport,
-            PriorityLevel.AppExactDestination,
-            hasPendingRestart,
+            forceLanOnly: checkpoint1.IsLanOnly,
             effectiveNow);
-        if (proxyAppExactOverlay != null)
-        {
-            return proxyAppExactOverlay;
-        }
 
-        var appExact = FindWinningRule(
-            RuleScopeKind.App,
-            query.AppId,
-            query.Destination,
-            r => r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
-            effectiveNow,
-            query.Direction);
-        if (appExact.Conflict != null)
-        {
-            return BlockConflict(transport, appExact.Conflict.Code, appExact.Conflict.Description, hasPendingRestart, appExact.Conflict.ConflictId);
-        }
-        if (appExact.Rule != null)
-        {
-            return FinalizeDecision(appExact.Rule.Decision, transport, PriorityLevel.AppExactDestination, appExact.Rule.RuleId, "AppExactDestination", query, app, hasPendingRestart);
-        }
-
-        // Level 3: App + Wildcard / CIDR
-        PolicyEvaluationResult? proxyAppWildcardOverlay = TryMatchProxyAppBlockOverlay(
-            m => m is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
-            query,
-            transport,
-            PriorityLevel.AppWildcardOrCidr,
-            hasPendingRestart,
-            effectiveNow);
-        if (proxyAppWildcardOverlay != null)
-        {
-            return proxyAppWildcardOverlay;
-        }
-
-        var appWildcard = FindWinningRule(
-            RuleScopeKind.App,
-            query.AppId,
-            query.Destination,
-            r => r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
-            effectiveNow,
-            query.Direction);
-        if (appWildcard.Conflict != null)
-        {
-            return BlockConflict(transport, appWildcard.Conflict.Code, appWildcard.Conflict.Description, hasPendingRestart, appWildcard.Conflict.ConflictId);
-        }
-        if (appWildcard.Rule != null)
-        {
-            return FinalizeDecision(appWildcard.Rule.Decision, transport, PriorityLevel.AppWildcardOrCidr, appWildcard.Rule.RuleId, "AppWildcardOrCidr", query, app, hasPendingRestart);
-        }
-
-        // Level 4: Global Block destination (intentionally stronger than App default, weaker than Levels 2-3!)
-        PolicyEvaluationResult? globalOverlay = TryMatchBlockOverlayCore(
-            overlay => overlay.ScopeKind == RuleScopeKind.Global && !ShouldIgnoreOverlayInCurrentMode(_policy, overlay),
-            query,
-            transport,
-            PriorityLevel.GlobalBlockDestination,
-            hasPendingRestart,
-            effectiveNow);
-        if (globalOverlay != null)
-        {
-            return globalOverlay;
-        }
-
-        var globalBlock = FindWinningRuleBySpecificity(
-            RuleScopeKind.Global,
-            null,
-            query.Destination,
-            r => r.Decision.Action == RouteAction.Block,
-            includeAny: true,
-            effectiveNow,
-            query.Direction);
-        if (globalBlock.Conflict != null)
-        {
-            return BlockConflict(transport, globalBlock.Conflict.Code, globalBlock.Conflict.Description, hasPendingRestart, globalBlock.Conflict.ConflictId);
-        }
-        if (globalBlock.Rule != null)
-        {
-            CheckCrossActionGlobalConflict(globalBlock.Rule, effectiveNow, out PolicyConflict? crossConflict, out bool lostToManualWinner);
-            if (crossConflict != null)
-            {
-                return BlockConflict(transport, crossConflict.Code, crossConflict.Description, hasPendingRestart, crossConflict.ConflictId);
-            }
-            if (!lostToManualWinner)
-            {
-                return FinalizeDecision(globalBlock.Rule.Decision, transport, PriorityLevel.GlobalBlockDestination, globalBlock.Rule.RuleId, "GlobalBlockOverridesAppDefault", query, app, hasPendingRestart);
-            }
-        }
-
-        // Level 5: App-wide rule (DestinationMatchKind.Any) or App default route
-        PolicyEvaluationResult? proxyAppAnyOverlay = TryMatchProxyAppBlockOverlay(
-            m => m == DestinationMatchKind.Any,
-            query,
-            transport,
-            PriorityLevel.AppDefault,
-            hasPendingRestart,
-            effectiveNow);
-        if (proxyAppAnyOverlay != null)
-        {
-            return proxyAppAnyOverlay;
-        }
-
-        var appAny = FindWinningRule(
-            RuleScopeKind.App,
-            query.AppId,
-            query.Destination,
-            r => r.MatchKind == DestinationMatchKind.Any,
-            effectiveNow,
-            query.Direction);
-        if (appAny.Conflict != null)
-        {
-            return BlockConflict(transport, appAny.Conflict.Code, appAny.Conflict.Description, hasPendingRestart, appAny.Conflict.ConflictId);
-        }
-        if (appAny.Rule != null)
-        {
-            return FinalizeDecision(appAny.Rule.Decision, transport, PriorityLevel.AppDefault, appAny.Rule.RuleId, "AppAnyRule", query, app, hasPendingRestart);
-        }
-
-        if (app?.DefaultRoute != null && DirectionMatches(app.DefaultRouteDirection, query.Direction))
-        {
-            return FinalizeDecision(app.DefaultRoute, transport, PriorityLevel.AppDefault, $"app:{app.AppId}:default", "AppDefaultRoute", query, app, hasPendingRestart);
-        }
-
-        // Mode-derived default for explicitly allowed apps without an explicit App DefaultRoute (ADR 0002 Level 5 > Level 8, ADR 0007: BlackList -> Proxy, WhiteList -> Direct)
-        if (app != null && app.DefaultRoute == null)
-        {
-            if (_policy.ListMode == PolicyListMode.BlackList)
-            {
-                string? defaultProxyId = ResolveDefaultProxyProfileId();
-                return FinalizeDecision(
-                    new RouteDecision(RouteAction.Proxy, defaultProxyId),
-                    transport,
-                    PriorityLevel.AppDefault,
-                    $"app:{app.AppId}:mode-blacklist",
-                    "BlackListModeDefaultProxy",
-                    query,
-                    app,
-                    hasPendingRestart);
-            }
-
-            return FinalizeDecision(
-                new RouteDecision(RouteAction.Direct),
-                transport,
-                PriorityLevel.AppDefault,
-                $"app:{app.AppId}:mode-whitelist",
-                "WhiteListModeDefaultDirect",
-                query,
-                app,
-                hasPendingRestart);
-        }
-
-        // Level 8: Global Direct / Proxy destination (weaker than App default and Group rules)
-        var globalAllow = FindWinningRuleBySpecificity(
-            RuleScopeKind.Global,
-            null,
-            query.Destination,
-            r => r.Decision.Action != RouteAction.Block,
-            includeAny: true,
-            effectiveNow,
-            query.Direction);
-        if (globalAllow.Conflict != null)
-        {
-            return BlockConflict(transport, globalAllow.Conflict.Code, globalAllow.Conflict.Description, hasPendingRestart, globalAllow.Conflict.ConflictId);
-        }
-        if (globalAllow.Rule != null)
-        {
-            return FinalizeDecision(globalAllow.Rule.Decision, transport, PriorityLevel.GlobalDirectOrProxyDestination, globalAllow.Rule.RuleId, "GlobalDirectOrProxyDestination", query, app, hasPendingRestart);
-        }
-
-        // Level 9: Global default route (only when not in strict Default Deny / BlockAll; Disabled never blocks via GlobalDefaultRoute)
-        if (_policy.ProtectionMode is not (FirewallProtectionMode.Normal or FirewallProtectionMode.BlockAll)
-            && _policy.GlobalDefaultRoute != null)
-        {
-            PolicyEvaluationResult globalDefaultResult = FinalizeDecision(
-                _policy.GlobalDefaultRoute,
-                transport,
-                PriorityLevel.GlobalDefault,
-                "global:default",
-                "GlobalDefaultRoute",
-                query,
-                app,
-                hasPendingRestart);
-            if (_policy.ProtectionMode != FirewallProtectionMode.Disabled || globalDefaultResult.Action != RouteAction.Block)
-            {
-                return globalDefaultResult;
-            }
-        }
-
-        // AllowOutgoing permits unmatched outgoing connections Direct (inbound still falls through to DefaultDeny);
-        // Disabled mode permits all unmatched connections Direct.
-        if (_policy.ProtectionMode == FirewallProtectionMode.Disabled ||
-            (_policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing && query.Direction != TrafficDirection.Inbound))
-        {
-            string modeReason = _policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing
-                ? "ProtectionModeAllowOutgoing"
-                : "ProtectionModeDisabled";
-            return new PolicyEvaluationResult(
-                RouteAction.Direct,
-                null,
-                transport,
-                PriorityLevel.GlobalDefault,
-                null,
-                modeReason,
-                $"Firewall protection mode '{_policy.ProtectionMode}' permits unmatched outgoing connection Direct.",
-                _policy.Generation,
-                AppliedFromBlockOverlay: false,
-                HasPendingRestart: hasPendingRestart,
-                IsLanOnly: false);
-        }
-
-        // Level 10: Default deny
         return new PolicyEvaluationResult(
-            RouteAction.Block,
-            null,
+            checkpoint2.Action,
+            checkpoint2.ProfileId,
             transport,
-            PriorityLevel.DefaultDeny,
-            null,
-            "DefaultDeny",
-            "No matching allow rule; blocked by Default Deny.",
+            checkpoint2.WinningLevel,
+            checkpoint2.WinningRuleId,
+            checkpoint2.ReasonCode,
+            checkpoint2.Explanation,
             _policy.Generation,
-            AppliedFromBlockOverlay: false,
+            checkpoint2.AppliedFromBlockOverlay,
             HasPendingRestart: hasPendingRestart,
-            IsLanOnly: false);
+            checkpoint2.IsLanOnly,
+            Checkpoint1: checkpoint1,
+            Checkpoint2: checkpoint2);
+    }
+
+    public static IReadOnlySet<string> GetManualConflictLoserRuleIds(PolicyDocument policy, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(policy);
+
+        IReadOnlyList<PolicyRule> fwRules = (normalized.FirewallRules ?? Array.Empty<PolicyRule>())
+            .Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule)
+            .ToArray();
+        IReadOnlyList<PolicyRule> proxyRules = normalized.ProxyRules ?? Array.Empty<PolicyRule>();
+
+        HashSet<string> losers = RuleEvaluationHelpers.CollectManualConflictLosers(
+            fwRules,
+            normalized.ManualConflictWinners,
+            FirewallEvaluator.DetectConflicts(normalized, now),
+            now);
+
+        foreach (string proxyLoser in RuleEvaluationHelpers.CollectManualConflictLosers(
+            proxyRules,
+            normalized.ManualConflictWinners,
+            ProxyEvaluator.DetectConflicts(normalized, now),
+            now))
+        {
+            losers.Add(proxyLoser);
+        }
+
+        return losers;
+    }
+
+    public static List<PolicyConflict> DetectConflicts(PolicyDocument policy, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(policy);
+        var combined = new List<PolicyConflict>();
+        combined.AddRange(FirewallEvaluator.DetectConflicts(normalized, now));
+        combined.AddRange(ProxyEvaluator.DetectConflicts(normalized, now));
+        return combined;
     }
 
     public static bool IsEligibleForBlockOverlay(PolicyRule rule, DateTimeOffset now) =>
@@ -497,73 +154,79 @@ public sealed class PolicyEvaluator
         ArgumentNullException.ThrowIfNull(active);
         ArgumentNullException.ThrowIfNull(proposed);
 
+        PolicyDocument normActive = PolicyDocumentSchemaMigrator.Normalize(active);
+        PolicyDocument normProposed = PolicyDocumentSchemaMigrator.Normalize(proposed);
+
         DateTimeOffset effectiveNow = now ?? DateTimeOffset.Now;
         var immediateBlocks = new List<BlockOverlayEntry>();
         var pendingReasons = new List<string>();
 
-        if (active.ProtectionMode != proposed.ProtectionMode)
+        if (normActive.ProtectionMode != normProposed.ProtectionMode)
         {
-            pendingReasons.Add($"ProtectionMode changed: {active.ProtectionMode} -> {proposed.ProtectionMode}");
+            pendingReasons.Add($"ProtectionMode changed: {normActive.ProtectionMode} -> {normProposed.ProtectionMode}");
         }
 
-        if (active.GlobalTransportMode != proposed.GlobalTransportMode)
+        if (normActive.GlobalTransportMode != normProposed.GlobalTransportMode)
         {
-            pendingReasons.Add($"GlobalTransportMode changed: {active.GlobalTransportMode} -> {proposed.GlobalTransportMode}");
+            pendingReasons.Add($"GlobalTransportMode changed: {normActive.GlobalTransportMode} -> {normProposed.GlobalTransportMode}");
         }
 
-        if (active.GlobalDefaultRoute != proposed.GlobalDefaultRoute)
+        if (normActive.GlobalDefaultRoute != normProposed.GlobalDefaultRoute)
         {
             pendingReasons.Add("GlobalDefaultRoute changed (requires tunnel restart).");
         }
 
-        if (active.ListMode != proposed.ListMode)
+        if (normActive.ListMode != normProposed.ListMode)
         {
-            pendingReasons.Add($"ListMode changed: {active.ListMode} -> {proposed.ListMode}");
+            pendingReasons.Add($"ListMode changed: {normActive.ListMode} -> {normProposed.ListMode}");
         }
 
-        if (!string.Equals(active.DefaultProxyProfileId, proposed.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(normActive.DefaultProxyProfileId, normProposed.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase))
         {
             pendingReasons.Add("DefaultProxyProfileId changed (requires tunnel restart).");
         }
 
-        if (active.LocalProxyPort != proposed.LocalProxyPort)
+        if (normActive.LocalProxyPort != normProposed.LocalProxyPort)
         {
-            pendingReasons.Add($"LocalProxyPort changed: {active.LocalProxyPort} -> {proposed.LocalProxyPort}");
+            pendingReasons.Add($"LocalProxyPort changed: {normActive.LocalProxyPort} -> {normProposed.LocalProxyPort}");
         }
 
-        if (active.ActiveCore != proposed.ActiveCore)
+        if (normActive.ActiveCore != normProposed.ActiveCore)
         {
-            pendingReasons.Add($"ActiveCore changed: {active.ActiveCore} -> {proposed.ActiveCore}");
+            pendingReasons.Add($"ActiveCore changed: {normActive.ActiveCore} -> {normProposed.ActiveCore}");
         }
 
-        if (active.DisableIpv6Dns != proposed.DisableIpv6Dns
-            || !string.Equals(active.BootstrapDnsServer, proposed.BootstrapDnsServer, StringComparison.OrdinalIgnoreCase)
-            || active.EnableDoh != proposed.EnableDoh
-            || !string.Equals(active.DohEndpoint, proposed.DohEndpoint, StringComparison.OrdinalIgnoreCase)
-            || active.EnableLocalDnsProxy != proposed.EnableLocalDnsProxy
-            || active.LocalDnsPort != proposed.LocalDnsPort)
+        if (normActive.DisableIpv6Dns != normProposed.DisableIpv6Dns
+            || !string.Equals(normActive.BootstrapDnsServer, normProposed.BootstrapDnsServer, StringComparison.OrdinalIgnoreCase)
+            || normActive.EnableDoh != normProposed.EnableDoh
+            || !string.Equals(normActive.DohEndpoint, normProposed.DohEndpoint, StringComparison.OrdinalIgnoreCase)
+            || normActive.EnableLocalDnsProxy != normProposed.EnableLocalDnsProxy
+            || normActive.LocalDnsPort != normProposed.LocalDnsPort)
         {
             pendingReasons.Add("DNS / IPv6 configuration changed (requires tunnel restart).");
         }
 
-        if (!SystemExceptionsEqual(active.EnabledSystemExceptions, proposed.EnabledSystemExceptions))
+        if (!SystemExceptionsEqual(normActive.EnabledSystemExceptions, normProposed.EnabledSystemExceptions))
         {
             pendingReasons.Add("EnabledSystemExceptions changed (requires tunnel restart).");
         }
 
-        if (!ConflictWinnersEqual(active.ManualConflictWinners, proposed.ManualConflictWinners))
+        if (!ConflictWinnersEqual(normActive.ManualConflictWinners, normProposed.ManualConflictWinners))
         {
             pendingReasons.Add("Manual conflict resolutions changed (requires tunnel restart).");
         }
 
-        var activeRulesById = active.Rules
-            .GroupBy(r => r.RuleId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        var proposedRulesById = proposed.Rules
-            .GroupBy(r => r.RuleId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<PolicyRule> activeRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
+            normActive.FirewallRules ?? Array.Empty<PolicyRule>(),
+            normActive.ProxyRules ?? Array.Empty<PolicyRule>());
+        IReadOnlyList<PolicyRule> proposedRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
+            normProposed.FirewallRules ?? Array.Empty<PolicyRule>(),
+            normProposed.ProxyRules ?? Array.Empty<PolicyRule>());
 
-        foreach (PolicyRule rule in proposed.Rules)
+        Dictionary<string, PolicyRule> activeRulesById = RuleEvaluationHelpers.ToFirstWinsDictionary(activeRules, r => r.RuleId);
+        Dictionary<string, PolicyRule> proposedRulesById = RuleEvaluationHelpers.ToFirstWinsDictionary(proposedRules, r => r.RuleId);
+
+        foreach (PolicyRule rule in proposedRules)
         {
             if (!rule.IsEnabled)
             {
@@ -627,8 +290,7 @@ public sealed class PolicyEvaluator
             }
         }
 
-        // Detect deleted rules
-        foreach (PolicyRule oldRule in active.Rules.Where(r => r.IsEnabled))
+        foreach (PolicyRule oldRule in activeRules.Where(r => r.IsEnabled))
         {
             if (!proposedRulesById.ContainsKey(oldRule.RuleId))
             {
@@ -636,20 +298,15 @@ public sealed class PolicyEvaluator
             }
         }
 
-        // Detect Profiles changes (order-independent); PolicyGroup hierarchy is dormant for backward compat only
-        if (!UnorderedEqual(active.Profiles, proposed.Profiles, p => p.ProfileId))
+        if (!UnorderedEqual(normActive.Profiles, normProposed.Profiles, p => p.ProfileId))
         {
             pendingReasons.Add("Proxy profiles changed (requires tunnel restart).");
         }
 
-        var activeAppsById = active.Apps
-            .GroupBy(a => a.AppId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-        var proposedAppsById = proposed.Apps
-            .GroupBy(a => a.AppId, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, AppPolicyEntry> activeAppsById = RuleEvaluationHelpers.ToFirstWinsDictionary(normActive.Apps, a => a.AppId);
+        Dictionary<string, AppPolicyEntry> proposedAppsById = RuleEvaluationHelpers.ToFirstWinsDictionary(normProposed.Apps, a => a.AppId);
 
-        foreach (AppPolicyEntry app in active.Apps)
+        foreach (AppPolicyEntry app in normActive.Apps)
         {
             if (!proposedAppsById.TryGetValue(app.AppId, out AppPolicyEntry? newApp) || !AppEntriesEqual(app, newApp))
             {
@@ -657,7 +314,7 @@ public sealed class PolicyEvaluator
             }
         }
 
-        foreach (AppPolicyEntry newApp in proposed.Apps)
+        foreach (AppPolicyEntry newApp in normProposed.Apps)
         {
             if (!activeAppsById.ContainsKey(newApp.AppId))
             {
@@ -669,6 +326,86 @@ public sealed class PolicyEvaluator
             immediateBlocks,
             RequiresTunnelRestart: pendingReasons.Count > 0,
             PendingRestartReasons: pendingReasons);
+    }
+
+    public static string BuildConflictKey(RuleScopeKind scopeKind, string? scopeId, IEnumerable<string> ruleIds) =>
+        RuleEvaluationHelpers.BuildConflictKey(scopeKind, scopeId, ruleIds);
+
+    /// <summary>
+    /// Transitions any proxy rule/group/app/global-default referencing removed or unpinned profile IDs
+    /// (and any implicit <see cref="RouteAction.Proxy"/> route when the default proxy profile is removed)
+    /// into <see cref="RouteAction.Block"/> (ConflictBlock semantics), clearing stale
+    /// <see cref="PolicyDocument.DefaultProxyProfileId"/> when affected.
+    /// </summary>
+    public static PolicyDocument TransitionReferencingRulesToConflictBlock(
+        PolicyDocument draft,
+        IEnumerable<string> removedOrUnpinnedProfileIds,
+        out int affectedCount,
+        bool includeImplicitDefault = false)
+    {
+        var ids = new HashSet<string>(
+            removedOrUnpinnedProfileIds.Where(id => !string.IsNullOrWhiteSpace(id)),
+            StringComparer.OrdinalIgnoreCase);
+
+        bool defaultProxyAffected = includeImplicitDefault
+            || (!string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId) && ids.Contains(draft.DefaultProxyProfileId));
+
+        affectedCount = 0;
+        if (ids.Count == 0 && !defaultProxyAffected)
+        {
+            return draft;
+        }
+
+        int count = 0;
+        var countedRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        RouteDecision? TryBlockDecision(RouteDecision? decision, string? ruleIdForDedupe = null)
+        {
+            bool isAffected = decision?.Action == RouteAction.Proxy
+                && ((decision.ProfileId != null && ids.Contains(decision.ProfileId))
+                    || (string.IsNullOrWhiteSpace(decision.ProfileId) && defaultProxyAffected));
+            if (!isAffected) return null;
+            if (ruleIdForDedupe == null || countedRuleIds.Add(ruleIdForDedupe))
+            {
+                count++;
+            }
+            return new RouteDecision(RouteAction.Block, null, decision!.LanOnly);
+        }
+
+        var updatedGroups = (draft.Groups ?? Array.Empty<PolicyGroup>())
+            .Select(g => TryBlockDecision(g.DefaultRoute) is RouteDecision blocked ? g with { DefaultRoute = blocked } : g)
+            .ToArray();
+
+        var updatedApps = (draft.Apps ?? Array.Empty<AppPolicyEntry>())
+            .Select(a => TryBlockDecision(a.DefaultRoute) is RouteDecision blocked ? a with { DefaultRoute = blocked } : a)
+            .ToArray();
+
+        var updatedProxyRules = (draft.ProxyRules ?? Array.Empty<PolicyRule>())
+            .Select(r => r.IsEnabled && TryBlockDecision(r.Decision, r.RuleId) is RouteDecision blocked ? r with { Decision = blocked } : r)
+            .ToArray();
+
+        var updatedRules = (draft.Rules ?? Array.Empty<PolicyRule>())
+            .Select(r => r.IsEnabled && !PolicyRuleClassifier.IsFirewallScopedRule(r) && TryBlockDecision(r.Decision, r.RuleId) is RouteDecision blocked ? r with { Decision = blocked } : r)
+            .ToArray();
+
+        RouteDecision nextGlobalDefault = TryBlockDecision(draft.GlobalDefaultRoute) ?? draft.GlobalDefaultRoute!;
+        string? nextDefaultProxyId = defaultProxyAffected ? null : draft.DefaultProxyProfileId;
+
+        affectedCount = count;
+        if (affectedCount == 0 && !defaultProxyAffected)
+        {
+            return draft;
+        }
+
+        return draft with
+        {
+            Groups = updatedGroups,
+            Apps = updatedApps,
+            Rules = updatedRules,
+            ProxyRules = draft.ProxyRules == null ? null : updatedProxyRules,
+            DefaultProxyProfileId = nextDefaultProxyId,
+            GlobalDefaultRoute = draft.GlobalDefaultRoute == null ? null : nextGlobalDefault
+        };
     }
 
     private static bool PolicyRulesEqual(PolicyRule a, PolicyRule b) =>
@@ -748,793 +485,5 @@ public sealed class PolicyEvaluator
         if (a.Count == 0) return true;
         return a.OrderBy(keySelector, StringComparer.OrdinalIgnoreCase)
             .SequenceEqual(b.OrderBy(keySelector, StringComparer.OrdinalIgnoreCase));
-    }
-
-    private PolicyEvaluationResult FinalizeDecision(
-        RouteDecision decision,
-        TransportMode transport,
-        PriorityLevel level,
-        string ruleId,
-        string reasonCode,
-        ConnectionQuery query,
-        AppPolicyEntry? app,
-        bool hasPendingRestart)
-    {
-        if (decision.LanOnly && decision.Action == RouteAction.Proxy)
-        {
-            decision = decision with { Action = RouteAction.Direct, ProfileId = null };
-        }
-
-        // LAN-only invariant: Internet or Any MUST NOT grant Internet access (even via local proxy endpoint)
-        if (decision.LanOnly && query.Zone is NetworkZone.Internet or NetworkZone.Any)
-        {
-            string extra = query.ViaLocalProxyEndpoint
-                ? " Loopback proxy endpoint does not bypass LAN-only restriction."
-                : string.Empty;
-            return new PolicyEvaluationResult(
-                RouteAction.Block,
-                null,
-                transport,
-                level,
-                ruleId,
-                "LanOnlyInternetBlocked",
-                $"Blocked because effective policy is LAN-only and destination is Internet.{extra}",
-                _policy.Generation,
-                AppliedFromBlockOverlay: false,
-                HasPendingRestart: hasPendingRestart,
-                IsLanOnly: true);
-        }
-
-        // Strict ProxyOnly compatibility check (no hidden fallback to TUN or Direct)
-        if (decision.Action == RouteAction.Proxy
-            && transport == TransportMode.ProxyOnly
-            && app is { SupportsProxyProtocol: false })
-        {
-            return new PolicyEvaluationResult(
-                RouteAction.Block,
-                null,
-                transport,
-                PriorityLevel.ConflictBlock,
-                ruleId,
-                "IncompatibleProxyOnlyApp",
-                $"App '{query.AppId}' does not support proxy protocol in strict ProxyOnly mode; hidden fallback is forbidden.",
-                _policy.Generation,
-                AppliedFromBlockOverlay: false,
-                HasPendingRestart: hasPendingRestart,
-                IsLanOnly: decision.LanOnly);
-        }
-
-        // Proxy profile availability & health policy check (NO hidden Direct fallback!)
-        string? resolvedProfileId = decision.ProfileId;
-        if (decision.Action == RouteAction.Proxy)
-        {
-            if (string.IsNullOrWhiteSpace(resolvedProfileId))
-            {
-                resolvedProfileId = ResolveDefaultProxyProfileId();
-            }
-
-            if (string.IsNullOrWhiteSpace(resolvedProfileId)
-                || !_profilesById.TryGetValue(resolvedProfileId!, out ProxyProfile? profile)
-                || !profile.IsEnabled)
-            {
-                return new PolicyEvaluationResult(
-                    RouteAction.Block,
-                    null,
-                    transport,
-                    PriorityLevel.ConflictBlock,
-                    ruleId,
-                    "MissingOrDisabledProxyProfile",
-                    $"Referenced proxy profile '{resolvedProfileId}' is missing or disabled; hidden Direct fallback is forbidden.",
-                    _policy.Generation,
-                    AppliedFromBlockOverlay: false,
-                    HasPendingRestart: hasPendingRestart,
-                    IsLanOnly: decision.LanOnly);
-            }
-
-            if (IsUnpinnedSubscriptionProfile(profile))
-            {
-                return new PolicyEvaluationResult(
-                    RouteAction.Block,
-                    null,
-                    transport,
-                    PriorityLevel.ConflictBlock,
-                    ruleId,
-                    "UnpinnedSubscriptionProfile",
-                    $"Referenced subscription proxy profile '{profile.Name}' ('{resolvedProfileId}') is not pinned; route blocked until pinned or reassigned.",
-                    _policy.Generation,
-                    AppliedFromBlockOverlay: false,
-                    HasPendingRestart: hasPendingRestart,
-                    IsLanOnly: decision.LanOnly);
-            }
-
-            if (!profile.IsHealthy && profile.HealthPolicy == ProxyHealthPolicy.AutoProtect)
-            {
-                return new PolicyEvaluationResult(
-                    RouteAction.Block,
-                    profile.ProfileId,
-                    transport,
-                    PriorityLevel.ConflictBlock,
-                    ruleId,
-                    "ProxyUnavailableAutoProtect",
-                    $"Proxy profile '{profile.Name}' is unhealthy under AutoProtect; route blocked without Direct fallback.",
-                    _policy.Generation,
-                    AppliedFromBlockOverlay: false,
-                    HasPendingRestart: hasPendingRestart,
-                    IsLanOnly: decision.LanOnly);
-            }
-        }
-
-        return new PolicyEvaluationResult(
-            decision.Action,
-            decision.Action == RouteAction.Proxy ? resolvedProfileId : null,
-            transport,
-            level,
-            ruleId,
-            reasonCode,
-            $"Matched {level} ({ruleId}) -> {decision.Action}" + (resolvedProfileId != null ? $"({resolvedProfileId})" : string.Empty),
-            _policy.Generation,
-            AppliedFromBlockOverlay: false,
-            HasPendingRestart: hasPendingRestart,
-            IsLanOnly: decision.LanOnly);
-    }
-
-    private string? ResolveDefaultProxyProfileId() => ResolveDefaultProxyProfileId(_policy);
-
-    private static string? ResolveDefaultProxyProfileId(PolicyDocument policy)
-    {
-        if (!string.IsNullOrWhiteSpace(policy.DefaultProxyProfileId))
-        {
-            return policy.DefaultProxyProfileId;
-        }
-
-        if (policy.GlobalDefaultRoute?.Action == RouteAction.Proxy
-            && !string.IsNullOrWhiteSpace(policy.GlobalDefaultRoute.ProfileId))
-        {
-            return policy.GlobalDefaultRoute.ProfileId;
-        }
-
-        return null;
-    }
-
-    private static bool IsUnpinnedSubscriptionProfile(ProxyProfile profile) =>
-        !string.IsNullOrEmpty(profile.SubscriptionId) && !profile.IsPinned;
-
-    private (PolicyRule? Rule, PolicyConflict? Conflict) FindWinningRuleBySpecificity(
-        RuleScopeKind scopeKind,
-        string? scopeId,
-        string destination,
-        Func<PolicyRule, bool> actionFilter,
-        bool includeAny,
-        DateTimeOffset now,
-        TrafficDirection queryDirection)
-    {
-        var exact = FindWinningRule(
-            scopeKind,
-            scopeId,
-            destination,
-            r => actionFilter(r) && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.ExactIp,
-            now,
-            queryDirection);
-        if (exact.Conflict != null || exact.Rule != null)
-        {
-            return exact;
-        }
-
-        var wildcardOrCidr = FindWinningRule(
-            scopeKind,
-            scopeId,
-            destination,
-            r => actionFilter(r) && r.MatchKind is DestinationMatchKind.WildcardDomain or DestinationMatchKind.Cidr,
-            now,
-            queryDirection);
-        if (wildcardOrCidr.Conflict != null || wildcardOrCidr.Rule != null)
-        {
-            return wildcardOrCidr;
-        }
-
-        if (includeAny)
-        {
-            return FindWinningRule(
-                scopeKind,
-                scopeId,
-                destination,
-                r => actionFilter(r) && r.MatchKind == DestinationMatchKind.Any,
-                now,
-                queryDirection);
-        }
-
-        return (null, null);
-    }
-
-    private (PolicyRule? Rule, PolicyConflict? Conflict) FindWinningRule(
-        RuleScopeKind scopeKind,
-        string? scopeId,
-        string destination,
-        Func<PolicyRule, bool> filter,
-        DateTimeOffset now,
-        TrafficDirection queryDirection)
-    {
-        var matches = _policy.Rules
-            .Where(r => IsRuleActiveAt(r, now)
-                && !ShouldIgnoreRuleInCurrentMode(_policy, r)
-                && r.ScopeKind == scopeKind
-                && (scopeKind == RuleScopeKind.Global
-                    || (scopeKind == RuleScopeKind.Group && string.Equals(r.ScopeId?.Trim(), scopeId?.Trim(), StringComparison.OrdinalIgnoreCase))
-                    || (scopeKind == RuleScopeKind.App && AppIdMatches(r.ScopeId, scopeId)))
-                && DirectionMatches(r.Direction, queryDirection)
-                && filter(r)
-                && DestinationMatcher.Matches(r.MatchKind, r.DestinationPattern, destination))
-            .ToList();
-
-        matches = FilterProxyOverPermitFirewallRules(matches);
-
-        if (matches.Count == 0)
-        {
-            return (null, null);
-        }
-
-        if (matches.Count == 1)
-        {
-            return (matches[0], null);
-        }
-
-        // Check if all matching rules agree on the exact same decision
-        RouteDecision firstDecision = matches[0].Decision;
-        if (matches.All(m => m.Decision == firstDecision))
-        {
-            PolicyRule preferred = queryDirection != TrafficDirection.Both
-                ? matches.FirstOrDefault(m => m.Direction == queryDirection) ?? matches[0]
-                : matches[0];
-            return (preferred, null);
-        }
-
-        // Check if the user manually selected a winner for this conflict key BEFORE cross-direction fallbacks
-        string conflictKey = BuildConflictKey(scopeKind, scopeId, matches.Select(m => m.RuleId));
-        string? winnerId = LookupManualWinner(
-            _policy.ManualConflictWinners,
-            scopeKind,
-            scopeId,
-            matches[0].ScopeId,
-            matches.Select(m => m.RuleId));
-        if (winnerId != null)
-        {
-            PolicyRule? winner = matches.FirstOrDefault(m => string.Equals(m.RuleId, winnerId, StringComparison.OrdinalIgnoreCase));
-            if (winner != null)
-            {
-                return (winner, null);
-            }
-        }
-
-        // Cross-direction matches with no internal conflict within any single direction:
-        // mirror WFP filter weights (Block beats Allow/Direct/Proxy regardless of Both vs exact direction;
-        // otherwise exact direction overrides Both).
-        bool hasSameDirectionConflict = matches
-            .GroupBy(m => m.Direction)
-            .Any(g => g.Select(r => r.Decision).Distinct().Count() > 1);
-        if (!hasSameDirectionConflict && matches.Select(m => m.Direction).Distinct().Count() > 1)
-        {
-            var blockMatches = matches.Where(m => m.Decision.Action == RouteAction.Block).ToList();
-            if (blockMatches.Count > 0)
-            {
-                PolicyRule preferredBlock = queryDirection != TrafficDirection.Both
-                    ? blockMatches.FirstOrDefault(m => m.Direction == queryDirection) ?? blockMatches[0]
-                    : blockMatches[0];
-                return (preferredBlock, null);
-            }
-
-            if (queryDirection != TrafficDirection.Both)
-            {
-                var exactMatches = matches.Where(m => m.Direction == queryDirection).ToList();
-                if (exactMatches.Count == 1 ||
-                    (exactMatches.Count > 1 && exactMatches.All(m => m.Decision == exactMatches[0].Decision)))
-                {
-                    return (exactMatches[0], null);
-                }
-            }
-        }
-
-        var conflict = new PolicyConflict(
-            conflictKey,
-            scopeKind,
-            scopeId,
-            destination,
-            "AmbiguousSameLevelRules",
-            $"Multiple same-level rules ({string.Join(", ", matches.Select(m => m.RuleId))}) assign conflicting routes for '{destination}'.",
-            matches.Select(m => m.RuleId).ToArray());
-        return (null, conflict);
-    }
-
-    private PolicyEvaluationResult BlockConflict(
-        TransportMode transport,
-        string code,
-        string description,
-        bool hasPendingRestart,
-        string? ruleId = null) =>
-        new(
-            RouteAction.Block,
-            null,
-            transport,
-            PriorityLevel.ConflictBlock,
-            ruleId,
-            code,
-            description,
-            _policy.Generation,
-            AppliedFromBlockOverlay: false,
-            HasPendingRestart: hasPendingRestart,
-            IsLanOnly: false);
-
-    private TransportMode ResolveTransport(AppPolicyEntry? app) =>
-        app?.TransportOverride ?? _policy.GlobalTransportMode;
-
-    private AppPolicyEntry? ResolveAppEntry(string? queryAppId)
-    {
-        if (string.IsNullOrWhiteSpace(queryAppId))
-        {
-            return null;
-        }
-
-        if (AppPathMatcher.IsRootedPath(queryAppId))
-        {
-            string fullPath = AppPathMatcher.NormalizeFullPath(queryAppId);
-            if (_appsByRootedPath.TryGetValue(fullPath, out AppPolicyEntry? rootedApp))
-            {
-                return rootedApp;
-            }
-        }
-
-        string normalized = AppPathMatcher.NormalizeLegacyName(queryAppId);
-        if (!string.IsNullOrWhiteSpace(normalized)
-            && _appsByLegacyName.TryGetValue(normalized, out AppPolicyEntry? legacyApp))
-        {
-            return legacyApp;
-        }
-
-        return null;
-    }
-
-    private static bool AppIdMatches(string? policyScopeId, string? queryAppId) =>
-        AppPathMatcher.Matches(policyScopeId, queryAppId);
-
-    private static string NormalizeScopeIdForKey(RuleScopeKind scopeKind, string? scopeId)
-    {
-        if (scopeKind == RuleScopeKind.Global || string.IsNullOrWhiteSpace(scopeId))
-        {
-            return "global";
-        }
-
-        string trimmed = scopeId!.Trim();
-        if (scopeKind == RuleScopeKind.App)
-        {
-            return AppPathMatcher.IsRootedPath(trimmed)
-                ? AppPathMatcher.NormalizeFullPath(trimmed).ToLowerInvariant()
-                : AppPathMatcher.NormalizeLegacyName(trimmed).ToLowerInvariant();
-        }
-
-        return trimmed.ToLowerInvariant();
-    }
-
-    private static Dictionary<string, T> ToFirstWinsDictionary<T>(IEnumerable<T> items, Func<T, string> keySelector) =>
-        items
-            .GroupBy(keySelector, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-
-    private static bool ShouldIgnoreRuleInCurrentMode(PolicyDocument policy, PolicyRule rule) =>
-        policy.ProtectionMode == FirewallProtectionMode.Disabled
-        && PolicyRuleClassifier.IsFirewallScopedRule(rule);
-
-    private static bool ShouldIgnoreOverlayInCurrentMode(PolicyDocument policy, BlockOverlayEntry overlay) =>
-        policy.ProtectionMode == FirewallProtectionMode.Disabled
-        && PolicyRuleClassifier.IsFirewallOverlay(overlay);
-
-    private static List<PolicyRule> FilterProxyOverPermitFirewallRules(List<PolicyRule> items)
-    {
-        if (items.Count <= 1)
-        {
-            return items;
-        }
-
-        // Explicit Proxy rules (ui-*) win over FireWall Allow/Direct permits at the same level
-        // so e.g. a FireWall App Allow + Proxy App * Block does not raise a false same-level conflict.
-        var proxyMatches = items.Where(PolicyRuleClassifier.IsProxyRule).ToList();
-        if (proxyMatches.Count > 0 && proxyMatches.Count < items.Count
-            && items.All(m => PolicyRuleClassifier.IsProxyRule(m)
-                || (PolicyRuleClassifier.IsFirewallScopedRule(m) && m.Decision.Action != RouteAction.Block)))
-        {
-            return proxyMatches;
-        }
-
-        return items;
-    }
-
-    private PolicyRule? FindActiveFirewallBlockRule(ConnectionQuery query, DateTimeOffset now)
-    {
-        PolicyRule? appMatch = _policy.Rules.FirstOrDefault(r =>
-            IsRuleActiveAt(r, now)
-            && !_loserRuleIds.Contains(r.RuleId)
-            && PolicyRuleClassifier.IsFirewallBlockRule(r)
-            && r.ScopeKind == RuleScopeKind.App
-            && AppIdMatches(r.ScopeId, query.AppId)
-            && DirectionMatches(r.Direction, query.Direction)
-            && DestinationMatcher.Matches(r.MatchKind, r.DestinationPattern, query.Destination));
-        if (appMatch != null)
-        {
-            return appMatch;
-        }
-
-        return _policy.Rules.FirstOrDefault(r =>
-            IsRuleActiveAt(r, now)
-            && !_loserRuleIds.Contains(r.RuleId)
-            && PolicyRuleClassifier.IsFirewallBlockRule(r)
-            && r.ScopeKind == RuleScopeKind.Global
-            && DirectionMatches(r.Direction, query.Direction)
-            && DestinationMatcher.Matches(r.MatchKind, r.DestinationPattern, query.Destination));
-    }
-
-    private PolicyEvaluationResult? TryMatchProxyAppBlockOverlay(
-        Func<DestinationMatchKind, bool> matchKindFilter,
-        ConnectionQuery query,
-        TransportMode transport,
-        PriorityLevel winningLevel,
-        bool hasPendingRestart,
-        DateTimeOffset now) =>
-        TryMatchBlockOverlayCore(
-            overlay => PolicyRuleClassifier.IsProxyOverlay(overlay)
-                && overlay.ScopeKind == RuleScopeKind.App
-                && matchKindFilter(overlay.MatchKind),
-            query,
-            transport,
-            winningLevel,
-            hasPendingRestart,
-            now);
-
-    private PolicyEvaluationResult? TryMatchBlockOverlayCore(
-        Func<BlockOverlayEntry, bool> predicate,
-        ConnectionQuery query,
-        TransportMode transport,
-        PriorityLevel winningLevel,
-        bool hasPendingRestart,
-        DateTimeOffset now)
-    {
-        foreach (BlockOverlayEntry overlay in _policy.BlockOverlays)
-        {
-            if (overlay.ExpiresAtUtc.HasValue && now >= overlay.ExpiresAtUtc.Value) continue;
-            if (!predicate(overlay)) continue;
-            if (OverlayMatches(overlay, query))
-            {
-                return new PolicyEvaluationResult(
-                    RouteAction.Block,
-                    null,
-                    transport,
-                    winningLevel,
-                    overlay.OverlayId,
-                    "ImmediateBlockOverlay",
-                    $"Blocked immediately by persistent Block overlay '{overlay.OverlayId}'.",
-                    _policy.Generation,
-                    AppliedFromBlockOverlay: true,
-                    HasPendingRestart: hasPendingRestart,
-                    IsLanOnly: false);
-            }
-        }
-
-        return null;
-    }
-
-    private static bool OverlayMatches(BlockOverlayEntry overlay, ConnectionQuery query)
-    {
-        bool scopeMatches = overlay.ScopeKind switch
-        {
-            RuleScopeKind.Global => true,
-            RuleScopeKind.App => AppIdMatches(overlay.ScopeId, query.AppId),
-            _ => false
-        };
-
-        return scopeMatches
-            && DirectionMatches(overlay.Direction, query.Direction)
-            && DestinationMatcher.Matches(overlay.MatchKind, overlay.DestinationPattern, query.Destination);
-    }
-
-    private static bool DirectionMatches(TrafficDirection ruleDirection, TrafficDirection queryDirection) =>
-        ruleDirection == TrafficDirection.Both
-        || queryDirection == TrafficDirection.Both
-        || ruleDirection == queryDirection;
-
-    private static bool IsRuleActiveAt(PolicyRule rule, DateTimeOffset now) =>
-        PolicyRuleSchedule.IsActiveAt(rule, now);
-
-    private void CheckCrossActionGlobalConflict(
-        PolicyRule blockRule,
-        DateTimeOffset now,
-        out PolicyConflict? activeConflict,
-        out bool lostToManualWinner)
-    {
-        activeConflict = null;
-        lostToManualWinner = false;
-
-        if (_loserRuleIds.Contains(blockRule.RuleId))
-        {
-            lostToManualWinner = true;
-            return;
-        }
-
-        foreach (PolicyConflict conflict in _conflicts)
-        {
-            if (conflict.ScopeKind != RuleScopeKind.Global) continue;
-            if (!string.Equals(conflict.Code, "DuplicateRuleDifferentDecision", StringComparison.Ordinal)) continue;
-            if (!conflict.ConflictingRuleIds.Any(id => string.Equals(id, blockRule.RuleId, StringComparison.OrdinalIgnoreCase))) continue;
-
-            var activeRules = conflict.ConflictingRuleIds
-                .Select(id => _rulesById.TryGetValue(id, out PolicyRule? r) ? r : null)
-                .Where(r => r != null && IsRuleActiveAt(r, now))
-                .ToList();
-            if (activeRules.Count < 2 || activeRules.All(r => r!.Decision == activeRules[0]!.Decision))
-            {
-                continue;
-            }
-
-            if (conflict.ManualWinnerRuleId != null)
-            {
-                if (!string.Equals(conflict.ManualWinnerRuleId, blockRule.RuleId, StringComparison.OrdinalIgnoreCase))
-                {
-                    lostToManualWinner = true;
-                }
-                return;
-            }
-
-            activeConflict = conflict;
-            return;
-        }
-    }
-
-    public static List<PolicyConflict> DetectConflicts(PolicyDocument policy, DateTimeOffset now)
-    {
-        var conflicts = new List<PolicyConflict>();
-        var profiles = ToFirstWinsDictionary(policy.Profiles, p => p.ProfileId);
-
-        // 1. Duplicate exact same scope + matchKind + pattern with different decisions and overlapping active schedules/lifetimes
-        var groups = policy.Rules
-            .Where(r => r.IsEnabled
-                && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
-                && r.ScopeKind != RuleScopeKind.Group
-                && !ShouldIgnoreRuleInCurrentMode(policy, r))
-            .GroupBy(r => (
-                r.ScopeKind,
-                ScopeId: r.ScopeKind == RuleScopeKind.Global ? string.Empty : NormalizeScopeIdForKey(r.ScopeKind, r.ScopeId),
-                r.MatchKind,
-                Pattern: r.DestinationPattern.Trim().ToLowerInvariant(),
-                r.Direction));
-
-        foreach (var grp in groups)
-        {
-            var items = FilterProxyOverPermitFirewallRules(grp.ToList());
-            if (items.Count <= 1) continue;
-
-            foreach (List<PolicyRule> cluster in FindOverlappingConflictClusters(items, now))
-            {
-                string key = BuildConflictKey(grp.Key.ScopeKind, grp.Key.ScopeId, cluster.Select(i => i.RuleId));
-                string? winner = null;
-                policy.ManualConflictWinners?.TryGetValue(key, out winner);
-
-                conflicts.Add(new PolicyConflict(
-                    key,
-                    grp.Key.ScopeKind,
-                    string.IsNullOrEmpty(grp.Key.ScopeId) ? null : grp.Key.ScopeId,
-                    grp.Key.Pattern,
-                    "DuplicateRuleDifferentDecision",
-                    $"Rules ({string.Join(", ", cluster.Select(i => i.RuleId))}) conflict on '{grp.Key.Pattern}'.",
-                    cluster.Select(i => i.RuleId).ToArray(),
-                    winner));
-            }
-        }
-
-        // 2. Missing or disabled profile references (Rules, App.DefaultRoute)
-        string? defaultProfileId = ResolveDefaultProxyProfileId(policy);
-        foreach (PolicyRule rule in policy.Rules.Where(r =>
-            r.IsEnabled
-            && r.ScopeKind != RuleScopeKind.Group
-            && !ShouldIgnoreRuleInCurrentMode(policy, r)
-            && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
-            && r.Decision.Action == RouteAction.Proxy
-            && !r.Decision.LanOnly))
-        {
-            CheckProxyProfileConflict(
-                conflicts,
-                profiles,
-                rule.Decision.ProfileId,
-                defaultProfileId,
-                conflictId: $"conflict-profile-rule-{rule.RuleId}",
-                scopeKind: rule.ScopeKind,
-                scopeId: rule.ScopeId,
-                destinationPattern: rule.DestinationPattern,
-                sourceLabel: $"Rule '{rule.RuleId}'",
-                conflictingRuleIds: new[] { rule.RuleId });
-        }
-
-        foreach (AppPolicyEntry app in policy.Apps.Where(a => a.DefaultRoute is { Action: RouteAction.Proxy, LanOnly: false }))
-        {
-            CheckProxyProfileConflict(
-                conflicts,
-                profiles,
-                app.DefaultRoute!.ProfileId,
-                defaultProfileId,
-                conflictId: $"conflict-profile-app-{app.AppId}",
-                scopeKind: RuleScopeKind.App,
-                scopeId: app.AppId,
-                destinationPattern: "*",
-                sourceLabel: $"App '{app.AppId}' default route",
-                conflictingRuleIds: new[] { $"app:{app.AppId}:default" });
-        }
-
-        return conflicts;
-    }
-
-    private static void CheckProxyProfileConflict(
-        List<PolicyConflict> conflicts,
-        Dictionary<string, ProxyProfile> profiles,
-        string? requestedProfileId,
-        string? defaultProfileId,
-        string conflictId,
-        RuleScopeKind scopeKind,
-        string? scopeId,
-        string destinationPattern,
-        string sourceLabel,
-        IReadOnlyList<string> conflictingRuleIds)
-    {
-        string? effectiveProfileId = !string.IsNullOrWhiteSpace(requestedProfileId)
-            ? requestedProfileId
-            : defaultProfileId;
-
-        if (string.IsNullOrWhiteSpace(effectiveProfileId)
-            || !profiles.TryGetValue(effectiveProfileId!, out ProxyProfile? profile))
-        {
-            conflicts.Add(new PolicyConflict(
-                conflictId,
-                scopeKind,
-                scopeId,
-                destinationPattern,
-                "MissingProxyProfile",
-                $"{sourceLabel} references missing proxy profile '{requestedProfileId}'.",
-                conflictingRuleIds));
-            return;
-        }
-
-        if (!profile.IsEnabled)
-        {
-            conflicts.Add(new PolicyConflict(
-                conflictId,
-                scopeKind,
-                scopeId,
-                destinationPattern,
-                "DisabledProxyProfile",
-                $"{sourceLabel} references disabled proxy profile '{profile.Name}' ('{effectiveProfileId}').",
-                conflictingRuleIds));
-            return;
-        }
-
-        if (IsUnpinnedSubscriptionProfile(profile))
-        {
-            conflicts.Add(new PolicyConflict(
-                conflictId,
-                scopeKind,
-                scopeId,
-                destinationPattern,
-                "UnpinnedSubscriptionProfile",
-                $"{sourceLabel} references unpinned subscription proxy profile '{profile.Name}' ('{effectiveProfileId}').",
-                conflictingRuleIds));
-        }
-    }
-
-    private static List<List<PolicyRule>> FindOverlappingConflictClusters(List<PolicyRule> items, DateTimeOffset now)
-    {
-        int n = items.Count;
-        var visited = new bool[n];
-        var clusters = new List<List<PolicyRule>>();
-
-        for (int start = 0; start < n; start++)
-        {
-            if (visited[start]) continue;
-
-            var component = new List<PolicyRule>();
-            var queue = new Queue<int>();
-            visited[start] = true;
-            queue.Enqueue(start);
-
-            while (queue.Count > 0)
-            {
-                int i = queue.Dequeue();
-                component.Add(items[i]);
-
-                for (int j = 0; j < n; j++)
-                {
-                    if (visited[j]) continue;
-                    if (items[i].Decision != items[j].Decision
-                        && PolicyRuleSchedule.RulesOverlap(items[i], items[j], now))
-                    {
-                        visited[j] = true;
-                        queue.Enqueue(j);
-                    }
-                }
-            }
-
-            if (component.Count > 1)
-            {
-                clusters.Add(component);
-            }
-        }
-
-        return clusters;
-    }
-
-    public static string BuildConflictKey(RuleScopeKind scopeKind, string? scopeId, IEnumerable<string> ruleIds)
-    {
-        string sortedIds = string.Join("+", ruleIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
-        string normScope = NormalizeScopeIdForKey(scopeKind, scopeId);
-        return $"{scopeKind}:{normScope}:{sortedIds}";
-    }
-
-    /// <summary>
-    /// Transitions any rule/group/app/global-default referencing removed or unpinned profile IDs
-    /// (and any implicit <see cref="RouteAction.Proxy"/> route when the default proxy profile is removed)
-    /// into <see cref="RouteAction.Block"/> (ConflictBlock semantics), clearing stale
-    /// <see cref="PolicyDocument.DefaultProxyProfileId"/> when affected.
-    /// </summary>
-    public static PolicyDocument TransitionReferencingRulesToConflictBlock(
-        PolicyDocument draft,
-        IEnumerable<string> removedOrUnpinnedProfileIds,
-        out int affectedCount,
-        bool includeImplicitDefault = false)
-    {
-        var ids = new HashSet<string>(
-            removedOrUnpinnedProfileIds.Where(id => !string.IsNullOrWhiteSpace(id)),
-            StringComparer.OrdinalIgnoreCase);
-
-        bool defaultProxyAffected = includeImplicitDefault
-            || (!string.IsNullOrWhiteSpace(draft.DefaultProxyProfileId) && ids.Contains(draft.DefaultProxyProfileId));
-
-        affectedCount = 0;
-        if (ids.Count == 0 && !defaultProxyAffected)
-        {
-            return draft;
-        }
-
-        int count = 0;
-        RouteDecision? TryBlockDecision(RouteDecision? decision)
-        {
-            bool isAffected = decision?.Action == RouteAction.Proxy
-                && ((decision.ProfileId != null && ids.Contains(decision.ProfileId))
-                    || (string.IsNullOrWhiteSpace(decision.ProfileId) && defaultProxyAffected));
-            if (!isAffected) return null;
-            count++;
-            return new RouteDecision(RouteAction.Block, null, decision!.LanOnly);
-        }
-
-        var updatedGroups = (draft.Groups ?? Array.Empty<PolicyGroup>())
-            .Select(g => TryBlockDecision(g.DefaultRoute) is RouteDecision blocked ? g with { DefaultRoute = blocked } : g)
-            .ToArray();
-
-        var updatedApps = (draft.Apps ?? Array.Empty<AppPolicyEntry>())
-            .Select(a => TryBlockDecision(a.DefaultRoute) is RouteDecision blocked ? a with { DefaultRoute = blocked } : a)
-            .ToArray();
-
-        var updatedRules = (draft.Rules ?? Array.Empty<PolicyRule>())
-            .Select(r => r.IsEnabled && TryBlockDecision(r.Decision) is RouteDecision blocked ? r with { Decision = blocked } : r)
-            .ToArray();
-
-        RouteDecision nextGlobalDefault = TryBlockDecision(draft.GlobalDefaultRoute) ?? draft.GlobalDefaultRoute!;
-        string? nextDefaultProxyId = defaultProxyAffected ? null : draft.DefaultProxyProfileId;
-
-        affectedCount = count;
-        if (affectedCount == 0 && !defaultProxyAffected)
-        {
-            return draft;
-        }
-
-        return draft with
-        {
-            Groups = updatedGroups,
-            Apps = updatedApps,
-            Rules = updatedRules,
-            DefaultProxyProfileId = nextDefaultProxyId,
-            GlobalDefaultRoute = draft.GlobalDefaultRoute == null ? null : nextGlobalDefault
-        };
     }
 }

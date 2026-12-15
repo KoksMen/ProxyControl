@@ -281,10 +281,14 @@ public sealed class Ticket13eRegressionTests
                 Subscriptions = new[] { sub },
                 Profiles = new[] { unpinnedSub, pinnedSub, regularProxy },
                 DefaultProxyProfileId = null,
-                Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), DefaultRoute: null) },
-                Rules = new[]
+                FirewallRules = new[]
                 {
-                    new PolicyRule("r-implicit", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "implicit.test", new RouteDecision(RouteAction.Proxy, null))
+                    new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                },
+                Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), DefaultRoute: null) },
+                ProxyRules = new[]
+                {
+                    new PolicyRule("r-implicit", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "implicit.test", new RouteDecision(RouteAction.Proxy, null), Origin: PolicyRuleOrigin.Proxy)
                 }
             };
 

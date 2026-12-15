@@ -162,7 +162,8 @@ public sealed class UnifiedTrafficDirectionTests
         {
             Generation = 1,
             ProtectionMode = FirewallProtectionMode.Normal,
-            Rules = new[]
+            ListMode = PolicyListMode.WhiteList,
+            FirewallRules = new[]
             {
                 new PolicyRule(
                     "allow-in",
@@ -171,7 +172,8 @@ public sealed class UnifiedTrafficDirectionTests
                     DestinationMatchKind.Any,
                     "*",
                     new RouteDecision(RouteAction.Direct),
-                    Direction: TrafficDirection.Inbound),
+                    Direction: TrafficDirection.Inbound,
+                    Origin: PolicyRuleOrigin.Firewall),
                 new PolicyRule(
                     "allow-both",
                     RuleScopeKind.App,
@@ -179,7 +181,8 @@ public sealed class UnifiedTrafficDirectionTests
                     DestinationMatchKind.Any,
                     "*",
                     new RouteDecision(RouteAction.Direct),
-                    Direction: TrafficDirection.Both),
+                    Direction: TrafficDirection.Both,
+                    Origin: PolicyRuleOrigin.Firewall),
                 new PolicyRule(
                     "block-out",
                     RuleScopeKind.App,
@@ -187,7 +190,8 @@ public sealed class UnifiedTrafficDirectionTests
                     DestinationMatchKind.Any,
                     "*",
                     new RouteDecision(RouteAction.Block),
-                    Direction: TrafficDirection.Outbound)
+                    Direction: TrafficDirection.Outbound,
+                    Origin: PolicyRuleOrigin.Firewall)
             }
         };
 
@@ -223,12 +227,18 @@ public sealed class UnifiedTrafficDirectionTests
             {
                 Generation = 1,
                 ProtectionMode = FirewallProtectionMode.Normal,
+                ListMode = PolicyListMode.WhiteList,
                 Groups = new[] { new PolicyGroup("grp-srv", "Servers") },
                 Apps = new[] { new AppPolicyEntry(@"C:\Apps\srv.exe", "srv.exe", new[] { "grp-srv" }) },
+                FirewallRules = new[]
+                {
+                    new PolicyRule("r-allow-both", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Both, Origin: PolicyRuleOrigin.Firewall),
+                    new PolicyRule("r-app-in", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.5", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Inbound, Origin: PolicyRuleOrigin.Firewall)
+                },
                 Rules = new[]
                 {
-                    new PolicyRule("r-allow-both", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Both),
-                    new PolicyRule("r-app-in", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.5", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Inbound)
+                    new PolicyRule("r-allow-both", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Both, Origin: PolicyRuleOrigin.Firewall),
+                    new PolicyRule("r-app-in", RuleScopeKind.App, @"C:\Apps\srv.exe", DestinationMatchKind.ExactIp, "198.51.100.5", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Inbound, Origin: PolicyRuleOrigin.Firewall)
                 }
             };
             store.SaveEffective(gen1);
@@ -241,16 +251,19 @@ public sealed class UnifiedTrafficDirectionTests
             await coord.InitializeAsync();
 
             // Stage a Block + Outbound rule in PendingRestart mode -> creates immediate Outbound-only BlockOverlay
+            var blockOutRule = new PolicyRule(
+                "r-block-out",
+                RuleScopeKind.App,
+                @"C:\Apps\srv.exe",
+                DestinationMatchKind.Any,
+                "*",
+                new RouteDecision(RouteAction.Block),
+                Direction: TrafficDirection.Outbound,
+                Origin: PolicyRuleOrigin.Firewall);
             var proposed = gen1 with
             {
-                Rules = gen1.Rules.Append(new PolicyRule(
-                    "r-block-out",
-                    RuleScopeKind.App,
-                    @"C:\Apps\srv.exe",
-                    DestinationMatchKind.Any,
-                    "*",
-                    new RouteDecision(RouteAction.Block),
-                    Direction: TrafficDirection.Outbound)).ToList()
+                FirewallRules = gen1.FirewallRules.Append(blockOutRule).ToList(),
+                Rules = gen1.Rules.Append(blockOutRule).ToList()
             };
 
             PolicyStateEnvelopeDto draftState = await coord.SaveDraftAsync(proposed, "corr-12b", CancellationToken.None);

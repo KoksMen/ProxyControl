@@ -53,15 +53,21 @@ public sealed class RealTrafficProxyTests
         {
             Generation = 1,
             Profiles = new[] { new ProxyProfile("p1", "DeadProxy", ProfileProtocol.Socks5, "127.0.0.1", 1, IsEnabled: true, HealthPolicy: ProxyHealthPolicy.ForceUse) },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-lan-only", RuleScopeKind.App, "lan-only.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-proxy-only", RuleScopeKind.App, "proxy-only.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-browser", RuleScopeKind.App, "browser.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry("lan-only.exe", "LanOnlyApp", Array.Empty<string>(), new RouteDecision(RouteAction.Direct, LanOnly: true)),
                 new AppPolicyEntry("proxy-only.exe", "ProxyOnlyApp", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "p1"))
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
-                new PolicyRule("r-direct", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-block", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactDomain, "blocked.invalid", new RouteDecision(RouteAction.Block))
+                new PolicyRule("r-direct", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-block", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactDomain, "blocked.invalid", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -754,9 +760,13 @@ public sealed class RealTrafficProxyTests
         {
             Generation = 1,
             ProtectionMode = FirewallProtectionMode.Normal,
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-allow-browser", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-browser", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-allow-browser", RuleScopeKind.App, "browser.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 

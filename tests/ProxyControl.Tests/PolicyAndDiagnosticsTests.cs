@@ -21,10 +21,14 @@ public sealed class PolicyAndDiagnosticsTests
             Generation = 1,
             Profiles = new[] { ServerA(healthy: true) },
             Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a")) },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-direct", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "blocked.test", new RouteDecision(RouteAction.Block))
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-direct", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "blocked.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -55,10 +59,15 @@ public sealed class PolicyAndDiagnosticsTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             Profiles = new[] { ServerA() },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "server-a")),
-                new PolicyRule("r2", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-chrome-ex", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-allow-chrome-corp", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r2", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -78,12 +87,16 @@ public sealed class PolicyAndDiagnosticsTests
         {
             Profiles = new[] { ServerA() },
             Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a")) },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("g-block", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Block)),
-                new PolicyRule("g-block-2", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "allowed-ad.test", new RouteDecision(RouteAction.Block)),
-                new PolicyRule("a-exc", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "allowed-ad.test", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("g-direct", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "news.test", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("g-block", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("g-block-2", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "allowed-ad.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("a-exc", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "allowed-ad.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("g-direct", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "news.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -112,6 +125,13 @@ public sealed class PolicyAndDiagnosticsTests
         {
             GlobalTransportMode = TransportMode.Mixed,
             Profiles = new[] { ServerA() },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-allow-game", RuleScopeKind.App, "game.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-allow-legacy", RuleScopeKind.App, "legacy.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-allow-other", RuleScopeKind.App, "other.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a"), TransportMode.ProxyOnly, SupportsProxyProtocol: true),
@@ -137,11 +157,15 @@ public sealed class PolicyAndDiagnosticsTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             Profiles = new[] { ServerA(), ServerB() },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "server-a")),
-                new PolicyRule("r2", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "server-b")),
-                new PolicyRule("r3", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "ok.com", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r2", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "server-b"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r3", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "ok.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -164,6 +188,11 @@ public sealed class PolicyAndDiagnosticsTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             ListMode = PolicyListMode.WhiteList,
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-dual", RuleScopeKind.App, "dual.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-allow-single", RuleScopeKind.App, "single.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Groups = new[]
             {
                 new PolicyGroup("g1", "Browsers", DefaultRoute: new RouteDecision(RouteAction.Direct)),
@@ -187,6 +216,10 @@ public sealed class PolicyAndDiagnosticsTests
     {
         var policy = PolicyDocument.CreateEmpty() with
         {
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-printer", RuleScopeKind.App, "printer.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[] { new AppPolicyEntry("printer.exe", "Printer", Array.Empty<string>(), new RouteDecision(RouteAction.Direct, LanOnly: true)) }
         };
 
@@ -205,16 +238,20 @@ public sealed class PolicyAndDiagnosticsTests
         {
             Generation = 1,
             Profiles = new[] { ServerA() },
-            Rules = new[] { new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct)) }
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[] { new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy) }
         };
 
         var proposed = active with
         {
             Generation = 2,
-            Rules = new[]
+            ProxyRules = new[]
             {
-                new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "server-a")),
-                new PolicyRule("r-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "bad.test", new RouteDecision(RouteAction.Block))
+                new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "bad.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 

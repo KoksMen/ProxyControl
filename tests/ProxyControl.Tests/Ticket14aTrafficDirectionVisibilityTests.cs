@@ -425,7 +425,19 @@ public sealed class Ticket14aTrafficDirectionVisibilityTests
             {
                 Generation = 1,
                 ProtectionMode = FirewallProtectionMode.Normal,
-                Rules = new[]
+                FirewallRules = new[]
+                {
+                    new PolicyRule(
+                        "fw-allow-in-server",
+                        RuleScopeKind.App,
+                        @"C:\Apps\server.exe",
+                        DestinationMatchKind.Any,
+                        "*",
+                        new RouteDecision(RouteAction.Direct),
+                        Direction: TrafficDirection.Inbound,
+                        Origin: PolicyRuleOrigin.Firewall)
+                },
+                ProxyRules = new[]
                 {
                     new PolicyRule(
                         "allow-in-server",
@@ -434,7 +446,8 @@ public sealed class Ticket14aTrafficDirectionVisibilityTests
                         DestinationMatchKind.Any,
                         "*",
                         new RouteDecision(RouteAction.Direct),
-                        Direction: TrafficDirection.Inbound)
+                        Direction: TrafficDirection.Inbound,
+                        Origin: PolicyRuleOrigin.Proxy)
                 }
             };
 

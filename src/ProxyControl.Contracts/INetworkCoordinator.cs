@@ -39,6 +39,20 @@ public sealed class CoordinatorSimulationResultDto
     public bool AppliedFromBlockOverlay { get; set; }
     public bool HasPendingRestart { get; set; }
     public bool IsLanOnly { get; set; }
+
+    // Two-checkpoint (КПП 1 -> КПП 2) breakdown for Simulator
+    public string FirewallAction { get; set; } = string.Empty;
+    public string? FirewallWinningRuleId { get; set; }
+    public string FirewallReasonCode { get; set; } = string.Empty;
+    public string FirewallExplanation { get; set; } = string.Empty;
+    public bool FirewallIsLanOnly { get; set; }
+
+    public bool ProxyEvaluated { get; set; }
+    public string ProxyAction { get; set; } = "Skipped";
+    public string? ProxyProfileId { get; set; }
+    public string? ProxyWinningRuleId { get; set; }
+    public string ProxyReasonCode { get; set; } = string.Empty;
+    public string ProxyExplanation { get; set; } = string.Empty;
 }
 
 /// <summary>

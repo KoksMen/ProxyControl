@@ -728,4 +728,10 @@
   <data name="ProxyInactiveStatus" xml:space="preserve"><value>Выключен</value></data>
   <data name="ProxyOffFirewallActiveStatus" xml:space="preserve"><value>Выкл (FireWall активен)</value></data>
   <data name="TunActiveManagedStatus" xml:space="preserve"><value>Активен (управляется PolicyCoordinator)</value></data>
+  <data name="RulesNext_SimCheckpoint1Format" xml:space="preserve"><value>КПП 1 (FireWall): {0} — правило: {1} ({2})</value></data>
+  <data name="RulesNext_SimCheckpoint2Format" xml:space="preserve"><value>КПП 2 (Proxy): {0} — правило: {1} ({2})</value></data>
+  <data name="RulesNext_SimCheckpoint2Skipped" xml:space="preserve"><value>КПП 2 (Proxy): Пропущено (заблокировано на КПП 1)</value></data>
+  <data name="FirewallActionAllow" xml:space="preserve"><value>Разрешить</value></data>
+  <data name="FirewallActionAllowLanOnly" xml:space="preserve"><value>Разрешить (только LAN)</value></data>
+  <data name="FirewallActionBlock" xml:space="preserve"><value>Блокировать</value></data>
 </root>

@@ -246,6 +246,14 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         ? string.Empty
         : LocalizeSimulationExplanation(_simulationResult);
 
+    public string SimulationCheckpoint1Text => _simulationResult == null
+        ? string.Empty
+        : FormatCheckpoint1Text(_simulationResult);
+
+    public string SimulationCheckpoint2Text => _simulationResult == null
+        ? string.Empty
+        : FormatCheckpoint2Text(_simulationResult);
+
     public string StatusMessage
     {
         get => _statusMessage;
@@ -277,6 +285,78 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         OnPropertyChanged(nameof(SimulationLevelText));
         OnPropertyChanged(nameof(SimulationRuleText));
         OnPropertyChanged(nameof(SimulationExplanationText));
+        OnPropertyChanged(nameof(SimulationCheckpoint1Text));
+        OnPropertyChanged(nameof(SimulationCheckpoint2Text));
+    }
+
+    private static string FormatCheckpoint1Text(CoordinatorSimulationResultDto result)
+    {
+        string fwActionRaw = !string.IsNullOrWhiteSpace(result.FirewallAction)
+            ? result.FirewallAction
+            : (string.Equals(result.Action, "Block", StringComparison.OrdinalIgnoreCase) ? "Block" : "Allow");
+
+        string fwActionLocalized = string.Equals(fwActionRaw, "Allow", StringComparison.OrdinalIgnoreCase)
+            ? (result.FirewallIsLanOnly
+                ? GetLocalizedString("FirewallActionAllowLanOnly", "Allow (LAN-only)")
+                : GetLocalizedString("FirewallActionAllow", "Allow"))
+            : GetLocalizedString("FirewallActionBlock", "Block");
+
+        string fwRule = !string.IsNullOrWhiteSpace(result.FirewallWinningRuleId)
+            ? result.FirewallWinningRuleId!
+            : (string.Equals(fwActionRaw, "Block", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(result.WinningRuleId) && !result.ProxyEvaluated
+                ? result.WinningRuleId!
+                : GetLocalizedString("RulesNext_SimRuleNone", "none"));
+
+        string fwReason = !string.IsNullOrWhiteSpace(result.FirewallReasonCode)
+            ? result.FirewallReasonCode
+            : result.ReasonCode;
+
+        return GetLocalizedFormat(
+            "RulesNext_SimCheckpoint1Format",
+            "КПП 1 (FireWall): {0} — rule: {1} ({2})",
+            fwActionLocalized,
+            fwRule,
+            fwReason);
+    }
+
+    private static string FormatCheckpoint2Text(CoordinatorSimulationResultDto result)
+    {
+        bool proxyRan = result.ProxyEvaluated
+            || (!string.IsNullOrWhiteSpace(result.ProxyAction) && !string.Equals(result.ProxyAction, "Skipped", StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(result.Action) && !string.Equals(result.Action, "Block", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(result.FirewallAction));
+
+        if (!proxyRan)
+        {
+            return GetLocalizedString("RulesNext_SimCheckpoint2Skipped", "КПП 2 (Proxy): Skipped (blocked at КПП 1)");
+        }
+
+        string proxyActionRaw = !string.IsNullOrWhiteSpace(result.ProxyAction) && !string.Equals(result.ProxyAction, "Skipped", StringComparison.OrdinalIgnoreCase)
+            ? result.ProxyAction
+            : result.Action;
+
+        string proxyActionLabel = LocalizeRouteAction(proxyActionRaw);
+        string? profileId = !string.IsNullOrWhiteSpace(result.ProxyProfileId) ? result.ProxyProfileId : result.ProfileId;
+        if (string.Equals(proxyActionRaw, "Proxy", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(profileId))
+        {
+            proxyActionLabel = $"{proxyActionLabel} ({profileId})";
+        }
+
+        string proxyRule = !string.IsNullOrWhiteSpace(result.ProxyWinningRuleId)
+            ? result.ProxyWinningRuleId!
+            : (!string.IsNullOrWhiteSpace(result.WinningRuleId)
+                ? result.WinningRuleId!
+                : GetLocalizedString("RulesNext_SimRuleNone", "none"));
+
+        string proxyReason = !string.IsNullOrWhiteSpace(result.ProxyReasonCode)
+            ? result.ProxyReasonCode
+            : result.ReasonCode;
+
+        return GetLocalizedFormat(
+            "RulesNext_SimCheckpoint2Format",
+            "КПП 2 (Proxy): {0} — rule: {1} ({2})",
+            proxyActionLabel,
+            proxyRule,
+            proxyReason);
     }
 
     private static string LocalizeDirection(string? direction) => direction switch

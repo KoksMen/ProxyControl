@@ -75,6 +75,10 @@ public sealed class RealProductionFeaturesTests
         {
             Generation = 1,
             Profiles = new[] { upstreamProfile },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-browser", RuleScopeKind.App, "browser.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[] { new AppPolicyEntry("browser.exe", "Browser", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "up-http")) }
         });
         using INetworkCoordinator frontCoord = new PolicyCoordinator(

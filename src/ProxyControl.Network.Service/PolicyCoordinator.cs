@@ -1145,17 +1145,37 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             return true;
         }
 
+        PolicyDocument normActive = PolicyDocumentSchemaMigrator.Normalize(active);
+        PolicyDocument normProposed = PolicyDocumentSchemaMigrator.Normalize(proposed);
+
         // Check if any core/tunnel-relevant rule or setting changed
-        bool usesTunOrMixed = active.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
-            || proposed.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed;
-        var activeNonFwRules = active.Rules
+        bool usesTunOrMixed = normActive.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
+            || normProposed.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed;
+        var activeNonFwRules = normActive.Rules
             .Where(r => usesTunOrMixed ? !EssentialRuleConventions.IsEssentialRuleId(r.RuleId) : !IsFirewallScopedRuleId(r.RuleId))
             .ToList();
-        var proposedNonFwRules = proposed.Rules
+        var proposedNonFwRules = normProposed.Rules
             .Where(r => usesTunOrMixed ? !EssentialRuleConventions.IsEssentialRuleId(r.RuleId) : !IsFirewallScopedRuleId(r.RuleId))
             .ToList();
-        PolicyDocument activeNonFwDoc = active with { Rules = activeNonFwRules, ProtectionMode = proposed.ProtectionMode, EnabledSystemExceptions = proposed.EnabledSystemExceptions };
-        PolicyDocument proposedNonFwDoc = proposed with { Rules = proposedNonFwRules };
+        IReadOnlyList<PolicyRule> activeFwForCore = usesTunOrMixed
+            ? (normActive.FirewallRules ?? Array.Empty<PolicyRule>()).Where(r => !EssentialRuleConventions.IsEssentialRuleId(r.RuleId)).ToArray()
+            : Array.Empty<PolicyRule>();
+        IReadOnlyList<PolicyRule> proposedFwForCore = usesTunOrMixed
+            ? (normProposed.FirewallRules ?? Array.Empty<PolicyRule>()).Where(r => !EssentialRuleConventions.IsEssentialRuleId(r.RuleId)).ToArray()
+            : Array.Empty<PolicyRule>();
+
+        PolicyDocument activeNonFwDoc = normActive with
+        {
+            Rules = activeNonFwRules,
+            FirewallRules = activeFwForCore,
+            ProtectionMode = normProposed.ProtectionMode,
+            EnabledSystemExceptions = normProposed.EnabledSystemExceptions
+        };
+        PolicyDocument proposedNonFwDoc = normProposed with
+        {
+            Rules = proposedNonFwRules,
+            FirewallRules = proposedFwForCore
+        };
         return PolicyEvaluator.ClassifyChanges(activeNonFwDoc, proposedNonFwDoc).RequiresTunnelRestart;
     }
 
@@ -1345,7 +1365,18 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             ActiveGeneration = result.ActiveGeneration,
             AppliedFromBlockOverlay = result.AppliedFromBlockOverlay,
             HasPendingRestart = result.HasPendingRestart,
-            IsLanOnly = result.IsLanOnly
+            IsLanOnly = result.IsLanOnly,
+            FirewallAction = result.Checkpoint1?.Action.ToString() ?? (result.Action == RouteAction.Block ? "Block" : "Allow"),
+            FirewallWinningRuleId = result.Checkpoint1?.WinningRuleId,
+            FirewallReasonCode = result.Checkpoint1?.ReasonCode ?? string.Empty,
+            FirewallExplanation = result.Checkpoint1?.Explanation ?? string.Empty,
+            FirewallIsLanOnly = result.Checkpoint1?.IsLanOnly ?? false,
+            ProxyEvaluated = result.Checkpoint2 != null,
+            ProxyAction = result.Checkpoint2?.Action.ToString() ?? "Skipped",
+            ProxyProfileId = result.Checkpoint2?.ProfileId,
+            ProxyWinningRuleId = result.Checkpoint2?.WinningRuleId,
+            ProxyReasonCode = result.Checkpoint2?.ReasonCode ?? string.Empty,
+            ProxyExplanation = result.Checkpoint2?.Explanation ?? string.Empty
         };
     }
 

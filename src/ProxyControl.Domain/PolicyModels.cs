@@ -182,7 +182,39 @@ public sealed record ConnectionQuery(
     string Destination,
     NetworkZone Zone = NetworkZone.Internet,
     bool ViaLocalProxyEndpoint = false,
-    TrafficDirection Direction = TrafficDirection.Outbound);
+    TrafficDirection Direction = TrafficDirection.Outbound,
+    int? Port = null,
+    string? Protocol = null,
+    string? ServiceName = null);
+
+public enum FirewallCheckpointDecision
+{
+    Block = 0,
+    Allow = 1
+}
+
+public sealed record FirewallEvaluationResult(
+    FirewallCheckpointDecision Action,
+    PriorityLevel WinningLevel,
+    string? WinningRuleId,
+    string ReasonCode,
+    string Explanation,
+    long ActiveGeneration,
+    bool AppliedFromBlockOverlay,
+    bool IsLanOnly)
+{
+    public bool IsAllowed => Action == FirewallCheckpointDecision.Allow;
+}
+
+public sealed record ProxyEvaluationResult(
+    RouteAction Action,
+    string? ProfileId,
+    PriorityLevel WinningLevel,
+    string? WinningRuleId,
+    string ReasonCode,
+    string Explanation,
+    bool AppliedFromBlockOverlay,
+    bool IsLanOnly);
 
 public sealed record PolicyEvaluationResult(
     RouteAction Action,
@@ -195,7 +227,9 @@ public sealed record PolicyEvaluationResult(
     long ActiveGeneration,
     bool AppliedFromBlockOverlay,
     bool HasPendingRestart,
-    bool IsLanOnly);
+    bool IsLanOnly,
+    FirewallEvaluationResult? Checkpoint1 = null,
+    ProxyEvaluationResult? Checkpoint2 = null);
 
 /// <summary>
 /// Shared rule-ID and executable naming conventions for Allow Essentials across UI and coordinator.

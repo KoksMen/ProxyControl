@@ -141,6 +141,11 @@ public sealed class LanOnlyFullSupportTests
             {
                 new ProxyProfile("p1", "DisabledProxy", ProfileProtocol.Socks5, "203.0.113.10", 1080, IsEnabled: false)
             },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-printer", RuleScopeKind.App, @"C:\Apps\printer.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-scanner", RuleScopeKind.App, @"C:\Apps\scanner.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry(
@@ -150,7 +155,7 @@ public sealed class LanOnlyFullSupportTests
                     DefaultRoute: new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true),
                     SupportsProxyProtocol: false)
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
                 new PolicyRule(
                     "r-lan-proxy-rule",
@@ -158,14 +163,16 @@ public sealed class LanOnlyFullSupportTests
                     @"C:\Apps\scanner.exe",
                     DestinationMatchKind.Any,
                     "*",
-                    new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true)),
+                    new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true),
+                    Origin: PolicyRuleOrigin.Proxy),
                 new PolicyRule(
                     "r-lan-block-rule",
                     RuleScopeKind.App,
                     @"C:\Apps\blocked.exe",
                     DestinationMatchKind.Any,
                     "*",
-                    new RouteDecision(RouteAction.Block, LanOnly: true))
+                    new RouteDecision(RouteAction.Block, LanOnly: true),
+                    Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -323,6 +330,10 @@ public sealed class LanOnlyFullSupportTests
             {
                 Generation = 1,
                 Profiles = new[] { new ProxyProfile("p1", "P1", ProfileProtocol.Socks5, "203.0.113.10", 1080) },
+                FirewallRules = new[]
+                {
+                    new PolicyRule("fw-chrome-lan", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, null, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
+                },
                 Apps = new[]
                 {
                     new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Direct, null, LanOnly: true))
@@ -405,7 +416,18 @@ public sealed class LanOnlyFullSupportTests
                 {
                     new ProxyProfile("p1", "DeadProxy", ProfileProtocol.Socks5, "203.0.113.10", 1, IsEnabled: true, HealthPolicy: ProxyHealthPolicy.ForceUse)
                 },
-                Rules = new[]
+                FirewallRules = new[]
+                {
+                    new PolicyRule(
+                        "fw-lan-app",
+                        RuleScopeKind.App,
+                        @"C:\Apps\lanclient.exe",
+                        DestinationMatchKind.Any,
+                        "*",
+                        new RouteDecision(RouteAction.Direct, LanOnly: true),
+                        Origin: PolicyRuleOrigin.Firewall)
+                },
+                ProxyRules = new[]
                 {
                     new PolicyRule(
                         "r-lan-app",
@@ -413,7 +435,8 @@ public sealed class LanOnlyFullSupportTests
                         @"C:\Apps\lanclient.exe",
                         DestinationMatchKind.Any,
                         "*",
-                        new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true))
+                        new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true),
+                        Origin: PolicyRuleOrigin.Proxy)
                 }
             };
 

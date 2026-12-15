@@ -31,6 +31,10 @@ public sealed class LanOnlyProxyIntegrationTests
                     PoliticalParentGroupIds: Array.Empty<string>(),
                     DefaultRoute: new RouteDecision(RouteAction.Proxy, "p1", LanOnly: true))
             },
+            FirewallRules: new[]
+            {
+                new PolicyRule("fw-lanonly", RuleScopeKind.App, "lanapp.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct, LanOnly: true), Origin: PolicyRuleOrigin.Firewall)
+            },
             Rules: Array.Empty<PolicyRule>(),
             BlockOverlays: Array.Empty<BlockOverlayEntry>());
 

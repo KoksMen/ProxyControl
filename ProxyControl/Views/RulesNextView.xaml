@@ -190,6 +190,14 @@
                             <TextBlock Text="{Binding SimulationRouteText}"
                                        Foreground="{DynamicResource ForegroundBrush}"
                                        FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding SimulationCheckpoint1Text}"
+                                       Foreground="{DynamicResource ForegroundBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,0"/>
+                            <TextBlock Text="{Binding SimulationCheckpoint2Text}"
+                                       Foreground="{DynamicResource ForegroundBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,2"/>
                             <TextBlock Text="{Binding SimulationDirectionText}"
                                        Foreground="{DynamicResource ForegroundMutedBrush}"/>
                             <TextBlock Text="{Binding SimulationLevelText}"

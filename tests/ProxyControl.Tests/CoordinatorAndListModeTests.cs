@@ -29,9 +29,13 @@ public sealed class CoordinatorAndListModeTests
             DefaultProxyProfileId = "proxy-main",
             Profiles = new[] { HealthyProxy() },
             Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), DefaultRoute: null) },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-app-direct", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-app-direct", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -76,9 +80,13 @@ public sealed class CoordinatorAndListModeTests
             DefaultProxyProfileId = "proxy-main",
             Profiles = new[] { HealthyProxy() },
             Apps = new[] { new AppPolicyEntry("firefox.exe", "Firefox", Array.Empty<string>(), DefaultRoute: null) },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-proxy-site", RuleScopeKind.App, "firefox.exe", DestinationMatchKind.ExactDomain, "blocked-by-isp.test", new RouteDecision(RouteAction.Proxy, "proxy-main"))
+                new PolicyRule("fw-allow-firefox", RuleScopeKind.App, "firefox.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-proxy-site", RuleScopeKind.App, "firefox.exe", DestinationMatchKind.ExactDomain, "blocked-by-isp.test", new RouteDecision(RouteAction.Proxy, "proxy-main"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -129,9 +137,13 @@ public sealed class CoordinatorAndListModeTests
             DefaultProxyProfileId = "proxy-main",
             Profiles = new[] { proxyHealthy ? HealthyProxy() : UnhealthyProxy() },
             Apps = new[] { new AppPolicyEntry("allowed.exe", "Allowed", Array.Empty<string>(), DefaultRoute: null) },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-proxy-only", RuleScopeKind.App, "allowed.exe", DestinationMatchKind.ExactDomain, "proxy-only.test", new RouteDecision(RouteAction.Proxy, "proxy-main"))
+                new PolicyRule("fw-allow-allowed", RuleScopeKind.App, "allowed.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-proxy-only", RuleScopeKind.App, "allowed.exe", DestinationMatchKind.ExactDomain, "proxy-only.test", new RouteDecision(RouteAction.Proxy, "proxy-main"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -178,9 +190,13 @@ public sealed class CoordinatorAndListModeTests
             {
                 Generation = 1,
                 Profiles = new[] { HealthyProxy() },
-                Rules = new[]
+                FirewallRules = new[]
                 {
-                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct))
+                    new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                },
+                ProxyRules = new[]
+                {
+                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
                 }
             };
             new PolicyStore(tempDir).SaveEffective(gen1);
@@ -197,10 +213,10 @@ public sealed class CoordinatorAndListModeTests
             // In PendingRestart (default): changing Direct -> Proxy stays PendingRestart, while Block applies immediately via BlockOverlay!
             var proposed = gen1 with
             {
-                Rules = new[]
+                ProxyRules = new[]
                 {
-                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "proxy-main")),
-                    new PolicyRule("r-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "evil.test", new RouteDecision(RouteAction.Block))
+                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "proxy-main"), Origin: PolicyRuleOrigin.Proxy),
+                    new PolicyRule("r-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "evil.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy)
                 }
             };
 
@@ -240,9 +256,9 @@ public sealed class CoordinatorAndListModeTests
             var backToPending = proposed with
             {
                 RuleApplicationMode = RuleApplicationMode.PendingRestart,
-                Rules = new[]
+                ProxyRules = new[]
                 {
-                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct))
+                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
                 }
             };
             PolicyStateEnvelopeDto afterSwitchBack = await coordPending.SaveDraftAsync(new PolicySaveRequestDto
@@ -275,6 +291,10 @@ public sealed class CoordinatorAndListModeTests
                 ListMode = PolicyListMode.WhiteList,
                 LocalProxyPort = 8088,
                 RuleApplicationMode = RuleApplicationMode.PendingRestart,
+                FirewallRules = new[]
+                {
+                    new PolicyRule("fw-allow-app", RuleScopeKind.App, "app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                },
                 Apps = new[] { new AppPolicyEntry("app.exe", "App", Array.Empty<string>(), DefaultRoute: null) }
             };
             new PolicyStore(tempDir).SaveEffective(saved);
@@ -343,9 +363,13 @@ public sealed class CoordinatorAndListModeTests
             DefaultProxyProfileId = "proxy-main",
             Profiles = new[] { HealthyProxy() },
             Apps = new[] { new AppPolicyEntry("allowed.exe", "Allowed", Array.Empty<string>(), DefaultRoute: null) },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-direct", RuleScopeKind.App, "allowed.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-allowed", RuleScopeKind.App, "allowed.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-direct", RuleScopeKind.App, "allowed.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
         var nextEval = new PolicyEvaluator(nextBlackList);

@@ -28,10 +28,14 @@ public sealed class StrictFullPathMatchingTests
             Generation = 1,
             ProtectionMode = FirewallProtectionMode.Normal,
             Profiles = new[] { TestProxy() },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-chrome-direct", RuleScopeKind.App, allowedPath, DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-chrome-any", RuleScopeKind.App, allowedPath, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"))
+                new PolicyRule("fw-chrome", RuleScopeKind.App, allowedPath, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-chrome-direct", RuleScopeKind.App, allowedPath, DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-chrome-any", RuleScopeKind.App, allowedPath, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -77,13 +81,17 @@ public sealed class StrictFullPathMatchingTests
             Generation = 1,
             ProtectionMode = FirewallProtectionMode.Normal,
             Profiles = new[] { TestProxy() },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-trusted", RuleScopeKind.App, trustedPath, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry(trustedPath, "Trusted Tool", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a"))
             },
             BlockOverlays = new[]
             {
-                new BlockOverlayEntry("ov-other", RuleScopeKind.App, otherDirPath, DestinationMatchKind.ExactDomain, "blocked.test", DateTimeOffset.UtcNow)
+                new BlockOverlayEntry("ov-other", RuleScopeKind.App, otherDirPath, DestinationMatchKind.ExactDomain, "blocked.test", DateTimeOffset.UtcNow, Origin: PolicyRuleOrigin.Firewall)
             }
         };
 
@@ -122,14 +130,18 @@ public sealed class StrictFullPathMatchingTests
             Generation = 1,
             ProtectionMode = FirewallProtectionMode.Normal,
             Profiles = new[] { TestProxy() },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-curl-legacy", RuleScopeKind.App, "curl.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[]
             {
                 new AppPolicyEntry("curl.exe", "Legacy Curl", Array.Empty<string>(), new RouteDecision(RouteAction.Direct)),
                 new AppPolicyEntry(specificPath, "Specific Curl", Array.Empty<string>(), new RouteDecision(RouteAction.Proxy, "server-a"))
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
-                new PolicyRule("r-legacy", RuleScopeKind.App, "curl.exe", DestinationMatchKind.ExactDomain, "legacy.test", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("r-legacy", RuleScopeKind.App, "curl.exe", DestinationMatchKind.ExactDomain, "legacy.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -156,11 +168,16 @@ public sealed class StrictFullPathMatchingTests
         {
             Generation = 1,
             Profiles = new[] { TestProxy() },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r1", RuleScopeKind.App, @"C:\Apps\app.exe", DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r2", RuleScopeKind.App, @"c:/apps/sub/../app.exe", DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Proxy, "server-a")),
-                new PolicyRule("r3", RuleScopeKind.App, @"D:\Other\app.exe", DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-app1", RuleScopeKind.App, @"C:\Apps\app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-app3", RuleScopeKind.App, @"D:\Other\app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r1", RuleScopeKind.App, @"C:\Apps\app.exe", DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r2", RuleScopeKind.App, @"c:/apps/sub/../app.exe", DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Proxy, "server-a"), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r3", RuleScopeKind.App, @"D:\Other\app.exe", DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -262,9 +279,13 @@ public sealed class StrictFullPathMatchingTests
                 // 2. Updating policy with rule bound to realExePath allows HTTP and SOCKS5 CONNECT
                 var realPathPolicy = otherFolderOnlyPolicy with
                 {
-                    Rules = new[]
+                    FirewallRules = new[]
                     {
-                        new PolicyRule("r-real-dir", RuleScopeKind.App, realExePath, DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
+                        new PolicyRule("fw-real-dir", RuleScopeKind.App, realExePath, DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                    },
+                    ProxyRules = new[]
+                    {
+                        new PolicyRule("r-real-dir", RuleScopeKind.App, realExePath, DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
                     }
                 };
                 await coordinator.SaveDraftAsync(new PolicySaveRequestDto
@@ -330,9 +351,13 @@ public sealed class StrictFullPathMatchingTests
                 // Adding a legacy rule without path allows the fallback process name
                 var legacyPolicy = policy with
                 {
-                    Rules = new[]
+                    FirewallRules = new[]
                     {
-                        new PolicyRule("r-legacy", RuleScopeKind.App, "fallback.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct))
+                        new PolicyRule("fw-legacy", RuleScopeKind.App, "fallback.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                    },
+                    ProxyRules = new[]
+                    {
+                        new PolicyRule("r-legacy", RuleScopeKind.App, "fallback.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
                     }
                 };
                 await coordinator.SaveDraftAsync(new PolicySaveRequestDto

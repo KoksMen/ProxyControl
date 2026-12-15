@@ -251,6 +251,11 @@ public sealed class Ticket15dIpv6AndCoreParityTests
             ActiveCore = core,
             DefaultProxyProfileId = "p1",
             Profiles = new[] { profile },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-app", RuleScopeKind.App, @"C:\Apps\app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[] { rBlock, rProxy, rDup1, rDup2 },
             Rules = new[] { rBlock, rProxy, rDup1, rDup2 },
             ManualConflictWinners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {

@@ -56,10 +56,14 @@ public sealed class Ticket13dRegressionTests
             {
                 Generation = 1,
                 Profiles = new[] { ValidProfile() },
-                Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Direct)) },
-                Rules = new[]
+                FirewallRules = new[]
                 {
-                    new PolicyRule("r-perm-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "perm.test", new RouteDecision(RouteAction.Block))
+                    new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                },
+                Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Direct)) },
+                ProxyRules = new[]
+                {
+                    new PolicyRule("r-perm-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "perm.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy)
                 },
                 BlockOverlays = new[]
                 {
@@ -70,7 +74,7 @@ public sealed class Ticket13dRegressionTests
             // 1. ClassifyChanges unit check: scheduled and expired Block rules must NOT produce BlockOverlayEntry
             var proposedUnit = active with
             {
-                Rules = new[]
+                ProxyRules = new[]
                 {
                     new PolicyRule(
                         "r-sched-block",
@@ -81,7 +85,8 @@ public sealed class Ticket13dRegressionTests
                         new RouteDecision(RouteAction.Block),
                         IsScheduleEnabled: true,
                         ScheduleStart: new TimeSpan(9, 0, 0),
-                        ScheduleEnd: new TimeSpan(10, 0, 0)),
+                        ScheduleEnd: new TimeSpan(10, 0, 0),
+                        Origin: PolicyRuleOrigin.Proxy),
                     new PolicyRule(
                         "r-expired-block",
                         RuleScopeKind.App,
@@ -89,7 +94,8 @@ public sealed class Ticket13dRegressionTests
                         DestinationMatchKind.ExactDomain,
                         "expired.test",
                         new RouteDecision(RouteAction.Block),
-                        ExpiresAtUtc: now.AddMinutes(-10))
+                        ExpiresAtUtc: now.AddMinutes(-10),
+                        Origin: PolicyRuleOrigin.Proxy)
                 }
             };
 
@@ -111,7 +117,7 @@ public sealed class Ticket13dRegressionTests
 
             var edited = active with
             {
-                Rules = new[]
+                ProxyRules = new[]
                 {
                     new PolicyRule(
                         "r-perm-block",
@@ -122,7 +128,8 @@ public sealed class Ticket13dRegressionTests
                         new RouteDecision(RouteAction.Block),
                         IsScheduleEnabled: true,
                         ScheduleStart: scheduledOutsideWindowStart,
-                        ScheduleEnd: scheduledOutsideWindowEnd),
+                        ScheduleEnd: scheduledOutsideWindowEnd,
+                        Origin: PolicyRuleOrigin.Proxy),
                     new PolicyRule(
                         "r-expired-block",
                         RuleScopeKind.App,
@@ -130,7 +137,8 @@ public sealed class Ticket13dRegressionTests
                         DestinationMatchKind.ExactDomain,
                         "expired.test",
                         new RouteDecision(RouteAction.Block),
-                        ExpiresAtUtc: now.AddMinutes(-10))
+                        ExpiresAtUtc: now.AddMinutes(-10),
+                        Origin: PolicyRuleOrigin.Proxy)
                 }
             };
 
@@ -174,13 +182,17 @@ public sealed class Ticket13dRegressionTests
         var active = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Apps = new[] { new AppPolicyEntry("chrome.exe", "Chrome", Array.Empty<string>(), new RouteDecision(RouteAction.Direct)) }
         };
         var proposed = active with
         {
-            Rules = new[]
+            ProxyRules = new[]
             {
-                new PolicyRule("r-temp-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "temp.test", new RouteDecision(RouteAction.Block), ExpiresAtUtc: expiry)
+                new PolicyRule("r-temp-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "temp.test", new RouteDecision(RouteAction.Block), ExpiresAtUtc: expiry, Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -282,10 +294,14 @@ public sealed class Ticket13dRegressionTests
                 Generation = 1,
                 RuleApplicationMode = RuleApplicationMode.PendingRestart,
                 Profiles = new[] { ValidProfile("p1") },
-                Rules = new[]
+                FirewallRules = new[]
                 {
-                    new PolicyRule("r-direct", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct)),
-                    new PolicyRule("r-proxy", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "p1"))
+                    new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                },
+                ProxyRules = new[]
+                {
+                    new PolicyRule("r-direct", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                    new PolicyRule("r-proxy", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy)
                 }
             };
             var store = new PolicyStore(tempDir);
@@ -351,10 +367,14 @@ public sealed class Ticket13dRegressionTests
         {
             Generation = 1,
             Profiles = new[] { ValidProfile("p1") },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-no-exe", RuleScopeKind.App, "mytool", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-with-exe", RuleScopeKind.App, "mytool.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "p1"))
+                new PolicyRule("fw-allow-mytool", RuleScopeKind.App, "mytool.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-no-exe", RuleScopeKind.App, "mytool", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-with-exe", RuleScopeKind.App, "mytool.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -461,6 +481,12 @@ public sealed class Ticket13dRegressionTests
             GlobalTransportMode = TransportMode.TunOnly,
             DefaultProxyProfileId = "p1",
             Profiles = new[] { profile },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-ungrouped", RuleScopeKind.App, "ungrouped.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-emptygrp", RuleScopeKind.App, "emptygrp.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-directgrp", RuleScopeKind.App, "directgrp.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Groups = new[]
             {
                 new PolicyGroup("grp-direct", "DirectGroup", DefaultRoute: new RouteDecision(RouteAction.Direct)),
@@ -472,15 +498,15 @@ public sealed class Ticket13dRegressionTests
                 new AppPolicyEntry("emptygrp.exe", "EmptyGrpApp", new[] { "grp-empty" }, DefaultRoute: null),
                 new AppPolicyEntry("directgrp.exe", "DirectGrpApp", new[] { "grp-direct" }, DefaultRoute: null)
             },
-            Rules = new[]
+            ProxyRules = new[]
             {
                 // Level 8 Global Direct rule (must NOT override App Mode-derived default)
-                new PolicyRule("r-global-direct", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct)),
+                new PolicyRule("r-global-direct", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
                 // Level 6 Group destination rule (must still win over Mode default)
-                new PolicyRule("r-grp-proxy", RuleScopeKind.Group, "grp-empty", DestinationMatchKind.ExactDomain, "grp-proxy.test", new RouteDecision(RouteAction.Proxy, "p1")),
+                new PolicyRule("r-grp-proxy", RuleScopeKind.Group, "grp-empty", DestinationMatchKind.ExactDomain, "grp-proxy.test", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy),
                 // Level 8 Global conflict (must NOT block apps covered by Mode default)
-                new PolicyRule("r-g-c1", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r-g-c2", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "p1"))
+                new PolicyRule("r-g-c1", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r-g-c2", RuleScopeKind.Global, null, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -505,9 +531,13 @@ public sealed class Ticket13dRegressionTests
         var whiteListPolicy = blackListPolicy with
         {
             ListMode = PolicyListMode.WhiteList,
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-global-proxy", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "blocked-by-isp.test", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy)
+            },
             Rules = new[]
             {
-                new PolicyRule("r-global-proxy", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "blocked-by-isp.test", new RouteDecision(RouteAction.Proxy, "p1"))
+                new PolicyRule("r-global-proxy", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "blocked-by-isp.test", new RouteDecision(RouteAction.Proxy, "p1"), Origin: PolicyRuleOrigin.Proxy)
             }
         };
         var wlEval = new PolicyEvaluator(whiteListPolicy);
@@ -729,6 +759,11 @@ public sealed class Ticket13dRegressionTests
             GlobalTransportMode = TransportMode.TunOnly,
             ListMode = PolicyListMode.WhiteList,
             Profiles = new[] { profile },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-out-only", RuleScopeKind.App, @"C:\Apps\out-only.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound, Origin: PolicyRuleOrigin.Firewall),
+                new PolicyRule("fw-grp-member", RuleScopeKind.App, @"C:\Apps\grp-member.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Groups = new[]
             {
                 new PolicyGroup("grp-in", "InboundGroup", DefaultRoute: new RouteDecision(RouteAction.Direct), DefaultRouteDirection: TrafficDirection.Inbound)

@@ -13,9 +13,13 @@ public sealed class AuditRegressionTests
     {
         var policy = PolicyDocument.CreateEmpty() with
         {
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r-app-any", RuleScopeKind.App, "firefox.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct))
+                new PolicyRule("fw-allow-firefox", RuleScopeKind.App, "firefox.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r-app-any", RuleScopeKind.App, "firefox.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy)
             }
         };
 
@@ -36,10 +40,14 @@ public sealed class AuditRegressionTests
         var policy = PolicyDocument.CreateEmpty() with
         {
             Profiles = new[] { p1 },
-            Rules = new[]
+            FirewallRules = new[]
             {
-                new PolicyRule("r1", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Direct)),
-                new PolicyRule("r2", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Proxy, "p-test"))
+                new PolicyRule("fw-allow-app", RuleScopeKind.App, "app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
+            ProxyRules = new[]
+            {
+                new PolicyRule("r1", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                new PolicyRule("r2", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "dup.test", new RouteDecision(RouteAction.Proxy, "p-test"), Origin: PolicyRuleOrigin.Proxy)
             },
             ManualConflictWinners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {

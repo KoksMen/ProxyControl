@@ -479,6 +479,10 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
             ListMode = PolicyListMode.WhiteList,
             DefaultProxyProfileId = profile.ProfileId,
             Profiles = new[] { profile },
+            FirewallRules = new[]
+            {
+                new PolicyRule("fw-allow-app", RuleScopeKind.App, @"C:\Apps\app.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+            },
             Groups = new[]
             {
                 new PolicyGroup("g1", "Group1", DefaultRoute: new RouteDecision(RouteAction.Block)),
@@ -646,6 +650,7 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
             Generation = 2,
             ProtectionMode = FirewallProtectionMode.Normal,
             GlobalTransportMode = TransportMode.Mixed,
+            ListMode = PolicyListMode.WhiteList,
             DefaultProxyProfileId = profile.ProfileId,
             Profiles = new[] { profile },
             Rules = new[] { blockRule, allowRule },
@@ -658,7 +663,7 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
         var evaluator = new PolicyEvaluator(policy);
         PolicyEvaluationResult evalRes = evaluator.Evaluate(new ConnectionQuery(telegramExe, "api.telegram.org"));
         Assert.Equal(RouteAction.Direct, evalRes.Action);
-        Assert.Equal(allowRule.RuleId, evalRes.WinningRuleId);
+        Assert.Equal(allowRule.RuleId, evalRes.Checkpoint1!.WinningRuleId);
 
         string sbJson = SingBoxConfigGenerator.GenerateTransportConfig(
             profile,
