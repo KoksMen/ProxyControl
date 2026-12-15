@@ -150,7 +150,9 @@ public sealed record PolicyDocument(
     bool EnableDoh = false,
     string? DohEndpoint = null,
     bool EnableLocalDnsProxy = false,
-    int LocalDnsPort = 53)
+    int LocalDnsPort = 53,
+    IReadOnlyList<PolicyRule>? FirewallRules = null,
+    IReadOnlyList<PolicyRule>? ProxyRules = null)
 {
     public static PolicyDocument CreateEmpty() => new(
         SchemaVersion: 1,
@@ -170,7 +172,9 @@ public sealed record PolicyDocument(
         ListMode: PolicyListMode.BlackList,
         DefaultProxyProfileId: null,
         RuleApplicationMode: RuleApplicationMode.PendingRestart,
-        LocalProxyPort: 8000);
+        LocalProxyPort: 8000,
+        FirewallRules: Array.Empty<PolicyRule>(),
+        ProxyRules: Array.Empty<PolicyRule>());
 }
 
 public sealed record ConnectionQuery(
@@ -367,4 +371,90 @@ public static class PolicyRuleClassifier
 
     public static bool IsProxyOverlay(BlockOverlayEntry overlay) =>
         ResolveOverlayOrigin(overlay) == PolicyRuleOrigin.Proxy;
+}
+
+/// <summary>
+/// Normalizes legacy mixed <see cref="PolicyDocument.Rules"/> into explicit
+/// <see cref="PolicyDocument.FirewallRules"/> (КПП 1) and <see cref="PolicyDocument.ProxyRules"/> (КПП 2)
+/// while preserving backward compatibility for existing consumers.
+/// </summary>
+public static class PolicyDocumentSchemaMigrator
+{
+    public static PolicyDocument Normalize(PolicyDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        bool hasExplicitSplit = document.FirewallRules != null && document.ProxyRules != null;
+        bool hasOnlyLegacyRules = (document.FirewallRules == null || document.FirewallRules.Count == 0)
+            && (document.ProxyRules == null || document.ProxyRules.Count == 0)
+            && document.Rules is { Count: > 0 };
+
+        if (hasExplicitSplit && !hasOnlyLegacyRules)
+        {
+            return document;
+        }
+
+        var firewallRules = new List<PolicyRule>();
+        var proxyRules = new List<PolicyRule>();
+
+        foreach (PolicyRule rule in document.Rules ?? Array.Empty<PolicyRule>())
+        {
+            PolicyRuleOrigin origin = PolicyRuleClassifier.ResolveOrigin(rule);
+            if (origin == PolicyRuleOrigin.Firewall)
+            {
+                bool isLegacyMonitorProxy =
+                    !string.IsNullOrWhiteSpace(rule.RuleId)
+                    && rule.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
+                    && rule.Decision.Action == RouteAction.Proxy;
+
+                RouteDecision normalizedDecision = isLegacyMonitorProxy
+                    ? rule.Decision with { Action = RouteAction.Direct, ProfileId = null }
+                    : rule.Decision;
+
+                firewallRules.Add(rule with
+                {
+                    Decision = normalizedDecision,
+                    Origin = PolicyRuleOrigin.Firewall
+                });
+            }
+            else
+            {
+                proxyRules.Add(origin == PolicyRuleOrigin.Proxy
+                    ? rule with { Origin = PolicyRuleOrigin.Proxy }
+                    : rule);
+            }
+        }
+
+        return document with
+        {
+            FirewallRules = document.FirewallRules is { Count: > 0 } ? document.FirewallRules : firewallRules,
+            ProxyRules = document.ProxyRules is { Count: > 0 } ? document.ProxyRules : proxyRules
+        };
+    }
+
+    public static IReadOnlyList<PolicyRule> CombineRulesForCompatibility(
+        IReadOnlyList<PolicyRule> firewallRules,
+        IReadOnlyList<PolicyRule> proxyRules)
+    {
+        var combined = new List<PolicyRule>(firewallRules.Count + proxyRules.Count);
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (PolicyRule rule in proxyRules)
+        {
+            if (seenIds.Add(rule.RuleId))
+            {
+                combined.Add(rule);
+            }
+        }
+
+        foreach (PolicyRule rule in firewallRules)
+        {
+            if (seenIds.Add(rule.RuleId))
+            {
+                combined.Add(rule);
+            }
+        }
+
+        return combined;
+    }
 }

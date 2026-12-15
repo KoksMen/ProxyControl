@@ -315,6 +315,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            proposed = PolicyDocumentSchemaMigrator.Normalize(proposed);
             DateTimeOffset effectiveNow = DateTimeOffset.Now;
             PolicyChangeClassification diff = PolicyEvaluator.ClassifyChanges(_activePolicy, proposed, effectiveNow);
 
@@ -750,7 +751,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             long prevGen = _activePolicy.Generation;
             long targetGen = prevGen + 1;
 
-            List<PolicyRule> draftFirewallRules = _draftPolicy.Rules
+            PolicyDocument normalizedActive = PolicyDocumentSchemaMigrator.Normalize(_activePolicy);
+            PolicyDocument normalizedDraft = PolicyDocumentSchemaMigrator.Normalize(_draftPolicy);
+
+            List<PolicyRule> draftFirewallRules = normalizedDraft.Rules
                 .Where(r => IsFirewallScopedRuleId(r.RuleId))
                 .ToList();
             var promotedOverlayIds = new HashSet<string>(
@@ -759,7 +763,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     .Select(r => $"overlay-{r.RuleId}"),
                 StringComparer.OrdinalIgnoreCase);
 
-            List<PolicyRule> mergedRules = _activePolicy.Rules
+            List<PolicyRule> mergedRules = normalizedActive.Rules
                 .Where(r => !IsFirewallScopedRuleId(r.RuleId))
                 .Concat(draftFirewallRules)
                 .ToList();
@@ -774,6 +778,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 ProtectionMode = _draftPolicy.ProtectionMode,
                 EnabledSystemExceptions = _draftPolicy.EnabledSystemExceptions,
                 Rules = mergedRules,
+                FirewallRules = draftFirewallRules,
+                ProxyRules = normalizedActive.ProxyRules,
                 BlockOverlays = remainingOverlays
             };
 

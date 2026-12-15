@@ -234,6 +234,8 @@ public static class ProxyControlMigrator
             : effectiveConfig.BlackListSelectedProxyId;
 
         var migratedRules = new List<PolicyRule>();
+        var migratedFirewallRules = new List<PolicyRule>();
+        var migratedProxyRules = new List<PolicyRule>();
         var seenRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int ruleCounter = 0;
 
@@ -278,7 +280,7 @@ public static class ProxyControlMigrator
                         continue;
                     }
 
-                    migratedRules.Add(new PolicyRule(
+                    var migratedProxyRule = new PolicyRule(
                         RuleId: ruleId,
                         ScopeKind: isGlobalApp ? RuleScopeKind.Global : RuleScopeKind.App,
                         ScopeId: isGlobalApp ? null : app.Trim(),
@@ -287,7 +289,11 @@ public static class ProxyControlMigrator
                         Decision: new RouteDecision(action, resolvedProxyId),
                         IsEnabled: r.IsEnabled,
                         Notes: r.GroupName,
-                        Direction: direction));
+                        Direction: direction,
+                        Origin: PolicyRuleOrigin.Proxy);
+
+                    migratedProxyRules.Add(migratedProxyRule);
+                    migratedRules.Add(migratedProxyRule);
                 }
             }
         }
@@ -305,7 +311,10 @@ public static class ProxyControlMigrator
             var direction = Enum.TryParse<TrafficDirection>(saved.Direction, true, out var dir) ? dir : TrafficDirection.Both;
 
             // Spec §12.2: LanOnly always routes Direct (never via remote Proxy).
-            if (saved.LanOnly && routeAction == RouteAction.Proxy)
+            // Spec 16a: legacy monitor-* rules with Action = Proxy become Allow (Direct) in КПП 1.
+            bool isLegacyMonitorProxy = saved.RuleId!.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
+                && routeAction == RouteAction.Proxy;
+            if ((saved.LanOnly && routeAction == RouteAction.Proxy) || isLegacyMonitorProxy)
             {
                 routeAction = RouteAction.Direct;
             }
@@ -314,7 +323,7 @@ public static class ProxyControlMigrator
                 ? (string.IsNullOrWhiteSpace(saved.ProxyId) ? defaultProxyId : saved.ProxyId)
                 : null;
 
-            migratedRules.Add(new PolicyRule(
+            var migratedFwRule = new PolicyRule(
                 RuleId: saved.RuleId!,
                 ScopeKind: scopeKind,
                 ScopeId: saved.ScopeId,
@@ -323,7 +332,11 @@ public static class ProxyControlMigrator
                 Decision: new RouteDecision(routeAction, resolvedFwProxyId, saved.LanOnly),
                 IsEnabled: saved.IsEnabled,
                 Notes: saved.Notes,
-                Direction: direction));
+                Direction: direction,
+                Origin: PolicyRuleOrigin.Firewall);
+
+            migratedFirewallRules.Add(migratedFwRule);
+            migratedRules.Add(migratedFwRule);
         }
 
         // Detect Order-based conflicts where old ProxyControl picked the first rule by list order
@@ -368,7 +381,9 @@ public static class ProxyControlMigrator
             BlockOverlays: Array.Empty<BlockOverlayEntry>(),
             ManualConflictWinners: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             ListMode: effectiveConfig.CurrentMode == 1 ? PolicyListMode.WhiteList : PolicyListMode.BlackList,
-            DefaultProxyProfileId: defaultProxyId);
+            DefaultProxyProfileId: defaultProxyId,
+            FirewallRules: migratedFirewallRules,
+            ProxyRules: migratedProxyRules);
 
         return new MigrationDryRunReport(
             SourceFileUsed: sourceUsed,

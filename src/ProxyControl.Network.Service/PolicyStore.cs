@@ -119,7 +119,8 @@ public sealed class PolicyStore
         {
             string text = File.ReadAllText(path);
             if (string.IsNullOrWhiteSpace(text)) return null;
-            return JsonSerializer.Deserialize<PolicyDocument>(text, JsonOptions);
+            PolicyDocument? doc = JsonSerializer.Deserialize<PolicyDocument>(text, JsonOptions);
+            return doc == null ? null : PolicyDocumentSchemaMigrator.Normalize(doc);
         }
         catch (Exception ex)
         {

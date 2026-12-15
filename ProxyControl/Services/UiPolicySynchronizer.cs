@@ -79,9 +79,15 @@ public sealed class UiPolicySynchronizer
     public static PolicyDocument DeserializePolicyDocument(string? primaryJson, string? fallbackJson = null)
     {
         string? rawJson = !string.IsNullOrWhiteSpace(primaryJson) ? primaryJson : fallbackJson;
-        return !string.IsNullOrWhiteSpace(rawJson)
-            ? JsonSerializer.Deserialize<PolicyDocument>(rawJson, CoordinatorJsonOptions) ?? PolicyDocument.CreateEmpty()
-            : PolicyDocument.CreateEmpty();
+        if (string.IsNullOrWhiteSpace(rawJson))
+        {
+            return PolicyDocument.CreateEmpty();
+        }
+
+        PolicyDocument? doc = JsonSerializer.Deserialize<PolicyDocument>(rawJson, CoordinatorJsonOptions);
+        return doc == null
+            ? PolicyDocument.CreateEmpty()
+            : PolicyDocumentSchemaMigrator.Normalize(doc);
     }
 
     public static FirewallProtectionMode MapToProtectionMode(FirewallMode mode) => mode switch
@@ -175,7 +181,8 @@ public sealed class UiPolicySynchronizer
         ArgumentNullException.ThrowIfNull(proxies);
         ArgumentNullException.ThrowIfNull(input);
 
-        var baseProfileMap = baseDoc.Profiles.ToDictionary(p => p.ProfileId, StringComparer.OrdinalIgnoreCase);
+        PolicyDocument normalizedBase = PolicyDocumentSchemaMigrator.Normalize(baseDoc);
+        var baseProfileMap = normalizedBase.Profiles.ToDictionary(p => p.ProfileId, StringComparer.OrdinalIgnoreCase);
         var mappedProfiles = proxies.Where(p => !p.IsSubscription).Select(p =>
         {
             if (baseProfileMap.TryGetValue(p.Id, out ProxyProfile? existing)
@@ -200,7 +207,7 @@ public sealed class UiPolicySynchronizer
 
         var mergedProfiles = new List<ProxyProfile>(mappedProfiles);
         var mappedIds = new HashSet<string>(mappedProfiles.Select(p => p.ProfileId), StringComparer.OrdinalIgnoreCase);
-        foreach (ProxyProfile existing in baseDoc.Profiles)
+        foreach (ProxyProfile existing in normalizedBase.Profiles)
         {
             if (!mappedIds.Contains(existing.ProfileId))
             {
@@ -221,7 +228,8 @@ public sealed class UiPolicySynchronizer
             ? config.BlackListRules
             : config.WhiteListRules;
 
-        var mappedRules = new List<PolicyRule>();
+        var mappedProxyRules = new List<PolicyRule>();
+        var mappedFirewallRules = new List<PolicyRule>();
         var seenRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (TrafficRule r in activeUiRules.Where(r => r.IsEnabled))
         {
@@ -278,7 +286,7 @@ public sealed class UiPolicySynchronizer
                         ? overrideDirection
                         : r.BlockDirection;
 
-                    mappedRules.Add(new PolicyRule(
+                    mappedProxyRules.Add(new PolicyRule(
                         RuleId: stableRuleId,
                         ScopeKind: isGlobal ? RuleScopeKind.Global : RuleScopeKind.App,
                         ScopeId: scopeTarget,
@@ -305,13 +313,23 @@ public sealed class UiPolicySynchronizer
                 : new RouteDecision(RouteAction.Block))
             : new RouteDecision(RouteAction.Direct);
 
-        foreach (PolicyRule existingRule in baseDoc.Rules)
+        foreach (PolicyRule existingRule in normalizedBase.ProxyRules ?? Array.Empty<PolicyRule>())
         {
             bool preserve = existingRule.ScopeKind == RuleScopeKind.Group
                 || !existingRule.RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase);
             if (preserve && seenRuleIds.Add(existingRule.RuleId))
             {
-                mappedRules.Add(existingRule);
+                mappedProxyRules.Add(existingRule);
+            }
+        }
+
+        foreach (PolicyRule existingFwRule in normalizedBase.FirewallRules ?? Array.Empty<PolicyRule>())
+        {
+            bool isSavedUiFw = config.FirewallRules != null
+                && config.FirewallRules.Any(s => string.Equals(s.RuleId, existingFwRule.RuleId, StringComparison.OrdinalIgnoreCase));
+            if (!isSavedUiFw && seenRuleIds.Add(existingFwRule.RuleId))
+            {
+                mappedFirewallRules.Add(existingFwRule);
             }
         }
 
@@ -327,7 +345,7 @@ public sealed class UiPolicySynchronizer
                 var routeAction = Enum.TryParse<RouteAction>(saved.Action, true, out var ra) ? ra : RouteAction.Direct;
                 var direction = Enum.TryParse<TrafficDirection>(saved.Direction, true, out var dir) ? dir : TrafficDirection.Both;
 
-                mappedRules.Add(new PolicyRule(
+                mappedFirewallRules.Add(new PolicyRule(
                     RuleId: saved.RuleId,
                     ScopeKind: scopeKind,
                     ScopeId: saved.ScopeId,
@@ -336,9 +354,14 @@ public sealed class UiPolicySynchronizer
                     Decision: new RouteDecision(routeAction, saved.ProxyId, saved.LanOnly),
                     IsEnabled: saved.IsEnabled,
                     Notes: saved.Notes,
-                    Direction: direction));
+                    Direction: direction,
+                    Origin: PolicyRuleOrigin.Firewall));
             }
         }
+
+        IReadOnlyList<PolicyRule> mappedRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
+            mappedFirewallRules,
+            mappedProxyRules);
 
         string bootstrapDns = string.IsNullOrWhiteSpace(config.DnsHost) ? "1.1.1.1" : config.DnsHost.Trim();
         string? resolvedDohEndpoint = DnsOverHttpsClient.TryGetEndpoint(config, out string dohUrl, out _)
@@ -363,7 +386,9 @@ public sealed class UiPolicySynchronizer
             EnableLocalDnsProxy = config.EnableDnsProtection,
             LocalDnsPort = localDnsPort,
             Profiles = mergedProfiles,
-            Rules = mappedRules
+            Rules = mappedRules,
+            FirewallRules = mappedFirewallRules,
+            ProxyRules = mappedProxyRules
         };
     }
 

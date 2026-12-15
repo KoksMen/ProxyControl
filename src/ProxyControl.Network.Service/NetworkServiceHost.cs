@@ -218,6 +218,8 @@ public sealed class NetworkServiceHost : IDisposable
             return IpcResponse.Fail(correlationId, IpcErrorCode.ValidationFailed, "Invalid PolicyDocument JSON.");
         }
 
+        policy = PolicyDocumentSchemaMigrator.Normalize(policy);
+
         PolicyStateEnvelopeDto state = await _coordinator.SaveDraftAsync(policy, correlationId, cancellationToken).ConfigureAwait(false);
         return IpcResponse.Ok(correlationId, JsonSerializer.Serialize(state, IpcFraming.JsonOptions));
     }
