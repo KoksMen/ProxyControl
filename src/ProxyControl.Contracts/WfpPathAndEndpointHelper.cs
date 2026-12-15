@@ -8,31 +8,48 @@ public static class WfpPathAndEndpointHelper
 {
     public static string NormalizeBlockedAppId(
         string? rawAppId,
-        Func<string, string?>? kernelDevicePathResolver = null)
+        Func<string, string?>? kernelDevicePathResolver = null,
+        string? packageId = null,
+        Func<string, string?>? packageNameResolver = null)
     {
-        if (string.IsNullOrWhiteSpace(rawAppId))
-        {
-            return "unknown";
-        }
-
-        string trimmed = rawAppId!.Trim().TrimEnd('\0');
+        string trimmed = (rawAppId ?? string.Empty).Trim().TrimEnd('\0');
         if (string.IsNullOrWhiteSpace(trimmed))
         {
-            return "unknown";
-        }
+            if (!string.IsNullOrWhiteSpace(packageId))
+            {
+                string trimmedPkg = packageId!.Trim();
+                string? resolvedPkg = packageNameResolver?.Invoke(trimmedPkg)
+                    ?? WindowsKernelPathResolver.TryResolveAppContainerPackageName(trimmedPkg);
+                return !string.IsNullOrWhiteSpace(resolvedPkg) ? resolvedPkg!.Trim() : trimmedPkg;
+            }
 
-        if (string.Equals(trimmed, "System", StringComparison.OrdinalIgnoreCase))
-        {
             return "System";
         }
 
-        if (trimmed.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase) && kernelDevicePathResolver != null)
+        if (string.Equals(trimmed, "System", StringComparison.OrdinalIgnoreCase))
+            return "System";
+        if (string.Equals(trimmed, "Registry", StringComparison.OrdinalIgnoreCase))
+            return "Registry";
+        if (string.Equals(trimmed, "Memory Compression", StringComparison.OrdinalIgnoreCase))
+            return "Memory Compression";
+        if (string.Equals(trimmed, "Secure System", StringComparison.OrdinalIgnoreCase))
+            return "Secure System";
+        if (string.Equals(trimmed, "Idle", StringComparison.OrdinalIgnoreCase))
+            return "Idle";
+
+        if (kernelDevicePathResolver != null)
         {
-            string? resolved = kernelDevicePathResolver(trimmed);
-            if (!string.IsNullOrWhiteSpace(resolved))
+            string? customResolved = kernelDevicePathResolver(trimmed);
+            if (!string.IsNullOrWhiteSpace(customResolved))
             {
-                return resolved!.Trim();
+                return customResolved!.Trim();
             }
+        }
+
+        string? kernelResolved = WindowsKernelPathResolver.ResolveKernelDevicePathToDosPath(trimmed);
+        if (!string.IsNullOrWhiteSpace(kernelResolved))
+        {
+            return kernelResolved!.Trim();
         }
 
         return trimmed;

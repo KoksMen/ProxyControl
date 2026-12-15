@@ -41,6 +41,15 @@ internal sealed class DefaultProcessCatalogService : IProcessCatalogService
                         AppLoggerService.Instance.Debug("Processes", SecretSanitizer.Sanitize($"Process module skipped for '{name}': {ex.Message}"));
                     }
 
+                    if (string.IsNullOrEmpty(path))
+                    {
+                        ProcessIdentityResult fallback = NativeProcessIdentityResolver.ResolveByPid(process.Id, allowOpenProcessHandle: false);
+                        if (!string.IsNullOrWhiteSpace(fallback.FullPath))
+                        {
+                            path = fallback.FullPath;
+                        }
+                    }
+
                     string key = name + "|" + path;
                     if (!result.ContainsKey(key))
                     {

@@ -449,7 +449,7 @@ namespace ProxyControl.Services
             }, token);
         }
 
-        private readonly record struct ProcessIdentity(int Pid, string Name, string Path);
+        private readonly record struct ProcessIdentity(int Pid, string Name, string Path, string? FailureReason = null);
 
         private Task EnforceActiveConnectionPoliciesAsync(string reason, CancellationToken token = default) =>
             EnforceActiveConnectionsAsync(reason, blockOnly: false, token);
@@ -609,11 +609,14 @@ namespace ProxyControl.Services
 
                     var client = await _listener.AcceptTcpClientAsync();
                     limiterAcquired = false; // Ownership transferred to worker task
+                    var earlyRemoteEp = client.Client.RemoteEndPoint as IPEndPoint;
+                    var earlyLocalEp = client.Client.LocalEndPoint as IPEndPoint;
+                    var earlyIdentityTask = GetProcessIdentityAsync(earlyRemoteEp, earlyLocalEp);
                     _ = Task.Run(async () =>
                     {
                         try
                         {
-                            await HandleClientAsync(client);
+                            await HandleClientAsync(client, earlyIdentityTask);
                         }
                         finally
                         {
@@ -796,7 +799,9 @@ namespace ProxyControl.Services
             catch (Exception ex) { AppLoggerService.Instance.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"WriteErrorResponse skipped: {ex.Message}")); }
         }
 
-        private async Task HandleClientAsync(TcpClient client)
+        private async Task HandleClientAsync(
+            TcpClient client,
+            Task<(int Pid, string Name, string Path, ImageSource? Icon, string? FailureReason)>? preStartedIdentityTask = null)
         {
             Guid connectionId = Guid.NewGuid();
             var ctx = new ClientContext { Client = client, Cts = new CancellationTokenSource(), AppName = "", Host = "" };
@@ -813,9 +818,10 @@ namespace ProxyControl.Services
                 ConfigureTcpClient(client);
                 clientStream = client.GetStream();
 
-                int clientPort = ((IPEndPoint)client.Client.RemoteEndPoint).Port;
-                // PID table lookup and icon extraction run concurrently with header I/O without blocking threads.
-                var identityTask = GetProcessIdentityAsync(clientPort);
+                var remoteEp = client.Client.RemoteEndPoint as IPEndPoint;
+                var localEp = client.Client.LocalEndPoint as IPEndPoint;
+                // PID table lookup and icon extraction run immediately on accept and concurrently with header I/O.
+                var identityTask = preStartedIdentityTask ?? GetProcessIdentityAsync(remoteEp, localEp);
                 var headerData = await ReadHeaderAsync(clientStream, ctx.Cts.Token);
                 byte[] buffer = headerData.Buffer;
                 int bytesRead = headerData.Length;
@@ -825,13 +831,14 @@ namespace ProxyControl.Services
                 string processName = identity.Name;
                 string processPath = identity.Path;
                 ImageSource? icon = identity.Icon;
+                string? identityFailureReason = identity.FailureReason;
 
                 if (bytesRead == 0) return;
 
                 if (bytesRead > 0 && buffer[0] == 0x05)
                 {
                     // SOCKS5 detected (from TUN/sing-box or local SOCKS5 client)
-                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, new ProcessIdentity(pid, processName, processPath), ctx, ctx.Cts.Token);
+                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, new ProcessIdentity(pid, processName, processPath, identityFailureReason), ctx, ctx.Cts.Token);
                     return;
                 }
 
@@ -850,11 +857,23 @@ namespace ProxyControl.Services
                         // In test harnesses where native socket PID lookup is unavailable (returns 0),
                         // an explicit non-Unknown X-ProxyControl-App header supplies the test process identity.
                         pid = AssumedKnownPid;
+                        identityFailureReason = null;
+                    }
+                    else if (!string.Equals(headerApp, "Unknown", StringComparison.OrdinalIgnoreCase))
+                    {
+                        identityFailureReason = null;
                     }
                 }
 
                 string protocolName = isConnectMethod ? "HTTPS" : "HTTP";
-                var decision = await ResolveActionWithReasonAsync(appIdForPolicy, targetHost, targetPort, protocolName, pid, ctx.Cts.Token);
+                var decision = await ResolveActionWithReasonAsync(
+                    appIdForPolicy,
+                    targetHost,
+                    targetPort,
+                    protocolName,
+                    pid,
+                    ctx.Cts.Token,
+                    identityFailureReason: identityFailureReason);
                 ctx.AppId = appIdForPolicy;
                 ctx.AppName = processName;
                 ctx.Host = targetHost;
@@ -899,12 +918,14 @@ namespace ProxyControl.Services
                 OnConnectionLog?.Invoke(new ConnectionLog
                 {
                     ProcessName = processName,
+                    ProcessPath = processPath,
                     Host = targetHost,
                     Result = logResult,
                     Color = logColor,
                     AppIcon = icon,
                     CountryFlagUrl = flagUrl,
-                    Type = isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP
+                    Type = isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP,
+                    BlockReason = decision.Action == RuleAction.Block ? decision.Explanation : null
                 });
 
                 // Enhanced logging
@@ -1061,11 +1082,11 @@ namespace ProxyControl.Services
             }
         }
 
-        private (string Name, string Path) ResolveProcessIdentity(int pid)
+        private (string Name, string Path, string? FailureReason) ResolveProcessIdentityDetailed(int pid)
         {
             if (pid <= 0)
             {
-                return ("Unknown", string.Empty);
+                return ("Unknown", string.Empty, $"InvalidOrZeroPid(pid={pid})");
             }
 
             if (ProcessIdentityOverride != null)
@@ -1073,21 +1094,43 @@ namespace ProxyControl.Services
                 var overridden = ProcessIdentityOverride(pid);
                 string name = string.IsNullOrWhiteSpace(overridden.Name) ? "Unknown" : overridden.Name.Trim();
                 string path = string.IsNullOrWhiteSpace(overridden.Path) ? string.Empty : overridden.Path.Trim();
-                return (name, path);
+                string? reason = string.Equals(name, "Unknown", StringComparison.OrdinalIgnoreCase)
+                    ? $"ProcessIdentityOverrideReturnedUnknown(pid={pid})"
+                    : null;
+                return (name, path, reason);
             }
 
-            return _processMonitor.GetProcessIdentity(pid);
+            ProxyControl.Domain.ProcessIdentityResult res = _processMonitor.ResolveProcessIdentityDetailed(pid);
+            return (res.Name, res.FullPath, res.FailureReason);
         }
 
         private static string GetEffectivePolicyAppId(string processName, string processPath) =>
             !string.IsNullOrWhiteSpace(processPath) ? processPath : processName;
 
-        private async Task<(int Pid, string Name, string Path, ImageSource? Icon)> GetProcessIdentityAsync(int clientPort)
+        private async Task<(int Pid, string Name, string Path, ImageSource? Icon, string? FailureReason)> GetProcessIdentityAsync(
+            IPEndPoint? clientRemoteEndPoint,
+            IPEndPoint? proxyLocalEndPoint)
         {
-            int pid = PidLookupOverride != null
-                ? await PidLookupOverride(clientPort).ConfigureAwait(false)
-                : await SystemProxyHelper.GetPidByPortAsync(clientPort).ConfigureAwait(false);
-            var (processName, processPath) = ResolveProcessIdentity(pid);
+            int clientPort = clientRemoteEndPoint?.Port ?? 0;
+            int pid;
+            string? pidFailureReason = null;
+            if (PidLookupOverride != null)
+            {
+                pid = await PidLookupOverride(clientPort).ConfigureAwait(false);
+                if (pid <= 0)
+                {
+                    pidFailureReason = $"PidLookupOverrideReturnedZero(port={clientPort})";
+                }
+            }
+            else
+            {
+                SystemProxyHelper.PidLookupResult pidRes = await SystemProxyHelper.ResolvePidByEndpointAsync(clientRemoteEndPoint, proxyLocalEndPoint).ConfigureAwait(false);
+                pid = pidRes.Pid;
+                pidFailureReason = pidRes.FailureReason;
+            }
+
+            var (processName, processPath, procFailureReason) = ResolveProcessIdentityDetailed(pid);
+            string? failureReason = pid <= 0 ? (pidFailureReason ?? procFailureReason) : procFailureReason;
 
             ImageSource? icon = null;
             try
@@ -1097,7 +1140,7 @@ namespace ProxyControl.Services
                     : IconHelper.GetIconByProcessName(processName);
             }
             catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Icon lookup skipped for '{processName}': {ex.Message}")); }
-            return (pid, processName, processPath, icon);
+            return (pid, processName, processPath, icon, failureReason);
         }
 
         private async Task BridgeStreams(NetworkStream clientStream, Stream remoteStream, string processName, ConnectionHistoryItem? historyItem, BlockDirection blockDir, CancellationToken token)
@@ -1307,7 +1350,8 @@ namespace ProxyControl.Services
             string protocol,
             int pid = AssumedKnownPid,
             CancellationToken token = default,
-            IPAddress[]? cachedLanAddresses = null)
+            IPAddress[]? cachedLanAddresses = null,
+            string? identityFailureReason = null)
         {
             // Coordinator-driven policy evaluation MUST run BEFORE WebRTC STUN/TURN handling so that
             // blocked or unknown-PID apps cannot bypass Default Deny / UnknownPidFailClosed via STUN/TURN.
@@ -1317,7 +1361,11 @@ namespace ProxyControl.Services
                     && (pid <= 0 || string.IsNullOrWhiteSpace(app) || string.Equals(app, "Unknown", StringComparison.OrdinalIgnoreCase)))
                 {
                     const string reasonCode = "UnknownPidFailClosed";
-                    const string explanation = "Connection blocked in Default Deny mode because process PID or name could not be determined (fail-closed).";
+                    string cause = !string.IsNullOrWhiteSpace(identityFailureReason)
+                        ? identityFailureReason!
+                        : $"UnknownAppIdentity(pid={pid},app={(string.IsNullOrWhiteSpace(app) ? "<empty>" : app)})";
+                    string explanation = $"Connection blocked in Default Deny mode because process PID or name could not be determined (fail-closed). Cause: {cause}.";
+                    _logger.Warning("Firewall", $"UnknownPidFailClosed for {host}:{port} ({protocol}): {cause}");
                     _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
                     {
                         TimestampUtc = DateTimeOffset.UtcNow,
@@ -2345,6 +2393,7 @@ namespace ProxyControl.Services
             int pid = processIdentity.Pid;
             string processName = processIdentity.Name;
             string processPath = processIdentity.Path;
+            string? identityFailureReason = processIdentity.FailureReason;
             bool isStrictDefaultDeny = _coordinator != null
                 && _coordinator.HasActivePolicy
                 && _coordinator.ActiveProtectionMode is FirewallMode.Normal or FirewallMode.BlockAll;
@@ -2363,14 +2412,28 @@ namespace ProxyControl.Services
 
                     if (ip != null)
                     {
-                        int realPid = SystemProxyHelper.GetPidByDestAddress(ip, targetPort);
-                        if (realPid > 0)
+                        SystemProxyHelper.PidLookupResult destRes = SystemProxyHelper.ResolvePidByDestAddress(ip, targetPort);
+                        if (destRes.Pid > 0)
                         {
-                            pid = realPid;
-                            (processName, processPath) = ResolveProcessIdentity(realPid);
+                            pid = destRes.Pid;
+                            (processName, processPath, string? destProcReason) = ResolveProcessIdentityDetailed(destRes.Pid);
+                            identityFailureReason = destProcReason;
                             resolvedFromTable = true;
-                            System.Diagnostics.Debug.WriteLine($"TUN Resolved: {targetHost}:{targetPort} -> PID {realPid} ({processName})");
+                            System.Diagnostics.Debug.WriteLine($"TUN Resolved: {targetHost}:{targetPort} -> PID {destRes.Pid} ({processName})");
                         }
+                        else if (isUnknownProcess && !string.IsNullOrWhiteSpace(destRes.FailureReason))
+                        {
+                            identityFailureReason = string.IsNullOrWhiteSpace(identityFailureReason)
+                                ? destRes.FailureReason
+                                : $"{identityFailureReason};{destRes.FailureReason}";
+                        }
+                    }
+                    else if (isUnknownProcess)
+                    {
+                        string nonIpReason = $"TunDestHostNotIp({targetHost}:{targetPort})";
+                        identityFailureReason = string.IsNullOrWhiteSpace(identityFailureReason)
+                            ? nonIpReason
+                            : $"{identityFailureReason};{nonIpReason}";
                     }
                 }
 
@@ -2383,7 +2446,14 @@ namespace ProxyControl.Services
             }
 
             string appIdForPolicy = GetEffectivePolicyAppId(processName, processPath);
-            var decision = await ResolveActionWithReasonAsync(appIdForPolicy, targetHost, targetPort, "SOCKS5", pid, token);
+            var decision = await ResolveActionWithReasonAsync(
+                appIdForPolicy,
+                targetHost,
+                targetPort,
+                "SOCKS5",
+                pid,
+                token,
+                identityFailureReason: identityFailureReason);
             ConnectionHistoryItem? historyItem = null;
             ctx.AppId = appIdForPolicy;
             ctx.AppName = processName;
@@ -2419,11 +2489,13 @@ namespace ProxyControl.Services
             {
                 Time = DateTime.Now.ToString("HH:mm:ss"),
                 ProcessName = processName,
+                ProcessPath = processPath,
                 Host = targetHost,
                 Result = decision.Action == RuleAction.Block ? logResult : decision.Action.ToString(),
                 Color = logColor,
                 CountryFlagUrl = flagUrl,
-                Type = TrafficType.TCP
+                Type = TrafficType.TCP,
+                BlockReason = decision.Action == RuleAction.Block ? decision.Explanation : null
             });
 
             if (decision.Action == RuleAction.Block && decision.BlockDir == BlockDirection.Both)
@@ -2575,7 +2647,7 @@ namespace ProxyControl.Services
             try
             {
                 // Evaluate global UDP rule before opening relay socket or returning 0x00
-                var decision = await ResolveActionWithReasonAsync(appIdForPolicy, "*", 0, "UDP", pid, token);
+                var decision = await ResolveActionWithReasonAsync(appIdForPolicy, "*", 0, "UDP", pid, token, identityFailureReason: processIdentity.FailureReason);
                 if (decision.Action == RuleAction.Block && !string.Equals(decision.ReasonCode, "LanOnlyInternetBlocked", StringComparison.Ordinal))
                 {
                     byte[] blockRep = { 0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0 }; // 0x02 = Not allowed by ruleset
@@ -2692,7 +2764,7 @@ namespace ProxyControl.Services
                                 _trafficMonitor.AddLiveTraffic(processName, payload.Length, false);
 
                                 // Check specific rule for this target
-                                var specificDecision = await ResolveActionWithReasonAsync(appIdForPolicy, targetHost, targetPort, "UDP", pid, sessionToken);
+                                var specificDecision = await ResolveActionWithReasonAsync(appIdForPolicy, targetHost, targetPort, "UDP", pid, sessionToken, identityFailureReason: processIdentity.FailureReason);
                                 if (specificDecision.Action == RuleAction.Block) continue;
 
                                 if (specificDecision.Action == RuleAction.Proxy)

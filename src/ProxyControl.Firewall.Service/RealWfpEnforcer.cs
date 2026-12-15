@@ -510,7 +510,7 @@ public sealed class RealWfpEnforcer : IDisposable
         _onBlockedEvent(new BlockedConnectionEventDto
         {
             TimestampUtc = new DateTimeOffset(data.timeStamp.ToUniversalTime(), TimeSpan.Zero),
-            AppId = ResolveBlockedEventAppId(data.appId),
+            AppId = ResolveBlockedEventAppId(data.appId, data.packageId),
             Destination = remoteIp,
             Port = data.remotePort ?? 0,
             Protocol = data.ipProtocol?.ToString() ?? "IP",
@@ -654,64 +654,15 @@ public sealed class RealWfpEnforcer : IDisposable
         }
     }
 
-    internal static string ResolveBlockedEventAppId(string? rawAppId)
-        => WfpPathAndEndpointHelper.NormalizeBlockedAppId(rawAppId, ResolveKernelDevicePathToDosPath);
+    internal static string ResolveBlockedEventAppId(string? rawAppId, string? packageId = null)
+        => WfpPathAndEndpointHelper.NormalizeBlockedAppId(
+            rawAppId,
+            ResolveKernelDevicePathToDosPath,
+            packageId,
+            WindowsKernelPathResolver.TryResolveAppContainerPackageName);
 
     internal static string? ResolveKernelDevicePathToDosPath(string ntPath)
-    {
-        if (string.IsNullOrWhiteSpace(ntPath)) return null;
-        string trimmed = ntPath.Trim();
-        if (!trimmed.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        string? bestPrefix = null;
-        string? bestDrive = null;
-
-        try
-        {
-            foreach (string logicalDrive in Environment.GetLogicalDrives())
-            {
-                string drive = logicalDrive.TrimEnd('\\');
-                if (drive.Length != 2 || drive[1] != ':') continue;
-
-                var sb = new StringBuilder(512);
-                uint len = QueryDosDevice(drive, sb, sb.Capacity);
-                if (len == 0) continue;
-
-                string target = sb.ToString();
-                int nullIdx = target.IndexOf('\0');
-                if (nullIdx >= 0) target = target.Substring(0, nullIdx);
-                target = target.TrimEnd('\\');
-                if (string.IsNullOrEmpty(target)) continue;
-
-                bool matchesExact = string.Equals(trimmed, target, StringComparison.OrdinalIgnoreCase);
-                bool matchesPrefix = trimmed.Length > target.Length
-                    && trimmed.StartsWith(target, StringComparison.OrdinalIgnoreCase)
-                    && trimmed[target.Length] == '\\';
-
-                if ((matchesExact || matchesPrefix)
-                    && (bestPrefix == null || target.Length > bestPrefix.Length))
-                {
-                    bestPrefix = target;
-                    bestDrive = drive;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Trace.TraceWarning($"[RealWfpEnforcer] ResolveKernelDevicePathToDosPath failed for '{ntPath}': {ex.Message}");
-            return null;
-        }
-
-        if (bestPrefix == null || bestDrive == null)
-        {
-            return null;
-        }
-
-        return bestDrive + trimmed.Substring(bestPrefix.Length);
-    }
+        => WindowsKernelPathResolver.ResolveKernelDevicePathToDosPath(ntPath);
 
     public void Dispose()
     {
