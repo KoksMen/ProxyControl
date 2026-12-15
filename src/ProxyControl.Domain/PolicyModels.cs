@@ -380,16 +380,35 @@ public static class PolicyRuleClassifier
 /// </summary>
 public static class PolicyDocumentSchemaMigrator
 {
+    public static PolicyRule NormalizeFirewallRule(PolicyRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+
+        bool isLegacyMonitorProxy =
+            !string.IsNullOrWhiteSpace(rule.RuleId)
+            && rule.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
+            && rule.Decision.Action == RouteAction.Proxy;
+
+        RouteDecision normalizedDecision = isLegacyMonitorProxy
+            ? rule.Decision with { Action = RouteAction.Direct, ProfileId = null }
+            : rule.Decision;
+
+        return rule with
+        {
+            Decision = normalizedDecision,
+            Origin = PolicyRuleOrigin.Firewall
+        };
+    }
+
     public static PolicyDocument Normalize(PolicyDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        bool hasExplicitSplit = document.FirewallRules != null && document.ProxyRules != null;
-        bool hasOnlyLegacyRules = (document.FirewallRules == null || document.FirewallRules.Count == 0)
-            && (document.ProxyRules == null || document.ProxyRules.Count == 0)
-            && document.Rules is { Count: > 0 };
+        bool hasNonEmptyFirewall = document.FirewallRules is { Count: > 0 };
+        bool hasNonEmptyProxy = document.ProxyRules is { Count: > 0 };
+        bool hasLegacyMixedRules = !hasNonEmptyFirewall && !hasNonEmptyProxy && document.Rules is { Count: > 0 };
 
-        if (hasExplicitSplit && !hasOnlyLegacyRules)
+        if (document.FirewallRules != null && document.ProxyRules != null && !hasLegacyMixedRules)
         {
             return document;
         }
@@ -402,20 +421,7 @@ public static class PolicyDocumentSchemaMigrator
             PolicyRuleOrigin origin = PolicyRuleClassifier.ResolveOrigin(rule);
             if (origin == PolicyRuleOrigin.Firewall)
             {
-                bool isLegacyMonitorProxy =
-                    !string.IsNullOrWhiteSpace(rule.RuleId)
-                    && rule.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
-                    && rule.Decision.Action == RouteAction.Proxy;
-
-                RouteDecision normalizedDecision = isLegacyMonitorProxy
-                    ? rule.Decision with { Action = RouteAction.Direct, ProfileId = null }
-                    : rule.Decision;
-
-                firewallRules.Add(rule with
-                {
-                    Decision = normalizedDecision,
-                    Origin = PolicyRuleOrigin.Firewall
-                });
+                firewallRules.Add(NormalizeFirewallRule(rule));
             }
             else
             {
@@ -427,8 +433,8 @@ public static class PolicyDocumentSchemaMigrator
 
         return document with
         {
-            FirewallRules = document.FirewallRules is { Count: > 0 } ? document.FirewallRules : firewallRules,
-            ProxyRules = document.ProxyRules is { Count: > 0 } ? document.ProxyRules : proxyRules
+            FirewallRules = hasNonEmptyFirewall ? document.FirewallRules : firewallRules,
+            ProxyRules = hasNonEmptyProxy ? document.ProxyRules : proxyRules
         };
     }
 

@@ -345,7 +345,7 @@ public sealed class UiPolicySynchronizer
                 var routeAction = Enum.TryParse<RouteAction>(saved.Action, true, out var ra) ? ra : RouteAction.Direct;
                 var direction = Enum.TryParse<TrafficDirection>(saved.Direction, true, out var dir) ? dir : TrafficDirection.Both;
 
-                mappedFirewallRules.Add(new PolicyRule(
+                mappedFirewallRules.Add(PolicyDocumentSchemaMigrator.NormalizeFirewallRule(new PolicyRule(
                     RuleId: saved.RuleId,
                     ScopeKind: scopeKind,
                     ScopeId: saved.ScopeId,
@@ -355,7 +355,7 @@ public sealed class UiPolicySynchronizer
                     IsEnabled: saved.IsEnabled,
                     Notes: saved.Notes,
                     Direction: direction,
-                    Origin: PolicyRuleOrigin.Firewall));
+                    Origin: PolicyRuleOrigin.Firewall)));
             }
         }
 

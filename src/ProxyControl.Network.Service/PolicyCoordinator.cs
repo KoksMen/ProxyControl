@@ -754,19 +754,18 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             PolicyDocument normalizedActive = PolicyDocumentSchemaMigrator.Normalize(_activePolicy);
             PolicyDocument normalizedDraft = PolicyDocumentSchemaMigrator.Normalize(_draftPolicy);
 
-            List<PolicyRule> draftFirewallRules = normalizedDraft.Rules
-                .Where(r => IsFirewallScopedRuleId(r.RuleId))
-                .ToList();
+            IReadOnlyList<PolicyRule> draftFirewallRules = normalizedDraft.FirewallRules ?? Array.Empty<PolicyRule>();
+            IReadOnlyList<PolicyRule> activeProxyRules = normalizedActive.ProxyRules ?? Array.Empty<PolicyRule>();
+
             var promotedOverlayIds = new HashSet<string>(
                 draftFirewallRules
                     .Where(r => r.IsEnabled && r.Decision.Action == RouteAction.Block)
                     .Select(r => $"overlay-{r.RuleId}"),
                 StringComparer.OrdinalIgnoreCase);
 
-            List<PolicyRule> mergedRules = normalizedActive.Rules
-                .Where(r => !IsFirewallScopedRuleId(r.RuleId))
-                .Concat(draftFirewallRules)
-                .ToList();
+            IReadOnlyList<PolicyRule> mergedRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
+                draftFirewallRules,
+                activeProxyRules);
 
             List<BlockOverlayEntry> remainingOverlays = _activePolicy.BlockOverlays
                 .Where(o => !promotedOverlayIds.Contains(o.OverlayId))
@@ -779,7 +778,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 EnabledSystemExceptions = _draftPolicy.EnabledSystemExceptions,
                 Rules = mergedRules,
                 FirewallRules = draftFirewallRules,
-                ProxyRules = normalizedActive.ProxyRules,
+                ProxyRules = activeProxyRules,
                 BlockOverlays = remainingOverlays
             };
 

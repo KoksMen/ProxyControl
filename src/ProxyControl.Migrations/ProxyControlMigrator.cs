@@ -311,10 +311,7 @@ public static class ProxyControlMigrator
             var direction = Enum.TryParse<TrafficDirection>(saved.Direction, true, out var dir) ? dir : TrafficDirection.Both;
 
             // Spec §12.2: LanOnly always routes Direct (never via remote Proxy).
-            // Spec 16a: legacy monitor-* rules with Action = Proxy become Allow (Direct) in КПП 1.
-            bool isLegacyMonitorProxy = saved.RuleId!.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
-                && routeAction == RouteAction.Proxy;
-            if ((saved.LanOnly && routeAction == RouteAction.Proxy) || isLegacyMonitorProxy)
+            if (saved.LanOnly && routeAction == RouteAction.Proxy)
             {
                 routeAction = RouteAction.Direct;
             }
@@ -323,7 +320,7 @@ public static class ProxyControlMigrator
                 ? (string.IsNullOrWhiteSpace(saved.ProxyId) ? defaultProxyId : saved.ProxyId)
                 : null;
 
-            var migratedFwRule = new PolicyRule(
+            var migratedFwRule = PolicyDocumentSchemaMigrator.NormalizeFirewallRule(new PolicyRule(
                 RuleId: saved.RuleId!,
                 ScopeKind: scopeKind,
                 ScopeId: saved.ScopeId,
@@ -333,7 +330,7 @@ public static class ProxyControlMigrator
                 IsEnabled: saved.IsEnabled,
                 Notes: saved.Notes,
                 Direction: direction,
-                Origin: PolicyRuleOrigin.Firewall);
+                Origin: PolicyRuleOrigin.Firewall));
 
             migratedFirewallRules.Add(migratedFwRule);
             migratedRules.Add(migratedFwRule);
