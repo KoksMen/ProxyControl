@@ -180,18 +180,12 @@ public static class NativeProcessIdentityResolver
 
     private static string NormalizeProcessDisplayName(string rawName)
     {
-        string trimmed = rawName.Trim();
-        if (string.Equals(trimmed, "System", StringComparison.OrdinalIgnoreCase))
-            return "System";
-        if (string.Equals(trimmed, "Registry", StringComparison.OrdinalIgnoreCase))
-            return "Registry";
-        if (string.Equals(trimmed, "Memory Compression", StringComparison.OrdinalIgnoreCase))
-            return "Memory Compression";
-        if (string.Equals(trimmed, "Secure System", StringComparison.OrdinalIgnoreCase))
-            return "Secure System";
-        if (string.Equals(trimmed, "Idle", StringComparison.OrdinalIgnoreCase))
-            return "Idle";
+        if (WfpPathAndEndpointHelper.TryNormalizeSystemProcessName(rawName, out string systemName))
+        {
+            return systemName;
+        }
 
+        string trimmed = rawName.Trim();
         return trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             ? trimmed
             : trimmed + ".exe";

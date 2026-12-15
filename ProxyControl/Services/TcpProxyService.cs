@@ -449,7 +449,7 @@ namespace ProxyControl.Services
             }, token);
         }
 
-        private readonly record struct ProcessIdentity(int Pid, string Name, string Path, string? FailureReason = null);
+        private readonly record struct ProcessIdentity(int Pid, string Name, string Path, ImageSource? Icon = null, string? FailureReason = null);
 
         private Task EnforceActiveConnectionPoliciesAsync(string reason, CancellationToken token = default) =>
             EnforceActiveConnectionsAsync(reason, blockOnly: false, token);
@@ -611,12 +611,15 @@ namespace ProxyControl.Services
                     limiterAcquired = false; // Ownership transferred to worker task
                     var earlyRemoteEp = client.Client.RemoteEndPoint as IPEndPoint;
                     var earlyLocalEp = client.Client.LocalEndPoint as IPEndPoint;
-                    var earlyIdentityTask = GetProcessIdentityAsync(earlyRemoteEp, earlyLocalEp);
+                    // Start only the socket-table PID lookup on accept; process/icon inspection runs inside the worker task.
+                    Task<SystemProxyHelper.PidLookupResult>? earlyPidTask = PidLookupOverride == null
+                        ? SystemProxyHelper.ResolvePidByEndpointAsync(earlyRemoteEp, earlyLocalEp).AsTask()
+                        : null;
                     _ = Task.Run(async () =>
                     {
                         try
                         {
-                            await HandleClientAsync(client, earlyIdentityTask);
+                            await HandleClientAsync(client, earlyPidTask);
                         }
                         finally
                         {
@@ -801,7 +804,7 @@ namespace ProxyControl.Services
 
         private async Task HandleClientAsync(
             TcpClient client,
-            Task<(int Pid, string Name, string Path, ImageSource? Icon, string? FailureReason)>? preStartedIdentityTask = null)
+            Task<SystemProxyHelper.PidLookupResult>? preStartedPidTask = null)
         {
             Guid connectionId = Guid.NewGuid();
             var ctx = new ClientContext { Client = client, Cts = new CancellationTokenSource(), AppName = "", Host = "" };
@@ -820,13 +823,13 @@ namespace ProxyControl.Services
 
                 var remoteEp = client.Client.RemoteEndPoint as IPEndPoint;
                 var localEp = client.Client.LocalEndPoint as IPEndPoint;
-                // PID table lookup and icon extraction run immediately on accept and concurrently with header I/O.
-                var identityTask = preStartedIdentityTask ?? GetProcessIdentityAsync(remoteEp, localEp);
+                // PID table lookup and icon extraction run concurrently with header I/O without blocking accept loop.
+                var identityTask = GetProcessIdentityAsync(remoteEp, localEp, preStartedPidTask);
                 var headerData = await ReadHeaderAsync(clientStream, ctx.Cts.Token);
                 byte[] buffer = headerData.Buffer;
                 int bytesRead = headerData.Length;
                 string headerStr = headerData.HeaderStr;
-                var identity = await identityTask;
+                ProcessIdentity identity = await identityTask;
                 int pid = identity.Pid;
                 string processName = identity.Name;
                 string processPath = identity.Path;
@@ -838,7 +841,7 @@ namespace ProxyControl.Services
                 if (bytesRead > 0 && buffer[0] == 0x05)
                 {
                     // SOCKS5 detected (from TUN/sing-box or local SOCKS5 client)
-                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, new ProcessIdentity(pid, processName, processPath, identityFailureReason), ctx, ctx.Cts.Token);
+                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, identity, ctx, ctx.Cts.Token);
                     return;
                 }
 
@@ -1082,11 +1085,11 @@ namespace ProxyControl.Services
             }
         }
 
-        private (string Name, string Path, string? FailureReason) ResolveProcessIdentityDetailed(int pid)
+        private ProxyControl.Domain.ProcessIdentityResult ResolveProcessIdentityDetailed(int pid)
         {
             if (pid <= 0)
             {
-                return ("Unknown", string.Empty, $"InvalidOrZeroPid(pid={pid})");
+                return new ProxyControl.Domain.ProcessIdentityResult("Unknown", string.Empty, $"InvalidOrZeroPid(pid={pid})");
             }
 
             if (ProcessIdentityOverride != null)
@@ -1097,19 +1100,19 @@ namespace ProxyControl.Services
                 string? reason = string.Equals(name, "Unknown", StringComparison.OrdinalIgnoreCase)
                     ? $"ProcessIdentityOverrideReturnedUnknown(pid={pid})"
                     : null;
-                return (name, path, reason);
+                return new ProxyControl.Domain.ProcessIdentityResult(name, path, reason);
             }
 
-            ProxyControl.Domain.ProcessIdentityResult res = _processMonitor.ResolveProcessIdentityDetailed(pid);
-            return (res.Name, res.FullPath, res.FailureReason);
+            return _processMonitor.ResolveProcessIdentityDetailed(pid);
         }
 
         private static string GetEffectivePolicyAppId(string processName, string processPath) =>
             !string.IsNullOrWhiteSpace(processPath) ? processPath : processName;
 
-        private async Task<(int Pid, string Name, string Path, ImageSource? Icon, string? FailureReason)> GetProcessIdentityAsync(
+        private async Task<ProcessIdentity> GetProcessIdentityAsync(
             IPEndPoint? clientRemoteEndPoint,
-            IPEndPoint? proxyLocalEndPoint)
+            IPEndPoint? proxyLocalEndPoint,
+            Task<SystemProxyHelper.PidLookupResult>? preStartedPidTask = null)
         {
             int clientPort = clientRemoteEndPoint?.Port ?? 0;
             int pid;
@@ -1124,23 +1127,25 @@ namespace ProxyControl.Services
             }
             else
             {
-                SystemProxyHelper.PidLookupResult pidRes = await SystemProxyHelper.ResolvePidByEndpointAsync(clientRemoteEndPoint, proxyLocalEndPoint).ConfigureAwait(false);
+                SystemProxyHelper.PidLookupResult pidRes = preStartedPidTask != null
+                    ? await preStartedPidTask.ConfigureAwait(false)
+                    : await SystemProxyHelper.ResolvePidByEndpointAsync(clientRemoteEndPoint, proxyLocalEndPoint).ConfigureAwait(false);
                 pid = pidRes.Pid;
                 pidFailureReason = pidRes.FailureReason;
             }
 
-            var (processName, processPath, procFailureReason) = ResolveProcessIdentityDetailed(pid);
-            string? failureReason = pid <= 0 ? (pidFailureReason ?? procFailureReason) : procFailureReason;
+            ProxyControl.Domain.ProcessIdentityResult procIdentity = ResolveProcessIdentityDetailed(pid);
+            string? failureReason = pid <= 0 ? (pidFailureReason ?? procIdentity.FailureReason) : procIdentity.FailureReason;
 
             ImageSource? icon = null;
             try
             {
-                icon = !string.IsNullOrEmpty(processPath)
-                    ? IconHelper.GetIconByPath(processPath, processName)
-                    : IconHelper.GetIconByProcessName(processName);
+                icon = !string.IsNullOrEmpty(procIdentity.FullPath)
+                    ? IconHelper.GetIconByPath(procIdentity.FullPath, procIdentity.Name)
+                    : IconHelper.GetIconByProcessName(procIdentity.Name);
             }
-            catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Icon lookup skipped for '{processName}': {ex.Message}")); }
-            return (pid, processName, processPath, icon, failureReason);
+            catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Icon lookup skipped for '{procIdentity.Name}': {ex.Message}")); }
+            return new ProcessIdentity(pid, procIdentity.Name, procIdentity.FullPath, icon, failureReason);
         }
 
         private async Task BridgeStreams(NetworkStream clientStream, Stream remoteStream, string processName, ConnectionHistoryItem? historyItem, BlockDirection blockDir, CancellationToken token)
@@ -2416,8 +2421,10 @@ namespace ProxyControl.Services
                         if (destRes.Pid > 0)
                         {
                             pid = destRes.Pid;
-                            (processName, processPath, string? destProcReason) = ResolveProcessIdentityDetailed(destRes.Pid);
-                            identityFailureReason = destProcReason;
+                            ProxyControl.Domain.ProcessIdentityResult destProc = ResolveProcessIdentityDetailed(destRes.Pid);
+                            processName = destProc.Name;
+                            processPath = destProc.FullPath;
+                            identityFailureReason = destProc.FailureReason;
                             resolvedFromTable = true;
                             System.Diagnostics.Debug.WriteLine($"TUN Resolved: {targetHost}:{targetPort} -> PID {destRes.Pid} ({processName})");
                         }

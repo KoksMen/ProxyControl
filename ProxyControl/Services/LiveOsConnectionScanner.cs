@@ -16,9 +16,6 @@ public sealed record LiveOsConnectionInfo(
 
 public static class LiveOsConnectionScanner
 {
-    private const uint MibTcpStateEstablished = 5;
-    private const uint MibTcpStateSynSent = 3;
-
     private static readonly ConcurrentDictionary<int, (string Name, string Path, long Ticks)> ProcessCache = new();
     private static readonly ProcessMonitorService ProcessResolver = new();
 
@@ -30,7 +27,8 @@ public static class LiveOsConnectionScanner
             IReadOnlyList<SystemProxyHelper.TcpSocketRow> rows = SystemProxyHelper.ReadAllTcpSocketRows();
             foreach (SystemProxyHelper.TcpSocketRow row in rows)
             {
-                if (row.State != MibTcpStateEstablished && row.State != MibTcpStateSynSent)
+                if (row.State != SystemProxyHelper.MibTcpStateEstablished
+                    && row.State != SystemProxyHelper.MibTcpStateSynSent)
                     continue;
 
                 IPAddress remoteIpObj = row.RemoteAddress.IsIPv4MappedToIPv6
@@ -63,22 +61,20 @@ public static class LiveOsConnectionScanner
 
     private static (string Name, string Path) ResolveProcess(int pid)
     {
-        if (pid == 4)
-            return ("System", string.Empty);
-        if (pid <= 0)
-            return ("Unknown", string.Empty);
-
         long nowTicks = Environment.TickCount64;
-        if (ProcessCache.TryGetValue(pid, out var cached) && nowTicks - cached.Ticks < 5_000)
+        if (pid > 4 && ProcessCache.TryGetValue(pid, out var cached) && nowTicks - cached.Ticks < 5_000)
             return (cached.Name, cached.Path);
 
         var (name, path) = ProcessResolver.GetProcessIdentity(pid);
-        if (string.Equals(name, "Unknown", StringComparison.OrdinalIgnoreCase))
+        if (pid > 4 && string.Equals(name, "Unknown", StringComparison.OrdinalIgnoreCase))
         {
             name = $"pid:{pid}";
         }
 
-        ProcessCache[pid] = (name, path, nowTicks);
+        if (pid > 4)
+        {
+            ProcessCache[pid] = (name, path, nowTicks);
+        }
         return (name, path);
     }
 }

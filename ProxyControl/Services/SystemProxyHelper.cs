@@ -62,9 +62,9 @@ namespace ProxyControl.Services
         private const int TcpTableOwnerPidAll = 5;
         private const uint ErrorInsufficientBuffer = 122;
         private const uint MibTcpStateListen = 2;
-        private const uint MibTcpStateSynSent = 3;
+        internal const uint MibTcpStateSynSent = 3;
         private const uint MibTcpStateSynRcvd = 4;
-        private const uint MibTcpStateEstablished = 5;
+        internal const uint MibTcpStateEstablished = 5;
         private const uint MibTcpStateFinWait1 = 6;
         private const uint MibTcpStateFinWait2 = 7;
         private const uint MibTcpStateCloseWait = 8;
@@ -86,7 +86,6 @@ namespace ProxyControl.Services
 
         private sealed record TcpTableSnapshot(
             IReadOnlyList<TcpSocketRow> Rows,
-            Dictionary<int, int> PortToPid,
             string? TableError);
 
         [StructLayout(LayoutKind.Sequential)]
@@ -116,32 +115,40 @@ namespace ProxyControl.Services
         }
 
         private static readonly object _cacheLock = new object();
-        private static TcpTableSnapshot _snapshotCache = new TcpTableSnapshot(Array.Empty<TcpSocketRow>(), new Dictionary<int, int>(), null);
+        private static TcpTableSnapshot _snapshotCache = new TcpTableSnapshot(Array.Empty<TcpSocketRow>(), null);
         private static DateTime _lastCacheUpdate = DateTime.MinValue;
         private const int CacheDurationMs = 100;
-        private const long RecentEndpointTtlMs = 500;
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string ClientIp, int ClientPort, int ProxyPort), (int Pid, long Ticks)> _recentEndpointPids = new();
 
         // Task coalescing: If multiple threads request refresh, they await the SAME task.
         private static Task<TcpTableSnapshot>? _refreshTask;
 
-        public static async ValueTask<int> GetPidByPortAsync(int port, bool forceRefresh = false)
+        public static async ValueTask<int> GetPidByPortAsync(
+            int port,
+            bool forceRefresh = false,
+            System.Threading.CancellationToken cancellationToken = default)
         {
-            PidLookupResult res = await ResolvePidByPortAsync(port, forceRefresh).ConfigureAwait(false);
+            PidLookupResult res = await ResolvePidByPortAsync(port, forceRefresh, cancellationToken).ConfigureAwait(false);
             return res.Pid;
         }
 
-        public static ValueTask<PidLookupResult> ResolvePidByPortAsync(int port, bool forceRefresh = false) =>
+        public static ValueTask<PidLookupResult> ResolvePidByPortAsync(
+            int port,
+            bool forceRefresh = false,
+            System.Threading.CancellationToken cancellationToken = default) =>
             ResolvePidByEndpointAsync(
                 port > 0 ? new IPEndPoint(IPAddress.Any, port) : null,
                 null,
-                forceRefresh);
+                forceRefresh,
+                cancellationToken);
 
         public static async ValueTask<PidLookupResult> ResolvePidByEndpointAsync(
             IPEndPoint? clientRemoteEndPoint,
             IPEndPoint? proxyLocalEndPoint = null,
-            bool forceRefresh = false)
+            bool forceRefresh = false,
+            System.Threading.CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (clientRemoteEndPoint == null || clientRemoteEndPoint.Port <= 0)
             {
                 return new PidLookupResult(0, "InvalidClientEndpoint");
@@ -161,7 +168,6 @@ namespace ProxyControl.Services
                     PidLookupResult cachedResult = SelectPidFromTcpRows(_snapshotCache.Rows, clientPort, clientAddr, proxyPort);
                     if (cachedResult.Pid > 0)
                     {
-                        RememberRecentEndpoint(clientAddr, clientPort, proxyPort, cachedResult.Pid);
                         return cachedResult;
                     }
                 }
@@ -176,7 +182,11 @@ namespace ProxyControl.Services
             TcpTableSnapshot snapshot;
             try
             {
-                snapshot = await refreshTask.ConfigureAwait(false);
+                snapshot = await refreshTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -192,31 +202,14 @@ namespace ProxyControl.Services
             PidLookupResult result = SelectPidFromTcpRows(snapshot.Rows, clientPort, clientAddr, proxyPort);
             if (result.Pid > 0)
             {
-                RememberRecentEndpoint(clientAddr, clientPort, proxyPort, result.Pid);
                 return result;
             }
 
             // A shared refresh may have started just before this connection was accepted.
-            // Retry immediately once with forceRefresh=true before falling back.
+            // Retry immediately once with forceRefresh=true before giving up.
             if (!forceRefresh)
             {
-                PidLookupResult retryResult = await ResolvePidByEndpointAsync(clientRemoteEndPoint, proxyLocalEndPoint, forceRefresh: true).ConfigureAwait(false);
-                if (retryResult.Pid > 0)
-                {
-                    return retryResult;
-                }
-
-                if (TryGetRecentEndpointPid(clientAddr, clientPort, proxyPort, out int recentPid))
-                {
-                    return new PidLookupResult(recentPid, null);
-                }
-
-                return retryResult;
-            }
-
-            if (TryGetRecentEndpointPid(clientAddr, clientPort, proxyPort, out int fallbackRecentPid))
-            {
-                return new PidLookupResult(fallbackRecentPid, null);
+                return await ResolvePidByEndpointAsync(clientRemoteEndPoint, proxyLocalEndPoint, forceRefresh: true, cancellationToken).ConfigureAwait(false);
             }
 
             if (!string.IsNullOrEmpty(snapshot.TableError))
@@ -242,15 +235,55 @@ namespace ProxyControl.Services
                 return new PidLookupResult(0, "InvalidDestEndpointForPidLookup");
             }
 
-            TcpTableSnapshot snapshot = BuildTcpTableSnapshot();
             IPAddress normalizedDest = NormalizeIp(destIp);
             int currentPid = Environment.ProcessId;
+
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                TcpTableSnapshot snapshot = attempt == 0 ? GetOrRefreshSnapshotForSyncLookup() : BuildTcpTableSnapshot();
+                PidLookupResult match = SelectPidByDestFromRows(snapshot.Rows, normalizedDest, destPort, currentPid, snapshot.TableError);
+                if (match.Pid > 0 || !string.IsNullOrEmpty(snapshot.TableError))
+                {
+                    return match;
+                }
+            }
+
+            return new PidLookupResult(0, $"DestEndpointNotFoundInIpv4OrIpv6Table({normalizedDest}:{destPort})");
+        }
+
+        private static TcpTableSnapshot GetOrRefreshSnapshotForSyncLookup()
+        {
+            lock (_cacheLock)
+            {
+                if ((DateTime.UtcNow - _lastCacheUpdate).TotalMilliseconds < CacheDurationMs)
+                {
+                    return _snapshotCache;
+                }
+            }
+
+            TcpTableSnapshot fresh = BuildTcpTableSnapshot();
+            lock (_cacheLock)
+            {
+                _snapshotCache = fresh;
+                _lastCacheUpdate = DateTime.UtcNow;
+            }
+            return fresh;
+        }
+
+        private static PidLookupResult SelectPidByDestFromRows(
+            IReadOnlyList<TcpSocketRow> rows,
+            IPAddress normalizedDest,
+            int destPort,
+            int currentPid,
+            string? tableError)
+        {
             int bestPid = 0;
             int bestScore = -1;
             bool sawZeroPid = false;
 
-            foreach (TcpSocketRow row in snapshot.Rows)
+            for (int i = 0; i < rows.Count; i++)
             {
+                TcpSocketRow row = rows[i];
                 if (row.RemotePort != destPort) continue;
                 if (!NormalizeIp(row.RemoteAddress).Equals(normalizedDest)) continue;
                 if (row.State == MibTcpStateListen || row.State == MibTcpStateTimeWait || row.State == MibTcpStateDeleteTcb) continue;
@@ -278,9 +311,9 @@ namespace ProxyControl.Services
             string reason = sawZeroPid
                 ? $"DestEndpointHasZeroPid({normalizedDest}:{destPort})"
                 : $"DestEndpointNotFoundInIpv4OrIpv6Table({normalizedDest}:{destPort})";
-            if (!string.IsNullOrEmpty(snapshot.TableError))
+            if (!string.IsNullOrEmpty(tableError))
             {
-                reason = $"{reason};{snapshot.TableError}";
+                reason = $"{reason};{tableError}";
             }
             return new PidLookupResult(0, reason);
         }
@@ -302,41 +335,41 @@ namespace ProxyControl.Services
             IPAddress? normalizedClientAddr = clientAddress != null ? NormalizeIp(clientAddress) : null;
             int bestPid = 0;
             int bestScore = -1;
-            bool sawTimeWait = false;
-            bool sawZeroPid = false;
+            bool sawMatchingTimeWait = false;
+            bool sawMatchingZeroPid = false;
             uint lastZeroState = 0;
 
             for (int i = 0; i < rows.Count; i++)
             {
                 TcpSocketRow row = rows[i];
                 if (row.LocalPort != clientPort) continue;
-                if (row.State == MibTcpStateListen) continue;
+                if (row.State == MibTcpStateListen || row.State == MibTcpStateDeleteTcb) continue;
+
+                bool addressMatches = normalizedClientAddr == null || NormalizeIp(row.LocalAddress).Equals(normalizedClientAddr);
+                bool proxyPortMatches = proxyPort <= 0 || row.RemotePort == proxyPort;
 
                 if (row.State == MibTcpStateTimeWait)
                 {
-                    sawTimeWait = true;
+                    if (addressMatches && proxyPortMatches)
+                    {
+                        sawMatchingTimeWait = true;
+                    }
                     continue;
                 }
-
-                if (row.State == MibTcpStateDeleteTcb) continue;
 
                 if (row.OwningPid <= 0)
                 {
-                    sawZeroPid = true;
-                    lastZeroState = row.State;
+                    if (addressMatches && proxyPortMatches)
+                    {
+                        sawMatchingZeroPid = true;
+                        lastZeroState = row.State;
+                    }
                     continue;
                 }
 
-                int score = 0;
-                if (normalizedClientAddr != null && NormalizeIp(row.LocalAddress).Equals(normalizedClientAddr))
-                {
-                    score += 8;
-                }
-                if (proxyPort > 0 && row.RemotePort == proxyPort)
-                {
-                    score += 4;
-                }
-                score += IsActiveTcpState(row.State) ? 2 : 1;
+                int score = (addressMatches && normalizedClientAddr != null ? 8 : 0)
+                    + (proxyPortMatches && proxyPort > 0 ? 4 : 0)
+                    + (IsActiveTcpState(row.State) ? 2 : 1);
 
                 if (score > bestScore)
                 {
@@ -350,12 +383,12 @@ namespace ProxyControl.Services
                 return new PidLookupResult(bestPid, null);
             }
 
-            if (sawTimeWait)
+            if (sawMatchingTimeWait)
             {
                 return new PidLookupResult(0, $"TcpTableEntryInTimeWaitWithZeroPid(port={clientPort})");
             }
 
-            if (sawZeroPid)
+            if (sawMatchingZeroPid)
             {
                 return new PidLookupResult(0, $"TcpTableEntryHasZeroPid(port={clientPort},state={lastZeroState})");
             }
@@ -373,77 +406,16 @@ namespace ProxyControl.Services
         private static int DecodeNetworkPort(uint rawPort) =>
             ((int)(rawPort & 0xFF) << 8) | ((int)(rawPort >> 8) & 0xFF);
 
-        private static void RememberRecentEndpoint(IPAddress? clientAddr, int clientPort, int proxyPort, int pid)
-        {
-            if (pid <= 0 || clientPort <= 0) return;
-
-            long now = Environment.TickCount64;
-            string ipKey = clientAddr?.ToString() ?? string.Empty;
-            _recentEndpointPids[(ipKey, clientPort, proxyPort)] = (pid, now);
-
-            if (_recentEndpointPids.Count > 1024)
-            {
-                foreach (var kvp in _recentEndpointPids)
-                {
-                    if (now - kvp.Value.Ticks > RecentEndpointTtlMs)
-                    {
-                        _recentEndpointPids.TryRemove(kvp.Key, out _);
-                    }
-                }
-            }
-        }
-
-        private static bool TryGetRecentEndpointPid(IPAddress? clientAddr, int clientPort, int proxyPort, out int pid)
-        {
-            pid = 0;
-            if (clientPort <= 0) return false;
-
-            long now = Environment.TickCount64;
-            string ipKey = clientAddr?.ToString() ?? string.Empty;
-            if (_recentEndpointPids.TryGetValue((ipKey, clientPort, proxyPort), out var entry)
-                && now - entry.Ticks <= RecentEndpointTtlMs
-                && entry.Pid > 0)
-            {
-                pid = entry.Pid;
-                return true;
-            }
-
-            if (proxyPort != 0
-                && _recentEndpointPids.TryGetValue((ipKey, clientPort, 0), out var fallbackEntry)
-                && now - fallbackEntry.Ticks <= RecentEndpointTtlMs
-                && fallbackEntry.Pid > 0)
-            {
-                pid = fallbackEntry.Pid;
-                return true;
-            }
-
-            return false;
-        }
-
         private static TcpTableSnapshot BuildTcpTableSnapshot()
         {
             var rows = new List<TcpSocketRow>(128);
-            var portToPid = new Dictionary<int, int>(128);
             var errors = new List<string>(2);
 
             ReadTcpTableForFamily(AfInet, rows, errors);
             ReadTcpTableForFamily(AfInet6, rows, errors);
 
-            foreach (TcpSocketRow row in rows)
-            {
-                if (row.OwningPid <= 0 || row.State == MibTcpStateListen || row.State == MibTcpStateTimeWait || row.State == MibTcpStateDeleteTcb)
-                {
-                    continue;
-                }
-
-                if (!portToPid.TryGetValue(row.LocalPort, out int existingPid) || existingPid <= 0 || IsActiveTcpState(row.State))
-                {
-                    portToPid[row.LocalPort] = row.OwningPid;
-                }
-            }
-
             string? combinedError = errors.Count > 0 ? string.Join(";", errors) : null;
-            return new TcpTableSnapshot(rows, portToPid, combinedError);
+            return new TcpTableSnapshot(rows, combinedError);
         }
 
         private static void ReadTcpTableForFamily(int addressFamily, List<TcpSocketRow> rows, List<string> errors)

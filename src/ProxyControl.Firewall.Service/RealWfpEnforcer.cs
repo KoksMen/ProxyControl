@@ -510,7 +510,7 @@ public sealed class RealWfpEnforcer : IDisposable
         _onBlockedEvent(new BlockedConnectionEventDto
         {
             TimestampUtc = new DateTimeOffset(data.timeStamp.ToUniversalTime(), TimeSpan.Zero),
-            AppId = ResolveBlockedEventAppId(data.appId, data.packageId),
+            AppId = WfpPathAndEndpointHelper.NormalizeBlockedAppId(data.appId, packageId: data.packageId),
             Destination = remoteIp,
             Port = data.remotePort ?? 0,
             Protocol = data.ipProtocol?.ToString() ?? "IP",
@@ -653,16 +653,6 @@ public sealed class RealWfpEnforcer : IDisposable
             return false;
         }
     }
-
-    internal static string ResolveBlockedEventAppId(string? rawAppId, string? packageId = null)
-        => WfpPathAndEndpointHelper.NormalizeBlockedAppId(
-            rawAppId,
-            ResolveKernelDevicePathToDosPath,
-            packageId,
-            WindowsKernelPathResolver.TryResolveAppContainerPackageName);
-
-    internal static string? ResolveKernelDevicePathToDosPath(string ntPath)
-        => WindowsKernelPathResolver.ResolveKernelDevicePathToDosPath(ntPath);
 
     public void Dispose()
     {

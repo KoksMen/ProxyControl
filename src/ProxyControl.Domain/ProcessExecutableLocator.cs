@@ -21,28 +21,25 @@ public static class ProcessExecutableLocator
         {
             foreach (Process proc in Process.GetProcessesByName(baseName))
             {
+                int pid = proc.Id;
                 try
                 {
                     string? fileName = proc.MainModule?.FileName;
                     if (!string.IsNullOrWhiteSpace(fileName) && Path.IsPathRooted(fileName))
                         return fileName;
-
-                    ProcessIdentityResult fallback = NativeProcessIdentityResolver.ResolveByPid(proc.Id);
-                    if (!string.IsNullOrWhiteSpace(fallback.FullPath) && Path.IsPathRooted(fallback.FullPath))
-                        return fallback.FullPath;
                 }
                 catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
                 {
-                    ProcessIdentityResult fallback = NativeProcessIdentityResolver.ResolveByPid(proc.Id);
-                    if (!string.IsNullOrWhiteSpace(fallback.FullPath) && Path.IsPathRooted(fallback.FullPath))
-                        return fallback.FullPath;
-
                     onError?.Invoke($"MainModule skipped for '{baseName}': {ex.Message}");
                 }
                 finally
                 {
                     proc.Dispose();
                 }
+
+                ProcessIdentityResult fallback = NativeProcessIdentityResolver.ResolveByPid(pid);
+                if (!string.IsNullOrWhiteSpace(fallback.FullPath) && Path.IsPathRooted(fallback.FullPath))
+                    return fallback.FullPath;
             }
         }
         catch (Exception ex)

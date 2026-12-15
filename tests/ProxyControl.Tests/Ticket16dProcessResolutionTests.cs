@@ -218,11 +218,12 @@ public sealed class Ticket16dProcessResolutionTests
         Assert.Equal("System", WfpPathAndEndpointHelper.NormalizeBlockedAppId(string.Empty));
         Assert.Equal("System", WfpPathAndEndpointHelper.NormalizeBlockedAppId("\0\0"));
 
-        // 2. Canonical system pseudo-processes preserve identity
+        // 2. Canonical system pseudo-processes and explicit "unknown" preserve identity
         Assert.Equal("System", WfpPathAndEndpointHelper.NormalizeBlockedAppId("system"));
         Assert.Equal("Registry", WfpPathAndEndpointHelper.NormalizeBlockedAppId("registry"));
         Assert.Equal("Memory Compression", WfpPathAndEndpointHelper.NormalizeBlockedAppId("memory compression"));
         Assert.Equal("Secure System", WfpPathAndEndpointHelper.NormalizeBlockedAppId("secure system"));
+        Assert.Equal("unknown", WfpPathAndEndpointHelper.NormalizeBlockedAppId("unknown"));
 
         // 3. \SystemRoot\..., \??\..., \Device\Mup\..., and \Device\HarddiskVolume* resolve cleanly
         string expectedSvchost = Path.Combine(
@@ -352,7 +353,14 @@ public sealed class Ticket16dProcessResolutionTests
         finally
         {
             proxy.Stop();
-            try { Directory.Delete(tempDir, recursive: true); } catch { }
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Trace.WriteLine($"Cleanup skipped for '{tempDir}': {ex.Message}");
+            }
         }
     }
 }

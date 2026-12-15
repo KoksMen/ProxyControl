@@ -6,6 +6,31 @@ namespace ProxyControl.Contracts;
 
 public static class WfpPathAndEndpointHelper
 {
+    private static readonly string[] CanonicalSystemProcessNames =
+    {
+        "System",
+        "Registry",
+        "Memory Compression",
+        "Secure System",
+        "Idle"
+    };
+
+    public static bool TryNormalizeSystemProcessName(string? rawName, out string canonicalName)
+    {
+        string trimmed = (rawName ?? string.Empty).Trim().TrimEnd('\0');
+        foreach (string candidate in CanonicalSystemProcessNames)
+        {
+            if (string.Equals(trimmed, candidate, StringComparison.OrdinalIgnoreCase))
+            {
+                canonicalName = candidate;
+                return true;
+            }
+        }
+
+        canonicalName = string.Empty;
+        return false;
+    }
+
     public static string NormalizeBlockedAppId(
         string? rawAppId,
         Func<string, string?>? kernelDevicePathResolver = null,
@@ -26,16 +51,10 @@ public static class WfpPathAndEndpointHelper
             return "System";
         }
 
-        if (string.Equals(trimmed, "System", StringComparison.OrdinalIgnoreCase))
-            return "System";
-        if (string.Equals(trimmed, "Registry", StringComparison.OrdinalIgnoreCase))
-            return "Registry";
-        if (string.Equals(trimmed, "Memory Compression", StringComparison.OrdinalIgnoreCase))
-            return "Memory Compression";
-        if (string.Equals(trimmed, "Secure System", StringComparison.OrdinalIgnoreCase))
-            return "Secure System";
-        if (string.Equals(trimmed, "Idle", StringComparison.OrdinalIgnoreCase))
-            return "Idle";
+        if (TryNormalizeSystemProcessName(trimmed, out string systemName))
+        {
+            return systemName;
+        }
 
         if (kernelDevicePathResolver != null)
         {
