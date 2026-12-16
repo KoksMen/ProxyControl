@@ -146,6 +146,44 @@ public sealed class UiPolicySynchronizer
         return pattern;
     }
 
+    public static List<string> SplitRuleTokens(string? raw, string fallback)
+    {
+        var tokens = (raw ?? string.Empty)
+            .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => !string.IsNullOrEmpty(s))
+            .ToList();
+        if (tokens.Count == 0)
+        {
+            tokens.Add(fallback);
+        }
+        return tokens;
+    }
+
+    public static bool IsValidLanOnlyPattern(string? rawPattern)
+    {
+        var tokens = (rawPattern ?? string.Empty)
+            .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => !string.IsNullOrEmpty(s))
+            .ToList();
+        if (tokens.Count == 0)
+        {
+            return true;
+        }
+
+        foreach (string token in tokens)
+        {
+            if (token == "*") continue;
+            if (WfpFilterPlanCompiler.TryParseEndpointOrCidr(token, out IPAddress? parsedIp, out byte? prefix, out _)
+                && !WfpFilterPlanCompiler.IsLanRange(parsedIp!, prefix))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static TimeSpan? ParseTime(string? t)
     {
         if (string.IsNullOrWhiteSpace(t)) return null;

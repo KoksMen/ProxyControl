@@ -776,12 +776,22 @@ public sealed class Ticket13eRegressionTests
                     PolicyJson = JsonSerializer.Serialize(doc, PolicyStore.JsonOptions)
                 });
 
-                vm.FirewallMonitorVm.ShowProxySyncedRules = true;
                 await vm.FirewallMonitorVm.LoadActiveRulesAsync();
+                Assert.DoesNotContain(vm.FirewallMonitorVm.ActiveRules, r => r.RuleId.EndsWith("-alpha.example", StringComparison.OrdinalIgnoreCase));
 
-                ActiveRuleItem alphaItem = Assert.Single(vm.FirewallMonitorVm.ActiveRules,
+                PolicyRule alphaPolicyRule = Assert.Single(doc.ProxyRules!,
                     r => r.RuleId.EndsWith("-alpha.example", StringComparison.OrdinalIgnoreCase));
-                await vm.FirewallMonitorVm.UpdateRuleDirectionAsync(alphaItem, "Inbound");
+                await vm.FirewallMonitorVm.UpdateRuleDirectionAsync(
+                    new ActiveRuleItem
+                    {
+                        RuleId = alphaPolicyRule.RuleId,
+                        Scope = @"C:\Apps\multi.exe",
+                        Pattern = "alpha.example",
+                        Action = "Proxy",
+                        Direction = "Both",
+                        Origin = PolicyRuleOrigin.Proxy
+                    },
+                    "Inbound");
 
                 Assert.True(vm.SaveSettingsCore());
                 PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), settingsSvc.Load().Config, new List<ProxyItem>());
@@ -979,17 +989,18 @@ public sealed class Ticket13eRegressionTests
                     coord.ActiveDoc.DefaultProxyProfileId);
                 Assert.Contains("oneclick-proxy.test", sbAfterAdd);
 
-                // Part B: Deleting ui-* rule from Monitor must remove TrafficRule from UI list, settings, FastRuleIndex, ActivePolicy, and Core config
-                vm.FirewallMonitorVm.ShowProxySyncedRules = true;
+                // Part B: ActiveRules in FireWall shows only FireWall rules (no ui-* Proxy rules); deleting ui-* via Rules RemoveRuleCommand removes it from UI, settings, FastRuleIndex, ActivePolicy, and Core config
                 await vm.FirewallMonitorVm.LoadActiveRulesAsync();
-                ActiveRuleItem uiItem = Assert.Single(vm.FirewallMonitorVm.ActiveRules, r => r.RuleId == "ui-BlackList-r-ui-1");
+                Assert.DoesNotContain(vm.FirewallMonitorVm.ActiveRules, r => r.RuleId == "ui-BlackList-r-ui-1");
 
-                vm.FirewallMonitorVm.DeleteRuleCommand.Execute(uiItem);
+                TrafficRule uiTrafficRule = Assert.Single(vm.RulesList, r => r.Id == "r-ui-1");
+                vm.RemoveRuleCommand.Execute(uiTrafficRule);
                 var delDeadline = DateTime.UtcNow.AddSeconds(3);
                 while (DateTime.UtcNow < delDeadline && (coord.ActiveDoc.ProxyRules ?? Array.Empty<PolicyRule>()).Any(r => r.RuleId == "ui-BlackList-r-ui-1"))
                 {
                     await Task.Delay(20);
                 }
+                Assert.True(vm.SaveSettingsCore());
 
                 Assert.DoesNotContain(coord.ActiveDoc.ProxyRules!, r => r.RuleId == "ui-BlackList-r-ui-1");
                 TrafficRule remainingRule = Assert.Single(vm.RulesList);

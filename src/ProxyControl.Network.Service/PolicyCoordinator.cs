@@ -683,35 +683,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     _coreManager.Stop();
                     _coreNeedsRestart = true;
                     string err = SecretSanitizer.Sanitize($"Managed {activeCore} core failed to start (fail-closed): {ex.Message}");
-                    try
-                    {
-                        string rollbackCoreExeName = _activePolicy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
-                        string? rollbackCoreExe = CoreExecutableOverrideForTest ?? EssentialRuleConventions.FindCoreExecutable(rollbackCoreExeName);
-                        FirewallPlanDto rollbackPlan = CompileFirewallPlan(
-                            _activePolicy,
-                            simulateFailure: false,
-                            rollbackCoreExe,
-                            coreInternalMixedPort: _coreInternalMixedPort);
-                        IpcResponse rollbackResp = await _firewallClient.SendAsync(
-                            IpcCommands.FirewallApplyPlan,
-                            rollbackPlan,
-                            correlationId: correlationId,
-                            connectTimeout: TimeSpan.FromSeconds(2),
-                            requestTimeout: TimeSpan.FromSeconds(5),
-                            cancellationToken: CancellationToken.None).ConfigureAwait(false);
-                        if (!rollbackResp.Success)
-                        {
-                            err = SecretSanitizer.Sanitize($"{err}; WFP rollback warning: {rollbackResp.ErrorMessage ?? rollbackResp.ErrorCode.ToString()}");
-                        }
-                        else
-                        {
-                            LogFirewallAudit("Warning", "RollbackPlan", $"WFP rolled back to gen={prevGen} mode={_activePolicy.ProtectionMode} after core start failure.");
-                        }
-                    }
-                    catch (Exception rollbackEx)
-                    {
-                        err = SecretSanitizer.Sanitize($"{err}; WFP rollback error: {rollbackEx.Message}");
-                    }
+                    err = await TryRollbackWfpPlanAsync(_activePolicy, prevGen, correlationId, err).ConfigureAwait(false);
                     _lastError = err;
                     _status = PolicyGenerationStatus.RolledBack;
                     _diagnostics.Record("Error", "PolicyCoordinator", correlationId, err);
@@ -850,11 +822,68 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 }
             }
 
+            PolicyDocument previousActive = _activePolicy;
+            bool reloadedCoreForFirewallChange = false;
+            bool firewallChangedTunnelConfig = candidate.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
+                && HasCoreOrTunnelDiff(previousActive, candidate);
+            List<ProxyProfile> enabledCandidateProfiles = candidate.Profiles.Where(p => p.IsEnabled).ToList();
+
+            if (firewallChangedTunnelConfig && _coreManager.IsRunning && enabledCandidateProfiles.Count > 0)
+            {
+                string? reloadCoreExe = CoreExecutableOverrideForTest ?? EssentialRuleConventions.FindCoreExecutable(coreExeName);
+                if (reloadCoreExe != null)
+                {
+                    try
+                    {
+                        string generatedJson = GenerateCoreConfig(candidate, enabledCandidateProfiles, _coreInternalMixedPort, _coreInternalAuthPassword);
+                        string genDir = Path.Combine(_store.DataDirectory, "generated");
+                        Directory.CreateDirectory(genDir);
+                        string stagingConfigName = activeCore == CoreEngineKind.Xray ? "xray.staging.json" : "sing-box.staging.json";
+                        string stagedConfigPath = Path.Combine(genDir, stagingConfigName);
+                        File.WriteAllText(stagedConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                        CliConfigValidationResult cliRes = SkipCoreCliValidationForTest
+                            ? new CliConfigValidationResult(true, 0, string.Empty)
+                            : await _coreManager.ValidateConfigViaCliAsync(
+                                activeCore, reloadCoreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
+                        if (!cliRes.IsValid)
+                        {
+                            throw new InvalidOperationException($"{activeCore} check failed (exit {cliRes.ExitCode}): {cliRes.SanitizedOutput}");
+                        }
+
+                        string activeConfigName = activeCore == CoreEngineKind.Xray ? "xray.active.json" : "sing-box.active.json";
+                        string activeConfigPath = Path.Combine(genDir, activeConfigName);
+                        File.Copy(stagedConfigPath, activeConfigPath, overwrite: true);
+                        await StartCoreWithTrackingAsync(candidate, activeCore, reloadCoreExe, activeConfigPath, correlationId, "Firewall-only reloaded managed", cancellationToken).ConfigureAwait(false);
+                        reloadedCoreForFirewallChange = true;
+                    }
+                    catch (Exception ex)
+                    {
+                        _coreNeedsRestart = true;
+                        string err = SecretSanitizer.Sanitize($"Firewall-only core reload failed (fail-closed): {ex.Message}");
+                        err = await TryRollbackWfpPlanAsync(previousActive, prevGen, correlationId, err).ConfigureAwait(false);
+                        _lastError = err;
+                        _status = PolicyGenerationStatus.RolledBack;
+                        _diagnostics.Record("Error", "PolicyCoordinator", correlationId, err);
+                        _store.WriteJournal(new RecoveryJournalEntry(
+                            DateTimeOffset.UtcNow, correlationId, "RolledBack", prevGen, targetGen, _activePolicy.BlockOverlays.Count, err));
+                        return (false, IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
+                    }
+                }
+            }
+
             _activePolicy = candidate;
             PolicyChangeClassification remainingDiff = PolicyEvaluator.ClassifyChanges(candidate, _draftPolicy);
-            if (_isInitialSetupRequired && candidate.Profiles.Any(p => p.IsEnabled) && !_coreManager.IsRunning)
+            if (reloadedCoreForFirewallChange || (!firewallChangedTunnelConfig && !HasCoreOrTunnelDiff(candidate, _draftPolicy)))
             {
-                _coreNeedsRestart = true;
+                _coreNeedsRestart = false;
+            }
+            if ((_isInitialSetupRequired || firewallChangedTunnelConfig) && !reloadedCoreForFirewallChange && !_coreManager.IsRunning)
+            {
+                if (firewallChangedTunnelConfig || candidate.Profiles.Any(p => p.IsEnabled))
+                {
+                    _coreNeedsRestart = true;
+                }
             }
             _isInitialSetupRequired = false;
             _lastError = null;
@@ -896,6 +925,42 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         finally
         {
             _gate.Release();
+        }
+    }
+
+    private async Task<string> TryRollbackWfpPlanAsync(
+        PolicyDocument fallbackPolicy,
+        long prevGen,
+        string correlationId,
+        string err)
+    {
+        try
+        {
+            string rollbackCoreExeName = fallbackPolicy.ActiveCore == CoreEngineKind.Xray ? "xray.exe" : "sing-box.exe";
+            string? rollbackCoreExe = CoreExecutableOverrideForTest ?? EssentialRuleConventions.FindCoreExecutable(rollbackCoreExeName);
+            FirewallPlanDto rollbackPlan = CompileFirewallPlan(
+                fallbackPolicy,
+                simulateFailure: false,
+                rollbackCoreExe,
+                coreInternalMixedPort: _coreInternalMixedPort);
+            IpcResponse rollbackResp = await _firewallClient.SendAsync(
+                IpcCommands.FirewallApplyPlan,
+                rollbackPlan,
+                correlationId: correlationId,
+                connectTimeout: TimeSpan.FromSeconds(2),
+                requestTimeout: TimeSpan.FromSeconds(5),
+                cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            if (!rollbackResp.Success)
+            {
+                return SecretSanitizer.Sanitize($"{err}; WFP rollback warning: {rollbackResp.ErrorMessage ?? rollbackResp.ErrorCode.ToString()}");
+            }
+
+            LogFirewallAudit("Warning", "RollbackPlan", $"WFP rolled back to gen={prevGen} mode={fallbackPolicy.ProtectionMode} after core failure.");
+            return err;
+        }
+        catch (Exception rollbackEx)
+        {
+            return SecretSanitizer.Sanitize($"{err}; WFP rollback error: {rollbackEx.Message}");
         }
     }
 

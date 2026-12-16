@@ -706,10 +706,6 @@
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
 
-                            <ToggleButton Content="{DynamicResource Fw_ShowProxyRulesCheck}"
-                                          Style="{StaticResource FilterToggleStyle}"
-                                          IsChecked="{Binding ShowProxySyncedRules}" />
-
                             <Button Content="{DynamicResource Fw_RefreshRulesButton}"
                                     Style="{StaticResource ActionButtonStyle}"
                                     Command="{Binding RefreshCommand}"

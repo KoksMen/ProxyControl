@@ -341,6 +341,50 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                 ?.ProfileId;
     }
 
+    private async Task SaveDraftAndApplyWithRollbackAsync(
+        ProxyControl.Domain.PolicyDocument previousDoc,
+        ProxyControl.Domain.PolicyDocument updatedDoc,
+        bool applyFirewallOnlyInPendingMode,
+        Action? onCommitted = null,
+        CancellationToken cancellationToken = default)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
+        var saveState = await _coordinator.SaveDraftAsync(
+            new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json },
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        ProxyControl.Contracts.PolicyStateEnvelopeDto effectiveState;
+        try
+        {
+            effectiveState = await ApplyPostSaveAsync(
+                previousDoc,
+                saveState,
+                shouldApplyFirewallOnlyInPendingMode: applyFirewallOnlyInPendingMode,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch when (previousDoc.RuleApplicationMode != ProxyControl.Contracts.RuleApplicationMode.ImmediateV350)
+        {
+            try
+            {
+                string rollbackJson = System.Text.Json.JsonSerializer.Serialize(previousDoc, CoordinatorJsonOpts);
+                await _coordinator.SaveDraftAsync(
+                    new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = rollbackJson },
+                    cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception rollbackEx)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning(
+                    "FirewallMonitor",
+                    ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Draft rollback failed after apply error: {rollbackEx.Message}"));
+            }
+            throw;
+        }
+
+        onCommitted?.Invoke();
+        _onPolicySaved?.Invoke(updatedDoc);
+        _onDraftSavedState?.Invoke(effectiveState);
+    }
+
     public async Task ApplyPresetAsync(MonitorPresetRuleRequest request, CancellationToken cancellationToken = default)
     {
         if (request == null || (!request.CreateFirewallRule && !request.CreateProxyRule))
@@ -446,38 +490,22 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             FirewallRules = updatedFirewallRules,
             ProxyRules = updatedProxyRules
         };
-        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
-
-        var saveState = await _coordinator.SaveDraftAsync(
-            new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json },
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        var effectiveState = await ApplyPostSaveAsync(
+        await SaveDraftAndApplyWithRollbackAsync(
             doc,
-            saveState,
-            shouldApplyFirewallOnlyInPendingMode: request.CreateFirewallRule,
+            updatedDoc,
+            applyFirewallOnlyInPendingMode: request.CreateFirewallRule,
+            onCommitted: () =>
+            {
+                foreach (var uiSpec in pendingUiProxySpecs)
+                {
+                    _createUiTrafficRuleCallback?.Invoke(uiSpec);
+                }
+            },
             cancellationToken: cancellationToken).ConfigureAwait(false);
-
-        _onPolicySaved?.Invoke(updatedDoc);
-        foreach (var uiSpec in pendingUiProxySpecs)
-        {
-            _createUiTrafficRuleCallback?.Invoke(uiSpec);
-        }
-        _onDraftSavedState?.Invoke(effectiveState);
     }
 
-    private static List<string> SplitTokens(string? raw, string fallback)
-    {
-        var tokens = (raw ?? string.Empty)
-            .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => s.Trim())
-            .Where(s => !string.IsNullOrEmpty(s))
-            .ToList();
-        if (tokens.Count == 0)
-        {
-            tokens.Add(fallback);
-        }
-        return tokens;
-    }
+    private static List<string> SplitTokens(string? raw, string fallback) =>
+        ProxyControl.Services.UiPolicySynchronizer.SplitRuleTokens(raw, fallback);
 
     private static ProxyControl.Domain.DestinationMatchKind ResolveDestinationMatchKind(string destPattern)
     {
@@ -525,8 +553,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
     public async Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)
     {
         var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
-
-        var fwItems = (doc.FirewallRules ?? Array.Empty<ProxyControl.Domain.PolicyRule>())
+        return (doc.FirewallRules ?? Array.Empty<ProxyControl.Domain.PolicyRule>())
             .Select(r => new ActiveRuleItem
             {
                 RuleId = r.RuleId,
@@ -538,23 +565,8 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                 LanOnly = r.Decision.LanOnly,
                 IsEnabled = r.IsEnabled,
                 Origin = ProxyControl.Domain.PolicyRuleOrigin.Firewall
-            });
-
-        var proxyItems = (doc.ProxyRules ?? Array.Empty<ProxyControl.Domain.PolicyRule>())
-            .Select(r => new ActiveRuleItem
-            {
-                RuleId = r.RuleId,
-                Scope = r.ScopeKind == ProxyControl.Domain.RuleScopeKind.App ? (r.ScopeId ?? "App") : "Global",
-                Pattern = r.DestinationPattern,
-                Action = r.Decision.Action.ToString(),
-                Direction = r.Direction.ToString(),
-                Notes = r.Notes,
-                LanOnly = r.Decision.LanOnly,
-                IsEnabled = r.IsEnabled,
-                Origin = ProxyControl.Domain.PolicyRuleOrigin.Proxy
-            });
-
-        return fwItems.Concat(proxyItems).ToList();
+            })
+            .ToList();
     }
 
     public async Task UpdateRuleDirectionAsync(string ruleId, string direction, CancellationToken cancellationToken = default)
@@ -601,14 +613,10 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             FirewallRules = updatedFirewallRules,
             ProxyRules = updatedProxyRules
         };
-        _onPolicySaved?.Invoke(updatedDoc);
-        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
-
-        var saveState = await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await ApplyPostSaveAsync(
+        await SaveDraftAndApplyWithRollbackAsync(
             doc,
-            saveState,
-            shouldApplyFirewallOnlyInPendingMode: changedInFirewall,
+            updatedDoc,
+            applyFirewallOnlyInPendingMode: changedInFirewall,
             cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
@@ -632,18 +640,17 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             FirewallRules = updatedFirewallRules,
             ProxyRules = updatedProxyRules
         };
-        if (deletedRule != null)
-        {
-            _onRuleDeleted?.Invoke(updatedDoc, deletedRule);
-        }
-        _onPolicySaved?.Invoke(updatedDoc);
-        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
-
-        var saveState = await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
-        await ApplyPostSaveAsync(
+        await SaveDraftAndApplyWithRollbackAsync(
             doc,
-            saveState,
-            shouldApplyFirewallOnlyInPendingMode: deletedFwRule != null,
+            updatedDoc,
+            applyFirewallOnlyInPendingMode: deletedFwRule != null,
+            onCommitted: () =>
+            {
+                if (deletedRule != null)
+                {
+                    _onRuleDeleted?.Invoke(updatedDoc, deletedRule);
+                }
+            },
             cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
@@ -656,15 +663,11 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             Rules = Array.Empty<ProxyControl.Domain.PolicyRule>(),
             FirewallRules = Array.Empty<ProxyControl.Domain.PolicyRule>()
         };
-        _onPolicySaved?.Invoke(updatedDoc);
-        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
-
-        await _coordinator.SaveDraftAsync(new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json }, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var deleteAllResp = await _coordinator.ApplyFirewallOnlyAsync(new ProxyControl.Contracts.PolicyApplyRestartRequestDto(), cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (!deleteAllResp.Success)
-        {
-            throw new InvalidOperationException(ProxyControl.Diagnostics.SecretSanitizer.Sanitize(deleteAllResp.ErrorMessage ?? deleteAllResp.ErrorCode.ToString()));
-        }
+        await SaveDraftAndApplyWithRollbackAsync(
+            doc,
+            updatedDoc,
+            applyFirewallOnlyInPendingMode: true,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     public static ProxyToFirewallImportPlan BuildProxyToFirewallImportPlan(ProxyControl.Domain.PolicyDocument doc)
@@ -793,19 +796,11 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
             Rules = Array.Empty<ProxyControl.Domain.PolicyRule>(),
             FirewallRules = updatedFirewallRules
         };
-        var json = System.Text.Json.JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOpts);
-
-        var saveState = await _coordinator.SaveDraftAsync(
-            new ProxyControl.Contracts.PolicySaveRequestDto { PolicyJson = json },
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        var effectiveState = await ApplyPostSaveAsync(
+        await SaveDraftAndApplyWithRollbackAsync(
             doc,
-            saveState,
-            shouldApplyFirewallOnlyInPendingMode: true,
+            updatedDoc,
+            applyFirewallOnlyInPendingMode: true,
             cancellationToken: cancellationToken).ConfigureAwait(false);
-
-        _onPolicySaved?.Invoke(updatedDoc);
-        _onDraftSavedState?.Invoke(effectiveState);
 
         return new ProxyToFirewallImportResult(
             plan.RulesToAdd.Count,
@@ -1891,23 +1886,25 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             void CloseAndReport()
             {
                 IsPresetModalVisible = false;
+                string localizedFwAction = GetLocalizedString("Loc_Val_" + request.FirewallAction, request.FirewallAction);
+                string localizedProxyAction = GetLocalizedString("Loc_Val_" + request.ProxyAction, request.ProxyAction);
                 string summary = (request.CreateFirewallRule, request.CreateProxyRule) switch
                 {
                     (true, true) => string.Format(
                         System.Globalization.CultureInfo.CurrentUICulture,
                         GetLocalizedString("Fw_PresetAppliedBothFormat", "Created FireWall ({0}) + Proxy ({1}) rules for {2}"),
-                        request.FirewallAction,
-                        request.ProxyAction,
+                        localizedFwAction,
+                        localizedProxyAction,
                         request.DestinationPattern),
                     (true, false) => string.Format(
                         System.Globalization.CultureInfo.CurrentUICulture,
                         GetLocalizedString("Fw_PresetAppliedFwOnlyFormat", "Created FireWall ({0}) rule for {1}"),
-                        request.FirewallAction,
+                        localizedFwAction,
                         request.DestinationPattern),
                     _ => string.Format(
                         System.Globalization.CultureInfo.CurrentUICulture,
                         GetLocalizedString("Fw_PresetAppliedProxyOnlyFormat", "Created Proxy ({0}) rule for {1}"),
-                        request.ProxyAction,
+                        localizedProxyAction,
                         request.DestinationPattern)
                 };
                 LastActionStatus = summary;
@@ -1943,26 +1940,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             message);
     }
 
-    private static bool IsValidPresetLanOnlyPattern(string? rawPattern)
-    {
-        var tokens = (rawPattern ?? string.Empty)
-            .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => s.Trim())
-            .Where(s => !string.IsNullOrEmpty(s))
-            .ToList();
-        if (tokens.Count == 0) return true;
-
-        foreach (string token in tokens)
-        {
-            if (token == "*") continue;
-            if (WfpFilterPlanCompiler.TryParseEndpointOrCidr(token, out System.Net.IPAddress? ip, out byte? prefix, out _)
-                && !WfpFilterPlanCompiler.IsLanRange(ip!, prefix))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
+    private static bool IsValidPresetLanOnlyPattern(string? rawPattern) =>
+        ProxyControl.Services.UiPolicySynchronizer.IsValidLanOnlyPattern(rawPattern);
 
     public async Task ApplyOneClickActionAsync(
         FirewallMonitorEvent evt,

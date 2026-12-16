@@ -750,11 +750,21 @@ public sealed class UnifiedTrafficDirectionTests
                 {
                     PolicyJson = JsonSerializer.Serialize(doc, PolicyStore.JsonOptions)
                 });
-                vm.FirewallMonitorVm.ShowProxySyncedRules = true;
                 await vm.FirewallMonitorVm.LoadActiveRulesAsync();
-
-                ActiveRuleItem multiItem = vm.FirewallMonitorVm.ActiveRules.First(r =>
+                Assert.DoesNotContain(vm.FirewallMonitorVm.ActiveRules, r =>
                     r.RuleId.StartsWith("ui-BlackList-multi-rule-1-", StringComparison.OrdinalIgnoreCase));
+
+                PolicyRule multiPolicyRule = doc.ProxyRules!.First(r =>
+                    r.RuleId.StartsWith("ui-BlackList-multi-rule-1-", StringComparison.OrdinalIgnoreCase));
+                var multiItem = new ActiveRuleItem
+                {
+                    RuleId = multiPolicyRule.RuleId,
+                    Scope = multiPolicyRule.ScopeId ?? "Global",
+                    Pattern = multiPolicyRule.DestinationPattern,
+                    Action = "Proxy",
+                    Direction = "Both",
+                    Origin = PolicyRuleOrigin.Proxy
+                };
                 await vm.FirewallMonitorVm.UpdateRuleDirectionAsync(multiItem, "Inbound");
 
                 Assert.True(vm.SaveSettingsCore());

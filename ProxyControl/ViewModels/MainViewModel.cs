@@ -8497,6 +8497,17 @@ namespace ProxyControl.ViewModels
                 var token = _tunRefreshCts.Token;
                 // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray TUN lifecycle
                 await _tunService.StopAsync();
+                if (!IsSystemProxyEnabled)
+                {
+                    try
+                    {
+                        SystemProxyHelper.RestoreSystemProxy();
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLoggerService.Instance.Debug("SystemProxy", SecretSanitizer.Sanitize($"Failed to clear system proxy on TunOnly switch: {ex.Message}"));
+                    }
+                }
                 TunStatusDescription = (!UseImmediateRuleReapplyV350 && HasPendingRestart && RoutingMode != _activePolicyRoutingMode)
                     ? GetLocalizedString("PendingApplyStatus", "Pending apply")
                     : GetLocalizedString("TunActiveManagedStatus", "Active (Managed by PolicyCoordinator)");
@@ -9370,19 +9381,8 @@ namespace ProxyControl.ViewModels
             return _uiPolicySynchronizer.BuildPolicyDocumentFromUi(baseDoc, config, proxies, input);
         }
 
-        private static List<string> SplitModalTokens(string? raw, string fallback)
-        {
-            var tokens = (raw ?? string.Empty)
-                .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim())
-                .Where(s => !string.IsNullOrEmpty(s))
-                .ToList();
-            if (tokens.Count == 0)
-            {
-                tokens.Add(fallback);
-            }
-            return tokens;
-        }
+        private static List<string> SplitModalTokens(string? raw, string fallback) =>
+            UiPolicySynchronizer.SplitRuleTokens(raw, fallback);
 
         private void ShowLanOnlyInvalidHostError() =>
             RequestShowNotification?.Invoke(
@@ -9390,26 +9390,8 @@ namespace ProxyControl.ViewModels
                 GetLocalizedString("Modal_LanOnlyInvalidHostMessage", "LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain."),
                 4000);
 
-        private static bool IsValidLanOnlyHostPattern(string? hostPattern)
-        {
-            if (string.IsNullOrWhiteSpace(hostPattern))
-            {
-                return true;
-            }
-
-            string trimmed = hostPattern.Trim();
-            if (trimmed == "*")
-            {
-                return true;
-            }
-
-            if (ProxyControl.Contracts.WfpFilterPlanCompiler.TryParseEndpointOrCidr(trimmed, out System.Net.IPAddress? parsedIp, out byte? prefix, out _))
-            {
-                return ProxyControl.Contracts.WfpFilterPlanCompiler.IsLanRange(parsedIp!, prefix);
-            }
-
-            return true;
-        }
+        private static bool IsValidLanOnlyHostPattern(string? hostPattern) =>
+            UiPolicySynchronizer.IsValidLanOnlyPattern(hostPattern);
 
         private static TrafficDirection ToTrafficDirection(BlockDirection dir) => dir switch
         {
