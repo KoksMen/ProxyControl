@@ -15,6 +15,7 @@ using Xunit;
 
 namespace ProxyControl.Tests;
 
+[Collection("UiLocalization")]
 public sealed class Ticket14aTrafficDirectionVisibilityTests
 {
     [Fact]

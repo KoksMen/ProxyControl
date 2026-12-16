@@ -374,7 +374,7 @@ public static class ProxyControlMigrator
             Profiles: profiles,
             Groups: Array.Empty<PolicyGroup>(),
             Apps: Array.Empty<AppPolicyEntry>(),
-            Rules: migratedRules,
+            Rules: Array.Empty<PolicyRule>(),
             BlockOverlays: Array.Empty<BlockOverlayEntry>(),
             ManualConflictWinners: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             ListMode: effectiveConfig.CurrentMode == 1 ? PolicyListMode.WhiteList : PolicyListMode.BlackList,

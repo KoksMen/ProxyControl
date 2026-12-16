@@ -330,7 +330,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
             // 1. Reconcile immediate BlockOverlays: add newly added/changed Block rules, AND remove overlays whose Block rule was deleted/disabled/scheduled/expired/changed to non-Block!
             var proposedBlockOverlayIds = new HashSet<string>(
-                proposed.Rules
+                PolicyDocumentSchemaMigrator.GetNormalizedFirewallRules(proposed)
+                    .Concat(proposed.ProxyRules ?? Array.Empty<PolicyRule>())
                     .Where(r => PolicyEvaluator.IsEligibleForBlockOverlay(r, effectiveNow))
                     .Select(r => $"overlay-{r.RuleId}"),
                 StringComparer.OrdinalIgnoreCase);
@@ -558,7 +559,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             long prevGen = _activePolicy.Generation;
             long targetGen = prevGen + 1;
             // Promote draft rules into active generation; once active, Block rules are enforced natively so pending overlays clear cleanly
-            PolicyDocument candidate = _draftPolicy with
+            PolicyDocument candidate = PolicyDocumentSchemaMigrator.Normalize(_draftPolicy) with
             {
                 Generation = targetGen,
                 BlockOverlays = Array.Empty<BlockOverlayEntry>()
@@ -650,7 +651,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 return (false, fwOffline ? fwResp.ErrorCode : IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
             }
 
-            string applyMsg = $"Applying gen={targetGen} ProtectionMode={candidate.ProtectionMode} ListMode={candidate.ListMode} Transport={candidate.GlobalTransportMode} Core={activeCore} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} Overlays={fwPlan.BlockOverlayRules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}";
+            string applyMsg = $"Applying gen={targetGen} ProtectionMode={candidate.ProtectionMode} ListMode={candidate.ListMode} Transport={candidate.GlobalTransportMode} Core={activeCore} Apps={candidate.Apps.Count} FirewallRules={candidate.FirewallRules?.Count ?? 0} ProxyRules={candidate.ProxyRules?.Count ?? 0} Overlays={fwPlan.BlockOverlayRules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}";
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId, applyMsg);
             LogFirewallAudit("Info", "ApplyPlan", applyMsg);
 
@@ -772,10 +773,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     .Select(r => $"overlay-{r.RuleId}"),
                 StringComparer.OrdinalIgnoreCase);
 
-            IReadOnlyList<PolicyRule> mergedRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
-                draftFirewallRules,
-                activeProxyRules);
-
             List<BlockOverlayEntry> remainingOverlays = _activePolicy.BlockOverlays
                 .Where(o => !promotedOverlayIds.Contains(o.OverlayId))
                 .ToList();
@@ -785,7 +782,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 Generation = targetGen,
                 ProtectionMode = _draftPolicy.ProtectionMode,
                 EnabledSystemExceptions = _draftPolicy.EnabledSystemExceptions,
-                Rules = mergedRules,
+                Rules = Array.Empty<PolicyRule>(),
                 FirewallRules = draftFirewallRules,
                 ProxyRules = activeProxyRules,
                 BlockOverlays = remainingOverlays
@@ -837,7 +834,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 return (false, resultCode, err, GetStateEnvelope());
             }
 
-            string fwOnlyMsg = $"Applying firewall-only gen={targetGen} ProtectionMode={candidate.ProtectionMode} Apps={candidate.Apps.Count} Rules={candidate.Rules.Count} Overlays={fwPlan.BlockOverlayRules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}";
+            string fwOnlyMsg = $"Applying firewall-only gen={targetGen} ProtectionMode={candidate.ProtectionMode} Apps={candidate.Apps.Count} FirewallRules={candidate.FirewallRules?.Count ?? 0} ProxyRules={candidate.ProxyRules?.Count ?? 0} Overlays={fwPlan.BlockOverlayRules.Count} FwSuccess={fwResp.Success} FwError={fwResp.ErrorCode}";
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId, fwOnlyMsg);
             LogFirewallAudit("Info", "ApplyPlan", fwOnlyMsg);
 
@@ -1160,12 +1157,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         // Check if any core/tunnel-relevant rule or setting changed
         bool usesTunOrMixed = normActive.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
             || normProposed.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed;
-        var activeNonFwRules = normActive.Rules
-            .Where(r => usesTunOrMixed ? !EssentialRuleConventions.IsEssentialRuleId(r.RuleId) : !IsFirewallScopedRuleId(r.RuleId))
-            .ToList();
-        var proposedNonFwRules = normProposed.Rules
-            .Where(r => usesTunOrMixed ? !EssentialRuleConventions.IsEssentialRuleId(r.RuleId) : !IsFirewallScopedRuleId(r.RuleId))
-            .ToList();
         IReadOnlyList<PolicyRule> activeFwForCore = usesTunOrMixed
             ? (normActive.FirewallRules ?? Array.Empty<PolicyRule>()).Where(r => !EssentialRuleConventions.IsEssentialRuleId(r.RuleId)).ToArray()
             : Array.Empty<PolicyRule>();
@@ -1175,14 +1166,14 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         PolicyDocument activeTunnelDoc = normActive with
         {
-            Rules = activeNonFwRules,
+            Rules = Array.Empty<PolicyRule>(),
             FirewallRules = activeFwForCore,
             ProtectionMode = normProposed.ProtectionMode,
             EnabledSystemExceptions = normProposed.EnabledSystemExceptions
         };
         PolicyDocument proposedTunnelDoc = normProposed with
         {
-            Rules = proposedNonFwRules,
+            Rules = Array.Empty<PolicyRule>(),
             FirewallRules = proposedFwForCore
         };
         return PolicyEvaluator.ClassifyChanges(activeTunnelDoc, proposedTunnelDoc).RequiresTunnelRestart;
@@ -1232,7 +1223,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         string? proxyControlExe = FirewallPlanBuilder.IsProxyControlProcessExecutable(Environment.ProcessPath)
             ? Environment.ProcessPath
-            : (doc.FirewallRules ?? doc.Rules).FirstOrDefault(r =>
+            : PolicyDocumentSchemaMigrator.GetNormalizedFirewallRules(doc).FirstOrDefault(r =>
                 r.IsEnabled
                 && r.ScopeKind == RuleScopeKind.App
                 && string.Equals(r.RuleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase))?.ScopeId;

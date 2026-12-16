@@ -359,17 +359,13 @@ public sealed class UiPolicySynchronizer
             }
         }
 
-        IReadOnlyList<PolicyRule> mappedRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
-            mappedFirewallRules,
-            mappedProxyRules);
-
         string bootstrapDns = string.IsNullOrWhiteSpace(config.DnsHost) ? "1.1.1.1" : config.DnsHost.Trim();
         string? resolvedDohEndpoint = DnsOverHttpsClient.TryGetEndpoint(config, out string dohUrl, out _)
             ? dohUrl
             : config.DohEndpoint;
         int localDnsPort = input.LocalDnsPort is >= 1 and <= 65535 ? input.LocalDnsPort : 53;
 
-        return baseDoc with
+        return normalizedBase with
         {
             ProtectionMode = MapToProtectionMode(input.SelectedFirewallMode),
             GlobalTransportMode = MapToTransportMode(input.RoutingMode),
@@ -386,7 +382,7 @@ public sealed class UiPolicySynchronizer
             EnableLocalDnsProxy = config.EnableDnsProtection,
             LocalDnsPort = localDnsPort,
             Profiles = mergedProfiles,
-            Rules = mappedRules,
+            Rules = Array.Empty<PolicyRule>(),
             FirewallRules = mappedFirewallRules,
             ProxyRules = mappedProxyRules
         };
@@ -404,8 +400,9 @@ public sealed class UiPolicySynchronizer
             : state.ActivePolicyJson;
         if (string.IsNullOrWhiteSpace(json)) return null;
 
-        PolicyDocument? doc = JsonSerializer.Deserialize<PolicyDocument>(json, CoordinatorJsonOptions);
-        if (doc == null) return null;
+        PolicyDocument? rawDoc = JsonSerializer.Deserialize<PolicyDocument>(json, CoordinatorJsonOptions);
+        if (rawDoc == null) return null;
+        PolicyDocument doc = PolicyDocumentSchemaMigrator.Normalize(rawDoc);
 
         PolicyDocument? activeDoc = !string.IsNullOrWhiteSpace(state.ActivePolicyJson)
             ? JsonSerializer.Deserialize<PolicyDocument>(state.ActivePolicyJson, CoordinatorJsonOptions)

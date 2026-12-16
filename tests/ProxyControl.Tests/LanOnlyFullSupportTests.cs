@@ -705,7 +705,7 @@ public sealed class LanOnlyFullSupportTests
 
                 var state = await ((INetworkCoordinator)coord).GetPolicyStateAsync();
                 var doc = JsonSerializer.Deserialize<PolicyDocument>(state.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-                PolicyRule subnetRule = Assert.Single(doc.Rules, r => string.Equals(r.ScopeId, @"C:\Apps\subnet-client.exe", StringComparison.OrdinalIgnoreCase));
+                PolicyRule subnetRule = Assert.Single(doc.FirewallRules!, r => string.Equals(r.ScopeId, @"C:\Apps\subnet-client.exe", StringComparison.OrdinalIgnoreCase));
                 Assert.Equal(DestinationMatchKind.Cidr, subnetRule.MatchKind);
                 Assert.Equal("192.168.50.0/24", subnetRule.DestinationPattern);
                 Assert.True(subnetRule.Decision.LanOnly);
@@ -740,7 +740,7 @@ public sealed class LanOnlyFullSupportTests
 
                 state = await ((INetworkCoordinator)coord).GetPolicyStateAsync();
                 doc = JsonSerializer.Deserialize<PolicyDocument>(state.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-                PolicyRule domainRule = Assert.Single(doc.Rules, r => string.Equals(r.ScopeId, @"C:\Apps\domain-client.exe", StringComparison.OrdinalIgnoreCase));
+                PolicyRule domainRule = Assert.Single(doc.FirewallRules!, r => string.Equals(r.ScopeId, @"C:\Apps\domain-client.exe", StringComparison.OrdinalIgnoreCase));
                 Assert.Equal(DestinationMatchKind.ExactDomain, domainRule.MatchKind);
                 Assert.Equal("nas.local", domainRule.DestinationPattern);
                 Assert.True(domainRule.Decision.LanOnly);
@@ -756,7 +756,7 @@ public sealed class LanOnlyFullSupportTests
                 Assert.NotEmpty(notifications);
                 state = await ((INetworkCoordinator)coord).GetPolicyStateAsync();
                 doc = JsonSerializer.Deserialize<PolicyDocument>(state.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-                Assert.DoesNotContain(doc.Rules, r => string.Equals(r.ScopeId, @"C:\Apps\bad-lanonly.exe", StringComparison.OrdinalIgnoreCase));
+                Assert.DoesNotContain(doc.FirewallRules!, r => string.Equals(r.ScopeId, @"C:\Apps\bad-lanonly.exe", StringComparison.OrdinalIgnoreCase));
             }
             finally
             {

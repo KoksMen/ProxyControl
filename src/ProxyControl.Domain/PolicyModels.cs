@@ -444,7 +444,9 @@ public static class PolicyDocumentSchemaMigrator
 
         if (document.FirewallRules != null && document.ProxyRules != null && !hasLegacyMixedRules)
         {
-            return document;
+            return document.Rules is { Count: > 0 }
+                ? document with { Rules = Array.Empty<PolicyRule>() }
+                : document;
         }
 
         var firewallRules = new List<PolicyRule>();
@@ -467,6 +469,7 @@ public static class PolicyDocumentSchemaMigrator
 
         return document with
         {
+            Rules = Array.Empty<PolicyRule>(),
             FirewallRules = hasNonEmptyFirewall ? document.FirewallRules : firewallRules,
             ProxyRules = hasNonEmptyProxy ? document.ProxyRules : proxyRules
         };
@@ -479,31 +482,5 @@ public static class PolicyDocumentSchemaMigrator
         return (normalized.FirewallRules ?? Array.Empty<PolicyRule>())
             .Select(NormalizeFirewallRule)
             .ToList();
-    }
-
-    public static IReadOnlyList<PolicyRule> CombineRulesForCompatibility(
-        IReadOnlyList<PolicyRule> firewallRules,
-        IReadOnlyList<PolicyRule> proxyRules)
-    {
-        var combined = new List<PolicyRule>(firewallRules.Count + proxyRules.Count);
-        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (PolicyRule rule in proxyRules)
-        {
-            if (seenIds.Add(rule.RuleId))
-            {
-                combined.Add(rule);
-            }
-        }
-
-        foreach (PolicyRule rule in firewallRules)
-        {
-            if (seenIds.Add(rule.RuleId))
-            {
-                combined.Add(rule);
-            }
-        }
-
-        return combined;
     }
 }

@@ -123,7 +123,7 @@ public sealed class RulePipelineBugDiagnosisTests
 
         await vm.ApplyOneClickActionAsync(evt, OneClickRuleActionKind.AllowLanOnly);
 
-        PolicyRule rule = Assert.Single(coord.CurrentDoc.Rules);
+        PolicyRule rule = Assert.Single(coord.CurrentDoc.FirewallRules!);
         Assert.True(rule.Decision.LanOnly, "AllowLanOnly must set Decision.LanOnly = true.");
         Assert.Equal(DestinationMatchKind.Any, rule.MatchKind);
 
@@ -158,9 +158,15 @@ public sealed class RulePipelineBugDiagnosisTests
 
         await vm.ApplyOneClickActionAsync(evt, OneClickRuleActionKind.AllowAppProxy);
 
-        PolicyRule rule = Assert.Single(coord.CurrentDoc.Rules);
-        Assert.Equal(DestinationMatchKind.Any, rule.MatchKind);
-        Assert.Equal("*", rule.DestinationPattern);
+        PolicyRule fwRule = Assert.Single(coord.CurrentDoc.FirewallRules!);
+        Assert.Equal(DestinationMatchKind.Any, fwRule.MatchKind);
+        Assert.Equal("*", fwRule.DestinationPattern);
+        Assert.Equal(RouteAction.Direct, fwRule.Decision.Action);
+
+        PolicyRule proxyRule = Assert.Single(coord.CurrentDoc.ProxyRules!);
+        Assert.Equal(DestinationMatchKind.Any, proxyRule.MatchKind);
+        Assert.Equal("*", proxyRule.DestinationPattern);
+        Assert.Equal(RouteAction.Proxy, proxyRule.Decision.Action);
 
         var evaluator = new PolicyEvaluator(coord.CurrentDoc);
         var eval = evaluator.Evaluate(new ConnectionQuery(@"C:\Windows\System32\curl.exe", "example.com", NetworkZone.Internet));
@@ -185,8 +191,9 @@ public sealed class RulePipelineBugDiagnosisTests
 
         await vm.ApplyOneClickActionAsync(evt, OneClickRuleActionKind.AllowDomainDirect);
 
-        PolicyRule rule = Assert.Single(coord.CurrentDoc.Rules);
+        PolicyRule rule = Assert.Single(coord.CurrentDoc.FirewallRules!);
         Assert.Equal(DestinationMatchKind.ExactIp, rule.MatchKind);
+        Assert.Single(coord.CurrentDoc.ProxyRules!);
 
         FirewallPlanDto plan = PolicyCoordinator.CompileFirewallPlan(
             coord.CurrentDoc,

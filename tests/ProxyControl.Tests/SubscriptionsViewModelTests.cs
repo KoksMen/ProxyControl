@@ -385,10 +385,10 @@ public sealed class SubscriptionsViewModelTests
 
         Assert.False(vm.Subscriptions[0].Servers[0].IsPinned);
         Assert.Null(coord.Draft.DefaultProxyProfileId);
-        Assert.Equal(RouteAction.Block, coord.Draft.Rules.Single(r => r.RuleId == "r-explicit").Decision.Action);
-        Assert.Null(coord.Draft.Rules.Single(r => r.RuleId == "r-explicit").Decision.ProfileId);
-        Assert.Equal(RouteAction.Block, coord.Draft.Rules.Single(r => r.RuleId == "r-default").Decision.Action);
-        Assert.Null(coord.Draft.Rules.Single(r => r.RuleId == "r-default").Decision.ProfileId);
+        Assert.Equal(RouteAction.Block, coord.Draft.ProxyRules!.Single(r => r.RuleId == "r-explicit").Decision.Action);
+        Assert.Null(coord.Draft.ProxyRules!.Single(r => r.RuleId == "r-explicit").Decision.ProfileId);
+        Assert.Equal(RouteAction.Block, coord.Draft.ProxyRules!.Single(r => r.RuleId == "r-default").Decision.Action);
+        Assert.Null(coord.Draft.ProxyRules!.Single(r => r.RuleId == "r-default").Decision.ProfileId);
         Assert.Equal(2, notifications.Count);
         Assert.All(notifications, n => Assert.Contains("Conflict (Block)", n, StringComparison.OrdinalIgnoreCase));
     }

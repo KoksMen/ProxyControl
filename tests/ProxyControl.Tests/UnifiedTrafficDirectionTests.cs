@@ -376,11 +376,12 @@ public sealed class UnifiedTrafficDirectionTests
             File.WriteAllText(sourcePath, legacyJson);
 
             MigrationDryRunReport report = ProxyControlMigrator.DryRun(sourcePath, backupDir);
-            Assert.Equal(3, report.ProposedPolicy.Rules.Count);
-            Assert.All(report.ProposedPolicy.Rules, r => Assert.Equal(TrafficDirection.Both, r.Direction));
+            var allProposed = report.ProposedPolicy.FirewallRules!.Concat(report.ProposedPolicy.ProxyRules!).ToList();
+            Assert.Equal(3, allProposed.Count);
+            Assert.All(allProposed, r => Assert.Equal(TrafficDirection.Both, r.Direction));
 
             PolicyDocument committed = ProxyControlMigrator.CommitPolicyAtomically(report, targetPolicyPath);
-            Assert.All(committed.Rules, r => Assert.Equal(TrafficDirection.Both, r.Direction));
+            Assert.All(committed.FirewallRules!.Concat(committed.ProxyRules!), r => Assert.Equal(TrafficDirection.Both, r.Direction));
 
             // Also verify pre-12b policy.effective.json (without "Direction" field) deserializes as Both
             string storeDir = Path.Combine(tempRoot, "store");
@@ -423,7 +424,7 @@ public sealed class UnifiedTrafficDirectionTests
             var store = new PolicyStore(storeDir);
             var loaded = store.LoadEffective();
             Assert.False(loaded.IsDegraded);
-            PolicyRule loadedRule = Assert.Single(loaded.Policy.Rules);
+            PolicyRule loadedRule = Assert.Single(loaded.Policy.ProxyRules!);
             Assert.Equal(TrafficDirection.Both, loadedRule.Direction);
             BlockOverlayEntry loadedOverlay = Assert.Single(loaded.Policy.BlockOverlays);
             Assert.Equal(TrafficDirection.Both, loadedOverlay.Direction);
@@ -526,10 +527,10 @@ public sealed class UnifiedTrafficDirectionTests
 
                 PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), config, new List<ProxyItem>());
 
-                Assert.Equal(TrafficDirection.Inbound, Assert.Single(rebuilt.Rules, r => r.RuleId == "ui-BlackList-r-direct-in").Direction);
-                Assert.Equal(TrafficDirection.Outbound, Assert.Single(rebuilt.Rules, r => r.RuleId == "ui-BlackList-r-proxy-out").Direction);
-                Assert.Equal(TrafficDirection.Outbound, Assert.Single(rebuilt.Rules, r => r.RuleId == "ui-BlackList-r-block-out").Direction);
-                Assert.Equal(TrafficDirection.Inbound, Assert.Single(rebuilt.Rules, r => r.RuleId == "fw-in-allow").Direction);
+                Assert.Equal(TrafficDirection.Inbound, Assert.Single(rebuilt.ProxyRules!, r => r.RuleId == "ui-BlackList-r-direct-in").Direction);
+                Assert.Equal(TrafficDirection.Outbound, Assert.Single(rebuilt.ProxyRules!, r => r.RuleId == "ui-BlackList-r-proxy-out").Direction);
+                Assert.Equal(TrafficDirection.Outbound, Assert.Single(rebuilt.ProxyRules!, r => r.RuleId == "ui-BlackList-r-block-out").Direction);
+                Assert.Equal(TrafficDirection.Inbound, Assert.Single(rebuilt.FirewallRules!, r => r.RuleId == "fw-in-allow").Direction);
             }
             finally
             {
@@ -761,8 +762,8 @@ public sealed class UnifiedTrafficDirectionTests
                 Assert.Equal(BlockDirection.Both, persistedRule.BlockDirection);
 
                 PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), settingsSvc.Load().Config, new List<ProxyItem>());
-                Assert.Contains(rebuilt.Rules, r => string.Equals(r.RuleId, multiItem.RuleId, StringComparison.OrdinalIgnoreCase) && r.Direction == TrafficDirection.Inbound);
-                Assert.Contains(rebuilt.Rules, r => r.RuleId.StartsWith("ui-BlackList-multi-rule-1-", StringComparison.OrdinalIgnoreCase) && !string.Equals(r.RuleId, multiItem.RuleId, StringComparison.OrdinalIgnoreCase) && r.Direction == TrafficDirection.Both);
+                Assert.Contains(rebuilt.ProxyRules!, r => string.Equals(r.RuleId, multiItem.RuleId, StringComparison.OrdinalIgnoreCase) && r.Direction == TrafficDirection.Inbound);
+                Assert.Contains(rebuilt.ProxyRules!, r => r.RuleId.StartsWith("ui-BlackList-multi-rule-1-", StringComparison.OrdinalIgnoreCase) && !string.Equals(r.RuleId, multiItem.RuleId, StringComparison.OrdinalIgnoreCase) && r.Direction == TrafficDirection.Both);
             }
             finally
             {

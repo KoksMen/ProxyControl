@@ -735,14 +735,15 @@ public sealed class Ticket15cFirewallVsProxyAndCleanupTests
             }, CancellationToken.None);
 
             Assert.NotNull(savedDoc);
-            PolicyRule addedRule = Assert.Single(savedDoc!.Rules, r => r.RuleId.StartsWith("monitor-", StringComparison.Ordinal));
-            Assert.Equal("p1", addedRule.Decision.ProfileId);
+            PolicyRule addedFwRule = Assert.Single(savedDoc!.FirewallRules!, r => r.Origin == PolicyRuleOrigin.Firewall);
+            PolicyRule addedProxyRule = Assert.Single(savedDoc!.ProxyRules!, r => r.Origin == PolicyRuleOrigin.Proxy);
+            Assert.Equal("p1", addedProxyRule.Decision.ProfileId);
 
             FirewallPlanDto fwPlan = FirewallPlanBuilder.Build(savedDoc);
-            FirewallRuleEntryDto? compiledRule = fwPlan.Rules.FirstOrDefault(r => r.RuleId == addedRule.RuleId);
+            FirewallRuleEntryDto? compiledRule = fwPlan.Rules.FirstOrDefault(r => r.RuleId == addedFwRule.RuleId);
             Assert.True(
                 compiledRule != null,
-                $"Expected compiledRule '{addedRule.RuleId}'. Transport={savedDoc.GlobalTransportMode}, Rules=[{string.Join(", ", fwPlan.Rules.Select(r => $"{r.RuleId}:{r.Action}"))}]");
+                $"Expected compiledRule '{addedFwRule.RuleId}'. Transport={savedDoc.GlobalTransportMode}, Rules=[{string.Join(", ", fwPlan.Rules.Select(r => $"{r.RuleId}:{r.Action}"))}]");
             Assert.Equal(FirewallRuleAction.Allow, compiledRule!.Action);
         }
         finally

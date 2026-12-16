@@ -57,15 +57,19 @@ public sealed class EndToEndProductTests
             Assert.Single(draft1.Profiles);
             string profileId = draft1.Profiles[0].ProfileId;
 
-            // 2. Save policy with BOTH a Direct rule (PendingRestart) and a Block rule (Immediate BlockOverlay)
+            // 2. Save policy with KPP 1 FireWall Allow + KPP 2 Direct rule (PendingRestart) and Block rule (Immediate BlockOverlay)
             var updatedDraft = draft1 with
             {
                 GlobalTransportMode = TransportMode.ProxyOnly,
-                Rules = new[]
+                FirewallRules = new[]
                 {
-                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct)),
-                    new PolicyRule("r-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Block)),
-                    new PolicyRule("r-proxy", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "site.test", new RouteDecision(RouteAction.Proxy, profileId))
+                    new PolicyRule("fw-allow-chrome", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall),
+                    new PolicyRule("r-block", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "ads.test", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Firewall)
+                },
+                ProxyRules = new[]
+                {
+                    new PolicyRule("r-allow", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "corp.local", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                    new PolicyRule("r-proxy", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "site.test", new RouteDecision(RouteAction.Proxy, profileId), Origin: PolicyRuleOrigin.Proxy)
                 }
             };
 

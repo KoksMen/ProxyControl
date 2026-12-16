@@ -317,8 +317,8 @@ public sealed class Ticket13eRegressionTests
                 ProcessName = "chrome.exe",
                 DomainPattern = "monitor-proxy.test"
             });
-            PolicyRule monRule = Assert.Single(coord.DraftDoc.Rules, r => r.DestinationPattern == "monitor-proxy.test");
-            Assert.Null(monRule.Decision.ProfileId);
+            PolicyRule monProxyRule = Assert.Single(coord.DraftDoc.ProxyRules!, r => r.DestinationPattern == "monitor-proxy.test");
+            Assert.Null(monProxyRule.Decision.ProfileId);
 
             // 4. MainViewModel: unpinned subscription server rejected from AvailableRuleProxies & DefaultProxyProfileId
             string settingsPath = Path.Combine(tempDir, "settings.json");
@@ -723,7 +723,7 @@ public sealed class Ticket13eRegressionTests
                     action: RuleAction.Block,
                     proxyId: null);
 
-                PolicyRule fwRule = Assert.Single(coord.DraftDoc.Rules, r => r.DestinationPattern == "telemetry.tool.test");
+                PolicyRule fwRule = Assert.Single(coord.DraftDoc.FirewallRules!, r => r.DestinationPattern == "telemetry.tool.test");
                 Assert.Equal(@"C:\Tools\tool.exe", fwRule.ScopeId);
             }
             finally
@@ -786,8 +786,8 @@ public sealed class Ticket13eRegressionTests
                 Assert.True(vm.SaveSettingsCore());
                 PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), settingsSvc.Load().Config, new List<ProxyItem>());
 
-                PolicyRule rebuiltAlpha = Assert.Single(rebuilt.Rules, r => r.DestinationPattern == "alpha.example");
-                PolicyRule rebuiltBeta = Assert.Single(rebuilt.Rules, r => r.DestinationPattern == "beta.example");
+                PolicyRule rebuiltAlpha = Assert.Single(rebuilt.ProxyRules!, r => r.DestinationPattern == "alpha.example");
+                PolicyRule rebuiltBeta = Assert.Single(rebuilt.ProxyRules!, r => r.DestinationPattern == "beta.example");
                 Assert.Equal(TrafficDirection.Inbound, rebuiltAlpha.Direction);
                 Assert.Equal(TrafficDirection.Both, rebuiltBeta.Direction);
             }
@@ -968,7 +968,8 @@ public sealed class Ticket13eRegressionTests
                     },
                     OneClickRuleActionKind.AllowDomainProxy);
 
-                Assert.Contains(coord.ActiveDoc.Rules, r => r.DestinationPattern == "oneclick-proxy.test" && r.Decision.Action == RouteAction.Proxy);
+                Assert.Contains(coord.ActiveDoc.ProxyRules!, r => r.DestinationPattern == "oneclick-proxy.test" && r.Decision.Action == RouteAction.Proxy);
+                Assert.Contains(coord.ActiveDoc.FirewallRules!, r => r.DestinationPattern == "oneclick-proxy.test" && r.Decision.Action == RouteAction.Direct);
                 Assert.Contains(settingsSvc.Load().Config.FirewallRules, r => r.DestinationPattern == "oneclick-proxy.test");
 
                 string sbAfterAdd = ProxyControl.Cores.SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
@@ -985,14 +986,15 @@ public sealed class Ticket13eRegressionTests
 
                 vm.FirewallMonitorVm.DeleteRuleCommand.Execute(uiItem);
                 var delDeadline = DateTime.UtcNow.AddSeconds(3);
-                while (DateTime.UtcNow < delDeadline && coord.ActiveDoc.Rules.Any(r => r.RuleId == "ui-BlackList-r-ui-1"))
+                while (DateTime.UtcNow < delDeadline && (coord.ActiveDoc.ProxyRules ?? Array.Empty<PolicyRule>()).Any(r => r.RuleId == "ui-BlackList-r-ui-1"))
                 {
                     await Task.Delay(20);
                 }
 
-                Assert.DoesNotContain(coord.ActiveDoc.Rules, r => r.RuleId == "ui-BlackList-r-ui-1");
-                Assert.Empty(vm.RulesList);
-                Assert.Empty(settingsSvc.Load().Config.BlackListRules);
+                Assert.DoesNotContain(coord.ActiveDoc.ProxyRules!, r => r.RuleId == "ui-BlackList-r-ui-1");
+                TrafficRule remainingRule = Assert.Single(vm.RulesList);
+                Assert.Contains("oneclick-proxy.test", remainingRule.TargetHosts);
+                Assert.DoesNotContain(settingsSvc.Load().Config.BlackListRules, r => r.Id == "r-ui-1");
                 Assert.False(vm.TryMatchFastRule("chrome.exe", "ads.ui.test", out _));
 
                 string sbAfterDelete = ProxyControl.Cores.SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
@@ -1108,7 +1110,7 @@ public sealed class Ticket13eRegressionTests
                 // Implicit Proxy(null) rules in coordinator draft & UI & FastRuleIndex must all be Block now
                 Assert.Equal(RouteAction.Block, Assert.Single(coord1.DraftDoc.Groups).DefaultRoute!.Action);
                 Assert.Equal(RouteAction.Block, Assert.Single(coord1.DraftDoc.Apps).DefaultRoute!.Action);
-                Assert.Equal(RouteAction.Block, Assert.Single(coord1.DraftDoc.Rules).Decision.Action);
+                Assert.Equal(RouteAction.Block, Assert.Single(coord1.DraftDoc.ProxyRules!).Decision.Action);
                 Assert.Contains(notifications, n => n.Contains("Conflict (Block)", StringComparison.OrdinalIgnoreCase));
 
                 Assert.Equal(RuleAction.Block, Assert.Single(vm1.RulesList).Action);

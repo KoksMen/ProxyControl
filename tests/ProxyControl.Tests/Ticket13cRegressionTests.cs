@@ -694,7 +694,7 @@ public sealed class Ticket13cRegressionTests
 
                 var state = await ((INetworkCoordinator)coord).GetPolicyStateAsync();
                 var doc = JsonSerializer.Deserialize<PolicyDocument>(state.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-                var fwRules = doc.Rules.Where(r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)).ToList();
+                var fwRules = (doc.FirewallRules ?? Array.Empty<PolicyRule>()).Where(r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)).ToList();
 
                 Assert.Equal(3, fwRules.Count);
                 Assert.All(fwRules, r =>

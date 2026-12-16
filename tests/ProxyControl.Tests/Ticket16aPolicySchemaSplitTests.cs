@@ -278,8 +278,8 @@ public sealed class Ticket16aPolicySchemaSplitTests
         Assert.Equal("ui-BlackList-rule-1", built.ProxyRules[0].RuleId);
         Assert.Equal(PolicyRuleOrigin.Proxy, built.ProxyRules[0].Origin);
 
-        // Backward-compatibility Rules list still contains all rules
-        Assert.Equal(3, built.Rules.Count);
+        // Legacy mixed Rules list is no longer populated (finalized in 16e)
+        Assert.Empty(built.Rules);
     }
 
     [Fact]

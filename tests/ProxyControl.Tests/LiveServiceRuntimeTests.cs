@@ -119,13 +119,17 @@ public sealed class LiveServiceRuntimeTests
             int proxyPort = tcpProxy.ListeningPort;
             int dnsPort = dnsProxy.ListeningPort;
 
-            // 2. Save & Apply policy: allow Direct to 127.0.0.1, Block blocked.local globally
+            // 2. Save & Apply policy: KPP 1 FireWall Allow for testapp.exe, KPP 2 Direct to 127.0.0.1 and Global Block for blocked.local
             var policy = PolicyDocument.CreateEmpty() with
             {
-                Rules = new[]
+                FirewallRules = new[]
                 {
-                    new PolicyRule("r-direct-loop", RuleScopeKind.App, "testapp.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct)),
-                    new PolicyRule("r-block-dom", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "blocked.local", new RouteDecision(RouteAction.Block))
+                    new PolicyRule("fw-allow-testapp", RuleScopeKind.App, "testapp.exe", DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                },
+                ProxyRules = new[]
+                {
+                    new PolicyRule("r-direct-loop", RuleScopeKind.App, "testapp.exe", DestinationMatchKind.ExactIp, "127.0.0.1", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Proxy),
+                    new PolicyRule("r-block-dom", RuleScopeKind.Global, null, DestinationMatchKind.ExactDomain, "blocked.local", new RouteDecision(RouteAction.Block), Origin: PolicyRuleOrigin.Proxy)
                 }
             };
             IpcResponse saveResp = await ui.SendAsync(IpcCommands.PolicySaveDraft, new PolicySaveRequestDto

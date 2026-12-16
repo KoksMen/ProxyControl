@@ -217,12 +217,12 @@ public sealed class PolicyEvaluator
             pendingReasons.Add("Manual conflict resolutions changed (requires tunnel restart).");
         }
 
-        IReadOnlyList<PolicyRule> activeRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
-            (normActive.FirewallRules ?? Array.Empty<PolicyRule>()).Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule).ToArray(),
-            normActive.ProxyRules ?? Array.Empty<PolicyRule>());
-        IReadOnlyList<PolicyRule> proposedRules = PolicyDocumentSchemaMigrator.CombineRulesForCompatibility(
-            (normProposed.FirewallRules ?? Array.Empty<PolicyRule>()).Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule).ToArray(),
-            normProposed.ProxyRules ?? Array.Empty<PolicyRule>());
+        IReadOnlyList<PolicyRule> activeRules = PolicyDocumentSchemaMigrator.GetNormalizedFirewallRules(normActive)
+            .Concat(normActive.ProxyRules ?? Array.Empty<PolicyRule>())
+            .ToArray();
+        IReadOnlyList<PolicyRule> proposedRules = PolicyDocumentSchemaMigrator.GetNormalizedFirewallRules(normProposed)
+            .Concat(normProposed.ProxyRules ?? Array.Empty<PolicyRule>())
+            .ToArray();
 
         Dictionary<string, PolicyRule> activeRulesById = RuleEvaluationHelpers.ToFirstWinsDictionary(activeRules, r => r.RuleId);
         Dictionary<string, PolicyRule> proposedRulesById = RuleEvaluationHelpers.ToFirstWinsDictionary(proposedRules, r => r.RuleId);
@@ -373,39 +373,37 @@ public sealed class PolicyEvaluator
             return new RouteDecision(RouteAction.Block, null, decision!.LanOnly);
         }
 
-        var updatedGroups = (draft.Groups ?? Array.Empty<PolicyGroup>())
+        PolicyDocument normalizedDraft = PolicyDocumentSchemaMigrator.Normalize(draft);
+
+        var updatedGroups = (normalizedDraft.Groups ?? Array.Empty<PolicyGroup>())
             .Select(g => TryBlockDecision(g.DefaultRoute) is RouteDecision blocked ? g with { DefaultRoute = blocked } : g)
             .ToArray();
 
-        var updatedApps = (draft.Apps ?? Array.Empty<AppPolicyEntry>())
+        var updatedApps = (normalizedDraft.Apps ?? Array.Empty<AppPolicyEntry>())
             .Select(a => TryBlockDecision(a.DefaultRoute) is RouteDecision blocked ? a with { DefaultRoute = blocked } : a)
             .ToArray();
 
-        var updatedProxyRules = (draft.ProxyRules ?? Array.Empty<PolicyRule>())
+        var updatedProxyRules = (normalizedDraft.ProxyRules ?? Array.Empty<PolicyRule>())
             .Select(r => r.IsEnabled && TryBlockDecision(r.Decision, r.RuleId) is RouteDecision blocked ? r with { Decision = blocked } : r)
             .ToArray();
 
-        var updatedRules = (draft.Rules ?? Array.Empty<PolicyRule>())
-            .Select(r => r.IsEnabled && !PolicyRuleClassifier.IsFirewallScopedRule(r) && TryBlockDecision(r.Decision, r.RuleId) is RouteDecision blocked ? r with { Decision = blocked } : r)
-            .ToArray();
-
-        RouteDecision nextGlobalDefault = TryBlockDecision(draft.GlobalDefaultRoute) ?? draft.GlobalDefaultRoute!;
-        string? nextDefaultProxyId = defaultProxyAffected ? null : draft.DefaultProxyProfileId;
+        RouteDecision nextGlobalDefault = TryBlockDecision(normalizedDraft.GlobalDefaultRoute) ?? normalizedDraft.GlobalDefaultRoute!;
+        string? nextDefaultProxyId = defaultProxyAffected ? null : normalizedDraft.DefaultProxyProfileId;
 
         affectedCount = count;
         if (affectedCount == 0 && !defaultProxyAffected)
         {
-            return draft;
+            return normalizedDraft;
         }
 
-        return draft with
+        return normalizedDraft with
         {
             Groups = updatedGroups,
             Apps = updatedApps,
-            Rules = updatedRules,
-            ProxyRules = draft.ProxyRules == null ? null : updatedProxyRules,
+            Rules = Array.Empty<PolicyRule>(),
+            ProxyRules = updatedProxyRules,
             DefaultProxyProfileId = nextDefaultProxyId,
-            GlobalDefaultRoute = draft.GlobalDefaultRoute == null ? null : nextGlobalDefault
+            GlobalDefaultRoute = normalizedDraft.GlobalDefaultRoute == null ? null : nextGlobalDefault
         };
     }
 

@@ -418,6 +418,13 @@ namespace ProxyControl
                 return true;
             }
 
+            if (vm.FirewallMonitorVm.IsPresetModalVisible)
+            {
+                ICommand? command = isEscape ? vm.FirewallMonitorVm.CancelPresetModalCommand : vm.FirewallMonitorVm.ConfirmPresetModalCommand;
+                command?.Execute(null);
+                return true;
+            }
+
             if (vm.IsModalVisible)
             {
                 ICommand? command = isEscape ? vm.CloseModalCommand : vm.SaveModalRuleCommand;

@@ -11,6 +11,7 @@ using Xunit;
 
 namespace ProxyControl.Tests;
 
+[Collection("UiLocalization")]
 public sealed class RulesNextViewModelTests
 {
     private static PolicyDocument CreateSampleDocument()

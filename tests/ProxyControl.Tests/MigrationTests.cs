@@ -163,17 +163,19 @@ public sealed class MigrationTests
             Assert.Contains(report.ProposedPolicy.Profiles, p => p.ProfileId == "p-main" && p.IsPinned && p.SubscriptionId == "sub-1");
             Assert.Contains(report.ProposedPolicy.Profiles, p => p.ProfileId == "p-http" && p.Protocol == ProfileProtocol.Http);
             Assert.Contains(report.NoticesAndUnsupportedFields, n => n.Contains("WhiteList", StringComparison.OrdinalIgnoreCase));
-            Assert.All(report.ProposedPolicy.Rules, r => Assert.Equal(TrafficDirection.Both, r.Direction));
+            var allMigrated = report.ProposedPolicy.FirewallRules!.Concat(report.ProposedPolicy.ProxyRules!).ToList();
+            Assert.All(allMigrated, r => Assert.Equal(TrafficDirection.Both, r.Direction));
 
-            PolicyRule fwRule = Assert.Single(report.ProposedPolicy.Rules, r => r.RuleId == "fw-legacy-lan");
+            PolicyRule fwRule = Assert.Single(report.ProposedPolicy.FirewallRules!, r => r.RuleId == "fw-legacy-lan");
             Assert.True(fwRule.Decision.LanOnly);
             Assert.Equal(RouteAction.Direct, fwRule.Decision.Action);
             Assert.Null(fwRule.Decision.ProfileId);
             Assert.Equal(TrafficDirection.Both, fwRule.Direction);
 
             PolicyDocument committed = ProxyControlMigrator.CommitPolicyAtomically(report, targetPolicyPath);
-            Assert.Equal(3, committed.Rules.Count);
-            Assert.All(committed.Rules, r => Assert.Equal(TrafficDirection.Both, r.Direction));
+            var allCommitted = committed.FirewallRules!.Concat(committed.ProxyRules!).ToList();
+            Assert.Equal(3, allCommitted.Count);
+            Assert.All(allCommitted, r => Assert.Equal(TrafficDirection.Both, r.Direction));
         }
         finally
         {
@@ -281,7 +283,7 @@ public sealed class MigrationTests
             var (loadedPolicy, isFirstRun, isDegraded, err) = store.LoadEffective();
             Assert.False(isFirstRun);
             Assert.False(isDegraded, err);
-            Assert.Equal(TrafficDirection.Both, Assert.Single(loadedPolicy.Rules).Direction);
+            Assert.Equal(TrafficDirection.Both, Assert.Single(loadedPolicy.FirewallRules!).Direction);
             Assert.Equal(CoreEngineKind.SingBox, loadedPolicy.ActiveCore);
 
             using var coord = new PolicyCoordinator(
@@ -305,8 +307,8 @@ public sealed class MigrationTests
 
                 PolicyDocument rebuilt = vm.BuildPolicyDocumentFromUi(loadedPolicy, settingsSvc.Load().Config, vm.Proxies.ToList());
                 Assert.Equal(2, rebuilt.Profiles.Count);
-                Assert.Equal(TrafficDirection.Both, Assert.Single(rebuilt.Rules, r => r.RuleId == "ui-BlackList-bl-1").Direction);
-                PolicyRule rebuiltFw = Assert.Single(rebuilt.Rules, r => r.RuleId == "fw-old-1");
+                Assert.Equal(TrafficDirection.Both, Assert.Single(rebuilt.ProxyRules!, r => r.RuleId == "ui-BlackList-bl-1").Direction);
+                PolicyRule rebuiltFw = Assert.Single(rebuilt.FirewallRules!, r => r.RuleId == "fw-old-1");
                 Assert.Equal(TrafficDirection.Both, rebuiltFw.Direction);
                 Assert.True(rebuiltFw.Decision.LanOnly);
             }

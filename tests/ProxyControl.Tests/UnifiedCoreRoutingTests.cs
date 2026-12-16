@@ -516,12 +516,12 @@ public sealed class UnifiedCoreRoutingTests
             Assert.Equal(CoreEngineKind.Xray, activeDoc.ActiveCore);
             Assert.Equal(TransportMode.ProxyOnly, activeDoc.GlobalTransportMode);
             Assert.Equal(FirewallProtectionMode.Normal, activeDoc.ProtectionMode);
-            Assert.Contains(activeDoc.Rules, r => r.RuleId == "fw-oneclick-2");
+            Assert.Contains(activeDoc.FirewallRules!, r => r.RuleId == "fw-oneclick-2");
 
             Assert.Equal(CoreEngineKind.SingBox, draftDoc.ActiveCore);
             Assert.Equal(TransportMode.TunOnly, draftDoc.GlobalTransportMode);
             Assert.Equal(FirewallProtectionMode.Normal, draftDoc.ProtectionMode);
-            Assert.Contains(draftDoc.Rules, r => r.RuleId == "fw-oneclick-2");
+            Assert.Contains(draftDoc.FirewallRules!, r => r.RuleId == "fw-oneclick-2");
 
             // Also verify staged non-firewall Block rules (no RequiresTunnelRestart) are NOT erased from _draftPolicy
             var withStagedUiBlock = initial with
@@ -537,7 +537,7 @@ public sealed class UnifiedCoreRoutingTests
             var (fwOk2, _, fwErr2, fwState2) = await coordinator.ApplyFirewallOnlyAsync("fw-only-preserve-ui-block", simulateFirewallFailure: false, CancellationToken.None);
             Assert.True(fwOk2, fwErr2);
             PolicyDocument draftDoc2 = JsonSerializer.Deserialize<PolicyDocument>(fwState2.DraftPolicyJson!, PolicyStore.JsonOptions)!;
-            Assert.Contains(draftDoc2.Rules, r => r.RuleId == "ui-BlackList-staged-block");
+            Assert.Contains(draftDoc2.ProxyRules!, r => r.RuleId == "ui-BlackList-staged-block");
         }
         finally
         {

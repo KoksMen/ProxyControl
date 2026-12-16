@@ -18,7 +18,7 @@
             <Setter Property="BorderBrush" Value="#334155" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="12,6" />
-            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Margin" Value="0,2,8,4" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -153,22 +153,29 @@
                 BorderBrush="#EF4444"
                 BorderThickness="1"
                 Visibility="{Binding ShowFirewallServiceWarning, Converter={StaticResource BoolToVis}}">
-            <DockPanel LastChildFill="True">
-                <Button DockPanel.Dock="Right"
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="{DynamicResource Fw_ServiceWarningBanner}"
+                           Foreground="#FCA5A5"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding FirewallServiceStatusText}"
+                           Foreground="#FECACA"
+                           Margin="10,0,0,0"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="2"
                         Content="{DynamicResource Fw_EnableFirewallButton}"
                         Style="{StaticResource ActionButtonStyle}"
                         Command="{Binding EnableFirewallServiceCommand}"
                         Margin="10,0,0,0" />
-                <TextBlock DockPanel.Dock="Left"
-                           Text="{DynamicResource Fw_ServiceWarningBanner}"
-                           Foreground="#FCA5A5"
-                           FontWeight="SemiBold"
-                           VerticalAlignment="Center" />
-                <TextBlock Text="{Binding FirewallServiceStatusText}"
-                           Foreground="#FECACA"
-                           HorizontalAlignment="Right"
-                           VerticalAlignment="Center" />
-            </DockPanel>
+            </Grid>
         </Border>
 
         <!-- Sub-tabs matching Rules section -->
@@ -189,19 +196,23 @@
                     <!-- Quick Filters, TinyWall Mode & Search -->
                     <Border Grid.Row="0"
                             Margin="0,0,0,10"
-                            Padding="10"
+                            Padding="10,8"
                             CornerRadius="6"
                             Background="#1E293B"
                             BorderBrush="#334155"
                             BorderThickness="1">
-                        <DockPanel LastChildFill="False">
-                            <WrapPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{DynamicResource Fw_ModeLabel}"
                                            Foreground="#94A3B8"
                                            VerticalAlignment="Center"
-                                           Margin="0,0,6,0" />
+                                           Margin="0,2,6,4" />
                                 <ComboBox Width="135"
-                                          Margin="0,0,12,0"
+                                          Margin="0,2,12,4"
                                           Padding="8,5"
                                           Background="#0F172A"
                                           Foreground="#E2E8F0"
@@ -218,7 +229,7 @@
                                 <Button Content="{Binding AllowEssentialsButtonText}"
                                         Style="{StaticResource ActionButtonStyle}"
                                         Command="{Binding AllowEssentialsCommand}"
-                                        Margin="0,0,12,0"
+                                        Margin="0,2,12,4"
                                         ToolTip="{Binding AllowEssentialsTooltipText}" />
 
                                 <ToggleButton Content="{DynamicResource Fw_BlockedOnlyToggle}"
@@ -237,7 +248,7 @@
                                               Style="{StaticResource FilterToggleStyle}"
                                               IsChecked="{Binding WfpOnly}" />
                                 <ComboBox Width="125"
-                                          Margin="0,0,8,0"
+                                          Margin="0,2,8,4"
                                           Padding="8,5"
                                           Background="#0F172A"
                                           Foreground="#E2E8F0"
@@ -256,9 +267,9 @@
                                               Style="{StaticResource FilterToggleStyle}"
                                               IsChecked="{Binding HideDuplicates}" />
 
-                                <TextBox Width="220"
+                                <TextBox Width="210"
                                          Padding="8,6"
-                                         Margin="4,0,8,0"
+                                         Margin="0,2,8,4"
                                          Background="#0F172A"
                                          Foreground="#E2E8F0"
                                          CaretBrush="#E2E8F0"
@@ -273,9 +284,9 @@
                                         Command="{Binding HideProcessCommand}"
                                         CommandParameter="{Binding SelectedEvent}"
                                         IsEnabled="{Binding HasSelectedEvent}"
-                                        Margin="0,0,8,0" />
+                                        Margin="0,2,8,4" />
 
-                                <Grid Margin="0,0,8,0"
+                                <Grid Margin="0,2,8,4"
                                       Visibility="{Binding HasHiddenProcesses, Converter={StaticResource BoolToVis}}">
                                     <ToggleButton x:Name="FwHiddenProcessesToggle"
                                                   Content="{Binding HiddenProcessesButtonText}"
@@ -334,31 +345,33 @@
                                 <Button Content="{DynamicResource Fw_RefreshButton}"
                                         Style="{StaticResource ActionButtonStyle}"
                                         Command="{Binding RefreshCommand}"
-                                        Margin="0,0,8,0" />
+                                        Margin="0,2,8,4" />
 
                                 <Button Content="{DynamicResource Fw_ClearButton}"
                                         Style="{StaticResource ActionButtonStyle}"
                                         Command="{Binding ClearCommand}"
-                                        Margin="0,0,8,0" />
+                                        Margin="0,2,8,4" />
 
                                 <Button Content="{DynamicResource Fw_OpenLogsFolderButton}"
                                         ToolTip="{DynamicResource Fw_OpenLogsFolderTooltip}"
                                         Style="{StaticResource ActionButtonStyle}"
                                         Command="{Binding OpenLogsFolderCommand}"
-                                        Margin="0,0,8,0" />
+                                        Margin="0,2,8,4" />
 
                                 <Button Content="{DynamicResource Fw_ExportHistoryButton}"
                                         ToolTip="{DynamicResource Fw_ExportHistoryTooltip}"
                                         Style="{StaticResource ActionButtonStyle}"
-                                        Command="{Binding ExportHistoryCommand}" />
+                                        Command="{Binding ExportHistoryCommand}"
+                                        Margin="0,2,8,4" />
                             </WrapPanel>
 
-                            <TextBlock DockPanel.Dock="Right"
+                            <TextBlock Grid.Column="1"
                                        VerticalAlignment="Center"
+                                       Margin="10,0,0,0"
                                        Foreground="#94A3B8"
                                        FontSize="12"
                                        Text="{Binding FirewallServiceStatusText, StringFormat='WFP: {0}'}" />
-                        </DockPanel>
+                        </Grid>
                     </Border>
 
                     <!-- Unified Live Events Grid -->
@@ -562,7 +575,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="{DynamicResource Fw_Col_QuickActions}" Width="295">
+                            <DataGridTemplateColumn Header="{DynamicResource Fw_Col_QuickActions}" Width="Auto" MinWidth="345">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0">
@@ -661,48 +674,47 @@
                     <!-- Firewall Rules Toolbar -->
                     <Border Grid.Row="0"
                             Margin="0,0,0,10"
-                            Padding="10"
+                            Padding="10,8"
                             CornerRadius="6"
                             Background="#1E293B"
                             BorderBrush="#334155"
                             BorderThickness="1">
-                        <DockPanel LastChildFill="False">
-                            <WrapPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBox Width="240"
-                                         Padding="8,6"
-                                         Margin="0,0,10,0"
-                                         Background="#0F172A"
-                                         Foreground="#E2E8F0"
-                                         CaretBrush="#E2E8F0"
-                                         BorderBrush="#334155"
-                                         BorderThickness="1"
-                                         Text="{Binding RulesSearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
-                                         ToolTip="{DynamicResource Fw_RulesSearchTooltip}" />
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBox Width="230"
+                                     Padding="8,6"
+                                     Margin="0,2,8,4"
+                                     Background="#0F172A"
+                                     Foreground="#E2E8F0"
+                                     CaretBrush="#E2E8F0"
+                                     BorderBrush="#334155"
+                                     BorderThickness="1"
+                                     Text="{Binding RulesSearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                     ToolTip="{DynamicResource Fw_RulesSearchTooltip}" />
 
-                                <ComboBox Width="125"
-                                          Margin="0,0,10,0"
-                                          Padding="8,5"
-                                          Background="#0F172A"
-                                          Foreground="#E2E8F0"
-                                          BorderBrush="#334155"
-                                          ItemsSource="{Binding AvailableFirewallActionFilters}"
-                                          SelectedItem="{Binding SelectedFirewallActionFilter}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
+                            <ComboBox Width="125"
+                                      Margin="0,2,8,4"
+                                      Padding="8,5"
+                                      Background="#0F172A"
+                                      Foreground="#E2E8F0"
+                                      BorderBrush="#334155"
+                                      ItemsSource="{Binding AvailableFirewallActionFilters}"
+                                      SelectedItem="{Binding SelectedFirewallActionFilter}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
 
-                                <ToggleButton Content="{DynamicResource Fw_ShowProxyRulesCheck}"
-                                              Style="{StaticResource FilterToggleStyle}"
-                                              IsChecked="{Binding ShowProxySyncedRules}" />
+                            <ToggleButton Content="{DynamicResource Fw_ShowProxyRulesCheck}"
+                                          Style="{StaticResource FilterToggleStyle}"
+                                          IsChecked="{Binding ShowProxySyncedRules}" />
 
-                                <Button Content="{DynamicResource Fw_RefreshRulesButton}"
-                                        Style="{StaticResource ActionButtonStyle}"
-                                        Command="{Binding RefreshCommand}" />
-                            </WrapPanel>
-                        </DockPanel>
+                            <Button Content="{DynamicResource Fw_RefreshRulesButton}"
+                                    Style="{StaticResource ActionButtonStyle}"
+                                    Command="{Binding RefreshCommand}"
+                                    Margin="0,2,0,4" />
+                        </WrapPanel>
                     </Border>
 
                     <!-- Firewall Rules DataGrid -->
@@ -830,7 +842,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="{DynamicResource Fw_Col_Actions}" Width="150">
+                            <DataGridTemplateColumn Header="{DynamicResource Fw_Col_Actions}" Width="Auto" MinWidth="165">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0">
@@ -867,17 +879,24 @@
                     <!-- Bottom Action Bar matching Rules tab -->
                     <Border Grid.Row="2"
                             Margin="0,10,0,0"
-                            Padding="10"
+                            Padding="10,8"
                             CornerRadius="6"
                             Background="#1E293B"
                             BorderBrush="#334155"
                             BorderThickness="1">
-                        <DockPanel LastChildFill="False">
-                            <TextBlock DockPanel.Dock="Left"
-                                       VerticalAlignment="Center"
-                                       Foreground="#94A3B8"
-                                       Text="{DynamicResource Fw_RulesFooterNote}" />
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <StackPanel>
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="{DynamicResource Fw_ImportProxyButton}"
+                                        ToolTip="{DynamicResource Fw_ImportProxyTooltip}"
+                                        Command="{Binding ImportProxyToFirewallCommand}"
+                                        Background="#0F172A"
+                                        Foreground="#E2E8F0"
+                                        BorderBrush="#475569"
+                                        BorderThickness="1"
+                                        Padding="14,6"
+                                        Margin="0,2,8,4"
+                                        Cursor="Hand"
+                                        FontWeight="SemiBold" />
                                 <Button Content="{DynamicResource Fw_AddRuleButton}"
                                         Command="{Binding AddFirewallRuleCommand}"
                                         Background="#2563EB"
@@ -885,7 +904,7 @@
                                         BorderBrush="#3B82F6"
                                         BorderThickness="1"
                                         Padding="14,6"
-                                        Margin="0,0,8,0"
+                                        Margin="0,2,8,4"
                                         Cursor="Hand"
                                         FontWeight="SemiBold" />
                                 <Button Content="{DynamicResource Fw_DeleteAllButton}"
@@ -895,10 +914,16 @@
                                         BorderBrush="#EF4444"
                                         BorderThickness="1"
                                         Padding="14,6"
+                                        Margin="0,2,0,4"
                                         Cursor="Hand"
                                         FontWeight="SemiBold" />
-                            </StackPanel>
-                        </DockPanel>
+                            </WrapPanel>
+                            <TextBlock Margin="0,4,0,0"
+                                       Foreground="#94A3B8"
+                                       FontSize="11.5"
+                                       TextWrapping="Wrap"
+                                       Text="{DynamicResource Fw_RulesFooterNote}" />
+                        </StackPanel>
                     </Border>
                 </Grid>
             </TabItem>

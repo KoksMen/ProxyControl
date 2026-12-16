@@ -664,8 +664,8 @@ public sealed class DefaultDenyEnforcementTests
 
             PolicyStateEnvelopeDto state3 = await coordinator.SaveDraftAsync(immediateBothPolicy, "step3-immediate", CancellationToken.None);
             PolicyDocument activeAfterImmediate = JsonSerializer.Deserialize<PolicyDocument>(state3.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-            Assert.Contains(activeAfterImmediate.Rules, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(activeAfterImmediate.Rules, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(activeAfterImmediate.FirewallRules!, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(activeAfterImmediate.FirewallRules!, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase));
 
             FirewallPlanDto plan3;
             lock (capturedPlans) { plan3 = capturedPlans.Last(); }

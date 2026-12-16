@@ -333,8 +333,8 @@ public sealed class AllowEssentialsHardeningTests
             Assert.True(ok, err);
 
             PolicyDocument active = JsonSerializer.Deserialize<PolicyDocument>(state.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-            Assert.Contains(active.Rules, r => r.RuleId == EssentialRuleConventions.SingBoxRuleId);
-            Assert.Contains(active.Rules, r => r.RuleId == EssentialRuleConventions.XrayRuleId);
+            Assert.Contains(active.FirewallRules!, r => r.RuleId == EssentialRuleConventions.SingBoxRuleId);
+            Assert.Contains(active.FirewallRules!, r => r.RuleId == EssentialRuleConventions.XrayRuleId);
 
             FirewallPlanDto lastPlan;
             lock (capturedPlans) lastPlan = capturedPlans.Last();
@@ -456,9 +456,9 @@ public sealed class AllowEssentialsHardeningTests
 
                 PolicyStateEnvelopeDto state = coord.GetStateEnvelope();
                 PolicyDocument active = JsonSerializer.Deserialize<PolicyDocument>(state.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-                Assert.Contains(active.Rules, r => r.RuleId == EssentialRuleConventions.ProxyControlRuleId && string.Equals(r.ScopeId, proxyControlExe, StringComparison.OrdinalIgnoreCase));
-                Assert.Contains(active.Rules, r => r.RuleId == EssentialRuleConventions.SingBoxRuleId && string.Equals(r.ScopeId, singBoxExe, StringComparison.OrdinalIgnoreCase));
-                Assert.Contains(active.Rules, r => r.RuleId == EssentialRuleConventions.XrayRuleId && string.Equals(r.ScopeId, xrayExe, StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(active.FirewallRules!, r => r.RuleId == EssentialRuleConventions.ProxyControlRuleId && string.Equals(r.ScopeId, proxyControlExe, StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(active.FirewallRules!, r => r.RuleId == EssentialRuleConventions.SingBoxRuleId && string.Equals(r.ScopeId, singBoxExe, StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(active.FirewallRules!, r => r.RuleId == EssentialRuleConventions.XrayRuleId && string.Equals(r.ScopeId, xrayExe, StringComparison.OrdinalIgnoreCase));
 
                 Assert.Contains("ProxyControl.exe", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
                 Assert.Contains("sing-box.exe", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
@@ -532,9 +532,9 @@ public sealed class AllowEssentialsHardeningTests
 
                 PolicyStateEnvelopeDto state = coord.GetStateEnvelope();
                 PolicyDocument active = JsonSerializer.Deserialize<PolicyDocument>(state.ActivePolicyJson!, PolicyStore.JsonOptions)!;
-                Assert.Contains(active.Rules, r => r.RuleId == EssentialRuleConventions.ProxyControlRuleId);
-                Assert.Contains(active.Rules, r => r.RuleId == EssentialRuleConventions.SingBoxRuleId);
-                Assert.DoesNotContain(active.Rules, r => r.RuleId == EssentialRuleConventions.XrayRuleId);
+                Assert.Contains(active.FirewallRules!, r => r.RuleId == EssentialRuleConventions.ProxyControlRuleId);
+                Assert.Contains(active.FirewallRules!, r => r.RuleId == EssentialRuleConventions.SingBoxRuleId);
+                Assert.DoesNotContain(active.FirewallRules!, r => r.RuleId == EssentialRuleConventions.XrayRuleId);
 
                 Assert.Contains("sing-box.exe", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
                 Assert.Contains("xray.exe", vm.FirewallMonitorVm.LastActionStatus, StringComparison.OrdinalIgnoreCase);

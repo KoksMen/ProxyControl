@@ -616,7 +616,7 @@ public sealed class Ticket15bHonestUiAndSyncTests
 
         var applier = new CoordinatorFirewallMonitorRuleApplier(coord);
 
-        // 1. Adding a Proxy rule in PendingRestart mode must NOT call ApplyAndRestartAsync
+        // 1. Adding a Proxy domain preset in PendingRestart mode must NOT call ApplyAndRestartAsync (applies КПП 1 Allow only to WFP)
         await applier.ApplyRuleAsync(new FirewallMonitorRuleRequest
         {
             ProcessName = "curl.exe",
@@ -624,6 +624,7 @@ public sealed class Ticket15bHonestUiAndSyncTests
             ActionKind = OneClickRuleActionKind.AllowDomainProxy
         });
         Assert.Equal(0, coord.ApplyAndRestartCalls);
+        Assert.Equal(1, coord.ApplyFirewallOnlyCalls);
 
         // 2. Adding a firewall-only Direct rule uses ApplyFirewallOnlyAsync, not ApplyAndRestartAsync
         await applier.ApplyRuleAsync(new FirewallMonitorRuleRequest
@@ -633,19 +634,19 @@ public sealed class Ticket15bHonestUiAndSyncTests
             ActionKind = OneClickRuleActionKind.AllowAppDirect
         });
         Assert.Equal(0, coord.ApplyAndRestartCalls);
-        Assert.Equal(1, coord.ApplyFirewallOnlyCalls);
-
-        // 3. Updating direction on a monitor rule persists Inbound and calls ApplyFirewallOnlyAsync
-        var monitorRule = coord.DraftDoc!.Rules.First(r => r.RuleId.StartsWith("monitor-", StringComparison.Ordinal) && r.Decision.Action == RouteAction.Direct);
-        await applier.UpdateRuleDirectionAsync(monitorRule.RuleId, "Inbound");
-        var updatedRule = coord.DraftDoc!.Rules.First(r => r.RuleId == monitorRule.RuleId);
-        Assert.Equal(TrafficDirection.Inbound, updatedRule.Direction);
         Assert.Equal(2, coord.ApplyFirewallOnlyCalls);
+
+        // 3. Updating direction on a firewall rule persists Inbound and calls ApplyFirewallOnlyAsync
+        var fwRule = coord.DraftDoc!.FirewallRules!.First(r => string.Equals(r.ScopeId, "ping.exe", StringComparison.OrdinalIgnoreCase));
+        await applier.UpdateRuleDirectionAsync(fwRule.RuleId, "Inbound");
+        var updatedRule = coord.DraftDoc!.FirewallRules!.First(r => r.RuleId == fwRule.RuleId);
+        Assert.Equal(TrafficDirection.Inbound, updatedRule.Direction);
+        Assert.Equal(3, coord.ApplyFirewallOnlyCalls);
 
         // 4. Deleting a ui- rule in PendingRestart mode must NOT silently call ApplyAndRestartAsync
         await applier.DeleteRuleAsync("ui-BlackList-draft");
         Assert.Equal(0, coord.ApplyAndRestartCalls);
-        Assert.DoesNotContain(coord.DraftDoc!.Rules, r => r.RuleId == "ui-BlackList-draft");
+        Assert.DoesNotContain(coord.DraftDoc!.ProxyRules!, r => r.RuleId == "ui-BlackList-draft");
     }
 
     [Fact]
@@ -680,7 +681,7 @@ public sealed class Ticket15bHonestUiAndSyncTests
                 new PolicyStore(tempDir),
                 new NamedPipeIpcClient(pipeName, "test", "1.0"),
                 new InMemoryDiagnosticSink(),
-                coreInternalMixedPort: 19829);
+                coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
 
             var profile = new ProxyProfile("sub-vless-rb", "SubVLESS", ProfileProtocol.VLess, "vless.example.invalid", 443,
                 Password: "00000000-0000-0000-0000-000000000002",

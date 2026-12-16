@@ -191,12 +191,9 @@ public sealed class FirewallMonitorViewModelTests
     }
 
     [Fact]
-    public void ConfigureRuleCommand_InvokesModalCallbackWithEvent()
+    public async Task ConfigureRuleCommand_OpensPresetModalWithEventDetails()
     {
-        FirewallMonitorEvent? captured = null;
-        var vm = new FirewallMonitorViewModel(
-            new FakeRuleApplier(),
-            openRuleModalCallback: evt => captured = evt);
+        var vm = new FirewallMonitorViewModel(new FakeRuleApplier());
 
         var target = new FirewallMonitorEvent
         {
@@ -208,11 +205,13 @@ public sealed class FirewallMonitorViewModelTests
             Decision = MonitorDecision.BlockedDefaultDeny
         };
 
-        vm.ConfigureRuleCommand.Execute(target);
+        await vm.OpenPresetModalAsync(target);
 
-        Assert.NotNull(captured);
-        Assert.Equal("chrome.exe", captured!.ProcessName);
-        Assert.Equal("example.org", captured.Destination);
+        Assert.True(vm.IsPresetModalVisible);
+        Assert.Equal("chrome.exe", vm.PresetProcessName);
+        Assert.Equal("example.org", vm.PresetDestination);
+        Assert.True(vm.PresetCreateFirewallRule);
+        Assert.True(vm.PresetCreateProxyRule);
     }
 
     [Fact]

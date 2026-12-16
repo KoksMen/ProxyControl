@@ -361,7 +361,7 @@
   <data name="Fw_Col_Actions" xml:space="preserve"><value>Действия</value></data>
   <data name="Fw_EditButton" xml:space="preserve"><value>Изм.</value></data>
   <data name="Fw_DeleteButton" xml:space="preserve"><value>Удалить</value></data>
-  <data name="Fw_RulesFooterNote" xml:space="preserve"><value>Управление правилами Firewall (правила Proxy синхронизируются автоматически)</value></data>
+  <data name="Fw_RulesFooterNote" xml:space="preserve"><value>Правила FireWall (КПП 1) независимы от Proxy (КПП 2). Используйте «Proxy → FireWall» для ручного переноса разрешений.</value></data>
   <data name="Fw_AddRuleButton" xml:space="preserve"><value>+ Добавить правило Firewall</value></data>
   <data name="Fw_DeleteAllButton" xml:space="preserve"><value>🗑 Удалить все правила Firewall</value></data>
   <data name="Fw_DeletingAllRules" xml:space="preserve"><value>Удаление всех правил Firewall...</value></data>
@@ -734,4 +734,22 @@
   <data name="FirewallActionAllow" xml:space="preserve"><value>Разрешить</value></data>
   <data name="FirewallActionAllowLanOnly" xml:space="preserve"><value>Разрешить (только LAN)</value></data>
   <data name="FirewallActionBlock" xml:space="preserve"><value>Блокировать</value></data>
+  <data name="Fw_ImportProxyButton" xml:space="preserve"><value>⇄ Proxy → FireWall</value></data>
+  <data name="Fw_ImportProxyTooltip" xml:space="preserve"><value>Вручную скопировать разрешающие правила Proxy (Proxy/Direct, включая глобальные домены) в FireWall как Allow</value></data>
+  <data name="Fw_ImportProxyConfirmTitle" xml:space="preserve"><value>Перенос Proxy → FireWall</value></data>
+  <data name="Fw_ImportProxyConfirmFormat" xml:space="preserve"><value>Добавить {0} разрешающих правил Proxy (Proxy/Direct) в FireWall как Allow? Дубликатов будет пропущено: {1}. Правила Block не переносятся, правила Proxy останутся без изменений.</value></data>
+  <data name="Fw_ImportProxyCancelled" xml:space="preserve"><value>Перенос Proxy → FireWall отменён.</value></data>
+  <data name="Fw_ImportProxyNothingToAddFormat" xml:space="preserve"><value>Новых правил Proxy для переноса нет (дубликатов пропущено: {0}).</value></data>
+  <data name="Fw_ImportProxyDoneFormat" xml:space="preserve"><value>Перенесено правил из Proxy в FireWall: {0} (дубликатов пропущено: {1}).</value></data>
+  <data name="Fw_ImportProxyFailedFormat" xml:space="preserve"><value>Ошибка переноса Proxy → FireWall: {0}</value></data>
+  <data name="Fw_PresetModalTitle" xml:space="preserve"><value>🛡️ Пресет правила из Монитора</value></data>
+  <data name="Fw_PresetModalSubtitle" xml:space="preserve"><value>Проверьте и при необходимости измените правила для FireWall (КПП 1) и Proxy (КПП 2)</value></data>
+  <data name="Fw_PresetCreateKpp1Check" xml:space="preserve"><value>Создать в FireWall (КПП 1)</value></data>
+  <data name="Fw_PresetCreateKpp2Check" xml:space="preserve"><value>Создать в Proxy (КПП 2)</value></data>
+  <data name="Fw_PresetConfirmButton" xml:space="preserve"><value>Создать правила</value></data>
+  <data name="Fw_PresetModalSelectCheckpointError" xml:space="preserve"><value>Отметьте хотя бы один контур: FireWall (КПП 1) или Proxy (КПП 2).</value></data>
+  <data name="Fw_PresetModalSelectProfileError" xml:space="preserve"><value>Выберите профиль прокси для правила Proxy (КПП 2) или смените действие на Direct / Block.</value></data>
+  <data name="Fw_PresetAppliedBothFormat" xml:space="preserve"><value>Созданы правила FireWall ({0}) + Proxy ({1}) для {2}</value></data>
+  <data name="Fw_PresetAppliedFwOnlyFormat" xml:space="preserve"><value>Создано правило FireWall ({0}) для {1}</value></data>
+  <data name="Fw_PresetAppliedProxyOnlyFormat" xml:space="preserve"><value>Создано правило Proxy ({0}) для {1}</value></data>
 </root>

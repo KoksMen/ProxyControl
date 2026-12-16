@@ -9,6 +9,7 @@ using Xunit;
 
 namespace ProxyControl.Tests;
 
+[Collection("UiLocalization")]
 public sealed class Ticket16bTwoCheckpointEvaluatorsTests
 {
     private static ProxyProfile HealthyProfile(string id = "p1") => new(

@@ -2167,12 +2167,12 @@
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="1"
                     CornerRadius="10">
-                    <StackPanel Orientation="Horizontal">
-                        <StackPanel.Resources>
+                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <WrapPanel.Resources>
                             <Style BasedOn="{StaticResource {x:Type ToggleButton}}" TargetType="RadioButton">
                                 <Setter Property="Width" Value="112" />
                                 <Setter Property="Height" Value="34" />
-                                <Setter Property="Margin" Value="2,0" />
+                                <Setter Property="Margin" Value="2,2" />
                                 <Setter Property="Background" Value="Transparent" />
                                 <Setter Property="BorderThickness" Value="1" />
                                 <Setter Property="BorderBrush" Value="Transparent" />
@@ -2212,7 +2212,7 @@
                                     </MultiTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </StackPanel.Resources>
+                        </WrapPanel.Resources>
 
                         <RadioButton
                             Command="{Binding NavigateCommand}"
@@ -2239,7 +2239,7 @@
                             CommandParameter="Settings"
                             Content="{DynamicResource Tab_Settings}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Settings', Mode=OneWay}" />
-                    </StackPanel>
+                    </WrapPanel>
                 </Border>
 
                 <!--  PendingRestart Banner (visible on any tab when Direct/Proxy changes await apply)  -->
@@ -2714,15 +2714,9 @@
                                 BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="8">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" MinWidth="120" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
+                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <!-- Search Input -->
-                                    <Grid Grid.Column="0">
+                                    <Grid Width="240" Margin="0,2,12,4" VerticalAlignment="Center">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
@@ -2742,76 +2736,52 @@
                                             ToolTip="{DynamicResource Rules_SearchTooltip}" />
                                     </Grid>
 
-                                    <!-- Divider -->
-                                    <Border
-                                        Grid.Column="1"
-                                        Width="1"
-                                        Margin="14,2"
-                                        Background="{DynamicResource BorderBrush}" />
-
-                                    <!-- Presets Controls -->
-                                    <Grid Grid.Column="2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="150" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <TextBlock
-                                            Margin="0,0,8,0"
-                                            VerticalAlignment="Center"
-                                            Foreground="{DynamicResource ForegroundMutedBrush}"
-                                            Text="{DynamicResource Rules_PresetsLabel}" />
-                                        <ComboBox
-                                            Grid.Column="1"
-                                            MinHeight="26"
-                                            Margin="0,0,6,0"
-                                            Padding="6,4"
-                                            DisplayMemberPath="Name"
-                                            ItemsSource="{Binding Presets}"
-                                            SelectedItem="{Binding SelectedPreset}" />
-                                        <StackPanel
-                                            Grid.Column="2"
-                                            Margin="0,0,12,0"
-                                            Orientation="Horizontal">
-                                            <Button
-                                                Margin="0,0,4,0"
-                                                Padding="8,4"
-                                                Command="{Binding LoadPresetCommand}"
-                                                Content="{DynamicResource Rules_LoadPresetButton}"
-                                                FontSize="11"
-                                                ToolTip="{DynamicResource Rules_LoadPresetTooltip}" />
-                                            <Button
-                                                Padding="7,4"
-                                                Background="#7F1D1D"
-                                                Command="{Binding DeletePresetCommand}"
-                                                CommandParameter="{Binding SelectedPreset}"
-                                                Content="🗑️"
-                                                FontSize="11"
-                                                ToolTip="{DynamicResource Rules_DeletePresetTooltip}" />
-                                        </StackPanel>
-
-                                        <TextBox
-                                            Grid.Column="3"
-                                            Width="120"
-                                            Margin="0,0,5,0"
-                                            Padding="6,4"
-                                            Background="{DynamicResource SurfaceLightBrush}"
-                                            BorderBrush="{DynamicResource BorderBrush}"
-                                            BorderThickness="1"
-                                            Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}"
-                                            ToolTip="{DynamicResource Rules_NewPresetTooltip}" />
-                                        <Button
-                                            Grid.Column="4"
-                                            Padding="10,4"
-                                            Command="{Binding SavePresetCommand}"
-                                            Content="{DynamicResource Rules_SavePresetButton}"
-                                            FontSize="11"
-                                            Style="{StaticResource AccentBtn}" />
-                                    </Grid>
-                                </Grid>
+                                    <TextBlock
+                                        Margin="0,2,8,4"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                        Text="{DynamicResource Rules_PresetsLabel}" />
+                                    <ComboBox
+                                        Width="145"
+                                        MinHeight="26"
+                                        Margin="0,2,6,4"
+                                        Padding="6,4"
+                                        DisplayMemberPath="Name"
+                                        ItemsSource="{Binding Presets}"
+                                        SelectedItem="{Binding SelectedPreset}" />
+                                    <Button
+                                        Margin="0,2,4,4"
+                                        Padding="8,4"
+                                        Command="{Binding LoadPresetCommand}"
+                                        Content="{DynamicResource Rules_LoadPresetButton}"
+                                        FontSize="11"
+                                        ToolTip="{DynamicResource Rules_LoadPresetTooltip}" />
+                                    <Button
+                                        Margin="0,2,10,4"
+                                        Padding="7,4"
+                                        Background="#7F1D1D"
+                                        Command="{Binding DeletePresetCommand}"
+                                        CommandParameter="{Binding SelectedPreset}"
+                                        Content="🗑️"
+                                        FontSize="11"
+                                        ToolTip="{DynamicResource Rules_DeletePresetTooltip}" />
+                                    <TextBox
+                                        Width="120"
+                                        Margin="0,2,6,4"
+                                        Padding="6,4"
+                                        Background="{DynamicResource SurfaceLightBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}"
+                                        ToolTip="{DynamicResource Rules_NewPresetTooltip}" />
+                                    <Button
+                                        Margin="0,2,0,4"
+                                        Padding="10,4"
+                                        Command="{Binding SavePresetCommand}"
+                                        Content="{DynamicResource Rules_SavePresetButton}"
+                                        FontSize="11"
+                                        Style="{StaticResource AccentBtn}" />
+                                </WrapPanel>
                             </Border>
 
 
@@ -3565,45 +3535,45 @@
                                 BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="8">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
+                                <StackPanel>
+                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button
+                                            Margin="0,2,8,4"
+                                            Padding="14,8"
+                                            Command="{Binding OpenRuleModalCommand}"
+                                            CommandParameter="{x:Null}"
+                                            Style="{StaticResource AccentBtn}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock
+                                                    Margin="0,0,8,0"
+                                                    FontSize="12"
+                                                    Text="➕" />
+                                                <TextBlock FontSize="12" Text="{DynamicResource Rules_AddRuleLabel}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="0,2,0,4"
+                                            Padding="14,8"
+                                            Background="#A03333"
+                                            Command="{Binding OpenBulkDeleteModalCommand}"
+                                            Content="{DynamicResource Rules_DeleteAllButton}"
+                                            Foreground="White" />
+                                    </WrapPanel>
+                                    <WrapPanel Orientation="Horizontal" Margin="0,2,0,0">
                                         <TextBlock
+                                            Margin="0,0,8,0"
                                             FontSize="12"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
                                             Text="{DynamicResource Rules_MgmtTitle}" />
                                         <TextBlock
-                                            FontSize="10"
+                                            VerticalAlignment="Center"
+                                            FontSize="10.5"
                                             Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            TextWrapping="Wrap"
                                             Text="{DynamicResource Rules_MgmtDesc}" />
-                                    </StackPanel>
-                                <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal">
-                                    <Button
-                                        Padding="14,8"
-                                        Command="{Binding OpenRuleModalCommand}"
-                                        CommandParameter="{x:Null}"
-                                        Style="{StaticResource AccentBtn}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock
-                                                Margin="0,0,8,0"
-                                                FontSize="12"
-                                                Text="➕" />
-                                            <TextBlock FontSize="12" Text="{DynamicResource Rules_AddRuleLabel}" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button
-                                        Margin="10,0,0,0"
-                                        Padding="14,8"
-                                        Background="#A03333"
-                                        Command="{Binding OpenBulkDeleteModalCommand}"
-                                        Content="{DynamicResource Rules_DeleteAllButton}"
-                                        Foreground="White" />
+                                    </WrapPanel>
                                 </StackPanel>
-                                </Grid>
                             </Border>
                         </Grid>
 
@@ -6923,6 +6893,282 @@
                             Content="{DynamicResource Modal_SaveRuleButton}"
                             Style="{StaticResource AccentBtn}" />
                     </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!--  FireWall Monitor Editable Preset Modal (КПП 1 + КПП 2)  -->
+        <Grid
+            x:Name="MonitorPresetModalOverlay"
+            Grid.RowSpan="2"
+            Panel.ZIndex="1001"
+            WindowChrome.IsHitTestVisibleInChrome="True"
+            d:IsHidden="True"
+            Visibility="{Binding FirewallMonitorVm.IsPresetModalVisible, Converter={StaticResource BoolToVis}}">
+            <Border Background="#DD0A0A0D" WindowChrome.IsHitTestVisibleInChrome="True" />
+            <Border
+                Width="560"
+                MaxHeight="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                Padding="26"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="{DynamicResource SurfaceMediumBrush}"
+                BorderBrush="#27272A"
+                BorderThickness="1"
+                CornerRadius="16">
+                <Border.Effect>
+                    <DropShadowEffect
+                        BlurRadius="40"
+                        Opacity="0.6"
+                        ShadowDepth="0"
+                        Color="Black" />
+                </Border.Effect>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <StackPanel Margin="0,0,0,18">
+                        <TextBlock
+                            FontSize="20"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            Text="{DynamicResource Fw_PresetModalTitle}" />
+                        <TextBlock
+                            Margin="0,5,0,0"
+                            FontSize="12.5"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{DynamicResource Fw_PresetModalSubtitle}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- Content -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <!-- Process / App -->
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12"
+                                FontWeight="Medium"
+                                Foreground="#A1A1AA"
+                                Text="{DynamicResource Modal_ProcessNameLabel}" />
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Grid.Column="0"
+                                    Padding="10,8"
+                                    Text="{Binding FirewallMonitorVm.PresetProcessName, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button
+                                    Grid.Column="1"
+                                    MinWidth="76"
+                                    Margin="8,0,0,0"
+                                    Padding="10,7"
+                                    Command="{Binding FirewallMonitorVm.BrowsePresetAppCommand}"
+                                    Content="{DynamicResource Modal_BrowseButton}"
+                                    ToolTip="{DynamicResource Modal_BrowseTooltip}" />
+                                <Button
+                                    Grid.Column="2"
+                                    Margin="8,0,0,0"
+                                    Padding="10,7"
+                                    Command="{Binding FirewallMonitorVm.SetPresetAllAppsCommand}"
+                                    Content="{DynamicResource Modal_AllWildcardButton}"
+                                    ToolTip="{DynamicResource Modal_AllAppsTooltip}" />
+                            </Grid>
+
+                            <!-- Destination -->
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12"
+                                FontWeight="Medium"
+                                Foreground="#A1A1AA"
+                                Text="{DynamicResource Modal_HostPatternLabel}" />
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Grid.Column="0"
+                                    Padding="10,8"
+                                    Text="{Binding FirewallMonitorVm.PresetDestination, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Margin="8,0,0,0"
+                                    Padding="10,7"
+                                    Command="{Binding FirewallMonitorVm.SetPresetAllDestinationsCommand}"
+                                    Content="{DynamicResource Modal_AllWildcardButton}"
+                                    ToolTip="{DynamicResource Modal_AllHostsTooltip}" />
+                            </Grid>
+
+                            <!-- Checkpoint 1 (FireWall) Section -->
+                            <Border
+                                Margin="0,0,0,12"
+                                Padding="14"
+                                Background="#0F172A"
+                                BorderBrush="#334155"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <StackPanel>
+                                    <CheckBox
+                                        Margin="0,0,0,10"
+                                        Content="{DynamicResource Fw_PresetCreateKpp1Check}"
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="#F8FAFC"
+                                        IsChecked="{Binding FirewallMonitorVm.PresetCreateFirewallRule}" />
+                                    <Grid IsEnabled="{Binding FirewallMonitorVm.PresetCreateFirewallRule}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock
+                                                Margin="0,0,0,6"
+                                                FontSize="11.5"
+                                                Foreground="#94A3B8"
+                                                Text="{DynamicResource Modal_FirewallActionLabel}" />
+                                            <ComboBox
+                                                MinHeight="34"
+                                                Padding="8,6"
+                                                ItemsSource="{Binding FirewallMonitorVm.AvailablePresetFirewallActions}"
+                                                SelectedItem="{Binding FirewallMonitorVm.PresetFirewallAction}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock
+                                                Margin="0,0,0,6"
+                                                FontSize="11.5"
+                                                Foreground="#94A3B8"
+                                                Text="{DynamicResource Modal_TrafficDirection}" />
+                                            <ComboBox
+                                                MinHeight="34"
+                                                Padding="8,6"
+                                                ItemsSource="{Binding FirewallMonitorVm.AvailableDirections}"
+                                                SelectedItem="{Binding FirewallMonitorVm.PresetFirewallDirection}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Checkpoint 2 (Proxy) Section -->
+                            <Border
+                                Padding="14"
+                                Background="#0F172A"
+                                BorderBrush="#334155"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <StackPanel>
+                                    <CheckBox
+                                        Margin="0,0,0,10"
+                                        Content="{DynamicResource Fw_PresetCreateKpp2Check}"
+                                        FontSize="13"
+                                        FontWeight="SemiBold"
+                                        Foreground="#F8FAFC"
+                                        IsChecked="{Binding FirewallMonitorVm.PresetCreateProxyRule}" />
+                                    <StackPanel IsEnabled="{Binding FirewallMonitorVm.PresetCreateProxyRule}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock
+                                                    Margin="0,0,0,6"
+                                                    FontSize="11.5"
+                                                    Foreground="#94A3B8"
+                                                    Text="{DynamicResource Modal_ActionLabel}" />
+                                                <ComboBox
+                                                    MinHeight="34"
+                                                    Padding="8,6"
+                                                    ItemsSource="{Binding FirewallMonitorVm.AvailablePresetProxyActions}"
+                                                    SelectedItem="{Binding FirewallMonitorVm.PresetProxyAction}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock
+                                                    Margin="0,0,0,6"
+                                                    FontSize="11.5"
+                                                    Foreground="#94A3B8"
+                                                    Text="{DynamicResource Modal_TrafficDirection}" />
+                                                <ComboBox
+                                                    MinHeight="34"
+                                                    Padding="8,6"
+                                                    ItemsSource="{Binding FirewallMonitorVm.AvailableDirections}"
+                                                    SelectedItem="{Binding FirewallMonitorVm.PresetProxyDirection}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <StackPanel
+                                            Margin="0,10,0,0"
+                                            Visibility="{Binding FirewallMonitorVm.IsPresetProxyProfileRequired, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock
+                                                Margin="0,0,0,6"
+                                                FontSize="11.5"
+                                                Foreground="#94A3B8"
+                                                Text="{DynamicResource Modal_SelectProxyLabel}" />
+                                            <ComboBox
+                                                MinHeight="34"
+                                                Padding="8,6"
+                                                DisplayMemberPath="DisplayName"
+                                                ItemsSource="{Binding FirewallMonitorVm.AvailablePresetProxyProfiles}"
+                                                SelectedValue="{Binding FirewallMonitorVm.PresetSelectedProxyProfileId}"
+                                                SelectedValuePath="ProfileId" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Footer Buttons -->
+                    <WrapPanel
+                        Grid.Row="2"
+                        Margin="0,18,0,0"
+                        HorizontalAlignment="Right">
+                        <Button
+                            MinWidth="100"
+                            Margin="0,0,10,0"
+                            Padding="14,9"
+                            Command="{Binding FirewallMonitorVm.CancelPresetModalCommand}"
+                            Content="{DynamicResource Common_Cancel}" />
+                        <Button
+                            MinWidth="130"
+                            Padding="16,9"
+                            Command="{Binding FirewallMonitorVm.ConfirmPresetModalCommand}"
+                            Content="{DynamicResource Fw_PresetConfirmButton}"
+                            Style="{StaticResource AccentBtn}" />
+                    </WrapPanel>
                 </Grid>
             </Border>
         </Grid>

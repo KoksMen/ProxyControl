@@ -70,18 +70,25 @@
                 Background="{DynamicResource SurfaceMediumBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="1">
-            <DockPanel LastChildFill="True">
-                <CheckBox DockPanel.Dock="Right"
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0"
+                           Text="{DynamicResource RulesNext_TabHeader}"
+                           Foreground="{DynamicResource ForegroundBrush}"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"/>
+                <CheckBox Grid.Column="1"
+                          Margin="10,0,0,0"
                           Content="{DynamicResource RulesNext_ImmediateReapply}"
                           IsChecked="{Binding IsImmediateMode}"
                           Foreground="{DynamicResource ForegroundMutedBrush}"
                           VerticalAlignment="Center"/>
-                <TextBlock Text="{DynamicResource RulesNext_TabHeader}"
-                           Foreground="{DynamicResource ForegroundBrush}"
-                           FontSize="13"
-                           FontWeight="SemiBold"
-                           VerticalAlignment="Center"/>
-            </DockPanel>
+            </Grid>
         </Border>
 
         <!-- PendingRestart Banner -->
@@ -244,16 +251,17 @@
                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
                                                    TextWrapping="Wrap"
                                                    Margin="0,2,0,4"/>
-                                        <StackPanel Orientation="Horizontal">
+                                        <WrapPanel Orientation="Horizontal">
                                             <ComboBox ItemsSource="{Binding ConflictingRuleIds}"
                                                       SelectedItem="{Binding ManualWinnerRuleId}"
-                                                      Width="150"/>
+                                                      Width="150"
+                                                      Margin="0,2,8,2"/>
                                             <Button Content="{DynamicResource RulesNext_SelectWinnerButton}"
                                                     Command="{Binding DataContext.ResolveConflictCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     CommandParameter="{Binding}"
-                                                    Margin="8,0,0,0"
+                                                    Margin="0,2,0,2"
                                                     Padding="10,4"/>
-                                        </StackPanel>
+                                        </WrapPanel>
                                     </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>

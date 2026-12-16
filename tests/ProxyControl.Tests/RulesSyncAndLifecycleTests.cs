@@ -81,10 +81,10 @@ public sealed class RulesSyncAndLifecycleTests
                 PolicyDocument doc1 = vm.BuildPolicyDocumentFromUi(baseDoc, config1, new List<ProxyItem>());
                 PolicyDocument doc2 = vm.BuildPolicyDocumentFromUi(baseDoc, config2, new List<ProxyItem>());
 
-                PolicyRule apiRule1 = Assert.Single(doc1.Rules, r => r.DestinationPattern == "api.example.com");
-                PolicyRule wildcardRule1 = Assert.Single(doc1.Rules, r => r.DestinationPattern == "*.cdn.example.com");
-                PolicyRule directOrgRule1 = Assert.Single(doc1.Rules, r => r.DestinationPattern == "direct.org");
-                PolicyRule directOrgRule2 = Assert.Single(doc2.Rules, r => r.DestinationPattern == "direct.org");
+                PolicyRule apiRule1 = Assert.Single(doc1.ProxyRules!, r => r.DestinationPattern == "api.example.com");
+                PolicyRule wildcardRule1 = Assert.Single(doc1.ProxyRules!, r => r.DestinationPattern == "*.cdn.example.com");
+                PolicyRule directOrgRule1 = Assert.Single(doc1.ProxyRules!, r => r.DestinationPattern == "direct.org");
+                PolicyRule directOrgRule2 = Assert.Single(doc2.ProxyRules!, r => r.DestinationPattern == "direct.org");
 
                 // ExactDomain vs WildcardDomain
                 Assert.Equal(DestinationMatchKind.ExactDomain, apiRule1.MatchKind);
@@ -104,10 +104,10 @@ public sealed class RulesSyncAndLifecycleTests
                 Assert.Equal(expiry, apiRule1.ExpiresAtUtc);
 
                 // Group, migrated, and firewall rules preserved; stale ui-* replaced
-                Assert.Contains(doc1.Rules, r => r.RuleId == "grp-rule-1");
-                Assert.Contains(doc1.Rules, r => r.RuleId == "legacy-rule-1");
-                Assert.Contains(doc1.Rules, r => r.RuleId == "fw-rule-1");
-                Assert.DoesNotContain(doc1.Rules, r => r.RuleId == "ui-BlackList-1-stale");
+                Assert.Contains(doc1.ProxyRules!, r => r.RuleId == "grp-rule-1");
+                Assert.Contains(doc1.ProxyRules!, r => r.RuleId == "legacy-rule-1");
+                Assert.Contains(doc1.FirewallRules!, r => r.RuleId == "fw-rule-1");
+                Assert.DoesNotContain(doc1.ProxyRules!, r => r.RuleId == "ui-BlackList-1-stale");
             }
             finally
             {
@@ -200,7 +200,7 @@ public sealed class RulesSyncAndLifecycleTests
         {
             var store = new PolicyStore(tempDir);
             var fwClient = new NamedPipeIpcClient(pipeName, "Test", "4.0.0");
-            using var coordinator = new PolicyCoordinator(store, fwClient, new ProxyControl.Diagnostics.InMemoryDiagnosticSink(), coreInternalMixedPort: 19829);
+            using var coordinator = new PolicyCoordinator(store, fwClient, new ProxyControl.Diagnostics.InMemoryDiagnosticSink(), coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
 
             var seeded = PolicyDocument.CreateEmpty() with
             {
@@ -235,7 +235,7 @@ public sealed class RulesSyncAndLifecycleTests
             Assert.False(reloaded.IsFirstRun);
             Assert.Single(reloaded.Policy.Profiles);
             Assert.Single(reloaded.Policy.Groups);
-            Assert.Single(reloaded.Policy.Rules);
+            Assert.Single(reloaded.Policy.ProxyRules!);
             Assert.Equal(1, lifecycleOps.RestoreProxyCalls);
             Assert.Equal(1, lifecycleOps.ShutdownCalls);
         }
@@ -799,9 +799,9 @@ public sealed class RulesSyncAndLifecycleTests
                 Assert.NotNull(coord.CurrentDoc.EnabledSystemExceptions);
                 Assert.Contains(FirewallSystemException.Dns, coord.CurrentDoc.EnabledSystemExceptions!);
                 Assert.Contains(FirewallSystemException.Dhcp, coord.CurrentDoc.EnabledSystemExceptions!);
-                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, "essential-proxycontrol", StringComparison.OrdinalIgnoreCase));
-                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase) && string.Equals(r.ScopeId, singBoxExe, StringComparison.OrdinalIgnoreCase));
-                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase) && string.Equals(r.ScopeId, xrayExe, StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(coord.CurrentDoc.FirewallRules!, r => string.Equals(r.RuleId, "essential-proxycontrol", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(coord.CurrentDoc.FirewallRules!, r => string.Equals(r.RuleId, "essential-sing-box", StringComparison.OrdinalIgnoreCase) && string.Equals(r.ScopeId, singBoxExe, StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(coord.CurrentDoc.FirewallRules!, r => string.Equals(r.RuleId, "essential-xray", StringComparison.OrdinalIgnoreCase) && string.Equals(r.ScopeId, xrayExe, StringComparison.OrdinalIgnoreCase));
 
                 Assert.True(vm.SaveSettingsCore());
                 var savedRules1 = settingsSvc.Load().Config.FirewallRules;
@@ -889,8 +889,8 @@ public sealed class RulesSyncAndLifecycleTests
 
                 // Preserves pending Draft.ActiveCore while allowing both existing cores
                 Assert.Equal(CoreEngineKind.Xray, coord.CurrentDoc.ActiveCore);
-                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, EssentialRuleConventions.SingBoxRuleId, StringComparison.OrdinalIgnoreCase));
-                Assert.Contains(coord.CurrentDoc.Rules, r => string.Equals(r.RuleId, EssentialRuleConventions.XrayRuleId, StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(coord.CurrentDoc.FirewallRules!, r => string.Equals(r.RuleId, EssentialRuleConventions.SingBoxRuleId, StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(coord.CurrentDoc.FirewallRules!, r => string.Equals(r.RuleId, EssentialRuleConventions.XrayRuleId, StringComparison.OrdinalIgnoreCase));
             }
             finally
             {

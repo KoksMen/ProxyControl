@@ -857,6 +857,7 @@ namespace ProxyControl.ViewModels
         }
 
         private Action? _pendingConfirmAction;
+        private TaskCompletionSource<bool>? _pendingConfirmTcs;
 
         public ICommand CloseConfirmModalCommand { get; }
         public ICommand ConfirmActionCommand { get; }
@@ -1022,6 +1023,8 @@ namespace ProxyControl.ViewModels
 
         public void ShowMessage(string title, string message)
         {
+            _pendingConfirmTcs?.TrySetResult(false);
+            _pendingConfirmTcs = null;
             ConfirmTitle = title;
             ConfirmMessage = message;
             IsModalCancelVisible = false;
@@ -1031,11 +1034,39 @@ namespace ProxyControl.ViewModels
 
         public void ShowConfirmation(string title, string message, Action onConfirm)
         {
+            _pendingConfirmTcs?.TrySetResult(false);
+            _pendingConfirmTcs = null;
             ConfirmTitle = title;
             ConfirmMessage = message;
             IsModalCancelVisible = true;
             _pendingConfirmAction = onConfirm;
             IsConfirmModalVisible = true;
+        }
+
+        internal Task<bool> ShowConfirmationAsync(string title, string message)
+        {
+            _pendingConfirmTcs?.TrySetResult(false);
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingConfirmTcs = tcs;
+
+            void OpenModal()
+            {
+                ConfirmTitle = title;
+                ConfirmMessage = message;
+                IsModalCancelVisible = true;
+                _pendingConfirmAction = () =>
+                {
+                    if (ReferenceEquals(_pendingConfirmTcs, tcs))
+                    {
+                        _pendingConfirmTcs = null;
+                    }
+                    tcs.TrySetResult(true);
+                };
+                IsConfirmModalVisible = true;
+            }
+
+            RunOnUiThreadIfAvailable(OpenModal);
+            return tcs.Task;
         }
 
         // Exit WFP Modal Logic
@@ -2726,7 +2757,13 @@ namespace ProxyControl.ViewModels
                 new CoordinatorFirewallMonitorRuleApplier(
                     _networkCoordinator,
                     doc => SyncFirewallRulesToConfig(doc),
-                    (doc, deletedRule) => ReconcileDeletedUiPolicyRule(deletedRule)),
+                    (doc, deletedRule) => ReconcileDeletedUiPolicyRule(deletedRule),
+                    CreateUiTrafficRuleFromMonitorPreset,
+                    state => RunOnUiThreadIfAvailable(() =>
+                    {
+                        HasPendingRestart = state.HasPendingRestart;
+                        SyncUiIndicatorsFromEnvelope(state);
+                    })),
                 EnableFirewallServiceFromUiAsync,
                 RefreshWfpBlockedEventsAsync,
                 evt => OpenFirewallRuleModal(
@@ -2772,7 +2809,10 @@ namespace ProxyControl.ViewModels
                 hideDuplicates => HideDuplicates = hideDuplicates,
                 SyncHiddenProcessesFromMonitor,
                 OpenFirewallLogsFolderAsync,
-                ExportFirewallHistoryInteractiveAsync);
+                ExportFirewallHistoryInteractiveAsync,
+                ShowConfirmationAsync,
+                (title, msg) => RunOnUiThreadIfAvailable(() => ShowMessage(title, msg)),
+                BrowseExecutablePathDialog);
 
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
@@ -3033,11 +3073,19 @@ namespace ProxyControl.ViewModels
             OpenUpdateModalCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(OpenUpdateModalAsync, "Updater"));
 
 
-            CloseConfirmModalCommand = new RelayCommand(_ => IsConfirmModalVisible = false);
+            CloseConfirmModalCommand = new RelayCommand(_ =>
+            {
+                IsConfirmModalVisible = false;
+                var pendingTcs = _pendingConfirmTcs;
+                _pendingConfirmTcs = null;
+                pendingTcs?.TrySetResult(false);
+            });
             ConfirmActionCommand = new RelayCommand(_ =>
             {
                 IsConfirmModalVisible = false;
-                _pendingConfirmAction?.Invoke();
+                var action = _pendingConfirmAction;
+                _pendingConfirmAction = null;
+                action?.Invoke();
             });
 
             ConfirmUpdateCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(ConfirmUpdateAsync, "Updater"));
@@ -4140,6 +4188,71 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private string? CreateUiTrafficRuleFromMonitorPreset(MonitorPresetProxyRuleSpec spec)
+        {
+            RuleMode mode = spec.ListMode == PolicyListMode.WhiteList ? RuleMode.WhiteList : RuleMode.BlackList;
+            RuleAction uiAction = spec.Action switch
+            {
+                RouteAction.Block => RuleAction.Block,
+                RouteAction.Direct => RuleAction.Direct,
+                _ => RuleAction.Proxy
+            };
+            string appToken = string.IsNullOrWhiteSpace(spec.ProcessPattern) ? "*" : NormalizeModalAppToken(spec.ProcessPattern);
+            string hostToken = string.IsNullOrWhiteSpace(spec.DestinationPattern) ? "*" : spec.DestinationPattern.Trim();
+
+            var trafficRule = new TrafficRule
+            {
+                TargetApps = new List<string> { appToken },
+                TargetHosts = new List<string> { hostToken },
+                IsEnabled = true,
+                Action = uiAction,
+                BlockDirection = ToBlockDirection(spec.Direction),
+                GroupName = "FirewallMonitor",
+                ProxyId = uiAction == RuleAction.Proxy ? spec.ProfileId : null,
+                TrafficType = RuleTrafficType.Any
+            };
+
+            string createdId = $"ui-{mode}-{trafficRule.Id}";
+            void AddOnUi()
+            {
+                if (_config.CurrentMode != mode)
+                {
+                    _config.CurrentMode = mode;
+                    OnPropertyChanged(nameof(IsBlackListMode));
+                }
+                StoreRule(trafficRule, mode, isTemporary: false);
+                SubscribeToItem(trafficRule);
+                RulesList.Add(trafficRule);
+                ReloadRulesForCurrentMode(preserveSelection: true, loadIconsAsync: false);
+                RefreshRuleGroups();
+                OnPropertyChanged(nameof(ExistingGroups));
+                RefreshProxyAndDnsFastRuleIndexes();
+                PersistSettingsWithoutCoordinatorSync();
+            }
+
+            var app = Application.Current;
+            if (app?.Dispatcher != null && !app.Dispatcher.CheckAccess())
+            {
+                app.Dispatcher.Invoke(AddOnUi);
+            }
+            else
+            {
+                AddOnUi();
+            }
+
+            return createdId;
+        }
+
+        private string? BrowseExecutablePathDialog()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Executable Files (*.exe)|*.exe",
+                Title = "Select Application"
+            };
+            return dialog.ShowDialog() == true ? NormalizeModalAppToken(dialog.FileName) : null;
+        }
+
         private void ReconcileDeletedUiPolicyRule(PolicyRule? deletedRule)
         {
             if (deletedRule == null || !deletedRule.RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase))
@@ -4284,11 +4397,12 @@ namespace ProxyControl.ViewModels
 
         private void SyncFirewallRulesToConfig(PolicyDocument doc)
         {
-            if (doc?.Rules == null) return;
-            var savedList = doc.Rules
-                .Where(r => r.RuleId.StartsWith("fw-", StringComparison.OrdinalIgnoreCase)
-                    || r.RuleId.StartsWith("monitor-", StringComparison.OrdinalIgnoreCase)
-                    || EssentialRuleConventions.IsEssentialRuleId(r.RuleId))
+            if (doc == null) return;
+            PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(doc);
+            IReadOnlyList<PolicyRule> firewallRules = normalized.FirewallRules ?? Array.Empty<PolicyRule>();
+            IReadOnlyList<PolicyRule> proxyRules = normalized.ProxyRules ?? Array.Empty<PolicyRule>();
+
+            var savedList = firewallRules
                 .Select(r => new SavedFirewallRule
                 {
                     RuleId = r.RuleId,
@@ -4312,10 +4426,10 @@ namespace ProxyControl.ViewModels
                 _suppressSave = true;
                 try
                 {
-                    SyncUiRuleCollectionDirection(_config.BlackListRules, "ui-BlackList-", doc.Rules);
-                    SyncUiRuleCollectionDirection(_config.WhiteListRules, "ui-WhiteList-", doc.Rules);
-                    SyncUiRuleCollectionDirection(_temporaryBlackListRules, "ui-BlackList-", doc.Rules);
-                    SyncUiRuleCollectionDirection(_temporaryWhiteListRules, "ui-WhiteList-", doc.Rules);
+                    SyncUiRuleCollectionDirection(_config.BlackListRules, "ui-BlackList-", proxyRules);
+                    SyncUiRuleCollectionDirection(_config.WhiteListRules, "ui-WhiteList-", proxyRules);
+                    SyncUiRuleCollectionDirection(_temporaryBlackListRules, "ui-BlackList-", proxyRules);
+                    SyncUiRuleCollectionDirection(_temporaryWhiteListRules, "ui-WhiteList-", proxyRules);
                 }
                 finally
                 {
@@ -4410,9 +4524,7 @@ namespace ProxyControl.ViewModels
                     ? state.DraftPolicyJson
                     : state.ActivePolicyJson;
 
-                var doc = !string.IsNullOrWhiteSpace(rawJson)
-                    ? (JsonSerializer.Deserialize<PolicyDocument>(rawJson, CoordinatorJsonOptions) ?? PolicyDocument.CreateEmpty())
-                    : PolicyDocument.CreateEmpty();
+                var doc = DeserializePolicyDocument(rawJson);
 
                 var effectiveLanOnly = action != RuleAction.Block && lanOnly;
                 var appTokens = SplitModalTokens(processName, "*");
@@ -4430,9 +4542,10 @@ namespace ProxyControl.ViewModels
                     _ => RouteAction.Proxy
                 };
 
-                var updatedRules = !string.IsNullOrWhiteSpace(editingRuleId)
-                    ? doc.Rules.Where(r => !string.Equals(r.RuleId, editingRuleId, StringComparison.Ordinal)).ToList()
-                    : doc.Rules.ToList();
+                var existingFirewallRules = doc.FirewallRules ?? Array.Empty<PolicyRule>();
+                var updatedFirewallRules = !string.IsNullOrWhiteSpace(editingRuleId)
+                    ? existingFirewallRules.Where(r => !string.Equals(r.RuleId, editingRuleId, StringComparison.Ordinal)).ToList()
+                    : existingFirewallRules.ToList();
 
                 bool usedEditingId = false;
                 foreach (var appToken in appTokens)
@@ -4459,7 +4572,7 @@ namespace ProxyControl.ViewModels
                             : $"fw-{Guid.NewGuid():N}";
                         usedEditingId = true;
 
-                        updatedRules.Add(new PolicyRule(
+                        updatedFirewallRules.Add(new PolicyRule(
                             RuleId: ruleId,
                             ScopeKind: hasApp ? RuleScopeKind.App : RuleScopeKind.Global,
                             ScopeId: hasApp ? cleanProcess : null,
@@ -4473,7 +4586,11 @@ namespace ProxyControl.ViewModels
                     }
                 }
 
-                var updatedDoc = doc with { Rules = updatedRules };
+                var updatedDoc = doc with
+                {
+                    Rules = Array.Empty<PolicyRule>(),
+                    FirewallRules = updatedFirewallRules
+                };
                 SyncFirewallRulesToConfig(updatedDoc);
                 var json = JsonSerializer.Serialize(updatedDoc, CoordinatorJsonOptions);
                 var saveState = await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = json }).ConfigureAwait(false);
@@ -5434,17 +5551,18 @@ namespace ProxyControl.ViewModels
                 PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync(cancellationToken).ConfigureAwait(false);
                 PolicyDocument draftDoc = DeserializePolicyDocument(currentState.DraftPolicyJson, currentState.ActivePolicyJson);
 
-                var rules = draftDoc.Rules.ToList();
-                rules.RemoveAll(r => EssentialRuleConventions.IsEssentialRuleId(r.RuleId));
+                var firewallRules = (draftDoc.FirewallRules ?? Array.Empty<PolicyRule>()).ToList();
+                firewallRules.RemoveAll(r => EssentialRuleConventions.IsEssentialRuleId(r.RuleId));
                 foreach (var (ruleId, exePath) in resolvedEssentials)
                 {
-                    rules.Add(new PolicyRule(
+                    firewallRules.Add(new PolicyRule(
                         ruleId,
                         RuleScopeKind.App,
                         exePath,
                         DestinationMatchKind.Any,
                         "*",
-                        new RouteDecision(RouteAction.Direct, null, false)));
+                        new RouteDecision(RouteAction.Direct, null, false),
+                        Origin: PolicyRuleOrigin.Firewall));
                 }
 
                 var exceptions = new HashSet<FirewallSystemException>(
@@ -5457,7 +5575,8 @@ namespace ProxyControl.ViewModels
                 };
                 updated = draftDoc with
                 {
-                    Rules = rules,
+                    Rules = Array.Empty<PolicyRule>(),
+                    FirewallRules = firewallRules,
                     EnabledSystemExceptions = exceptions.ToList()
                 };
                 await _networkCoordinator.SaveDraftAsync(

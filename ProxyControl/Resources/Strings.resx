@@ -361,7 +361,7 @@
   <data name="Fw_Col_Actions" xml:space="preserve"><value>Actions</value></data>
   <data name="Fw_EditButton" xml:space="preserve"><value>Edit</value></data>
   <data name="Fw_DeleteButton" xml:space="preserve"><value>Delete</value></data>
-  <data name="Fw_RulesFooterNote" xml:space="preserve"><value>Firewall rule management (Proxy rules stay synchronized automatically)</value></data>
+  <data name="Fw_RulesFooterNote" xml:space="preserve"><value>FireWall rules (КПП 1) are independent from Proxy rules (КПП 2). Use Proxy → FireWall to copy allowing rules manually.</value></data>
   <data name="Fw_AddRuleButton" xml:space="preserve"><value>+ Add Firewall Rule</value></data>
   <data name="Fw_DeleteAllButton" xml:space="preserve"><value>🗑 Delete All Firewall Rules</value></data>
   <data name="Fw_DeletingAllRules" xml:space="preserve"><value>Deleting all Firewall rules...</value></data>
@@ -734,4 +734,22 @@
   <data name="FirewallActionAllow" xml:space="preserve"><value>Allow</value></data>
   <data name="FirewallActionAllowLanOnly" xml:space="preserve"><value>Allow (LAN-only)</value></data>
   <data name="FirewallActionBlock" xml:space="preserve"><value>Block</value></data>
+  <data name="Fw_ImportProxyButton" xml:space="preserve"><value>⇄ Proxy → FireWall</value></data>
+  <data name="Fw_ImportProxyTooltip" xml:space="preserve"><value>Manually copy allowing Proxy rules (Proxy/Direct, including global domains) into FireWall as Allow</value></data>
+  <data name="Fw_ImportProxyConfirmTitle" xml:space="preserve"><value>Import Proxy → FireWall</value></data>
+  <data name="Fw_ImportProxyConfirmFormat" xml:space="preserve"><value>Add {0} allowing Proxy rule(s) (Proxy/Direct) into FireWall as Allow? Duplicates skipped: {1}. Block rules are not copied and Proxy rules stay unchanged.</value></data>
+  <data name="Fw_ImportProxyCancelled" xml:space="preserve"><value>Proxy → FireWall import cancelled.</value></data>
+  <data name="Fw_ImportProxyNothingToAddFormat" xml:space="preserve"><value>No new Proxy rules to import (duplicates skipped: {0}).</value></data>
+  <data name="Fw_ImportProxyDoneFormat" xml:space="preserve"><value>Imported {0} rule(s) from Proxy to FireWall ({1} duplicate(s) skipped).</value></data>
+  <data name="Fw_ImportProxyFailedFormat" xml:space="preserve"><value>Proxy → FireWall import failed: {0}</value></data>
+  <data name="Fw_PresetModalTitle" xml:space="preserve"><value>🛡️ Monitor Rule Preset</value></data>
+  <data name="Fw_PresetModalSubtitle" xml:space="preserve"><value>Review and edit rules before creating them in FireWall (КПП 1) and Proxy (КПП 2)</value></data>
+  <data name="Fw_PresetCreateKpp1Check" xml:space="preserve"><value>Create in FireWall (КПП 1)</value></data>
+  <data name="Fw_PresetCreateKpp2Check" xml:space="preserve"><value>Create in Proxy (КПП 2)</value></data>
+  <data name="Fw_PresetConfirmButton" xml:space="preserve"><value>Apply Preset</value></data>
+  <data name="Fw_PresetModalSelectCheckpointError" xml:space="preserve"><value>Select at least one checkpoint: FireWall (КПП 1) or Proxy (КПП 2).</value></data>
+  <data name="Fw_PresetModalSelectProfileError" xml:space="preserve"><value>Select a proxy profile for the Proxy (КПП 2) rule, or switch its action to Direct / Block.</value></data>
+  <data name="Fw_PresetAppliedBothFormat" xml:space="preserve"><value>Created FireWall ({0}) + Proxy ({1}) rules for {2}</value></data>
+  <data name="Fw_PresetAppliedFwOnlyFormat" xml:space="preserve"><value>Created FireWall ({0}) rule for {1}</value></data>
+  <data name="Fw_PresetAppliedProxyOnlyFormat" xml:space="preserve"><value>Created Proxy ({0}) rule for {1}</value></data>
 </root>
