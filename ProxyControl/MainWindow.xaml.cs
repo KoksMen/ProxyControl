@@ -411,16 +411,16 @@ namespace ProxyControl
                 return true;
             }
 
-            if (vm.IsProxyModalVisible)
+            if (vm.FirewallMonitorVm.IsPresetModalVisible)
             {
-                ICommand? command = isEscape ? vm.CloseProxyModalCommand : vm.SaveProxyModalCommand;
+                ICommand? command = isEscape ? vm.FirewallMonitorVm.CancelPresetModalCommand : vm.FirewallMonitorVm.ConfirmPresetModalCommand;
                 command?.Execute(null);
                 return true;
             }
 
-            if (vm.FirewallMonitorVm.IsPresetModalVisible)
+            if (vm.IsProxyModalVisible)
             {
-                ICommand? command = isEscape ? vm.FirewallMonitorVm.CancelPresetModalCommand : vm.FirewallMonitorVm.ConfirmPresetModalCommand;
+                ICommand? command = isEscape ? vm.CloseProxyModalCommand : vm.SaveProxyModalCommand;
                 command?.Execute(null);
                 return true;
             }

@@ -3076,6 +3076,7 @@ namespace ProxyControl.ViewModels
             CloseConfirmModalCommand = new RelayCommand(_ =>
             {
                 IsConfirmModalVisible = false;
+                _pendingConfirmAction = null;
                 var pendingTcs = _pendingConfirmTcs;
                 _pendingConfirmTcs = null;
                 pendingTcs?.TrySetResult(false);
@@ -4198,10 +4199,12 @@ namespace ProxyControl.ViewModels
                 _ => RuleAction.Proxy
             };
             string appToken = string.IsNullOrWhiteSpace(spec.ProcessPattern) ? "*" : NormalizeModalAppToken(spec.ProcessPattern);
-            string hostToken = string.IsNullOrWhiteSpace(spec.DestinationPattern) ? "*" : spec.DestinationPattern.Trim();
+            string normalizedHost = string.IsNullOrWhiteSpace(spec.DestinationPattern) ? "*" : NormalizeUiHostPattern(spec.DestinationPattern);
+            string hostToken = string.IsNullOrEmpty(normalizedHost) ? "*" : normalizedHost;
 
             var trafficRule = new TrafficRule
             {
+                Id = string.IsNullOrWhiteSpace(spec.RuleId) ? Guid.NewGuid().ToString("N") : spec.RuleId!,
                 TargetApps = new List<string> { appToken },
                 TargetHosts = new List<string> { hostToken },
                 IsEnabled = true,
@@ -4247,8 +4250,8 @@ namespace ProxyControl.ViewModels
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
-                Filter = "Executable Files (*.exe)|*.exe",
-                Title = "Select Application"
+                Filter = GetLocalizedString("Modal_BrowseExeFilter", "Executable Files (*.exe)|*.exe"),
+                Title = GetLocalizedString("Modal_BrowseExeTitle", "Select Application")
             };
             return dialog.ShowDialog() == true ? NormalizeModalAppToken(dialog.FileName) : null;
         }

@@ -752,4 +752,6 @@
   <data name="Fw_PresetAppliedBothFormat" xml:space="preserve"><value>Созданы правила FireWall ({0}) + Proxy ({1}) для {2}</value></data>
   <data name="Fw_PresetAppliedFwOnlyFormat" xml:space="preserve"><value>Создано правило FireWall ({0}) для {1}</value></data>
   <data name="Fw_PresetAppliedProxyOnlyFormat" xml:space="preserve"><value>Создано правило Proxy ({0}) для {1}</value></data>
+  <data name="Modal_BrowseExeFilter" xml:space="preserve"><value>Исполняемые файлы (*.exe)|*.exe</value></data>
+  <data name="Modal_BrowseExeTitle" xml:space="preserve"><value>Выбор приложения</value></data>
 </root>

@@ -165,8 +165,14 @@ public sealed class Ticket16eFirewallUiAndSchemaTests
         public Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(BuildEnvelope());
 
+        public bool FailSaveDraft { get; set; }
+
         public Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
         {
+            if (FailSaveDraft)
+            {
+                throw new InvalidOperationException("Simulated SaveDraft failure");
+            }
             PolicyDocument? parsed = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, UiPolicySynchronizer.CoordinatorJsonOptions);
             CurrentDoc = PolicyDocumentSchemaMigrator.Normalize(parsed ?? PolicyDocument.CreateEmpty());
             PolicyChanged?.Invoke();
@@ -303,6 +309,34 @@ public sealed class Ticket16eFirewallUiAndSchemaTests
 
         Assert.DoesNotContain(coord.CurrentDoc.FirewallRules, r => r.DestinationPattern == "ads.test");
         Assert.DoesNotContain(coord.CurrentDoc.FirewallRules, r => string.Equals(r.ScopeId, @"C:\Apps\disabled.exe", StringComparison.OrdinalIgnoreCase));
+
+        // 3. Re-running import when 0 rules remain does NOT pop confirmation dialog (informational status only; all 3 allowing rules are now duplicates)
+        capturedConfirmTitle = null;
+        capturedConfirmMessage = null;
+        await vm.ExecuteImportProxyToFirewallAsync();
+        Assert.Null(capturedConfirmTitle);
+        Assert.Contains("3", vm.LastActionStatus);
+
+        // 4. Relative exe filename ("chrome.exe") resolves consistently against rooted Firewall rule ("C:\\Apps\\chrome.exe") or itself without Path.GetFullPath CWD corruption
+        var coord2 = new CapturingCoord16e
+        {
+            CurrentDoc = PolicyDocument.CreateEmpty() with
+            {
+                FirewallRules = new[]
+                {
+                    new PolicyRule("fw-rel", RuleScopeKind.App, "customapp.exe", DestinationMatchKind.ExactDomain, "example.org", new RouteDecision(RouteAction.Direct), Origin: PolicyRuleOrigin.Firewall)
+                },
+                ProxyRules = new[]
+                {
+                    new PolicyRule("ui-dup-rel", RuleScopeKind.App, "customapp.exe", DestinationMatchKind.ExactDomain, "https://example.org/", new RouteDecision(RouteAction.Proxy, "p1"), IsEnabled: true, Origin: PolicyRuleOrigin.Proxy),
+                    new PolicyRule("ui-empty-scope", RuleScopeKind.App, "  ", DestinationMatchKind.ExactDomain, "ignored.test", new RouteDecision(RouteAction.Direct), IsEnabled: true, Origin: PolicyRuleOrigin.Proxy)
+                }
+            }
+        };
+        var plan2 = await new CoordinatorFirewallMonitorRuleApplier(coord2).PreviewProxyToFirewallImportAsync();
+        Assert.Empty(plan2.RulesToAdd);
+        Assert.Equal(1, plan2.SkippedDuplicatesCount);
+        Assert.Equal(1, plan2.SkippedBlockedOrUnsupportedCount);
     }
 
     [Fact]
@@ -370,7 +404,11 @@ public sealed class Ticket16eFirewallUiAndSchemaTests
         Assert.Empty(coord.CurrentDoc.FirewallRules!);
         Assert.Single(coord.CurrentDoc.ProxyRules!);
 
-        // 4. Clicking Block action defaults to KPP 1 only (KPP 2 unchecked)
+        // 4. Switching PresetFirewallAction to Block on an Allow preset automatically unchecks KPP 2
+        vm.PresetFirewallAction = "Block";
+        Assert.False(vm.PresetCreateProxyRule);
+
+        // 5. Clicking Block action defaults to KPP 1 only (KPP 2 unchecked)
         vm.BlockForeverCommand.Execute(evt);
         await Task.Delay(50);
 
@@ -409,6 +447,8 @@ public sealed class Ticket16eFirewallUiAndSchemaTests
         XDocument rulesNextDoc = XDocument.Parse(rulesNextXaml);
         Assert.Contains(rulesNextDoc.Descendants(xamlNs + "WrapPanel"), el =>
             el.Descendants(xamlNs + "Button").Any(b => (b.Attribute("Command")?.Value ?? string.Empty).Contains("ResolveConflictCommand", StringComparison.Ordinal)));
+        Assert.Contains(rulesNextDoc.Descendants(xamlNs + "ListBox"), lb =>
+            string.Equals((string?)lb.Attribute("ScrollViewer.HorizontalScrollBarVisibility"), "Disabled", StringComparison.OrdinalIgnoreCase));
 
         XDocument mainDoc = XDocument.Parse(mainXaml);
         var presetOverlay = mainDoc.Descendants(xamlNs + "Grid").FirstOrDefault(g => g.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "MonitorPresetModalOverlay"));
@@ -464,6 +504,14 @@ public sealed class Ticket16eFirewallUiAndSchemaTests
                 Assert.True(vm.FirewallMonitorVm.PresetCreateProxyRule);
                 Assert.Equal("p1", vm.FirewallMonitorVm.PresetSelectedProxyProfileId);
 
+                // Verify atomic failure handling: failed SaveDraftAsync must NOT leak an orphaned rule into RulesList or settings
+                coord.FailSaveDraft = true;
+                await vm.FirewallMonitorVm.ConfirmPresetModalAsync();
+                Assert.True(vm.FirewallMonitorVm.IsPresetModalVisible);
+                Assert.Empty(vm.RulesList);
+
+                // Retry with coordinator succeeding -> saves both checkpoints + commits RulesList atomically
+                coord.FailSaveDraft = false;
                 await vm.FirewallMonitorVm.ConfirmPresetModalAsync();
 
                 Assert.Single(coord.CurrentDoc.FirewallRules!);

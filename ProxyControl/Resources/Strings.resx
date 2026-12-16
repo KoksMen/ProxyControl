@@ -752,4 +752,6 @@
   <data name="Fw_PresetAppliedBothFormat" xml:space="preserve"><value>Created FireWall ({0}) + Proxy ({1}) rules for {2}</value></data>
   <data name="Fw_PresetAppliedFwOnlyFormat" xml:space="preserve"><value>Created FireWall ({0}) rule for {1}</value></data>
   <data name="Fw_PresetAppliedProxyOnlyFormat" xml:space="preserve"><value>Created Proxy ({0}) rule for {1}</value></data>
+  <data name="Modal_BrowseExeFilter" xml:space="preserve"><value>Executable Files (*.exe)|*.exe</value></data>
+  <data name="Modal_BrowseExeTitle" xml:space="preserve"><value>Select Application</value></data>
 </root>
