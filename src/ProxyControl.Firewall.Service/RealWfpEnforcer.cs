@@ -129,7 +129,6 @@ public sealed class RealWfpEnforcer : IDisposable
             {
                 DeleteNextFiltersOnlyLocked();
                 DeleteOverlayFiltersOnlyLocked();
-                _overlayFilters.Clear();
 
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
@@ -161,7 +160,7 @@ public sealed class RealWfpEnforcer : IDisposable
         {
             if (_engine == null) return;
 
-            List<ulong> deletedOverlayIds;
+            HashSet<ulong> deletedOverlayIds;
             var registeredOverlays = new List<(ulong FilterId, string Reason, WfpLayerKind Layer)>(compiled.Filters.Count);
             using (var tx = _engine.BeginTransaction())
             {
@@ -190,7 +189,6 @@ public sealed class RealWfpEnforcer : IDisposable
             {
                 DeleteNextFiltersOnlyLocked();
                 DeleteOverlayFiltersOnlyLocked();
-                _overlayFilters.Clear();
                 foreach (var layer in OverlayLayers)
                 {
                     Guid sublayerKey = layer.SublayerKey;
@@ -257,20 +255,16 @@ public sealed class RealWfpEnforcer : IDisposable
         }
     }
 
-    private List<ulong> DeleteOverlayFiltersOnlyLocked()
+    private HashSet<ulong> DeleteOverlayFiltersOnlyLocked()
     {
-        var deletedIds = new List<ulong>();
+        var deletedIds = new HashSet<ulong>();
         if (_engine == null) return deletedIds;
-        var seenIds = new HashSet<ulong>();
 
         foreach ((Guid k, ulong id) in _overlayFilters)
         {
             Guid key = k;
             IgnoreIdempotentOrLog(() => _engine.UnregisterFilter(key), FWP_E_FILTER_NOT_FOUND, $"UnregisterOverlayFilter({key})");
-            if (id != 0 && seenIds.Add(id))
-            {
-                deletedIds.Add(id);
-            }
+            if (id != 0) deletedIds.Add(id);
         }
         _overlayFilters.Clear();
 
@@ -287,10 +281,7 @@ public sealed class RealWfpEnforcer : IDisposable
                         if (f.SublayerKey == layer.SublayerKey && f.FilterKey != Guid.Empty)
                         {
                             keys.Add(f.FilterKey);
-                            if (f.FilterId != 0 && seenIds.Add(f.FilterId))
-                            {
-                                deletedIds.Add(f.FilterId);
-                            }
+                            if (f.FilterId != 0) deletedIds.Add(f.FilterId);
                         }
                     }
                     finally

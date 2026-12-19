@@ -48,13 +48,7 @@ public sealed class WfpFilterAttributionTracker
 
             if (activeFilters != null)
             {
-                foreach ((ulong filterId, string reason, WfpLayerKind layer) in activeFilters)
-                {
-                    if (filterId == 0) continue;
-                    string safeReason = string.IsNullOrWhiteSpace(reason) ? DefaultDenyReason : reason;
-                    _activeFilters[filterId] = (safeReason, layer);
-                    _retiredFilters.Remove(filterId);
-                }
+                AddActiveFiltersLocked(activeFilters);
             }
 
             _isFirewallDisabled = isFirewallDisabled;
