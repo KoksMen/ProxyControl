@@ -71,6 +71,8 @@ public static class AppPathMatcher
     /// <summary>
     /// Normalizes a rooted path and, on Windows, restores the exact on-disk casing segment by segment
     /// without dereferencing junctions/symlinks (matching QueryFullProcessImageName used by sing-box).
+    /// UNC paths (<c>\\server\share\...</c>, including <c>\\?\UNC\...</c> normalized to <c>\\...</c>)
+    /// are returned as normalized by <see cref="NormalizeFullPath"/> without probing SMB shares via <c>FindFirstFileW</c>.
     /// Falls back safely to <see cref="NormalizeFullPath"/> if the path does not exist or is inaccessible.
     /// </summary>
     public static string NormalizeFullPathWithDiskCase(string appPath)
@@ -97,6 +99,13 @@ public static class AppPathMatcher
 
     private static string ResolveWindowsDiskPathCase(string fullPath)
     {
+        // Intentionally skip FindFirstFileW probing on UNC paths (\\server\share\...)
+        // to avoid blocking SMB calls and share-root enumeration quirks; keep normalized form.
+        if (fullPath.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return fullPath;
+        }
+
         if (fullPath.Length < 3 || !char.IsLetter(fullPath[0]) || fullPath[1] != ':' || fullPath[2] != '\\')
         {
             return fullPath;

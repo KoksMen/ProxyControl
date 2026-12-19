@@ -629,6 +629,96 @@ public sealed class Ticket17DiagnosticReproTests
         }
     }
 
+    [Fact]
+    public void SingBoxAndXray_RestoreOnDiskPathCasing_ForBypassAndRules_AndHandleUncAndMissingPathsSafely()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pcn-case-17b-" + Guid.NewGuid().ToString("N"));
+        string mixedSubDir = Path.Combine(tempDir, "Telegram Desktop");
+        string bypassSubDir = Path.Combine(tempDir, "Core Bin");
+        Directory.CreateDirectory(mixedSubDir);
+        Directory.CreateDirectory(bypassSubDir);
+        string realExePath = Path.Combine(mixedSubDir, "Telegram.exe");
+        string realBypassPath = Path.Combine(bypassSubDir, "HelperCore.exe");
+        File.WriteAllBytes(realExePath, new byte[] { 0x4D, 0x5A });
+        File.WriteAllBytes(realBypassPath, new byte[] { 0x4D, 0x5A });
+
+        string lowerExePath = realExePath.ToLowerInvariant();
+        string lowerBypassPath = realBypassPath.ToLowerInvariant();
+
+        try
+        {
+            // UNC and extended UNC paths must be normalized safely without throwing or probing SMB via FindFirstFileW
+            string uncPath = @"\\example-server\Share\Apps\Telegram.exe";
+            string extendedUncPath = @"\\?\UNC\example-server\Share\Apps\Telegram.exe";
+            Assert.Equal(uncPath, AppPathMatcher.NormalizeFullPathWithDiskCase(uncPath), StringComparer.Ordinal);
+            Assert.Equal(uncPath, AppPathMatcher.NormalizeFullPathWithDiskCase(extendedUncPath), StringComparer.Ordinal);
+
+            // Non-existent path and wildcard path must fall back cleanly without exceptions
+            string missingPath = Path.Combine(tempDir, "MissingFolder", "ghost.exe");
+            Assert.Equal(missingPath, AppPathMatcher.NormalizeFullPathWithDiskCase(missingPath), StringComparer.Ordinal);
+            string wildcardPath = Path.Combine(tempDir, "Bad*Name", "app.exe");
+            Assert.Equal(wildcardPath, AppPathMatcher.NormalizeFullPathWithDiskCase(wildcardPath), StringComparer.Ordinal);
+
+            var profile = new ProxyProfile(
+                "p1",
+                "Main",
+                ProfileProtocol.Https,
+                "203.0.113.10",
+                443,
+                IsEnabled: true,
+                Username: "u",
+                Password: "p",
+                UseTls: true);
+
+            var policy = PolicyDocument.CreateEmpty() with
+            {
+                Generation = 1,
+                ProtectionMode = FirewallProtectionMode.Normal,
+                GlobalTransportMode = TransportMode.Mixed,
+                ListMode = PolicyListMode.WhiteList,
+                ActiveCore = CoreEngineKind.SingBox,
+                Profiles = new[] { profile },
+                FirewallRules = new[]
+                {
+                    new PolicyRule("fw-tg-lower", RuleScopeKind.App, lowerExePath, DestinationMatchKind.Any, "*", new RouteDecision(RouteAction.Direct), Direction: TrafficDirection.Outbound, Origin: PolicyRuleOrigin.Firewall)
+                }
+            };
+
+            string singBoxJson = SingBoxConfigGenerator.GenerateTransportConfig(
+                profile,
+                new SingBoxRuntimeOptions(
+                    TransportMode: TransportMode.Mixed,
+                    CoreBypassProcessNames: new[] { lowerBypassPath }),
+                policy);
+
+            Assert.Contains(realBypassPath.Replace("\\", "\\\\"), singBoxJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(lowerBypassPath.Replace("\\", "\\\\"), singBoxJson, StringComparison.Ordinal);
+            Assert.Contains(realExePath.Replace("\\", "\\\\"), singBoxJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(lowerExePath.Replace("\\", "\\\\"), singBoxJson, StringComparison.Ordinal);
+
+            string xrayJson = XrayConfigGenerator.GenerateTransportConfig(
+                profile,
+                new XrayRuntimeOptions(
+                    TransportMode: TransportMode.Mixed,
+                    CoreBypassProcessNames: new[] { lowerBypassPath }),
+                policy with { ActiveCore = CoreEngineKind.Xray });
+
+            string realExeXray = realExePath.Replace('\\', '/');
+            string lowerExeXray = lowerExePath.Replace('\\', '/');
+            string realBypassXray = realBypassPath.Replace('\\', '/');
+            string lowerBypassXray = lowerBypassPath.Replace('\\', '/');
+
+            Assert.Contains(realBypassXray, xrayJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(lowerBypassXray, xrayJson, StringComparison.Ordinal);
+            Assert.Contains(realExeXray, xrayJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(lowerExeXray, xrayJson, StringComparison.Ordinal);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     [Theory]
     [InlineData(TransportMode.ProxyOnly, false)]
     [InlineData(TransportMode.Mixed, true)]

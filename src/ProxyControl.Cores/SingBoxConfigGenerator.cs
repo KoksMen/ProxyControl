@@ -199,7 +199,7 @@ public static class SingBoxConfigGenerator
             {
                 if (AppPathMatcher.IsRootedPath(rawEntry))
                 {
-                    bypassPaths.Add(AppPathMatcher.NormalizeFullPath(rawEntry));
+                    bypassPaths.Add(AppPathMatcher.NormalizeFullPathWithDiskCase(rawEntry));
                 }
                 else
                 {

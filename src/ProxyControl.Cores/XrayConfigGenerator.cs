@@ -520,7 +520,7 @@ public static class XrayConfigGenerator
     {
         if (AppPathMatcher.IsRootedPath(rawApp))
         {
-            string norm = AppPathMatcher.NormalizeFullPath(rawApp).Replace('\\', '/');
+            string norm = AppPathMatcher.NormalizeFullPathWithDiskCase(rawApp).Replace('\\', '/');
             return norm.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? norm : norm + ".exe";
         }
         return CorePolicyCompilationHelper.EnsureExeSuffix(rawApp);
