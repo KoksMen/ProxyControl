@@ -29,6 +29,7 @@ internal static class DnsDomainCorrelationService
         new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly SemaphoreSlim BackgroundLookupGate = new(4, 4);
+    private static readonly object PruneGate = new();
     private static int _hostsLoaded;
     internal const int MaxEntries = 4096;
 
@@ -171,11 +172,7 @@ internal static class DnsDomainCorrelationService
             return;
         }
 
-        if (WarmedHostnames.Count >= MaxEntries)
-        {
-            PruneExpiryCache(WarmedHostnames, MaxEntries);
-        }
-
+        EnsureCacheCapacity(WarmedHostnames);
         WarmedHostnames[cleanHost] = DateTimeOffset.UtcNow.AddMinutes(5);
         _ = Task.Run(async () =>
         {
@@ -252,11 +249,7 @@ internal static class DnsDomainCorrelationService
             return null;
         }
 
-        if (PendingOrNegativePtr.Count >= MaxEntries)
-        {
-            PruneExpiryCache(PendingOrNegativePtr, MaxEntries);
-        }
-
+        EnsureCacheCapacity(PendingOrNegativePtr);
         PendingOrNegativePtr[ipKey] = DateTimeOffset.UtcNow.AddMinutes(2);
         _ = Task.Run(async () =>
         {
@@ -384,32 +377,45 @@ internal static class DnsDomainCorrelationService
         }
     }
 
-    private static void PruneExpiryCache(ConcurrentDictionary<string, DateTimeOffset> cache, int maxEntries)
+    private static void EnsureCacheCapacity(ConcurrentDictionary<string, DateTimeOffset> cache)
     {
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        foreach (var kv in cache)
+        if (cache.Count < MaxEntries)
         {
-            if (now >= kv.Value)
+            return;
+        }
+
+        lock (PruneGate)
+        {
+            if (cache.Count < MaxEntries)
+            {
+                return;
+            }
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            foreach (var kv in cache)
+            {
+                if (now >= kv.Value)
+                {
+                    cache.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (cache.Count < MaxEntries)
+            {
+                return;
+            }
+
+            int target = Math.Max(0, MaxEntries - Math.Max(1, MaxEntries / 8));
+            int toRemove = cache.Count - target;
+            if (toRemove <= 0)
+            {
+                return;
+            }
+
+            foreach (var kv in cache.OrderBy(static kv => kv.Value).Take(toRemove).ToArray())
             {
                 cache.TryRemove(kv.Key, out _);
             }
-        }
-
-        if (cache.Count < maxEntries)
-        {
-            return;
-        }
-
-        int target = Math.Max(0, maxEntries - Math.Max(1, maxEntries / 8));
-        int toRemove = cache.Count - target;
-        if (toRemove <= 0)
-        {
-            return;
-        }
-
-        foreach (var kv in cache.OrderBy(static kv => kv.Value).Take(toRemove).ToArray())
-        {
-            cache.TryRemove(kv.Key, out _);
         }
     }
 }
