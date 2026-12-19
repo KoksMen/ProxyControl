@@ -213,7 +213,17 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(TunModeStatus));
                 ApplyConfig();
                 RequestSaveSettings();
-                _ = ToggleTunModeAsync();
+                if (UseImmediateRuleReapplyV350)
+                {
+                    _ = ToggleTunModeAsync();
+                }
+                else
+                {
+                    TunStatusDescription = RoutingMode != _activePolicyRoutingMode
+                        ? GetLocalizedString("PendingApplyStatus", "Pending apply")
+                        : TunStatusDescription;
+                    OnPropertyChanged(nameof(TunStatusDescription));
+                }
             }
         }
 
@@ -8795,8 +8805,23 @@ namespace ProxyControl.ViewModels
 
 
 
+        internal int TunToggleExecutionCountForTest { get; private set; }
+        internal int EnforceSystemProxyOnModeSwitchCountForTest { get; private set; }
+
         private async Task ToggleTunModeAsync()
         {
+            if (!UseImmediateRuleReapplyV350)
+            {
+                HasPendingRestart = true;
+                TunStatusDescription = RoutingMode != _activePolicyRoutingMode
+                    ? GetLocalizedString("PendingApplyStatus", "Pending apply")
+                    : TunStatusDescription;
+                OnPropertyChanged(nameof(TunModeStatus));
+                OnPropertyChanged(nameof(TunStatusDescription));
+                return;
+            }
+
+            TunToggleExecutionCountForTest++;
             if (_isTunMode)
             {
                 // Ensure the main proxy service is running (as SOCKS5 receiver)
@@ -8838,7 +8863,7 @@ namespace ProxyControl.ViewModels
                 {
                     try
                     {
-                        SystemProxyHelper.RestoreSystemProxy();
+                        _lifecycleOps.RestoreSystemProxy();
                     }
                     catch (Exception ex)
                     {
@@ -8863,6 +8888,7 @@ namespace ProxyControl.ViewModels
                 try
                 {
                     // We need to ensure logic knows we are back to System Proxy
+                    EnforceSystemProxyOnModeSwitchCountForTest++;
                     _proxyService.EnforceSystemProxy();
                 }
                 catch (Exception ex)
