@@ -797,6 +797,57 @@ public sealed class Ticket17DiagnosticReproTests
     }
 
     [Fact]
+    public void WfpFilterAttributionTracker_ReplaceActiveFilters_MovesRemovedOverlaysToArchiveAndKeepsCoreAndNewOverlaysActive()
+    {
+        var tracker = new WfpFilterAttributionTracker(maxRetiredEntries: 1);
+        tracker.CommitPlan(
+            isFirewallDisabled: false,
+            new[]
+            {
+                (100UL, WfpFilterAttributionTracker.DefaultDenyReason, WfpLayerKind.AleAuthConnectV4),
+                (200UL, "OverlayBlockV1", WfpLayerKind.BlockOverlayV4)
+            });
+
+        // Replace overlay 200 -> 300: 200 moves to archive (count=1), 300 enters active
+        tracker.ReplaceActiveFilters(
+            new[] { 200UL },
+            new[] { (300UL, "OverlayBlockV2", WfpLayerKind.BlockOverlayV4) });
+
+        // Both core (100), archived overlay (200), and new overlay (300) still resolve right after swap
+        Assert.True(tracker.TryResolveBlockedEvent(100UL, out string coreReason, out WfpLayerKind? coreLayer));
+        Assert.Equal(WfpFilterAttributionTracker.DefaultDenyReason, coreReason);
+        Assert.Equal(WfpLayerKind.AleAuthConnectV4, coreLayer);
+
+        Assert.True(tracker.TryResolveBlockedEvent(200UL, out string v1Reason, out WfpLayerKind? v1Layer));
+        Assert.Equal("OverlayBlockV1", v1Reason);
+        Assert.Equal(WfpLayerKind.BlockOverlayV4, v1Layer);
+
+        Assert.True(tracker.TryResolveBlockedEvent(300UL, out string v2Reason, out WfpLayerKind? v2Layer));
+        Assert.Equal("OverlayBlockV2", v2Reason);
+        Assert.Equal(WfpLayerKind.BlockOverlayV4, v2Layer);
+
+        // Replace overlay 300 -> 400: 300 enters archive and evicts 200 (proves 200 was retired, not still active)
+        tracker.ReplaceActiveFilters(
+            new[] { 300UL },
+            new[] { (400UL, "OverlayBlockV3", WfpLayerKind.BlockOverlayV4) });
+
+        // 200 was evicted from archive -> now resolves as ExternalOrUnknownReason
+        Assert.True(tracker.TryResolveBlockedEvent(200UL, out string evictedReason, out WfpLayerKind? evictedLayer));
+        Assert.Equal(WfpFilterAttributionTracker.ExternalOrUnknownReason, evictedReason);
+        Assert.Null(evictedLayer);
+
+        // 300 is currently in archive
+        Assert.True(tracker.TryResolveBlockedEvent(300UL, out string archivedReason, out _));
+        Assert.Equal("OverlayBlockV2", archivedReason);
+
+        // Core 100 and new overlay 400 remain active and untouched
+        Assert.True(tracker.TryResolveBlockedEvent(100UL, out string coreReasonAfter, out _));
+        Assert.Equal(WfpFilterAttributionTracker.DefaultDenyReason, coreReasonAfter);
+        Assert.True(tracker.TryResolveBlockedEvent(400UL, out string activeOverlayReason, out _));
+        Assert.Equal("OverlayBlockV3", activeOverlayReason);
+    }
+
+    [Fact]
     public async Task FirewallMonitor_OneClickAllowInbound_DoesNotCollideWithExistingOutbound_AndLabelsExternalWfp()
     {
         var extEvt = new FirewallMonitorEvent

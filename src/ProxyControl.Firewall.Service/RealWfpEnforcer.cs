@@ -54,7 +54,7 @@ public sealed class RealWfpEnforcer : IDisposable
     private readonly Action<BlockedConnectionEventDto> _onBlockedEvent;
     private readonly Action<string>? _onDiagnosticLog;
     private readonly WfpFilterAttributionTracker _attributionTracker = new WfpFilterAttributionTracker();
-    private readonly List<Guid> _overlayFilterKeys = new List<Guid>();
+    private readonly List<(Guid FilterKey, ulong FilterId)> _overlayFilters = new List<(Guid FilterKey, ulong FilterId)>();
     private readonly object _sync = new object();
     private Engine? _engine;
     private NetEventSubscription? _netEventSub;
@@ -129,7 +129,7 @@ public sealed class RealWfpEnforcer : IDisposable
             {
                 DeleteNextFiltersOnlyLocked();
                 DeleteOverlayFiltersOnlyLocked();
-                _overlayFilterKeys.Clear();
+                _overlayFilters.Clear();
 
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
@@ -161,10 +161,11 @@ public sealed class RealWfpEnforcer : IDisposable
         {
             if (_engine == null) return;
 
+            List<ulong> deletedOverlayIds;
             var registeredOverlays = new List<(ulong FilterId, string Reason, WfpLayerKind Layer)>(compiled.Filters.Count);
             using (var tx = _engine.BeginTransaction())
             {
-                DeleteOverlayFiltersOnlyLocked();
+                deletedOverlayIds = DeleteOverlayFiltersOnlyLocked();
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
                     RegisterFilterSpecLocked(spec, registeredOverlays);
@@ -172,7 +173,7 @@ public sealed class RealWfpEnforcer : IDisposable
                 tx.Commit();
             }
 
-            _attributionTracker.AddActiveFilters(registeredOverlays);
+            _attributionTracker.ReplaceActiveFilters(deletedOverlayIds, registeredOverlays);
         }
     }
 
@@ -189,7 +190,7 @@ public sealed class RealWfpEnforcer : IDisposable
             {
                 DeleteNextFiltersOnlyLocked();
                 DeleteOverlayFiltersOnlyLocked();
-                _overlayFilterKeys.Clear();
+                _overlayFilters.Clear();
                 foreach (var layer in OverlayLayers)
                 {
                     Guid sublayerKey = layer.SublayerKey;
@@ -256,15 +257,22 @@ public sealed class RealWfpEnforcer : IDisposable
         }
     }
 
-    private void DeleteOverlayFiltersOnlyLocked()
+    private List<ulong> DeleteOverlayFiltersOnlyLocked()
     {
-        if (_engine == null) return;
-        foreach (Guid k in _overlayFilterKeys)
+        var deletedIds = new List<ulong>();
+        if (_engine == null) return deletedIds;
+        var seenIds = new HashSet<ulong>();
+
+        foreach ((Guid k, ulong id) in _overlayFilters)
         {
             Guid key = k;
             IgnoreIdempotentOrLog(() => _engine.UnregisterFilter(key), FWP_E_FILTER_NOT_FOUND, $"UnregisterOverlayFilter({key})");
+            if (id != 0 && seenIds.Add(id))
+            {
+                deletedIds.Add(id);
+            }
         }
-        _overlayFilterKeys.Clear();
+        _overlayFilters.Clear();
 
         foreach (var layer in OverlayLayers)
         {
@@ -279,6 +287,10 @@ public sealed class RealWfpEnforcer : IDisposable
                         if (f.SublayerKey == layer.SublayerKey && f.FilterKey != Guid.Empty)
                         {
                             keys.Add(f.FilterKey);
+                            if (f.FilterId != 0 && seenIds.Add(f.FilterId))
+                            {
+                                deletedIds.Add(f.FilterId);
+                            }
                         }
                     }
                     finally
@@ -293,6 +305,8 @@ public sealed class RealWfpEnforcer : IDisposable
                 IgnoreIdempotentOrLog(() => _engine.UnregisterFilter(key), FWP_E_FILTER_NOT_FOUND, $"UnregisterEnumeratedOverlayFilter({key})");
             }
         }
+
+        return deletedIds;
     }
 
     private void DeleteNextFiltersOnlyLocked()
@@ -365,7 +379,7 @@ public sealed class RealWfpEnforcer : IDisposable
                 registeredBuffer?.Add((filter.FilterId, spec.Reason, spec.Layer));
                 if (spec.IsOverlay && filter.FilterKey != Guid.Empty)
                 {
-                    _overlayFilterKeys.Add(filter.FilterKey);
+                    _overlayFilters.Add((filter.FilterKey, filter.FilterId));
                 }
             }
         }

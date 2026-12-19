@@ -67,13 +67,48 @@ public sealed class WfpFilterAttributionTracker
 
         lock (_sync)
         {
-            foreach ((ulong filterId, string reason, WfpLayerKind layer) in activeFilters)
+            AddActiveFiltersLocked(activeFilters);
+        }
+    }
+
+    /// <summary>
+    /// Atomically retires the specified active filter IDs into the archive and registers newly added active filters.
+    /// Used when replacing overlay filters without replacing the full WFP plan.
+    /// </summary>
+    public void ReplaceActiveFilters(
+        IEnumerable<ulong>? retiredFilterIds,
+        IEnumerable<(ulong FilterId, string Reason, WfpLayerKind Layer)>? activeFilters)
+    {
+        lock (_sync)
+        {
+            if (retiredFilterIds != null)
             {
-                if (filterId == 0) continue;
-                string safeReason = string.IsNullOrWhiteSpace(reason) ? DefaultDenyReason : reason;
-                _activeFilters[filterId] = (safeReason, layer);
-                _retiredFilters.Remove(filterId);
+                foreach (ulong filterId in retiredFilterIds)
+                {
+                    if (filterId == 0) continue;
+                    if (_activeFilters.TryGetValue(filterId, out (string Reason, WfpLayerKind Layer) entry))
+                    {
+                        _activeFilters.Remove(filterId);
+                        RetireEntryLocked(filterId, entry);
+                    }
+                }
             }
+
+            if (activeFilters != null)
+            {
+                AddActiveFiltersLocked(activeFilters);
+            }
+        }
+    }
+
+    private void AddActiveFiltersLocked(IEnumerable<(ulong FilterId, string Reason, WfpLayerKind Layer)> activeFilters)
+    {
+        foreach ((ulong filterId, string reason, WfpLayerKind layer) in activeFilters)
+        {
+            if (filterId == 0) continue;
+            string safeReason = string.IsNullOrWhiteSpace(reason) ? DefaultDenyReason : reason;
+            _activeFilters[filterId] = (safeReason, layer);
+            _retiredFilters.Remove(filterId);
         }
     }
 
