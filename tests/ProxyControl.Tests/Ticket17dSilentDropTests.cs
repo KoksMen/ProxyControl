@@ -43,33 +43,7 @@ public sealed class Ticket17dSilentDropTests
         monitor.ConnectionCreated += createdItems.Enqueue;
 
         var connectionLogs = new ConcurrentQueue<ConnectionLog>();
-        var proxy = new TcpProxyService(monitor, logger)
-        {
-            BindAddress = IPAddress.Loopback,
-            LocalPort = 0,
-            EnableSystemProxyManagement = false,
-            AllowHeaderAppOverride = true,
-            PidLookupOverride = _ => Task.FromResult(0)
-        };
-        proxy.OnConnectionLog += connectionLogs.Enqueue;
-
-        var upstreamProxy = new ProxyItem
-        {
-            Id = "core-http",
-            Name = "Active Core",
-            Type = ProxyType.Http,
-            IpAddress = "127.0.0.1",
-            Port = upstreamPort,
-            IsEnabled = true
-        };
-        var cfg = new AppConfig
-        {
-            LocalProxyPort = 0,
-            IsSystemProxyEnabled = false,
-            CurrentMode = RuleMode.BlackList,
-            DefaultProxyProfileId = upstreamProxy.Id
-        };
-        proxy.UpdateConfig(cfg, new List<ProxyItem> { upstreamProxy });
+        var proxy = CreateProxy(monitor, logger, upstreamPort, connectionLogs.Enqueue);
         proxy.Start();
 
         try
@@ -445,9 +419,9 @@ public sealed class Ticket17dSilentDropTests
         {
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Best-effort temp cleanup in tests.
+            System.Diagnostics.Trace.WriteLine($"[Ticket17dSilentDropTests] Temp cleanup skipped for '{dir}': {ex.Message}");
         }
     }
 }

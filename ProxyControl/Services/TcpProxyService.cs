@@ -1148,6 +1148,21 @@ namespace ProxyControl.Services
                     return;
                 }
 
+                TunnelLogContext? tunnelLogCtx = historyItem != null || !string.IsNullOrEmpty(targetHost)
+                    ? new TunnelLogContext(
+                        historyItem,
+                        processName,
+                        processPath,
+                        targetHost,
+                        targetPort,
+                        resolvedDomain,
+                        isExactForward,
+                        icon,
+                        flagUrl,
+                        isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP,
+                        "Proxy")
+                    : null;
+
                 ProxyItem? targetProxy = decision.Proxy;
                 TcpClient? remoteServer = null;
                 long initialBytesDown = 0;
@@ -1182,12 +1197,7 @@ namespace ProxyControl.Services
                                 tunnelEstablished = true;
                             }
                             EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
-                            TunnelFailure? failure = await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
-                            if (failure is { } f)
-                            {
-                                tunnelErrorLogged = true;
-                                RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, resolvedDomain, isExactForward, icon, flagUrl, isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP, f);
-                            }
+                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(clientStream, remoteStream, tunnelLogCtx, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
                         }
                         else // HTTP Proxy
                         {
@@ -1242,12 +1252,7 @@ namespace ProxyControl.Services
                             }
 
                             EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
-                            TunnelFailure? failure = await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
-                            if (failure is { } f)
-                            {
-                                tunnelErrorLogged = true;
-                                RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, resolvedDomain, isExactForward, icon, flagUrl, isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP, f);
-                            }
+                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(clientStream, remoteStream, tunnelLogCtx, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
                         }
                     }
                     else
@@ -1278,12 +1283,7 @@ namespace ProxyControl.Services
                         EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
                         if (clientStream != null)
                         {
-                            TunnelFailure? failure = await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
-                            if (failure is { } f)
-                            {
-                                tunnelErrorLogged = true;
-                                RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, resolvedDomain, isExactForward, icon, flagUrl, isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP, f);
-                            }
+                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(clientStream, remoteStream, tunnelLogCtx, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
                         }
                     }
                 }
@@ -1309,7 +1309,19 @@ namespace ProxyControl.Services
                 {
                     if (!tunnelErrorLogged)
                     {
-                        RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, resolvedDomain, isExactForward, icon, flagUrl, isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP, new TunnelFailure("Failed (Tunnel Error)", ex.Message));
+                        var ctxForLog = new TunnelLogContext(
+                            historyItem,
+                            processName,
+                            processPath,
+                            targetHost,
+                            targetPort,
+                            resolvedDomain,
+                            isExactForward,
+                            icon,
+                            flagUrl,
+                            isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP,
+                            "Proxy");
+                        RecordTunnelFailure(ctxForLog, new TunnelFailure("Failed (Tunnel Error)", ex.Message));
                     }
                 }
                 else
@@ -1407,42 +1419,61 @@ namespace ProxyControl.Services
 
         private readonly record struct CopyOutcome(long BytesCopied, Exception? Error, bool IsDestinationError, bool WasCanceled);
         private readonly record struct TunnelFailure(string Status, string Reason);
+        private readonly record struct TunnelLogContext(
+            ConnectionHistoryItem? HistoryItem,
+            string ProcessName,
+            string ProcessPath,
+            string TargetHost,
+            int TargetPort,
+            string? ResolvedDomain,
+            bool IsExactForward,
+            ImageSource? Icon,
+            string? FlagUrl,
+            TrafficType TrafficType,
+            string LogSource);
 
-        private void RecordTunnelFailure(
-            ConnectionHistoryItem? historyItem,
-            string processName,
-            string processPath,
-            string targetHost,
-            int targetPort,
-            string? resolvedDomain,
-            bool isExactForward,
-            ImageSource? icon,
-            string? flagUrl,
-            TrafficType trafficType,
-            TunnelFailure failure,
-            string logSource = "Proxy")
+        private async Task<bool> BridgeAndRecordFailureAsync(
+            NetworkStream clientStream,
+            Stream remoteStream,
+            TunnelLogContext? tunnelLogCtx,
+            BlockDirection blockDir,
+            CancellationToken token,
+            long initialBytesDown = 0)
         {
-            if (historyItem != null)
+            string processName = tunnelLogCtx?.ProcessName ?? string.Empty;
+            ConnectionHistoryItem? historyItem = tunnelLogCtx?.HistoryItem;
+            TunnelFailure? failure = await BridgeStreams(clientStream, remoteStream, processName, historyItem, blockDir, token, initialBytesDown);
+            if (failure is { } f && tunnelLogCtx is { } ctx)
             {
-                historyItem.Status = failure.Status;
-                historyItem.Color = "#FF5555";
-                historyItem.Details = failure.Reason;
+                RecordTunnelFailure(ctx, f);
+                return true;
             }
-            _logger.Warning(logSource, ProxyControl.Diagnostics.SecretSanitizer.Sanitize(
-                $"Tunnel to {targetHost}:{targetPort} failed after establishment ({failure.Status}): {failure.Reason}"));
+            return false;
+        }
+
+        private void RecordTunnelFailure(TunnelLogContext ctx, TunnelFailure failure)
+        {
+            if (ctx.HistoryItem != null)
+            {
+                ctx.HistoryItem.Status = failure.Status;
+                ctx.HistoryItem.Color = "#FF5555";
+                ctx.HistoryItem.Details = failure.Reason;
+            }
+            _logger.Warning(ctx.LogSource, ProxyControl.Diagnostics.SecretSanitizer.Sanitize(
+                $"Tunnel to {ctx.TargetHost}:{ctx.TargetPort} failed after establishment ({failure.Status}): {failure.Reason}"));
             OnConnectionLog?.Invoke(new ConnectionLog
             {
                 Time = DateTime.Now.ToString("HH:mm:ss"),
-                ProcessName = processName,
-                ProcessPath = processPath,
-                Host = targetHost,
-                ResolvedDomain = resolvedDomain,
-                IsExactForwardDomain = isExactForward,
+                ProcessName = ctx.ProcessName,
+                ProcessPath = ctx.ProcessPath,
+                Host = ctx.TargetHost,
+                ResolvedDomain = ctx.ResolvedDomain,
+                IsExactForwardDomain = ctx.IsExactForward,
                 Result = $"Failed: {failure.Reason}",
                 Color = "#FF5555",
-                AppIcon = icon,
-                CountryFlagUrl = flagUrl,
-                Type = trafficType,
+                AppIcon = ctx.Icon,
+                CountryFlagUrl = ctx.FlagUrl,
+                Type = ctx.TrafficType,
                 BlockReason = failure.Reason
             });
         }
@@ -1548,10 +1579,6 @@ namespace ProxyControl.Services
                 }
 
                 return new CopyOutcome(totalBytesCopied, Error: null, IsDestinationError: false, WasCanceled: false);
-            }
-            catch (OperationCanceledException ex)
-            {
-                return new CopyOutcome(totalBytesCopied, Error: ex, IsDestinationError: writingDestination, WasCanceled: token.IsCancellationRequested);
             }
             catch (Exception ex)
             {
@@ -2892,6 +2919,18 @@ namespace ProxyControl.Services
             bool tunnelEstablished = false;
             bool tunnelErrorLogged = false;
             long initialBytesDown = 0;
+            var tunnelLogCtx = new TunnelLogContext(
+                historyItem,
+                processName,
+                processPath,
+                targetHost,
+                targetPort,
+                socksResolvedDomain,
+                socksExactForward,
+                Icon: null,
+                flagUrl,
+                TrafficType.TCP,
+                "Socks5");
 
             try
             {
@@ -2908,12 +2947,7 @@ namespace ProxyControl.Services
                         await stream.WriteAsync(successRep, 0, successRep.Length, token);
                         tunnelEstablished = true;
 
-                        TunnelFailure? failure = await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token, initialBytesDown);
-                        if (failure is { } f)
-                        {
-                            tunnelErrorLogged = true;
-                            RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, socksResolvedDomain, socksExactForward, icon: null, flagUrl, TrafficType.TCP, f, "Socks5");
-                        }
+                        tunnelErrorLogged = await BridgeAndRecordFailureAsync(stream, remoteStream, tunnelLogCtx, decision.BlockDir, token, initialBytesDown);
                     }
                     else
                     {
@@ -2937,25 +2971,15 @@ namespace ProxyControl.Services
                         await stream.WriteAsync(successRep, 0, successRep.Length, token);
                         tunnelEstablished = true;
 
-                        if (leftover != null && leftover.Length > 0 && decision.BlockDir != BlockDirection.Inbound)
+                        if (leftover != null && leftover.Length > 0)
                         {
                             await stream.WriteAsync(leftover, 0, leftover.Length, token);
                             initialBytesDown += leftover.Length;
-                            _trafficMonitor.AddLiveTraffic(processName, leftover.Length, true);
-                            if (historyItem != null)
-                            {
-                                historyItem.BytesDown += leftover.Length;
-                            }
                         }
 
                         if (remoteStream != null)
                         {
-                            TunnelFailure? failure = await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token, initialBytesDown);
-                            if (failure is { } f)
-                            {
-                                tunnelErrorLogged = true;
-                                RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, socksResolvedDomain, socksExactForward, icon: null, flagUrl, TrafficType.TCP, f, "Socks5");
-                            }
+                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(stream, remoteStream, tunnelLogCtx, decision.BlockDir, token, initialBytesDown);
                         }
                     }
                 }
@@ -2973,12 +2997,7 @@ namespace ProxyControl.Services
 
                     if (remoteStream != null)
                     {
-                        TunnelFailure? failure = await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token, initialBytesDown);
-                        if (failure is { } f)
-                        {
-                            tunnelErrorLogged = true;
-                            RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, socksResolvedDomain, socksExactForward, icon: null, flagUrl, TrafficType.TCP, f, "Socks5");
-                        }
+                        tunnelErrorLogged = await BridgeAndRecordFailureAsync(stream, remoteStream, tunnelLogCtx, decision.BlockDir, token, initialBytesDown);
                     }
                 }
             }
@@ -2988,7 +3007,7 @@ namespace ProxyControl.Services
                 {
                     if (!tunnelErrorLogged)
                     {
-                        RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, socksResolvedDomain, socksExactForward, icon: null, flagUrl, TrafficType.TCP, new TunnelFailure("Failed (Tunnel Error)", ex.Message), "Socks5");
+                        RecordTunnelFailure(tunnelLogCtx, new TunnelFailure("Failed (Tunnel Error)", ex.Message));
                     }
                 }
                 else
