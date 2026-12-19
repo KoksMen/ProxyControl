@@ -1086,9 +1086,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         });
         ClearHiddenProcessesCommand = new RulesRelayCommand(_ => ClearHiddenProcesses());
         ClearCommand = new RulesRelayCommand(_ => ClearEvents());
-        DeleteRuleCommand = new RulesRelayCommand(p => _ = ExecuteDeleteRuleAsync(p));
-        DeleteAllFirewallRulesCommand = new RulesRelayCommand(_ => _ = ExecuteDeleteAllFirewallRulesAsync());
-        ImportProxyToFirewallCommand = new RulesRelayCommand(_ => _ = ExecuteImportProxyToFirewallAsync());
+        DeleteRuleCommand = new RulesRelayCommand(p => _ = ExecuteDeleteRuleAsync(p), _ => !IsBusy);
+        DeleteAllFirewallRulesCommand = new RulesRelayCommand(_ => _ = ExecuteDeleteAllFirewallRulesAsync(), _ => !IsBusy);
+        ImportProxyToFirewallCommand = new RulesRelayCommand(_ => _ = ExecuteImportProxyToFirewallAsync(), _ => !IsBusy);
         RefreshCommand = new RulesRelayCommand(_ =>
         {
             _ = RunSafeFireAndForgetAsync(() => LoadActiveRulesAsync(), nameof(LoadActiveRulesAsync));
@@ -1296,6 +1296,35 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             return;
         }
         action();
+    }
+
+    private int _isBusyFlag;
+    public bool IsBusy => Volatile.Read(ref _isBusyFlag) != 0;
+
+    private bool TryEnterBusy()
+    {
+        if (Interlocked.CompareExchange(ref _isBusyFlag, 1, 0) != 0)
+            return false;
+
+        NotifyBusyChanged();
+        return true;
+    }
+
+    private void ExitBusy()
+    {
+        Interlocked.Exchange(ref _isBusyFlag, 0);
+        NotifyBusyChanged();
+    }
+
+    private void NotifyBusyChanged()
+    {
+        RunOnUi(() =>
+        {
+            OnPropertyChanged(nameof(IsBusy));
+            if (DeleteRuleCommand is RulesRelayCommand deleteRuleCmd) deleteRuleCmd.RaiseCanExecuteChanged();
+            if (DeleteAllFirewallRulesCommand is RulesRelayCommand deleteAllCmd) deleteAllCmd.RaiseCanExecuteChanged();
+            if (ImportProxyToFirewallCommand is RulesRelayCommand importCmd) importCmd.RaiseCanExecuteChanged();
+        });
     }
 
     private bool _isPresetModalBusy;
@@ -2112,32 +2141,40 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         CancellationToken cancellationToken = default)
     {
         if (evt == null) return;
+        if (!TryEnterBusy()) return;
 
-        string preferredDest = (evt.PreferredRuleDestination ?? string.Empty).Trim();
-        var domainPattern = actionKind is OneClickRuleActionKind.AllowWildcardDomainProxy
-            or OneClickRuleActionKind.AllowWildcardDomainDirect
-            ? ToWildcardDomain(preferredDest)
-            : preferredDest;
-
-        var request = new FirewallMonitorRuleRequest
+        try
         {
-            ActionKind = actionKind,
-            ProcessName = evt.ProcessName,
-            ProcessPath = evt.ProcessPath,
-            DomainPattern = domainPattern,
-            Port = evt.Port,
-            Direction = evt.Direction
-        };
+            string preferredDest = (evt.PreferredRuleDestination ?? string.Empty).Trim();
+            var domainPattern = actionKind is OneClickRuleActionKind.AllowWildcardDomainProxy
+                or OneClickRuleActionKind.AllowWildcardDomainDirect
+                ? ToWildcardDomain(preferredDest)
+                : preferredDest;
 
-        await _ruleApplier.ApplyRuleAsync(request, cancellationToken);
-        string localizedAction = GetLocalizedString("Loc_Val_" + actionKind, actionKind.ToString());
-        string appliedFormat = GetLocalizedString("Fw_RuleAppliedStatusFormat", "{0}: {1}");
-        RunOnUi(() => LastActionStatus = string.Format(
-            System.Globalization.CultureInfo.CurrentUICulture,
-            appliedFormat,
-            localizedAction,
-            !string.IsNullOrWhiteSpace(domainPattern) ? domainPattern : evt.ProcessName));
-        await LoadActiveRulesAsync(cancellationToken);
+            var request = new FirewallMonitorRuleRequest
+            {
+                ActionKind = actionKind,
+                ProcessName = evt.ProcessName,
+                ProcessPath = evt.ProcessPath,
+                DomainPattern = domainPattern,
+                Port = evt.Port,
+                Direction = evt.Direction
+            };
+
+            await _ruleApplier.ApplyRuleAsync(request, cancellationToken);
+            string localizedAction = GetLocalizedString("Loc_Val_" + actionKind, actionKind.ToString());
+            string appliedFormat = GetLocalizedString("Fw_RuleAppliedStatusFormat", "{0}: {1}");
+            RunOnUi(() => LastActionStatus = string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                appliedFormat,
+                localizedAction,
+                !string.IsNullOrWhiteSpace(domainPattern) ? domainPattern : evt.ProcessName));
+            await LoadActiveRulesAsync(cancellationToken);
+        }
+        finally
+        {
+            ExitBusy();
+        }
     }
 
     public async Task LoadActiveRulesAsync(CancellationToken cancellationToken = default)
@@ -2167,37 +2204,45 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         CancellationToken cancellationToken = default)
     {
         if (rule == null || string.IsNullOrWhiteSpace(direction) || string.Equals(rule.Direction, direction, StringComparison.OrdinalIgnoreCase)) return;
+        if (!TryEnterBusy()) return;
 
         try
         {
-            await _ruleApplier.UpdateRuleDirectionAsync(rule.RuleId, direction, cancellationToken);
-            string localizedDirection = GetLocalizedString("Loc_Val_" + direction, direction);
-            string updatedFormat = GetLocalizedString("Fw_RuleDirectionUpdatedFormat", "{0}: {1}");
-            LastActionStatus = string.Format(
-                System.Globalization.CultureInfo.CurrentUICulture,
-                updatedFormat,
-                rule.Pattern,
-                localizedDirection);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            ProxyControl.Services.AppLoggerService.Instance.Warning(
-                "FirewallMonitor",
-                $"Failed to update rule direction ({rule.RuleId}): {ex.Message}");
-            string format = GetLocalizedString(
-                "Fw_RuleDirectionUpdateFailedFormat",
-                "Failed to update rule direction: {0}");
-            LastActionStatus = string.Format(
-                System.Globalization.CultureInfo.CurrentUICulture,
-                format,
-                ex.Message);
-        }
+            try
+            {
+                await _ruleApplier.UpdateRuleDirectionAsync(rule.RuleId, direction, cancellationToken);
+                string localizedDirection = GetLocalizedString("Loc_Val_" + direction, direction);
+                string updatedFormat = GetLocalizedString("Fw_RuleDirectionUpdatedFormat", "{0}: {1}");
+                LastActionStatus = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    updatedFormat,
+                    rule.Pattern,
+                    localizedDirection);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning(
+                    "FirewallMonitor",
+                    $"Failed to update rule direction ({rule.RuleId}): {ex.Message}");
+                string format = GetLocalizedString(
+                    "Fw_RuleDirectionUpdateFailedFormat",
+                    "Failed to update rule direction: {0}");
+                LastActionStatus = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    format,
+                    ex.Message);
+            }
 
-        await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
+            await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ExitBusy();
+        }
     }
 
     private void RefreshActiveRulesFilter()
@@ -2239,6 +2284,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public async Task ExecuteImportProxyToFirewallAsync(CancellationToken cancellationToken = default)
     {
+        if (!TryEnterBusy()) return;
+
         try
         {
             ProxyToFirewallImportPlan plan = await _ruleApplier.PreviewProxyToFirewallImportAsync(cancellationToken);
@@ -2293,10 +2340,16 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 GetLocalizedString("Fw_ImportProxyFailedFormat", "Proxy → FireWall import failed: {0}"),
                 safeMessage);
         }
+        finally
+        {
+            ExitBusy();
+        }
     }
 
-    private async Task ExecuteDeleteAllFirewallRulesAsync(CancellationToken cancellationToken = default)
+    internal async Task ExecuteDeleteAllFirewallRulesAsync(CancellationToken cancellationToken = default)
     {
+        if (!TryEnterBusy()) return;
+
         try
         {
             LastActionStatus = GetLocalizedString("Fw_DeletingAllRules", "Deleting all Firewall rules...");
@@ -2317,12 +2370,17 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 GetLocalizedString("Fw_ErrorDeletingRulesFormat", "Error deleting firewall rules: {0}"),
                 safeMessage);
         }
+        finally
+        {
+            ExitBusy();
+        }
     }
 
-    private async Task ExecuteDeleteRuleAsync(object? parameter, CancellationToken cancellationToken = default)
+    internal async Task ExecuteDeleteRuleAsync(object? parameter, CancellationToken cancellationToken = default)
     {
         if (parameter is not ActiveRuleItem rule)
             return;
+        if (!TryEnterBusy()) return;
 
         try
         {
@@ -2350,6 +2408,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 System.Globalization.CultureInfo.CurrentUICulture,
                 GetLocalizedString("Fw_ErrorDeletingRuleFormat", "Error deleting rule: {0}"),
                 safeMessage);
+        }
+        finally
+        {
+            ExitBusy();
         }
     }
 

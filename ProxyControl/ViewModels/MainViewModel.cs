@@ -3075,7 +3075,7 @@ namespace ProxyControl.ViewModels
 
             OpenAddProxyModalCommand = new RelayCommand(_ => OpenProxyModal(null));
             OpenEditProxyModalCommand = new RelayCommand(p => OpenProxyModal(p as ProxyItem));
-            SaveProxyModalCommand = new RelayCommand(_ => _ = SaveProxyFromModalAsync());
+            SaveProxyModalCommand = new RelayCommand(_ => _ = SaveProxyFromModalAsync(), _ => !IsSavingProxyModal);
             TogglePinServerCommand = new RelayCommand(p =>
             {
                 if (p is ProxyItem server && !string.IsNullOrEmpty(server.Id))
@@ -3926,8 +3926,19 @@ namespace ProxyControl.ViewModels
             IsProxyModalVisible = true;
         }
 
+        private int _isSavingProxyModalFlag;
+        internal bool IsSavingProxyModal => Volatile.Read(ref _isSavingProxyModalFlag) != 0;
+
         internal async Task SaveProxyFromModalAsync()
         {
+            if (Interlocked.CompareExchange(ref _isSavingProxyModalFlag, 1, 0) != 0)
+                return;
+
+            RunOnUiThread(() =>
+            {
+                OnPropertyChanged(nameof(IsSavingProxyModal));
+                if (SaveProxyModalCommand is RelayCommand saveCmd) saveCmd.RaiseCanExecuteChanged();
+            });
             try
             {
                 if (IsSubscriptionModalMode && SubscriptionsVm != null)
@@ -4006,6 +4017,15 @@ namespace ProxyControl.ViewModels
             catch (Exception ex)
             {
                 ReportSanitizedError("Proxy", "MainVm_ProxySaveFailedFormat", "Failed to save proxy settings: {0}", ex);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isSavingProxyModalFlag, 0);
+                RunOnUiThread(() =>
+                {
+                    OnPropertyChanged(nameof(IsSavingProxyModal));
+                    if (SaveProxyModalCommand is RelayCommand saveCmd) saveCmd.RaiseCanExecuteChanged();
+                });
             }
         }
 

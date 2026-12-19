@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ProxyControl.Contracts;
@@ -136,6 +137,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     private string _lastSimulatedDirection = "Outbound";
     private bool _simulatorViaLocalProxyEndpoint = true;
     private CoordinatorSimulationResultDto? _simulationResult;
+    private int _isBusyFlag;
     private string _statusMessage = string.Empty;
 
     public RulesNextViewModel(INetworkCoordinator coordinator, Action? onRulesApplied = null)
@@ -143,13 +145,15 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
         _onRulesApplied = onRulesApplied;
 
-        RefreshCommand = new RulesRelayCommand(_ => _ = LoadAsync());
-        ApplyPendingChangesCommand = new RulesRelayCommand(_ => _ = ApplyPendingChangesAsync(), _ => HasPendingRestart);
+        RefreshCommand = new RulesRelayCommand(_ => _ = LoadAsync(), _ => !IsBusy);
+        ApplyPendingChangesCommand = new RulesRelayCommand(_ => _ = ApplyPendingChangesAsync(), _ => HasPendingRestart && !IsBusy);
         SimulateCommand = new RulesRelayCommand(_ => RunSimulation());
-        ResolveConflictCommand = new RulesRelayCommand(p => _ = ResolveConflictAsync(p as PolicyConflictItemViewModel));
+        ResolveConflictCommand = new RulesRelayCommand(p => _ = ResolveConflictAsync(p as PolicyConflictItemViewModel), _ => !IsBusy);
 
         App.LocalizationReloaded += OnLocalizationReloaded;
     }
+
+    public bool IsBusy => Volatile.Read(ref _isBusyFlag) != 0;
 
     public ObservableCollection<PolicyConflictItemViewModel> Conflicts { get; } = new();
     public ObservableCollection<string> PendingRestartReasons { get; } = new();
@@ -623,6 +627,10 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 
     private async Task RunSafeAsync(Func<Task> operation, string errorContext)
     {
+        if (Interlocked.CompareExchange(ref _isBusyFlag, 1, 0) != 0)
+            return;
+
+        NotifyBusyChanged();
         try
         {
             await operation().ConfigureAwait(false);
@@ -633,6 +641,31 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
             AppLoggerService.Instance.Warning("RulesNext", $"{errorContext}: {safe}");
             SetStatus(RulesStatusKind.OperationFailed, safe);
         }
+        finally
+        {
+            Interlocked.Exchange(ref _isBusyFlag, 0);
+            NotifyBusyChanged();
+        }
+    }
+
+    private void NotifyBusyChanged()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.CheckAccess())
+        {
+            dispatcher.Invoke(RaiseBusyNotifications);
+            return;
+        }
+
+        RaiseBusyNotifications();
+    }
+
+    private void RaiseBusyNotifications()
+    {
+        OnPropertyChanged(nameof(IsBusy));
+        if (RefreshCommand is RulesRelayCommand refreshCmd) refreshCmd.RaiseCanExecuteChanged();
+        if (ApplyPendingChangesCommand is RulesRelayCommand applyCmd) applyCmd.RaiseCanExecuteChanged();
+        if (ResolveConflictCommand is RulesRelayCommand resolveCmd) resolveCmd.RaiseCanExecuteChanged();
     }
 
     private void UpdatePendingRestartSummary()
@@ -643,6 +676,18 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     }
 
     private void SetStatus(RulesStatusKind kind, string? detail = null)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.CheckAccess())
+        {
+            dispatcher.Invoke(() => SetStatusCore(kind, detail));
+            return;
+        }
+
+        SetStatusCore(kind, detail);
+    }
+
+    private void SetStatusCore(RulesStatusKind kind, string? detail = null)
     {
         _lastStatusKind = kind;
         _lastStatusDetail = detail;
