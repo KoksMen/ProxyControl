@@ -219,10 +219,7 @@ namespace ProxyControl.ViewModels
                 }
                 else
                 {
-                    TunStatusDescription = RoutingMode != _activePolicyRoutingMode
-                        ? GetLocalizedString("PendingApplyStatus", "Pending apply")
-                        : TunStatusDescription;
-                    OnPropertyChanged(nameof(TunStatusDescription));
+                    UpdatePendingRoutingStatus();
                 }
             }
         }
@@ -8808,16 +8805,22 @@ namespace ProxyControl.ViewModels
         internal int TunToggleExecutionCountForTest { get; private set; }
         internal int EnforceSystemProxyOnModeSwitchCountForTest { get; private set; }
 
+        private void UpdatePendingRoutingStatus()
+        {
+            TunStatusDescription = RoutingMode != _activePolicyRoutingMode
+                ? GetLocalizedString("PendingApplyStatus", "Pending apply")
+                : UsesTun(_activePolicyRoutingMode)
+                    ? GetLocalizedString("TunActiveManagedStatus", "Active (Managed by PolicyCoordinator)")
+                    : "Inactive";
+            OnPropertyChanged(nameof(TunModeStatus));
+        }
+
         private async Task ToggleTunModeAsync()
         {
             if (!UseImmediateRuleReapplyV350)
             {
                 HasPendingRestart = true;
-                TunStatusDescription = RoutingMode != _activePolicyRoutingMode
-                    ? GetLocalizedString("PendingApplyStatus", "Pending apply")
-                    : TunStatusDescription;
-                OnPropertyChanged(nameof(TunModeStatus));
-                OnPropertyChanged(nameof(TunStatusDescription));
+                UpdatePendingRoutingStatus();
                 return;
             }
 
@@ -8870,11 +8873,8 @@ namespace ProxyControl.ViewModels
                         AppLoggerService.Instance.Debug("SystemProxy", SecretSanitizer.Sanitize($"Failed to clear system proxy on TunOnly switch: {ex.Message}"));
                     }
                 }
-                TunStatusDescription = (!UseImmediateRuleReapplyV350 && HasPendingRestart && RoutingMode != _activePolicyRoutingMode)
-                    ? GetLocalizedString("PendingApplyStatus", "Pending apply")
-                    : GetLocalizedString("TunActiveManagedStatus", "Active (Managed by PolicyCoordinator)");
+                TunStatusDescription = GetLocalizedString("TunActiveManagedStatus", "Active (Managed by PolicyCoordinator)");
                 OnPropertyChanged(nameof(TunModeStatus));
-                OnPropertyChanged(nameof(TunStatusDescription));
             }
             else
             {

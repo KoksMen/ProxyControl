@@ -171,16 +171,17 @@ public sealed class Ticket17ePendingRestartModeSwitchTests
         }
     }
 
-    [Fact]
-    public async Task PendingRestartMode_SystemProxyToTunAndBack_OnlyMarksPendingRestart_WithoutTouchingSystemProxyOrTun()
+    private static async Task RunWithViewModelAsync(
+        RuleApplicationMode mode,
+        Func<MainViewModel, StubCoordinator17e, TrackingLifecycleOps, Task> body)
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-17e-pending-{Guid.NewGuid():N}");
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-17e-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
         try
         {
             var coord = new StubCoordinator17e
             {
-                RuleApplicationMode = RuleApplicationMode.PendingRestart,
+                RuleApplicationMode = mode,
                 ActiveDoc = PolicyDocument.CreateEmpty() with { GlobalTransportMode = TransportMode.ProxyOnly }
             };
             var lifecycle = new TrackingLifecycleOps();
@@ -189,28 +190,9 @@ public sealed class Ticket17ePendingRestartModeSwitchTests
             try
             {
                 vm.Proxies.Add(CreateEnabledProxy());
-                vm.UseImmediateRuleReapplyV350 = false;
+                vm.UseImmediateRuleReapplyV350 = mode == RuleApplicationMode.ImmediateV350;
                 vm.IsProxyRunning = true;
-
-                // SystemProxy -> Tun
-                vm.RoutingMode = ProxyRoutingMode.Tun;
-                await Task.Delay(50);
-
-                Assert.True(vm.HasPendingRestart);
-                Assert.Equal(0, lifecycle.RestoreSystemProxyCalls);
-                Assert.Equal(0, vm.EnforceSystemProxyOnModeSwitchCountForTest);
-                Assert.Equal(0, vm.TunToggleExecutionCountForTest);
-                Assert.Equal(0, coord.ApplyAndRestartCalls);
-
-                // Tun -> SystemProxy
-                vm.RoutingMode = ProxyRoutingMode.SystemProxy;
-                await Task.Delay(50);
-
-                Assert.True(vm.HasPendingRestart);
-                Assert.Equal(0, lifecycle.RestoreSystemProxyCalls);
-                Assert.Equal(0, vm.EnforceSystemProxyOnModeSwitchCountForTest);
-                Assert.Equal(0, vm.TunToggleExecutionCountForTest);
-                Assert.Equal(0, coord.ApplyAndRestartCalls);
+                await body(vm, coord, lifecycle);
             }
             finally
             {
@@ -224,52 +206,69 @@ public sealed class Ticket17ePendingRestartModeSwitchTests
     }
 
     [Fact]
+    public async Task PendingRestartMode_SystemProxyToTunMixedAndBack_OnlyMarksPendingRestart_WithoutTouchingSystemProxyOrTun()
+    {
+        await RunWithViewModelAsync(RuleApplicationMode.PendingRestart, async (vm, coord, lifecycle) =>
+        {
+            // SystemProxy -> Tun
+            vm.RoutingMode = ProxyRoutingMode.Tun;
+            await Task.Delay(50);
+
+            Assert.True(vm.HasPendingRestart);
+            Assert.NotEqual("Inactive", vm.TunStatusDescription);
+            Assert.Equal(vm.TunModeStatus, vm.TunStatusDescription);
+            Assert.Equal(0, lifecycle.RestoreSystemProxyCalls);
+            Assert.Equal(0, vm.EnforceSystemProxyOnModeSwitchCountForTest);
+            Assert.Equal(0, vm.TunToggleExecutionCountForTest);
+            Assert.Equal(0, coord.ApplyAndRestartCalls);
+
+            // Tun -> Mixed
+            vm.RoutingMode = ProxyRoutingMode.Mixed;
+            await Task.Delay(50);
+
+            Assert.True(vm.HasPendingRestart);
+            Assert.NotEqual("Inactive", vm.TunStatusDescription);
+            Assert.Equal(vm.TunModeStatus, vm.TunStatusDescription);
+            Assert.Equal(0, lifecycle.RestoreSystemProxyCalls);
+            Assert.Equal(0, vm.EnforceSystemProxyOnModeSwitchCountForTest);
+            Assert.Equal(0, vm.TunToggleExecutionCountForTest);
+            Assert.Equal(0, coord.ApplyAndRestartCalls);
+
+            // Mixed -> SystemProxy (back to active policy routing mode)
+            vm.RoutingMode = ProxyRoutingMode.SystemProxy;
+            await Task.Delay(50);
+
+            Assert.True(vm.HasPendingRestart);
+            Assert.Equal("Inactive", vm.TunStatusDescription);
+            Assert.Equal(0, lifecycle.RestoreSystemProxyCalls);
+            Assert.Equal(0, vm.EnforceSystemProxyOnModeSwitchCountForTest);
+            Assert.Equal(0, vm.TunToggleExecutionCountForTest);
+            Assert.Equal(0, coord.ApplyAndRestartCalls);
+        });
+    }
+
+    [Fact]
     public async Task ImmediateV350Mode_SystemProxyToTunAndBack_AppliesImmediately()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-17e-immediate-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        try
+        await RunWithViewModelAsync(RuleApplicationMode.ImmediateV350, async (vm, coord, lifecycle) =>
         {
-            var coord = new StubCoordinator17e
-            {
-                RuleApplicationMode = RuleApplicationMode.ImmediateV350,
-                ActiveDoc = PolicyDocument.CreateEmpty() with { GlobalTransportMode = TransportMode.ProxyOnly }
-            };
-            var lifecycle = new TrackingLifecycleOps();
-            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
-            var vm = new MainViewModel(coord, settingsSvc, lifecycle, skipStartupSideEffects: true);
-            try
-            {
-                vm.Proxies.Add(CreateEnabledProxy());
-                vm.UseImmediateRuleReapplyV350 = true;
-                vm.IsProxyRunning = true;
+            // SystemProxy -> Tun
+            vm.RoutingMode = ProxyRoutingMode.Tun;
+            await Task.Delay(100);
 
-                // SystemProxy -> Tun
-                vm.RoutingMode = ProxyRoutingMode.Tun;
-                await Task.Delay(100);
+            Assert.False(vm.HasPendingRestart);
+            Assert.Equal(1, vm.TunToggleExecutionCountForTest);
+            Assert.Equal(1, lifecycle.RestoreSystemProxyCalls);
+            Assert.Equal(0, vm.EnforceSystemProxyOnModeSwitchCountForTest);
 
-                Assert.False(vm.HasPendingRestart);
-                Assert.Equal(1, vm.TunToggleExecutionCountForTest);
-                Assert.Equal(1, lifecycle.RestoreSystemProxyCalls);
-                Assert.Equal(0, vm.EnforceSystemProxyOnModeSwitchCountForTest);
+            // Tun -> SystemProxy
+            vm.RoutingMode = ProxyRoutingMode.SystemProxy;
+            await Task.Delay(100);
 
-                // Tun -> SystemProxy
-                vm.RoutingMode = ProxyRoutingMode.SystemProxy;
-                await Task.Delay(100);
-
-                Assert.False(vm.HasPendingRestart);
-                Assert.Equal(2, vm.TunToggleExecutionCountForTest);
-                Assert.Equal(1, lifecycle.RestoreSystemProxyCalls);
-                Assert.Equal(1, vm.EnforceSystemProxyOnModeSwitchCountForTest);
-            }
-            finally
-            {
-                vm.Cleanup();
-            }
-        }
-        finally
-        {
-            DeleteTempDir(tempDir);
-        }
+            Assert.False(vm.HasPendingRestart);
+            Assert.Equal(2, vm.TunToggleExecutionCountForTest);
+            Assert.Equal(1, lifecycle.RestoreSystemProxyCalls);
+            Assert.Equal(1, vm.EnforceSystemProxyOnModeSwitchCountForTest);
+        });
     }
 }
