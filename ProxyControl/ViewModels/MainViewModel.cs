@@ -3929,16 +3929,21 @@ namespace ProxyControl.ViewModels
         private int _isSavingProxyModalFlag;
         internal bool IsSavingProxyModal => Volatile.Read(ref _isSavingProxyModalFlag) != 0;
 
-        internal async Task SaveProxyFromModalAsync()
+        private void NotifySavingProxyModalChanged()
         {
-            if (Interlocked.CompareExchange(ref _isSavingProxyModalFlag, 1, 0) != 0)
-                return;
-
             RunOnUiThread(() =>
             {
                 OnPropertyChanged(nameof(IsSavingProxyModal));
                 if (SaveProxyModalCommand is RelayCommand saveCmd) saveCmd.RaiseCanExecuteChanged();
             });
+        }
+
+        internal async Task SaveProxyFromModalAsync()
+        {
+            if (Interlocked.CompareExchange(ref _isSavingProxyModalFlag, 1, 0) != 0)
+                return;
+
+            NotifySavingProxyModalChanged();
             try
             {
                 if (IsSubscriptionModalMode && SubscriptionsVm != null)
@@ -4021,11 +4026,7 @@ namespace ProxyControl.ViewModels
             finally
             {
                 Interlocked.Exchange(ref _isSavingProxyModalFlag, 0);
-                RunOnUiThread(() =>
-                {
-                    OnPropertyChanged(nameof(IsSavingProxyModal));
-                    if (SaveProxyModalCommand is RelayCommand saveCmd) saveCmd.RaiseCanExecuteChanged();
-                });
+                NotifySavingProxyModalChanged();
             }
         }
 

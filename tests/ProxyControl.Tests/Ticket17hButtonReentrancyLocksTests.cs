@@ -26,25 +26,27 @@ public sealed class Ticket17hButtonReentrancyLocksTests
         public int DeleteAllCalls;
         public int DeleteRuleCalls;
 
-        public async Task ApplyRuleAsync(FirewallMonitorRuleRequest request, CancellationToken cancellationToken = default)
+        private Task WaitAndMaybeThrowAsync(ref int calls)
         {
-            Interlocked.Increment(ref ApplyRuleCalls);
+            Interlocked.Increment(ref calls);
+            return WaitAndMaybeThrowCoreAsync();
+        }
+
+        private async Task WaitAndMaybeThrowCoreAsync()
+        {
             await Gate.Task.ConfigureAwait(false);
             if (ExceptionToThrow != null) throw ExceptionToThrow;
         }
 
-        public async Task UpdateRuleDirectionAsync(string ruleId, string direction, CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref UpdateDirectionCalls);
-            await Gate.Task.ConfigureAwait(false);
-            if (ExceptionToThrow != null) throw ExceptionToThrow;
-        }
+        public Task ApplyRuleAsync(FirewallMonitorRuleRequest request, CancellationToken cancellationToken = default)
+            => WaitAndMaybeThrowAsync(ref ApplyRuleCalls);
+
+        public Task UpdateRuleDirectionAsync(string ruleId, string direction, CancellationToken cancellationToken = default)
+            => WaitAndMaybeThrowAsync(ref UpdateDirectionCalls);
 
         public async Task<ProxyToFirewallImportPlan> PreviewProxyToFirewallImportAsync(CancellationToken cancellationToken = default)
         {
-            Interlocked.Increment(ref PreviewImportCalls);
-            await Gate.Task.ConfigureAwait(false);
-            if (ExceptionToThrow != null) throw ExceptionToThrow;
+            await WaitAndMaybeThrowAsync(ref PreviewImportCalls);
             return new ProxyToFirewallImportPlan(
                 new[] { new PolicyRule("pr1", RuleScopeKind.App, "chrome.exe", DestinationMatchKind.ExactDomain, "example.com", new RouteDecision(RouteAction.Proxy, "p1")) },
                 0,
@@ -58,19 +60,11 @@ public sealed class Ticket17hButtonReentrancyLocksTests
             return new ProxyToFirewallImportResult(1, 0, 0);
         }
 
-        public async Task DeleteAllFirewallRulesAsync(CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref DeleteAllCalls);
-            await Gate.Task.ConfigureAwait(false);
-            if (ExceptionToThrow != null) throw ExceptionToThrow;
-        }
+        public Task DeleteAllFirewallRulesAsync(CancellationToken cancellationToken = default)
+            => WaitAndMaybeThrowAsync(ref DeleteAllCalls);
 
-        public async Task DeleteRuleAsync(string ruleId, CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref DeleteRuleCalls);
-            await Gate.Task.ConfigureAwait(false);
-            if (ExceptionToThrow != null) throw ExceptionToThrow;
-        }
+        public Task DeleteRuleAsync(string ruleId, CancellationToken cancellationToken = default)
+            => WaitAndMaybeThrowAsync(ref DeleteRuleCalls);
 
         public Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ActiveRuleItem>>(Array.Empty<ActiveRuleItem>());
@@ -114,28 +108,34 @@ public sealed class Ticket17hButtonReentrancyLocksTests
         public Task<PolicyStateEnvelopeDto> InitializeAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(BuildState());
 
-        public async Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default)
+        private Task WaitAndMaybeThrowAsync(ref int calls)
         {
-            Interlocked.Increment(ref GetStateCalls);
+            Interlocked.Increment(ref calls);
+            return WaitAndMaybeThrowCoreAsync();
+        }
+
+        private async Task WaitAndMaybeThrowCoreAsync()
+        {
             await Gate.Task.ConfigureAwait(false);
             if (ExceptionToThrow != null) throw ExceptionToThrow;
+        }
+
+        public async Task<PolicyStateEnvelopeDto> GetPolicyStateAsync(CancellationToken cancellationToken = default)
+        {
+            await WaitAndMaybeThrowAsync(ref GetStateCalls);
             return BuildState();
         }
 
         public async Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicySaveRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
         {
-            Interlocked.Increment(ref SaveDraftCalls);
-            await Gate.Task.ConfigureAwait(false);
-            if (ExceptionToThrow != null) throw ExceptionToThrow;
+            await WaitAndMaybeThrowAsync(ref SaveDraftCalls);
             CurrentDocument = JsonSerializer.Deserialize<PolicyDocument>(request.PolicyJson, JsonOptions)!;
             return BuildState();
         }
 
         public async Task<PolicyApplyResponseDto> ApplyAndRestartAsync(PolicyApplyRestartRequestDto? request = null, string? correlationId = null, CancellationToken cancellationToken = default)
         {
-            Interlocked.Increment(ref ApplyCalls);
-            await Gate.Task.ConfigureAwait(false);
-            if (ExceptionToThrow != null) throw ExceptionToThrow;
+            await WaitAndMaybeThrowAsync(ref ApplyCalls);
             return new PolicyApplyResponseDto { Success = true, State = BuildState() };
         }
 
@@ -152,9 +152,7 @@ public sealed class Ticket17hButtonReentrancyLocksTests
             => Task.FromResult(new CoordinatorActionResultDto { Success = true, State = BuildState() });
         public async Task<CoordinatorActionResultDto> AddAndFetchSubscriptionUrlAsync(AddSubscriptionUrlRequestDto request, string? correlationId = null, CancellationToken cancellationToken = default)
         {
-            Interlocked.Increment(ref AddSubscriptionCalls);
-            await Gate.Task.ConfigureAwait(false);
-            if (ExceptionToThrow != null) throw ExceptionToThrow;
+            await WaitAndMaybeThrowAsync(ref AddSubscriptionCalls);
             return new CoordinatorActionResultDto { Success = true, State = BuildState() };
         }
         public Task<CoordinatorActionResultDto> RefreshAllSubscriptionsAsync(string? correlationId = null, CancellationToken cancellationToken = default)
@@ -409,7 +407,13 @@ public sealed class Ticket17hButtonReentrancyLocksTests
         }
         finally
         {
-            try { Directory.Delete(tempDir, true); } catch { }
+            try
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 }

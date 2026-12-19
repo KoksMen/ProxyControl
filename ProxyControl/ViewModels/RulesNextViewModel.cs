@@ -648,17 +648,19 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         }
     }
 
-    private void NotifyBusyChanged()
+    private static void RunOnUi(Action action)
     {
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher != null && !dispatcher.CheckAccess())
         {
-            dispatcher.Invoke(RaiseBusyNotifications);
+            dispatcher.Invoke(action);
             return;
         }
 
-        RaiseBusyNotifications();
+        action();
     }
+
+    private void NotifyBusyChanged() => RunOnUi(RaiseBusyNotifications);
 
     private void RaiseBusyNotifications()
     {
@@ -676,16 +678,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
     }
 
     private void SetStatus(RulesStatusKind kind, string? detail = null)
-    {
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher != null && !dispatcher.CheckAccess())
-        {
-            dispatcher.Invoke(() => SetStatusCore(kind, detail));
-            return;
-        }
-
-        SetStatusCore(kind, detail);
-    }
+        => RunOnUi(() => SetStatusCore(kind, detail));
 
     private void SetStatusCore(RulesStatusKind kind, string? detail = null)
     {
