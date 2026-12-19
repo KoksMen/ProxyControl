@@ -1312,6 +1312,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         int localDnsPort = FirewallPlanBuilder.NormalizePort(doc.LocalDnsPort, DefaultLocalDnsPort);
         var (effectiveSocksPort, effectiveHttpPort) = FirewallPlanBuilder.ResolveEffectiveCorePorts(doc, coreInternalMixedPort);
         string bootstrapDns = string.IsNullOrWhiteSpace(doc.BootstrapDnsServer) ? "1.1.1.1" : doc.BootstrapDnsServer.Trim();
+        DnsManagementMode effectiveDnsMode = doc.DnsManagementMode
+            ?? (doc.EnableLocalDnsProxy
+                ? DnsManagementMode.ProxyControl
+                : (doc.EnableDoh ? DnsManagementMode.ActiveEngine : DnsManagementMode.System));
 
         string? proxyControlExe = FirewallPlanBuilder.IsProxyControlProcessExecutable(Environment.ProcessPath)
             ? Environment.ProcessPath
@@ -1338,7 +1342,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 LocalDnsPort: localDnsPort,
                 EnableDoh: doc.EnableDoh,
                 DohEndpoint: doc.DohEndpoint,
-                DnsManagementMode: doc.DnsManagementMode);
+                DnsManagementMode: effectiveDnsMode);
             return XrayConfigGenerator.GenerateMultiProfileTransportConfig(
                 enabledProfiles,
                 xrayOptions,
@@ -1358,7 +1362,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             EnableDoh: doc.EnableDoh,
             DohEndpoint: doc.DohEndpoint,
             LocalProxyPort: localProxyPort,
-            DnsManagementMode: doc.DnsManagementMode);
+            DnsManagementMode: effectiveDnsMode);
         return SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
             enabledProfiles,
             sbOptions,

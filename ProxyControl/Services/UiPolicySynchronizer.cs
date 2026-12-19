@@ -401,9 +401,7 @@ public sealed class UiPolicySynchronizer
 
         DnsManagementMode dnsManagementMode = !config.EnableDnsProtection
             ? DnsManagementMode.System
-            : (config.DnsManager == DnsManagementMode.ActiveEngine
-                ? DnsManagementMode.ActiveEngine
-                : DnsManagementMode.ProxyControl);
+            : AppConfig.NormalizeDnsManager(config.DnsManager);
         bool dnsManagedByProgram = dnsManagementMode != DnsManagementMode.System;
         bool dnsManagedByProxyControl = dnsManagementMode == DnsManagementMode.ProxyControl;
         string bootstrapDns = dnsManagedByProgram

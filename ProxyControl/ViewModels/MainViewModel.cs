@@ -2619,13 +2619,13 @@ namespace ProxyControl.ViewModels
 
         public bool IsProxyControlDnsManaged
         {
-            get => NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ProxyControl;
+            get => AppConfig.NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ProxyControl;
             set
             {
                 if (!value)
                 {
                     // Keep mutually exclusive selection: at least one inner mode stays checked while visible.
-                    if (NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ProxyControl)
+                    if (AppConfig.NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ProxyControl)
                     {
                         OnPropertyChanged(nameof(IsProxyControlDnsManaged));
                     }
@@ -2651,13 +2651,13 @@ namespace ProxyControl.ViewModels
 
         public bool IsCoreEngineDnsManaged
         {
-            get => NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ActiveEngine;
+            get => AppConfig.NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ActiveEngine;
             set
             {
                 if (!value)
                 {
                     // Keep mutually exclusive selection: at least one inner mode stays checked while visible.
-                    if (NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ActiveEngine)
+                    if (AppConfig.NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ActiveEngine)
                     {
                         OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
                     }
@@ -2678,15 +2678,10 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private static DnsManagementMode NormalizeDnsManager(DnsManagementMode manager) =>
-            manager == DnsManagementMode.ActiveEngine
-                ? DnsManagementMode.ActiveEngine
-                : DnsManagementMode.ProxyControl;
-
         private void SetDnsManager(DnsManagementMode manager)
         {
-            DnsManagementMode normalized = NormalizeDnsManager(manager);
-            if (NormalizeDnsManager(_config.DnsManager) == normalized)
+            DnsManagementMode normalized = AppConfig.NormalizeDnsManager(manager);
+            if (AppConfig.NormalizeDnsManager(_config.DnsManager) == normalized)
             {
                 OnPropertyChanged(nameof(IsProxyControlDnsManaged));
                 OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
@@ -2700,7 +2695,6 @@ namespace ProxyControl.ViewModels
             UpdateDnsServiceState();
             ApplyConfig();
             RequestSaveSettings();
-            MarkDohSettingsChanged();
         }
 
         private bool PromptAdminRestartForDns(bool enableProtection, DnsManagementMode manager)
@@ -7726,8 +7720,8 @@ namespace ProxyControl.ViewModels
                 {
                     await Task.Run(() =>
                     {
-                        SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
-                        SystemProxyHelper.FlushSystemDnsCache();
+                        _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl();
+                        _lifecycleOps.FlushSystemDnsCache();
                     });
                 }
 

@@ -374,10 +374,74 @@ public sealed class Ticket17cDnsThreeModeTests
         throw new DirectoryNotFoundException("Could not locate ProxyControl repo root.");
     }
 
+    [Fact]
+    public void UiPolicySynchronizer_ToCoreGenerators_EndToEnd_SystemMode_NeverInterceptsDns()
+    {
+        var sync = new UiPolicySynchronizer();
+        var profile = CreateTestProfile();
+        var config = new AppConfig
+        {
+            EnableDnsProtection = false,
+            DnsManager = DnsManagementMode.ActiveEngine,
+            DnsHost = "8.8.4.4",
+            EnableDoh = true,
+            DohEndpoint = "https://dns.google/dns-query"
+        };
+        var input = new UiPolicySyncInput(
+            SelectedFirewallMode: FirewallMode.Normal,
+            RoutingMode: ProxyRoutingMode.Mixed,
+            LocalProxyPort: 8000,
+            UseImmediateRuleReapplyV350: false,
+            ActiveCoreEngine: CoreEngineKind.SingBox,
+            LocalDnsPort: 5353);
+
+        PolicyDocument doc = sync.BuildPolicyDocumentFromUi(PolicyDocument.CreateEmpty(), config, Array.Empty<ProxyItem>(), input);
+
+        string sbJson = SingBoxConfigGenerator.GenerateTransportConfig(
+            profile,
+            new SingBoxRuntimeOptions(
+                TransportMode: doc.GlobalTransportMode,
+                BootstrapDnsServer: doc.BootstrapDnsServer,
+                EnableLocalDnsProxy: doc.EnableLocalDnsProxy,
+                LocalDnsPort: doc.LocalDnsPort,
+                EnableDoh: doc.EnableDoh,
+                DohEndpoint: doc.DohEndpoint,
+                DnsManagementMode: doc.DnsManagementMode),
+            doc);
+        JsonNode sbRoot = JsonNode.Parse(sbJson)!;
+        Assert.DoesNotContain(sbRoot["route"]!["rules"]!.AsArray(), r =>
+            string.Equals(r?["action"]?.GetValue<string>(), "hijack-dns", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("local-resolver", sbRoot["dns"]!["final"]?.GetValue<string>());
+
+        string xrayJson = XrayConfigGenerator.GenerateTransportConfig(
+            profile,
+            new XrayRuntimeOptions(
+                TransportMode: doc.GlobalTransportMode,
+                BootstrapDnsServer: doc.BootstrapDnsServer,
+                EnableLocalDnsProxy: doc.EnableLocalDnsProxy,
+                LocalDnsPort: doc.LocalDnsPort,
+                EnableDoh: doc.EnableDoh,
+                DohEndpoint: doc.DohEndpoint,
+                DnsManagementMode: doc.DnsManagementMode),
+            doc with { ActiveCore = CoreEngineKind.Xray });
+        Assert.Null(JsonNode.Parse(xrayJson)!["dns"]);
+    }
+
     private static void TryDeleteDir(string path)
     {
         if (!Directory.Exists(path)) return;
-        try { Directory.Delete(path, true); } catch { }
+        try
+        {
+            Directory.Delete(path, true);
+        }
+        catch (IOException ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"[Ticket17cDnsThreeModeTests] Cleanup skipped for '{path}': {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"[Ticket17cDnsThreeModeTests] Cleanup access denied for '{path}': {ex.Message}");
+        }
     }
 
     private sealed class FakeLifecycleOps : ILifecycleSystemOperations

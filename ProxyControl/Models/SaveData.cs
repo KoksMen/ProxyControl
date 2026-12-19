@@ -52,6 +52,11 @@ namespace ProxyControl.Models
 
         public bool EnableDnsProtection { get; set; } = false;
         public DnsManagementMode DnsManager { get; set; } = DnsManagementMode.ProxyControl;
+
+        public static DnsManagementMode NormalizeDnsManager(DnsManagementMode manager) =>
+            manager == DnsManagementMode.ActiveEngine
+                ? DnsManagementMode.ActiveEngine
+                : DnsManagementMode.ProxyControl;
         public bool IsWebRtcBlockingEnabled { get; set; } = true;
         public bool IsTunMode { get; set; } = false;
         public bool IsSystemProxyEnabled { get; set; } = true;
@@ -100,10 +105,7 @@ namespace ProxyControl.Models
             normalized.FirewallRules ??= new List<SavedFirewallRule>();
             normalized.Presets ??= new List<RulePreset>();
             normalized.HiddenFeedProcesses ??= new List<string>();
-            if (normalized.DnsManager is not (DnsManagementMode.ProxyControl or DnsManagementMode.ActiveEngine))
-            {
-                normalized.DnsManager = DnsManagementMode.ProxyControl;
-            }
+            normalized.DnsManager = NormalizeDnsManager(normalized.DnsManager);
             return normalized;
         }
     }
