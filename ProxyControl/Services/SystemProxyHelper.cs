@@ -698,8 +698,8 @@ namespace ProxyControl.Services
         public static void SetSystemDns(AppConfig config)
         {
             // The local DNS service performs DoH itself so domain rules continue to
-            // work. Windows only needs to point at the loopback listener.
-            SetSystemDns(true);
+            // work. Windows only needs to point at the loopback listener when ProxyControl manages DNS.
+            SetSystemDns(config.EnableDnsProtection && config.DnsManager != ProxyControl.Domain.DnsManagementMode.ActiveEngine);
         }
 
         public static void FlushSystemDnsCache()

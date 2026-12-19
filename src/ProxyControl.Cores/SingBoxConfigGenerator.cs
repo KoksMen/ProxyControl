@@ -24,7 +24,8 @@ public sealed record SingBoxRuntimeOptions(
     bool EnableDoh = false,
     string? DohEndpoint = null,
     int LocalProxyPort = 8000,
-    DateTimeOffset? EvaluationTime = null);
+    DateTimeOffset? EvaluationTime = null,
+    DnsManagementMode? DnsManagementMode = null);
 
 /// <summary>
 /// Generates sing-box JSON configs for ProxyOnly, TunOnly, and Mixed modes (PCN-030 / PCN-050).
@@ -102,13 +103,16 @@ public static class SingBoxConfigGenerator
         var outbounds = new JsonArray();
 
         (string bootstrapServer, bool bootstrapIsIp) = NormalizeBootstrapDns(options);
+        DnsManagementMode dnsMode = CorePolicyCompilationHelper.ResolveDnsManagementMode(options.DnsManagementMode, options.EnableLocalDnsProxy);
+        bool isSystemDns = dnsMode == DnsManagementMode.System;
+        string defaultResolverTag = isSystemDns ? "local-resolver" : "bootstrap-dns";
 
         // Explicit default profile uses tag "proxy"; additional (or policy-without-default) profiles get deterministic "proxy-<profileId>" tags
         if (defaultProfile != null)
         {
             profileTagMap[defaultProfile.ProfileId] = "proxy";
             JsonObject defaultOutbound = BuildOutbound(defaultProfile, "proxy");
-            defaultOutbound["domain_resolver"] = "bootstrap-dns";
+            defaultOutbound["domain_resolver"] = defaultResolverTag;
             outbounds.Add(defaultOutbound);
         }
 
@@ -118,7 +122,7 @@ public static class SingBoxConfigGenerator
             string tag = $"proxy-{p.ProfileId}";
             profileTagMap[p.ProfileId] = tag;
             JsonObject extraOutbound = BuildOutbound(p, tag);
-            extraOutbound["domain_resolver"] = "bootstrap-dns";
+            extraOutbound["domain_resolver"] = defaultResolverTag;
             outbounds.Add(extraOutbound);
         }
 
@@ -127,7 +131,7 @@ public static class SingBoxConfigGenerator
         {
             ["type"] = "direct",
             ["tag"] = "direct",
-            ["domain_resolver"] = bootstrapIsIp ? "bootstrap-dns" : "local-resolver"
+            ["domain_resolver"] = isSystemDns ? "local-resolver" : (bootstrapIsIp ? "bootstrap-dns" : "local-resolver")
         };
         outbounds.Add(directOutbound);
         outbounds.Add(new JsonObject { ["type"] = "block", ["tag"] = "block" });
@@ -227,7 +231,10 @@ public static class SingBoxConfigGenerator
             }
         }
 
-        rules.Add(new JsonObject { ["protocol"] = "dns", ["action"] = "hijack-dns" });
+        if (!isSystemDns)
+        {
+            rules.Add(new JsonObject { ["protocol"] = "dns", ["action"] = "hijack-dns" });
+        }
 
         // Prevent loopback self-proxying loops targeting ProxyControl / core internal ports
         if (options.TransportMode is TransportMode.ProxyOnly or TransportMode.Mixed)
@@ -307,13 +314,13 @@ public static class SingBoxConfigGenerator
         var root = new JsonObject
         {
             ["log"] = new JsonObject { ["level"] = "warn" },
-            ["dns"] = BuildDnsConfig(options, bootstrapServer, bootstrapIsIp),
+            ["dns"] = BuildDnsConfig(options, bootstrapServer, bootstrapIsIp, dnsMode),
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,
             ["route"] = new JsonObject
             {
                 ["auto_detect_interface"] = options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed,
-                ["default_domain_resolver"] = "bootstrap-dns",
+                ["default_domain_resolver"] = defaultResolverTag,
                 ["rules"] = rules,
                 ["final"] = finalOutbound
             }
@@ -330,8 +337,28 @@ public static class SingBoxConfigGenerator
         return (server, IPAddress.TryParse(server, out _));
     }
 
-    private static JsonObject BuildDnsConfig(SingBoxRuntimeOptions options, string bootstrapServer, bool bootstrapIsIp)
+    private static JsonObject BuildDnsConfig(
+        SingBoxRuntimeOptions options,
+        string bootstrapServer,
+        bool bootstrapIsIp,
+        DnsManagementMode dnsMode)
     {
+        if (dnsMode == DnsManagementMode.System)
+        {
+            return new JsonObject
+            {
+                ["servers"] = new JsonArray
+                {
+                    new JsonObject
+                    {
+                        ["type"] = "local",
+                        ["tag"] = "local-resolver"
+                    }
+                },
+                ["final"] = "local-resolver"
+            };
+        }
+
         var servers = new JsonArray();
 
         if (!bootstrapIsIp)
@@ -358,7 +385,7 @@ public static class SingBoxConfigGenerator
 
         string finalDnsTag = "bootstrap-dns";
 
-        if (options.EnableLocalDnsProxy && options.LocalDnsPort is >= 1 and <= 65535)
+        if (dnsMode == DnsManagementMode.ProxyControl && options.LocalDnsPort is >= 1 and <= 65535)
         {
             servers.Add(new JsonObject
             {
@@ -370,7 +397,7 @@ public static class SingBoxConfigGenerator
             });
             finalDnsTag = "local-dns-proxy";
         }
-        else if (options.EnableDoh && WfpPathAndEndpointHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
+        else if (dnsMode == DnsManagementMode.ActiveEngine && options.EnableDoh && WfpPathAndEndpointHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
         {
             var dohObj = new JsonObject
             {

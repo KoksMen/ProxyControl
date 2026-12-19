@@ -272,6 +272,7 @@ namespace ProxyControl.Services
         private static void CopyDnsSettings(AppConfig source, AppConfig destination)
         {
             destination.EnableDnsProtection = source.EnableDnsProtection;
+            destination.DnsManager = source.DnsManager;
             destination.DnsProvider = source.DnsProvider;
             destination.DnsHost = source.DnsHost;
             destination.DnsFallbackHost = source.DnsFallbackHost;

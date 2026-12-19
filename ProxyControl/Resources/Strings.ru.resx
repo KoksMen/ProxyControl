@@ -539,7 +539,17 @@
   <data name="Settings_SpeedUrlLabel" xml:space="preserve"><value>URL теста скорости</value></data>
   <data name="Settings_SpeedUrlTooltip" xml:space="preserve"><value>Прямой файл, загружаемый через прокси для замера скорости в МБ/с</value></data>
   <data name="Settings_DnsTitle" xml:space="preserve"><value>Защита DNS</value></data>
-  <data name="Settings_DnsDesc" xml:space="preserve"><value>Перехват и перенаправление DNS-запросов через выбранные DNS-серверы (требуются права Администратора)</value></data>
+  <data name="Settings_DnsDesc" xml:space="preserve"><value>Если выключено — управляет система. Если включено — выберите ProxyControl или активный движок</value></data>
+  <data name="Settings_DnsManagerTitle" xml:space="preserve"><value>Управление DNS</value></data>
+  <data name="Settings_DnsManagerProxyControl" xml:space="preserve"><value>ProxyControl</value></data>
+  <data name="Settings_DnsManagerProxyControlTooltip" xml:space="preserve"><value>ProxyControl перехватывает DNS локально и применяет свои настройки DNS/DoH (требуются права Администратора)</value></data>
+  <data name="Settings_DnsManagerActiveEngineFormat" xml:space="preserve"><value>Активный движок ({0})</value></data>
+  <data name="Settings_DnsManagerActiveEngineTooltip" xml:space="preserve"><value>Выбранный движок (sing-box или Xray) управляет DNS с указанными ниже настройками</value></data>
+  <data name="Settings_DnsManagerSystemHint" xml:space="preserve"><value>Управляет система (ни ProxyControl, ни движок не перехватывают DNS)</value></data>
+  <data name="MainVm_DnsAdminRequiredMessage" xml:space="preserve"><value>Защита от утечек DNS через ProxyControl требует прав Администратора для изменения системного DNS.
+
+Перезапустить приложение от имени Администратора?</value></data>
+  <data name="MainVm_DnsAdminRequiredTitle" xml:space="preserve"><value>Требуются права Администратора</value></data>
   <data name="Settings_DnsProviderLabel" xml:space="preserve"><value>DNS-провайдер</value></data>
   <data name="Settings_PrimaryDnsLabel" xml:space="preserve"><value>Основной DNS-сервер</value></data>
   <data name="Settings_PrimaryDnsTooltip" xml:space="preserve"><value>Например: 8.8.8.8, 1.1.1.1 или dns.google</value></data>

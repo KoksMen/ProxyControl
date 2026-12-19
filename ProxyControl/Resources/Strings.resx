@@ -539,7 +539,17 @@
   <data name="Settings_SpeedUrlLabel" xml:space="preserve"><value>Speed Benchmark URL</value></data>
   <data name="Settings_SpeedUrlTooltip" xml:space="preserve"><value>Direct file URL downloaded through proxy to measure speed in MB/s</value></data>
   <data name="Settings_DnsTitle" xml:space="preserve"><value>DNS Protection</value></data>
-  <data name="Settings_DnsDesc" xml:space="preserve"><value>Intercept and forward DNS queries through chosen DNS servers (Requires Administrator)</value></data>
+  <data name="Settings_DnsDesc" xml:space="preserve"><value>When off, Windows system DNS is used. When on, choose ProxyControl or the active core engine</value></data>
+  <data name="Settings_DnsManagerTitle" xml:space="preserve"><value>DNS Manager</value></data>
+  <data name="Settings_DnsManagerProxyControl" xml:space="preserve"><value>ProxyControl</value></data>
+  <data name="Settings_DnsManagerProxyControlTooltip" xml:space="preserve"><value>ProxyControl intercepts DNS locally and applies your DNS/DoH settings (Requires Administrator)</value></data>
+  <data name="Settings_DnsManagerActiveEngineFormat" xml:space="preserve"><value>Active engine ({0})</value></data>
+  <data name="Settings_DnsManagerActiveEngineTooltip" xml:space="preserve"><value>The selected core engine (sing-box or Xray) handles DNS using the settings below</value></data>
+  <data name="Settings_DnsManagerSystemHint" xml:space="preserve"><value>Managed by System (neither ProxyControl nor the core intercepts DNS)</value></data>
+  <data name="MainVm_DnsAdminRequiredMessage" xml:space="preserve"><value>DNS Leak Protection with ProxyControl requires Administrator privileges to modify system DNS settings.
+
+Restart application as Administrator?</value></data>
+  <data name="MainVm_DnsAdminRequiredTitle" xml:space="preserve"><value>Admin Rights Required</value></data>
   <data name="Settings_DnsProviderLabel" xml:space="preserve"><value>DNS Provider</value></data>
   <data name="Settings_PrimaryDnsLabel" xml:space="preserve"><value>Primary DNS Server</value></data>
   <data name="Settings_PrimaryDnsTooltip" xml:space="preserve"><value>e.g. 8.8.8.8, 1.1.1.1, or dns.google</value></data>

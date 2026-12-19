@@ -73,6 +73,11 @@ internal static class CorePolicyCompilationHelper
         "xray.exe"
     };
 
+    public static DnsManagementMode ResolveDnsManagementMode(
+        DnsManagementMode? explicitMode,
+        bool enableLocalDnsProxy) =>
+        explicitMode ?? (enableLocalDnsProxy ? DnsManagementMode.ProxyControl : DnsManagementMode.ActiveEngine);
+
     public static IReadOnlyList<string> BuildCoreBypassProcesses(
         string? proxyControlExePath = null,
         string? singBoxExePath = null,

@@ -399,11 +399,17 @@ public sealed class UiPolicySynchronizer
             }
         }
 
-        bool dnsManagedByProxyControl = config.EnableDnsProtection;
-        string bootstrapDns = dnsManagedByProxyControl
+        DnsManagementMode dnsManagementMode = !config.EnableDnsProtection
+            ? DnsManagementMode.System
+            : (config.DnsManager == DnsManagementMode.ActiveEngine
+                ? DnsManagementMode.ActiveEngine
+                : DnsManagementMode.ProxyControl);
+        bool dnsManagedByProgram = dnsManagementMode != DnsManagementMode.System;
+        bool dnsManagedByProxyControl = dnsManagementMode == DnsManagementMode.ProxyControl;
+        string bootstrapDns = dnsManagedByProgram
             ? (string.IsNullOrWhiteSpace(config.DnsHost) ? "1.1.1.1" : config.DnsHost.Trim())
             : ResolveActiveSystemDnsOrDefault();
-        bool enableDoh = dnsManagedByProxyControl && config.EnableDoh;
+        bool enableDoh = dnsManagedByProgram && config.EnableDoh;
         string? resolvedDohEndpoint = enableDoh
             ? (DnsOverHttpsClient.TryGetEndpoint(config, out string dohUrl, out _) ? dohUrl : config.DohEndpoint)
             : null;
@@ -425,6 +431,7 @@ public sealed class UiPolicySynchronizer
             DohEndpoint = resolvedDohEndpoint,
             EnableLocalDnsProxy = dnsManagedByProxyControl,
             LocalDnsPort = localDnsPort,
+            DnsManagementMode = dnsManagementMode,
             Profiles = mergedProfiles,
             Rules = Array.Empty<PolicyRule>(),
             FirewallRules = mappedFirewallRules,

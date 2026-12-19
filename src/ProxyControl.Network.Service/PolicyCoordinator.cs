@@ -1237,7 +1237,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             || active.EnableDoh != proposed.EnableDoh
             || !string.Equals(active.DohEndpoint, proposed.DohEndpoint, StringComparison.OrdinalIgnoreCase)
             || active.EnableLocalDnsProxy != proposed.EnableLocalDnsProxy
-            || active.LocalDnsPort != proposed.LocalDnsPort)
+            || active.LocalDnsPort != proposed.LocalDnsPort
+            || active.DnsManagementMode != proposed.DnsManagementMode)
         {
             return true;
         }
@@ -1336,7 +1337,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 EnableLocalDnsProxy: doc.EnableLocalDnsProxy,
                 LocalDnsPort: localDnsPort,
                 EnableDoh: doc.EnableDoh,
-                DohEndpoint: doc.DohEndpoint);
+                DohEndpoint: doc.DohEndpoint,
+                DnsManagementMode: doc.DnsManagementMode);
             return XrayConfigGenerator.GenerateMultiProfileTransportConfig(
                 enabledProfiles,
                 xrayOptions,
@@ -1355,7 +1357,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             LocalDnsPort: localDnsPort,
             EnableDoh: doc.EnableDoh,
             DohEndpoint: doc.DohEndpoint,
-            LocalProxyPort: localProxyPort);
+            LocalProxyPort: localProxyPort,
+            DnsManagementMode: doc.DnsManagementMode);
         return SingBoxConfigGenerator.GenerateMultiProfileTransportConfig(
             enabledProfiles,
             sbOptions,

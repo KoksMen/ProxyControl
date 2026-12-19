@@ -133,3 +133,10 @@ public enum PolicyRuleOrigin
     Firewall = 1,
     Proxy = 2
 }
+
+public enum DnsManagementMode
+{
+    System = 0,
+    ProxyControl = 1,
+    ActiveEngine = 2
+}

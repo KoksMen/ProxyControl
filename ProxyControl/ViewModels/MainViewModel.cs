@@ -248,6 +248,7 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(ActiveCoreEngine));
                 OnPropertyChanged(nameof(IsSingBoxCoreSelected));
                 OnPropertyChanged(nameof(IsXrayCoreSelected));
+                OnPropertyChanged(nameof(ActiveDnsEngineLabel));
                 ApplyConfig();
                 SaveSettingsNow();
             }
@@ -2592,39 +2593,135 @@ namespace ProxyControl.ViewModels
             get => _config.EnableDnsProtection;
             set
             {
-                if (value && !SystemProxyHelper.IsAdministrator())
+                if (value && IsProxyControlDnsManaged && !SystemProxyHelper.IsAdministrator())
                 {
-                    var result = MessageBox.Show(
-                        "DNS Leak Protection requires Administrator privileges to modify system DNS settings.\n\nRestart application as Administrator?",
-                        "Admin Rights Required",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning);
-
-                    if (result == MessageBoxResult.Yes)
+                    if (!PromptAdminRestartForDns(enableProtection: true, manager: DnsManagementMode.ProxyControl))
                     {
-                        _config.EnableDnsProtection = true;
-                        SaveSettingsNow();
-                        SystemProxyHelper.RestartAsAdmin();
-                        Application.Current.Shutdown();
-                        return;
-                    }
-                    else
-                    {
-                        Application.Current.Dispatcher.BeginInvoke(new Action(() =>
+                        Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                         {
                             OnPropertyChanged(nameof(IsDnsProtectionEnabled));
                         }));
-                        return;
                     }
+                    return;
                 }
 
                 _config.EnableDnsProtection = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsProxyControlDnsManaged));
+                OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
+                OnPropertyChanged(nameof(ActiveDnsEngineLabel));
                 UpdateDnsServiceState();
                 ApplyConfig();
                 RequestSaveSettings();
                 MarkDohSettingsChanged();
             }
+        }
+
+        public bool IsProxyControlDnsManaged
+        {
+            get => NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ProxyControl;
+            set
+            {
+                if (!value)
+                {
+                    // Keep mutually exclusive selection: at least one inner mode stays checked while visible.
+                    if (NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ProxyControl)
+                    {
+                        OnPropertyChanged(nameof(IsProxyControlDnsManaged));
+                    }
+                    return;
+                }
+
+                if (_config.EnableDnsProtection && !SystemProxyHelper.IsAdministrator())
+                {
+                    if (!PromptAdminRestartForDns(enableProtection: true, manager: DnsManagementMode.ProxyControl))
+                    {
+                        Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                        {
+                            OnPropertyChanged(nameof(IsProxyControlDnsManaged));
+                            OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
+                        }));
+                    }
+                    return;
+                }
+
+                SetDnsManager(DnsManagementMode.ProxyControl);
+            }
+        }
+
+        public bool IsCoreEngineDnsManaged
+        {
+            get => NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ActiveEngine;
+            set
+            {
+                if (!value)
+                {
+                    // Keep mutually exclusive selection: at least one inner mode stays checked while visible.
+                    if (NormalizeDnsManager(_config.DnsManager) == DnsManagementMode.ActiveEngine)
+                    {
+                        OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
+                    }
+                    return;
+                }
+
+                SetDnsManager(DnsManagementMode.ActiveEngine);
+            }
+        }
+
+        public string ActiveDnsEngineLabel
+        {
+            get
+            {
+                string coreName = _activeCoreEngine == CoreEngineKind.Xray ? "Xray" : "sing-box";
+                string format = GetLocalizedString("Settings_DnsManagerActiveEngineFormat", "Active engine ({0})");
+                return string.Format(format, coreName);
+            }
+        }
+
+        private static DnsManagementMode NormalizeDnsManager(DnsManagementMode manager) =>
+            manager == DnsManagementMode.ActiveEngine
+                ? DnsManagementMode.ActiveEngine
+                : DnsManagementMode.ProxyControl;
+
+        private void SetDnsManager(DnsManagementMode manager)
+        {
+            DnsManagementMode normalized = NormalizeDnsManager(manager);
+            if (NormalizeDnsManager(_config.DnsManager) == normalized)
+            {
+                OnPropertyChanged(nameof(IsProxyControlDnsManaged));
+                OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
+                return;
+            }
+
+            _config.DnsManager = normalized;
+            OnPropertyChanged(nameof(IsProxyControlDnsManaged));
+            OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
+            OnPropertyChanged(nameof(ActiveDnsEngineLabel));
+            UpdateDnsServiceState();
+            ApplyConfig();
+            RequestSaveSettings();
+            MarkDohSettingsChanged();
+        }
+
+        private bool PromptAdminRestartForDns(bool enableProtection, DnsManagementMode manager)
+        {
+            var result = MessageBox.Show(
+                GetLocalizedString("MainVm_DnsAdminRequiredMessage", "DNS Leak Protection with ProxyControl requires Administrator privileges to modify system DNS settings.\n\nRestart application as Administrator?"),
+                GetLocalizedString("MainVm_DnsAdminRequiredTitle", "Admin Rights Required"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                _config.EnableDnsProtection = enableProtection;
+                _config.DnsManager = manager;
+                SaveSettingsNow();
+                SystemProxyHelper.RestartAsAdmin();
+                Application.Current?.Shutdown();
+                return true;
+            }
+
+            return false;
         }
 
         public bool IsWebRtcBlockingEnabled
@@ -7607,7 +7704,7 @@ namespace ProxyControl.ViewModels
                 // clearing Windows' cached answers.
                 ApplyConfig();
 
-                if (IsDnsProtectionEnabled)
+                if (IsDnsProtectionEnabled && IsProxyControlDnsManaged)
                 {
                     DohSaveStatus = GetLocalizedString("MainVm_DohApplying", "Applying...");
                     var validationResult = await Task.Run(() =>
@@ -7627,7 +7724,11 @@ namespace ProxyControl.ViewModels
                 }
                 else
                 {
-                    await Task.Run(SystemProxyHelper.FlushSystemDnsCache);
+                    await Task.Run(() =>
+                    {
+                        SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+                        SystemProxyHelper.FlushSystemDnsCache();
+                    });
                 }
 
                 DohSaveStatus = GetLocalizedString("MainVm_DohSavedCleared", "Saved · DNS cache cleared");
@@ -7719,6 +7820,7 @@ namespace ProxyControl.ViewModels
                 DefaultProxyProfileId = _selectedBlackListProfileId ?? _config.DefaultProxyProfileId,
                 TunProxyId = _config.TunProxyId,
                 EnableDnsProtection = _config.EnableDnsProtection,
+                DnsManager = _config.DnsManager,
                 IsWebRtcBlockingEnabled = _config.IsWebRtcBlockingEnabled,
                 IsTunMode = _config.IsTunMode,
                 IsSystemProxyEnabled = _config.IsSystemProxyEnabled,
@@ -8484,7 +8586,7 @@ namespace ProxyControl.ViewModels
             {
                 try
                 {
-                    if (IsProxyRunning && IsDnsProtectionEnabled) _dnsProxyService.Start();
+                    if (IsProxyRunning && IsDnsProtectionEnabled && IsProxyControlDnsManaged) _dnsProxyService.Start();
                     else _dnsProxyService.Stop();
                 }
                 catch (Exception ex)
@@ -8537,6 +8639,9 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(IsTunOnlyMode));
                 OnPropertyChanged(nameof(IsMixedMode));
                 OnPropertyChanged(nameof(IsDnsProtectionEnabled));
+                OnPropertyChanged(nameof(IsProxyControlDnsManaged));
+                OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
+                OnPropertyChanged(nameof(ActiveDnsEngineLabel));
                 OnPropertyChanged(nameof(IsWebRtcBlockingEnabled));
                 OnPropertyChanged(nameof(LocalProxyPort));
                 OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
@@ -9500,6 +9605,7 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(ActiveCoreEngine));
                     OnPropertyChanged(nameof(IsSingBoxCoreSelected));
                     OnPropertyChanged(nameof(IsXrayCoreSelected));
+                    OnPropertyChanged(nameof(ActiveDnsEngineLabel));
                 }
 
                 if (!string.Equals(_selectedBlackListProfileId, sync.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase))
@@ -9723,6 +9829,7 @@ namespace ProxyControl.ViewModels
             OnPropertyChanged(nameof(ModalSubtitle));
             OnPropertyChanged(nameof(LocalProxyPortLabel));
             OnPropertyChanged(nameof(LocalProxyPortTooltip));
+            OnPropertyChanged(nameof(ActiveDnsEngineLabel));
         }
 
         public void Cleanup()

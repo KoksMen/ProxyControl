@@ -32,7 +32,8 @@ public sealed record XrayRuntimeOptions(
     bool EnableLocalDnsProxy = false,
     int LocalDnsPort = 53,
     bool EnableDoh = false,
-    string? DohEndpoint = null);
+    string? DohEndpoint = null,
+    DnsManagementMode? DnsManagementMode = null);
 
 /// <summary>
 /// Generates Xray-core JSON configs for ProxyOnly, TunOnly, and Mixed modes.
@@ -357,10 +358,11 @@ public static class XrayConfigGenerator
                 && !string.Equals(r.OutboundTag, "block", StringComparison.Ordinal)
                 && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain);
 
+        DnsManagementMode dnsMode = CorePolicyCompilationHelper.ResolveDnsManagementMode(options.DnsManagementMode, options.EnableLocalDnsProxy);
+
         var root = new JsonObject
         {
             ["log"] = new JsonObject { ["loglevel"] = "warning" },
-            ["dns"] = BuildDnsConfig(options),
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,
             ["routing"] = new JsonObject
@@ -370,17 +372,22 @@ public static class XrayConfigGenerator
             }
         };
 
+        if (dnsMode != DnsManagementMode.System)
+        {
+            root["dns"] = BuildDnsConfig(options, dnsMode);
+        }
+
         return root.ToJsonString(PrettyOptions);
     }
 
-    private static JsonObject BuildDnsConfig(XrayRuntimeOptions options)
+    private static JsonObject BuildDnsConfig(XrayRuntimeOptions options, DnsManagementMode dnsMode)
     {
         string bootstrapServer = string.IsNullOrWhiteSpace(options.BootstrapDnsServer)
             ? "1.1.1.1"
             : options.BootstrapDnsServer.Trim();
 
         var servers = new JsonArray();
-        if (options.EnableLocalDnsProxy && options.LocalDnsPort is >= 1 and <= 65535)
+        if (dnsMode == DnsManagementMode.ProxyControl && options.LocalDnsPort is >= 1 and <= 65535)
         {
             servers.Add(new JsonObject
             {
@@ -389,7 +396,7 @@ public static class XrayConfigGenerator
             });
             servers.Add(bootstrapServer);
         }
-        else if (options.EnableDoh && WfpPathAndEndpointHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
+        else if (dnsMode == DnsManagementMode.ActiveEngine && options.EnableDoh && WfpPathAndEndpointHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
         {
             string formattedHost = IPAddress.TryParse(dohHost, out IPAddress? parsedIp) && parsedIp.AddressFamily == AddressFamily.InterNetworkV6
                 ? $"[{dohHost}]"

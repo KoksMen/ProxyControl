@@ -152,7 +152,8 @@ public sealed record PolicyDocument(
     bool EnableLocalDnsProxy = false,
     int LocalDnsPort = 53,
     IReadOnlyList<PolicyRule>? FirewallRules = null,
-    IReadOnlyList<PolicyRule>? ProxyRules = null)
+    IReadOnlyList<PolicyRule>? ProxyRules = null,
+    DnsManagementMode? DnsManagementMode = null)
 {
     public static PolicyDocument CreateEmpty() => new(
         SchemaVersion: 1,
