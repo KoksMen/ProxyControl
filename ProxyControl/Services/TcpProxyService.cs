@@ -986,6 +986,14 @@ namespace ProxyControl.Services
             string targetHost = string.Empty;
             int targetPort = 0;
             bool isConnectMethod = false;
+            bool tunnelEstablished = false;
+            bool tunnelErrorLogged = false;
+            string processName = string.Empty;
+            string processPath = string.Empty;
+            ImageSource? icon = null;
+            string? flagUrl = null;
+            string? resolvedDomain = null;
+            bool isExactForward = false;
 
             try
             {
@@ -1002,9 +1010,9 @@ namespace ProxyControl.Services
                 string headerStr = headerData.HeaderStr;
                 ProcessIdentity identity = await identityTask;
                 int pid = identity.Pid;
-                string processName = identity.Name;
-                string processPath = identity.Path;
-                ImageSource? icon = identity.Icon;
+                processName = identity.Name;
+                processPath = identity.Path;
+                icon = identity.Icon;
                 string? identityFailureReason = identity.FailureReason;
 
                 if (bytesRead == 0) return;
@@ -1080,14 +1088,10 @@ namespace ProxyControl.Services
                     logColor = "#55FF55";
                 }
 
-                string? flagUrl = null;
                 if (decision.Proxy != null && !string.IsNullOrEmpty(decision.Proxy.CountryCode))
                 {
                     flagUrl = $"https://flagcdn.com/w40/{decision.Proxy.CountryCode.ToLower()}.png";
                 }
-
-                string? resolvedDomain = null;
-                bool isExactForward = false;
                 if (IPAddress.TryParse(targetHost, out _))
                 {
                     resolvedDomain = DnsDomainCorrelationService.ResolveDomainOrQueueLookup(targetHost, out isExactForward);
@@ -1146,7 +1150,7 @@ namespace ProxyControl.Services
 
                 ProxyItem? targetProxy = decision.Proxy;
                 TcpClient? remoteServer = null;
-                bool tunnelEstablished = false;
+                long initialBytesDown = 0;
 
                 try
                 {
@@ -1162,6 +1166,7 @@ namespace ProxyControl.Services
                             {
                                 byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
                                 await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
+                                tunnelEstablished = true;
                             }
                             else
                             {
@@ -1174,10 +1179,15 @@ namespace ProxyControl.Services
                                         _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
                                     }
                                 }
+                                tunnelEstablished = true;
                             }
-                            tunnelEstablished = true;
                             EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
-                            await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token);
+                            TunnelFailure? failure = await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
+                            if (failure is { } f)
+                            {
+                                tunnelErrorLogged = true;
+                                RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, resolvedDomain, isExactForward, icon, flagUrl, isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP, f);
+                            }
                         }
                         else // HTTP Proxy
                         {
@@ -1204,6 +1214,7 @@ namespace ProxyControl.Services
                             {
                                 byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
                                 await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
+                                tunnelEstablished = true;
                             }
                             else
                             {
@@ -1216,11 +1227,13 @@ namespace ProxyControl.Services
                                         _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
                                     }
                                 }
+                                tunnelEstablished = true;
                             }
 
                             if (leftover is { Length: > 0 } && decision.BlockDir != BlockDirection.Inbound)
                             {
                                 await clientStream.WriteAsync(leftover, 0, leftover.Length, ctx.Cts.Token);
+                                initialBytesDown += leftover.Length;
                                 _trafficMonitor.AddLiveTraffic(processName, leftover.Length, true);
                                 if (historyItem != null)
                                 {
@@ -1228,9 +1241,13 @@ namespace ProxyControl.Services
                                 }
                             }
 
-                            tunnelEstablished = true;
                             EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
-                            await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token);
+                            TunnelFailure? failure = await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
+                            if (failure is { } f)
+                            {
+                                tunnelErrorLogged = true;
+                                RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, resolvedDomain, isExactForward, icon, flagUrl, isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP, f);
+                            }
                         }
                     }
                     else
@@ -1243,6 +1260,7 @@ namespace ProxyControl.Services
                         {
                             byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
                             await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
+                            tunnelEstablished = true;
                         }
                         else
                         {
@@ -1255,12 +1273,17 @@ namespace ProxyControl.Services
                                     _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
                                 }
                             }
+                            tunnelEstablished = true;
                         }
-                        tunnelEstablished = true;
                         EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
                         if (clientStream != null)
                         {
-                            await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token);
+                            TunnelFailure? failure = await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
+                            if (failure is { } f)
+                            {
+                                tunnelErrorLogged = true;
+                                RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, resolvedDomain, isExactForward, icon, flagUrl, isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP, f);
+                            }
                         }
                     }
                 }
@@ -1282,20 +1305,30 @@ namespace ProxyControl.Services
             }
             catch (Exception ex)
             {
-                if (!string.IsNullOrEmpty(targetHost))
+                if (tunnelEstablished)
                 {
-                    _logger.Warning("Proxy", $"Connection to {targetHost}:{targetPort} failed: {ex.Message}");
-                }
-                if (clientStream != null)
-                {
-                    // 2.1 Send HTTP 504 / 502 Bad Gateway response to client
-                    if (ex is TimeoutException || (ex is OperationCanceledException && ctx.Cts.IsCancellationRequested))
+                    if (!tunnelErrorLogged)
                     {
-                        await SendHttpErrorResponseAsync(clientStream, 504, "Gateway Timeout", $"ProxyControl: Gateway Timeout while connecting to {targetHost}:{targetPort}.", CancellationToken.None);
+                        RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, resolvedDomain, isExactForward, icon, flagUrl, isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP, new TunnelFailure("Failed (Tunnel Error)", ex.Message));
                     }
-                    else
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(targetHost))
                     {
-                        await SendHttpErrorResponseAsync(clientStream, 502, "Bad Gateway", $"ProxyControl: Bad Gateway ({ex.Message}) while connecting to {targetHost}:{targetPort}.", CancellationToken.None);
+                        _logger.Warning("Proxy", $"Connection to {targetHost}:{targetPort} failed: {ex.Message}");
+                    }
+                    if (clientStream != null)
+                    {
+                        // 2.1 Send HTTP 504 / 502 Bad Gateway response to client
+                        if (ex is TimeoutException || (ex is OperationCanceledException && ctx.Cts.IsCancellationRequested))
+                        {
+                            await SendHttpErrorResponseAsync(clientStream, 504, "Gateway Timeout", $"ProxyControl: Gateway Timeout while connecting to {targetHost}:{targetPort}.", CancellationToken.None);
+                        }
+                        else
+                        {
+                            await SendHttpErrorResponseAsync(clientStream, 502, "Bad Gateway", $"ProxyControl: Bad Gateway ({ex.Message}) while connecting to {targetHost}:{targetPort}.", CancellationToken.None);
+                        }
                     }
                 }
             }
@@ -1372,7 +1405,56 @@ namespace ProxyControl.Services
             return new ProcessIdentity(pid, procIdentity.Name, procIdentity.FullPath, icon, failureReason);
         }
 
-        private async Task BridgeStreams(NetworkStream clientStream, Stream remoteStream, string processName, ConnectionHistoryItem? historyItem, BlockDirection blockDir, CancellationToken token)
+        private readonly record struct CopyOutcome(long BytesCopied, Exception? Error, bool IsDestinationError, bool WasCanceled);
+        private readonly record struct TunnelFailure(string Status, string Reason);
+
+        private void RecordTunnelFailure(
+            ConnectionHistoryItem? historyItem,
+            string processName,
+            string processPath,
+            string targetHost,
+            int targetPort,
+            string? resolvedDomain,
+            bool isExactForward,
+            ImageSource? icon,
+            string? flagUrl,
+            TrafficType trafficType,
+            TunnelFailure failure,
+            string logSource = "Proxy")
+        {
+            if (historyItem != null)
+            {
+                historyItem.Status = failure.Status;
+                historyItem.Color = "#FF5555";
+                historyItem.Details = failure.Reason;
+            }
+            _logger.Warning(logSource, ProxyControl.Diagnostics.SecretSanitizer.Sanitize(
+                $"Tunnel to {targetHost}:{targetPort} failed after establishment ({failure.Status}): {failure.Reason}"));
+            OnConnectionLog?.Invoke(new ConnectionLog
+            {
+                Time = DateTime.Now.ToString("HH:mm:ss"),
+                ProcessName = processName,
+                ProcessPath = processPath,
+                Host = targetHost,
+                ResolvedDomain = resolvedDomain,
+                IsExactForwardDomain = isExactForward,
+                Result = $"Failed: {failure.Reason}",
+                Color = "#FF5555",
+                AppIcon = icon,
+                CountryFlagUrl = flagUrl,
+                Type = trafficType,
+                BlockReason = failure.Reason
+            });
+        }
+
+        private async Task<TunnelFailure?> BridgeStreams(
+            NetworkStream clientStream,
+            Stream remoteStream,
+            string processName,
+            ConnectionHistoryItem? historyItem,
+            BlockDirection blockDir,
+            CancellationToken token,
+            long initialBytesDown = 0)
         {
             var uploadTask = (blockDir == BlockDirection.Outbound)
                 ? DiscardAsync(clientStream, token)
@@ -1382,24 +1464,58 @@ namespace ProxyControl.Services
                 ? DiscardAsync(remoteStream, token)
                 : CopyAndTrackAsync(remoteStream, clientStream, processName, isDownload: true, historyItem, token);
 
-            await Task.WhenAny(uploadTask, downloadTask);
+            Task<CopyOutcome> completed = await Task.WhenAny(uploadTask, downloadTask);
+            CopyOutcome outcome = await completed;
+
+            if (token.IsCancellationRequested || outcome.WasCanceled)
+            {
+                return null;
+            }
+
+            if (ReferenceEquals(completed, downloadTask) && blockDir != BlockDirection.Inbound)
+            {
+                if (outcome.Error != null && !outcome.IsDestinationError)
+                {
+                    return new TunnelFailure("Failed (Upstream Error)", $"Upstream read error: {outcome.Error.Message}");
+                }
+                if (outcome.Error == null && outcome.BytesCopied == 0 && initialBytesDown == 0)
+                {
+                    return new TunnelFailure("Failed (Empty Response)", "Upstream closed connection with 0 bytes received after tunnel was established.");
+                }
+            }
+            else if (ReferenceEquals(completed, uploadTask) && blockDir != BlockDirection.Outbound)
+            {
+                if (outcome.Error != null && outcome.IsDestinationError)
+                {
+                    return new TunnelFailure("Failed (Upstream Error)", $"Upstream write error: {outcome.Error.Message}");
+                }
+            }
+
+            return null;
         }
 
-        private async Task DiscardAsync(Stream source, CancellationToken token)
+        private async Task<CopyOutcome> DiscardAsync(Stream source, CancellationToken token)
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(1024);
             try
             {
                 while (await source.ReadAsync(buffer.AsMemory(), token) > 0) { }
+                return new CopyOutcome(0, Error: null, IsDestinationError: false, WasCanceled: false);
             }
-            catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DiscardAsync stream read ended: {ex.Message}")); }
+            catch (Exception ex)
+            {
+                _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DiscardAsync stream read ended: {ex.Message}"));
+                return new CopyOutcome(0, Error: ex, IsDestinationError: false, WasCanceled: token.IsCancellationRequested);
+            }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
         }
 
-        private async Task CopyAndTrackAsync(Stream source, Stream destination, string processName, bool isDownload, ConnectionHistoryItem? historyItem, CancellationToken token)
+        private async Task<CopyOutcome> CopyAndTrackAsync(Stream source, Stream destination, string processName, bool isDownload, ConnectionHistoryItem? historyItem, CancellationToken token)
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
             long bytesAccumulated = 0;
+            long totalBytesCopied = 0;
+            bool writingDestination = false;
             // Traffic accounting must not contend on a concurrent dictionary for
             // every network buffer at high throughput.
             const long BatchSize = 1024 * 1024;
@@ -1407,11 +1523,17 @@ namespace ProxyControl.Services
             try
             {
                 int bytesRead;
-                while ((bytesRead = await source.ReadAsync(buffer.AsMemory(0, BufferSize), token)) > 0)
+                while (true)
                 {
+                    writingDestination = false;
+                    bytesRead = await source.ReadAsync(buffer.AsMemory(0, BufferSize), token);
+                    if (bytesRead <= 0) break;
+
+                    writingDestination = true;
                     await destination.WriteAsync(buffer.AsMemory(0, bytesRead), token);
 
                     bytesAccumulated += bytesRead;
+                    totalBytesCopied += bytesRead;
 
                     if (bytesAccumulated >= BatchSize)
                     {
@@ -1425,7 +1547,18 @@ namespace ProxyControl.Services
                     }
                 }
 
-                // Flush remaining
+                return new CopyOutcome(totalBytesCopied, Error: null, IsDestinationError: false, WasCanceled: false);
+            }
+            catch (OperationCanceledException ex)
+            {
+                return new CopyOutcome(totalBytesCopied, Error: ex, IsDestinationError: writingDestination, WasCanceled: token.IsCancellationRequested);
+            }
+            catch (Exception ex)
+            {
+                return new CopyOutcome(totalBytesCopied, Error: ex, IsDestinationError: writingDestination, WasCanceled: token.IsCancellationRequested);
+            }
+            finally
+            {
                 if (bytesAccumulated > 0)
                 {
                     _trafficMonitor.AddLiveTraffic(processName, bytesAccumulated, isDownload);
@@ -1435,13 +1568,6 @@ namespace ProxyControl.Services
                         else historyItem.BytesUp += bytesAccumulated;
                     }
                 }
-            }
-            catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
-            {
-                // Normal termination
-            }
-            finally
-            {
                 ArrayPool<byte>.Shared.Return(buffer);
             }
         }
@@ -2763,6 +2889,9 @@ namespace ProxyControl.Services
             // Establish Upstream Connection FIRST
             TcpClient? remote = null;
             Stream? remoteStream = null;
+            bool tunnelEstablished = false;
+            bool tunnelErrorLogged = false;
+            long initialBytesDown = 0;
 
             try
             {
@@ -2777,8 +2906,14 @@ namespace ProxyControl.Services
                         // Upstream ready -> Send success to SOCKS5 client
                         byte[] successRep = { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
                         await stream.WriteAsync(successRep, 0, successRep.Length, token);
+                        tunnelEstablished = true;
 
-                        await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token);
+                        TunnelFailure? failure = await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token, initialBytesDown);
+                        if (failure is { } f)
+                        {
+                            tunnelErrorLogged = true;
+                            RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, socksResolvedDomain, socksExactForward, icon: null, flagUrl, TrafficType.TCP, f, "Socks5");
+                        }
                     }
                     else
                     {
@@ -2800,15 +2935,27 @@ namespace ProxyControl.Services
                         // If we reached here, upstream is ready. Send Success to Client.
                         byte[] successRep = { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
                         await stream.WriteAsync(successRep, 0, successRep.Length, token);
+                        tunnelEstablished = true;
 
-                        if (leftover != null && leftover.Length > 0)
+                        if (leftover != null && leftover.Length > 0 && decision.BlockDir != BlockDirection.Inbound)
                         {
                             await stream.WriteAsync(leftover, 0, leftover.Length, token);
+                            initialBytesDown += leftover.Length;
+                            _trafficMonitor.AddLiveTraffic(processName, leftover.Length, true);
+                            if (historyItem != null)
+                            {
+                                historyItem.BytesDown += leftover.Length;
+                            }
                         }
 
                         if (remoteStream != null)
                         {
-                            await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token);
+                            TunnelFailure? failure = await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token, initialBytesDown);
+                            if (failure is { } f)
+                            {
+                                tunnelErrorLogged = true;
+                                RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, socksResolvedDomain, socksExactForward, icon: null, flagUrl, TrafficType.TCP, f, "Socks5");
+                            }
                         }
                     }
                 }
@@ -2822,46 +2969,62 @@ namespace ProxyControl.Services
                     // If we reached here, upstream is ready. Send Success to Client.
                     byte[] successRep = { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
                     await stream.WriteAsync(successRep, 0, successRep.Length, token);
+                    tunnelEstablished = true;
 
                     if (remoteStream != null)
                     {
-                        await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token);
+                        TunnelFailure? failure = await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token, initialBytesDown);
+                        if (failure is { } f)
+                        {
+                            tunnelErrorLogged = true;
+                            RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, socksResolvedDomain, socksExactForward, icon: null, flagUrl, TrafficType.TCP, f, "Socks5");
+                        }
                     }
                 }
             }
             catch (Exception ex)
             {
-                _logger.Error("Socks5", $"Upstream failed: {ex.Message}");
-                if (historyItem != null)
+                if (tunnelEstablished)
                 {
-                    historyItem.Status = "Failed";
-                    historyItem.Color = "#FF5555";
-                    historyItem.Details = ex.Message;
+                    if (!tunnelErrorLogged)
+                    {
+                        RecordTunnelFailure(historyItem, processName, processPath, targetHost, targetPort, socksResolvedDomain, socksExactForward, icon: null, flagUrl, TrafficType.TCP, new TunnelFailure("Failed (Tunnel Error)", ex.Message), "Socks5");
+                    }
                 }
-                OnConnectionLog?.Invoke(new ConnectionLog
+                else
                 {
-                    Time = DateTime.Now.ToString("HH:mm:ss"),
-                    ProcessName = processName,
-                    ProcessPath = processPath,
-                    Host = targetHost,
-                    Result = $"Failed: {ex.Message}",
-                    Color = "#FF5555",
-                    CountryFlagUrl = flagUrl,
-                    Type = TrafficType.TCP,
-                    BlockReason = ex.Message
-                });
-                // Send specific SOCKS5 error code
-                try
-                {
-                    byte repCode = (ex is TimeoutException || (ex is OperationCanceledException && token.IsCancellationRequested))
-                        ? (byte)0x04 // Host unreachable / timeout
-                        : (ex is SocketException se && se.SocketErrorCode == SocketError.ConnectionRefused)
-                            ? (byte)0x05 // Connection refused
-                            : (byte)0x01; // General SOCKS failure
-                    byte[] failRep = { 0x05, repCode, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
-                    await stream.WriteAsync(failRep, 0, failRep.Length, token);
+                    _logger.Error("Socks5", $"Upstream failed: {ex.Message}");
+                    if (historyItem != null)
+                    {
+                        historyItem.Status = "Failed";
+                        historyItem.Color = "#FF5555";
+                        historyItem.Details = ex.Message;
+                    }
+                    OnConnectionLog?.Invoke(new ConnectionLog
+                    {
+                        Time = DateTime.Now.ToString("HH:mm:ss"),
+                        ProcessName = processName,
+                        ProcessPath = processPath,
+                        Host = targetHost,
+                        Result = $"Failed: {ex.Message}",
+                        Color = "#FF5555",
+                        CountryFlagUrl = flagUrl,
+                        Type = TrafficType.TCP,
+                        BlockReason = ex.Message
+                    });
+                    // Send specific SOCKS5 error code
+                    try
+                    {
+                        byte repCode = (ex is TimeoutException || (ex is OperationCanceledException && token.IsCancellationRequested))
+                            ? (byte)0x04 // Host unreachable / timeout
+                            : (ex is SocketException se && se.SocketErrorCode == SocketError.ConnectionRefused)
+                                ? (byte)0x05 // Connection refused
+                                : (byte)0x01; // General SOCKS failure
+                        byte[] failRep = { 0x05, repCode, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
+                        await stream.WriteAsync(failRep, 0, failRep.Length, token);
+                    }
+                    catch (Exception repEx) { _logger.Debug("Socks5", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"SOCKS5 error reply write skipped: {repEx.Message}")); }
                 }
-                catch (Exception repEx) { _logger.Debug("Socks5", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"SOCKS5 error reply write skipped: {repEx.Message}")); }
 
                 SafeClose(remote);
             }
