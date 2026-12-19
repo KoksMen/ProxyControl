@@ -115,15 +115,9 @@ public static class NativeProcessIdentityResolver
             return BuildResultFromPath(kernelImagePath);
         }
 
-        // 3. Native handle-less enumeration via SystemProcessInformation (class 5).
-        // Captures kernel/pico processes (Registry, Memory Compression, Secure System) or protected processes.
-        if (TryGetImageNameViaProcessSnapshot(pid, out string snapshotImageName, out int nt5Status))
-        {
-            string normalizedName = NormalizeProcessDisplayName(snapshotImageName);
-            return new ProcessIdentityResult(normalizedName, string.Empty, null);
-        }
-
-        // 4. Managed Process API fallback.
+        // 3. Managed Process API lookup (may still obtain FullPath via MainModule where NtQuery class 88 failed).
+        string? snapshotImageName = null;
+        int nt5Status = -1;
         string managedExceptionReason = string.Empty;
         try
         {
@@ -155,6 +149,15 @@ public static class NativeProcessIdentityResolver
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
         {
             managedExceptionReason = ex.GetType().Name;
+        }
+
+        // 4. Native handle-less enumeration via SystemProcessInformation (class 5).
+        // Captures kernel/pico processes (Registry, Memory Compression, Secure System) or protected processes without a full path.
+        if (TryGetImageNameViaProcessSnapshot(pid, out string resolvedSnapshotName, out nt5Status))
+        {
+            snapshotImageName = resolvedSnapshotName;
+            string normalizedName = NormalizeProcessDisplayName(snapshotImageName);
+            return new ProcessIdentityResult(normalizedName, string.Empty, null);
         }
 
         string detail = $"ProcessIdentityUnavailable(pid={pid},openErr={openErr},queryErr={queryErr},nt88=0x{nt88Status:X8},nt5=0x{nt5Status:X8}";

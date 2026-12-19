@@ -1599,6 +1599,10 @@ namespace ProxyControl.Services
             int rcode = response[3] & 0x0F;
             if (anCount <= 0 || rcode != 0) return;
 
+            int sepIdx = cacheKey.IndexOf('|');
+            string? queriedDomain = sepIdx > 0 ? cacheKey[..sepIdx] : null;
+            DnsDomainCorrelationService.RecordDnsResponsePacket(queriedDomain, response);
+
             uint ttl = ExtractDnsTtl(response);
             _dnsCache[cacheKey] = new DnsCacheEntry(response, DateTime.UtcNow.AddSeconds(ttl));
         }

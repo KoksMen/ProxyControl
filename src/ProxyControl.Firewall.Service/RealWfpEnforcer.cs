@@ -53,8 +53,7 @@ public sealed class RealWfpEnforcer : IDisposable
 
     private readonly Action<BlockedConnectionEventDto> _onBlockedEvent;
     private readonly Action<string>? _onDiagnosticLog;
-    private readonly ConcurrentDictionary<ulong, string> _filterIdToReason = new ConcurrentDictionary<ulong, string>();
-    private readonly ConcurrentDictionary<ulong, WfpLayerKind> _filterIdToLayer = new ConcurrentDictionary<ulong, WfpLayerKind>();
+    private readonly WfpFilterAttributionTracker _attributionTracker = new WfpFilterAttributionTracker();
     private readonly List<Guid> _overlayFilterKeys = new List<Guid>();
     private readonly object _sync = new object();
     private Engine? _engine;
@@ -125,19 +124,18 @@ public sealed class RealWfpEnforcer : IDisposable
         {
             if (_engine == null) throw new InvalidOperationException("WFP engine not initialized.");
 
+            var registeredFilters = new List<(ulong FilterId, string Reason, WfpLayerKind Layer)>(compiled.Filters.Count);
             using (var tx = _engine.BeginTransaction())
             {
                 DeleteNextFiltersOnlyLocked();
                 DeleteOverlayFiltersOnlyLocked();
                 _overlayFilterKeys.Clear();
-                _filterIdToReason.Clear();
-                _filterIdToLayer.Clear();
 
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
                     try
                     {
-                        RegisterFilterSpecLocked(spec);
+                        RegisterFilterSpecLocked(spec, registeredFilters);
                     }
                     catch (Exception ex)
                     {
@@ -150,6 +148,8 @@ public sealed class RealWfpEnforcer : IDisposable
 
                 tx.Commit();
             }
+
+            _attributionTracker.CommitPlan(isFirewallDisabled: compiled.Filters.Count == 0, registeredFilters);
         }
     }
 
@@ -161,15 +161,18 @@ public sealed class RealWfpEnforcer : IDisposable
         {
             if (_engine == null) return;
 
+            var registeredOverlays = new List<(ulong FilterId, string Reason, WfpLayerKind Layer)>(compiled.Filters.Count);
             using (var tx = _engine.BeginTransaction())
             {
                 DeleteOverlayFiltersOnlyLocked();
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
-                    RegisterFilterSpecLocked(spec);
+                    RegisterFilterSpecLocked(spec, registeredOverlays);
                 }
                 tx.Commit();
             }
+
+            _attributionTracker.AddActiveFilters(registeredOverlays);
         }
     }
 
@@ -201,8 +204,7 @@ public sealed class RealWfpEnforcer : IDisposable
                 tx.Commit();
             }
 
-            _filterIdToReason.Clear();
-            _filterIdToLayer.Clear();
+            _attributionTracker.CommitPlan(isFirewallDisabled: true);
             _netEventSub?.Dispose();
             _netEventSub = null;
             _engine.Dispose();
@@ -311,7 +313,9 @@ public sealed class RealWfpEnforcer : IDisposable
         }
     }
 
-    private void RegisterFilterSpecLocked(WfpFilterSpec spec)
+    private void RegisterFilterSpecLocked(
+        WfpFilterSpec spec,
+        List<(ulong FilterId, string Reason, WfpLayerKind Layer)>? registeredBuffer = null)
     {
         if (_engine == null) return;
 
@@ -358,8 +362,7 @@ public sealed class RealWfpEnforcer : IDisposable
                     filter.CalloutKey = calloutKey.Value;
                 }
                 _engine.RegisterFilter(filter);
-                _filterIdToReason[filter.FilterId] = spec.Reason;
-                _filterIdToLayer[filter.FilterId] = spec.Layer;
+                registeredBuffer?.Add((filter.FilterId, spec.Reason, spec.Layer));
                 if (spec.IsOverlay && filter.FilterKey != Guid.Empty)
                 {
                     _overlayFilterKeys.Add(filter.FilterKey);
@@ -500,8 +503,10 @@ public sealed class RealWfpEnforcer : IDisposable
         if (data.EventType != WfpInterop.FWPM_NET_EVENT_TYPE.FWPM_NET_EVENT_TYPE_CLASSIFY_DROP) return;
 
         ulong fid = data.filterId ?? 0;
-        string reason = _filterIdToReason.TryGetValue(fid, out string? mapped) ? mapped : "ExternalOrUnknownWfpFilter";
-        WfpLayerKind? fallbackLayer = _filterIdToLayer.TryGetValue(fid, out WfpLayerKind knownLayer) ? knownLayer : null;
+        if (!_attributionTracker.TryResolveBlockedEvent(fid, out string reason, out WfpLayerKind? fallbackLayer))
+        {
+            return;
+        }
         string direction = WfpPathAndEndpointHelper.ResolveWfpDirection(
             data.direction.HasValue ? (uint?)data.direction.Value : null,
             fallbackLayer);

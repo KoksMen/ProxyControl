@@ -107,11 +107,11 @@ public sealed class LiveServiceRuntimeTests
             await Task.Delay(500);
             var ui = new NamedPipeIpcClient(netPipe, "ProxyControl.App.LiveTest", "4.0.0");
 
-            // 1. Verify status reports default v3.5.0 ports (8000/53) and v4.0.0
+            // 1. Verify status reports default v3.5.0 ports (8000/53) and unified 4.0.0.x version
             IpcResponse statusResp = await ui.SendAsync(IpcCommands.GetStatus);
             Assert.True(statusResp.Success, statusResp.ErrorMessage);
             var status = JsonSerializer.Deserialize<NetworkServiceStatusDto>(statusResp.PayloadJson!, IpcFraming.JsonOptions)!;
-            Assert.Equal("4.0.0", status.NetworkService.ComponentVersion);
+            Assert.Equal(AppVersionInfo.Current, status.NetworkService.ComponentVersion);
             Assert.Equal(8000, status.NetworkService.LocalProxyPort);
             Assert.Equal(53, status.NetworkService.LocalDnsPort);
             Assert.True(status.FirewallReachable);

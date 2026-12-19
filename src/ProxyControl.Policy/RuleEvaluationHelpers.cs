@@ -430,6 +430,58 @@ internal static class RuleEvaluationHelpers
             }
         }
 
+        // Also detect conflicts where a bare process name rule (e.g. "browser.exe") overlaps a rooted path rule
+        // (e.g. "C:\...\browser.exe") for the same executable filename, destination, and overlapping direction.
+        var bareVsRootedAppGroups = rules
+            .Where(r => r.ScopeKind == RuleScopeKind.App
+                && !string.IsNullOrWhiteSpace(r.ScopeId)
+                && IsActiveGlobalOrAppRuleCandidate(r, now))
+            .GroupBy(r => (
+                FileName: Path.GetFileName(AppPathMatcher.NormalizeLegacyName(r.ScopeId!)).ToLowerInvariant(),
+                r.MatchKind,
+                Pattern: r.DestinationPattern.Trim().ToLowerInvariant(),
+                r.Direction));
+
+        var emittedClusterSignatures = new HashSet<string>(
+            conflicts.Select(c => string.Join("|", c.ConflictingRuleIds.OrderBy(id => id, StringComparer.OrdinalIgnoreCase))),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var grp in bareVsRootedAppGroups)
+        {
+            var items = grp.ToList();
+            bool hasBare = items.Any(i => !AppPathMatcher.IsRootedPath(i.ScopeId));
+            bool hasRooted = items.Any(i => AppPathMatcher.IsRootedPath(i.ScopeId));
+            if (!hasBare || !hasRooted) continue;
+
+            foreach (PolicyRule bareRule in items.Where(i => !AppPathMatcher.IsRootedPath(i.ScopeId)))
+            {
+                foreach (PolicyRule rootedRule in items.Where(i => AppPathMatcher.IsRootedPath(i.ScopeId)))
+                {
+                    var pair = new List<PolicyRule> { bareRule, rootedRule };
+                    foreach (List<PolicyRule> cluster in FindOverlappingConflictClusters(pair, now, areDecisionsEqual))
+                    {
+                        string signature = string.Join("|", cluster.Select(i => i.RuleId).OrderBy(id => id, StringComparer.OrdinalIgnoreCase));
+                        if (!emittedClusterSignatures.Add(signature)) continue;
+
+                        string scopeKey = NormalizeScopeIdForKey(RuleScopeKind.App, rootedRule.ScopeId);
+                        string key = BuildConflictKey(RuleScopeKind.App, scopeKey, cluster.Select(i => i.RuleId));
+                        string? winner = null;
+                        manualConflictWinners?.TryGetValue(key, out winner);
+
+                        conflicts.Add(new PolicyConflict(
+                            key,
+                            RuleScopeKind.App,
+                            rootedRule.ScopeId,
+                            grp.Key.Pattern,
+                            "DuplicateRuleDifferentDecision",
+                            $"Rules ({string.Join(", ", cluster.Select(i => i.RuleId))}) conflict across bare and full path on '{grp.Key.Pattern}'.",
+                            cluster.Select(i => i.RuleId).ToArray(),
+                            winner));
+                    }
+                }
+            }
+        }
+
         return conflicts;
     }
 }

@@ -1127,14 +1127,19 @@ internal static class CorePolicyCompilationHelper
         };
     }
 
-    private static string NormalizeAppKey(string appIdOrPath) =>
-        EnsureExeSuffix(Path.GetFileName(appIdOrPath.Trim())).ToLowerInvariant();
+    private static string NormalizeAppKey(string appIdOrPath)
+    {
+        string trimmed = appIdOrPath.Trim();
+        return AppPathMatcher.IsRootedPath(trimmed)
+            ? AppPathMatcher.NormalizeFullPath(trimmed).ToLowerInvariant()
+            : EnsureExeSuffix(trimmed).ToLowerInvariant();
+    }
 
     private static bool IsProxyControlOrCoreTarget(string? appIdOrPath)
     {
         if (string.IsNullOrWhiteSpace(appIdOrPath)) return false;
-        string normalized = NormalizeAppKey(appIdOrPath);
-        return normalized is "proxycontrol.exe" or "sing-box.exe" or "xray.exe" or "proxycontrol.network.service.exe";
+        string fileKey = EnsureExeSuffix(Path.GetFileName(appIdOrPath.Trim())).ToLowerInvariant();
+        return fileKey is "proxycontrol.exe" or "sing-box.exe" or "xray.exe" or "proxycontrol.network.service.exe";
     }
 
     private static bool IsCoreOrProxyControlEssentialRule(PolicyRule rule) =>

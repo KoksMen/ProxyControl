@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -397,10 +399,14 @@ public sealed class UiPolicySynchronizer
             }
         }
 
-        string bootstrapDns = string.IsNullOrWhiteSpace(config.DnsHost) ? "1.1.1.1" : config.DnsHost.Trim();
-        string? resolvedDohEndpoint = DnsOverHttpsClient.TryGetEndpoint(config, out string dohUrl, out _)
-            ? dohUrl
-            : config.DohEndpoint;
+        bool dnsManagedByProxyControl = config.EnableDnsProtection;
+        string bootstrapDns = dnsManagedByProxyControl
+            ? (string.IsNullOrWhiteSpace(config.DnsHost) ? "1.1.1.1" : config.DnsHost.Trim())
+            : ResolveActiveSystemDnsOrDefault();
+        bool enableDoh = dnsManagedByProxyControl && config.EnableDoh;
+        string? resolvedDohEndpoint = enableDoh
+            ? (DnsOverHttpsClient.TryGetEndpoint(config, out string dohUrl, out _) ? dohUrl : config.DohEndpoint)
+            : null;
         int localDnsPort = input.LocalDnsPort is >= 1 and <= 65535 ? input.LocalDnsPort : 53;
 
         return normalizedBase with
@@ -415,15 +421,51 @@ public sealed class UiPolicySynchronizer
             ActiveCore = input.ActiveCoreEngine,
             DisableIpv6Dns = config.DisableIpv6Dns,
             BootstrapDnsServer = bootstrapDns,
-            EnableDoh = config.EnableDoh,
+            EnableDoh = enableDoh,
             DohEndpoint = resolvedDohEndpoint,
-            EnableLocalDnsProxy = config.EnableDnsProtection,
+            EnableLocalDnsProxy = dnsManagedByProxyControl,
             LocalDnsPort = localDnsPort,
             Profiles = mergedProfiles,
             Rules = Array.Empty<PolicyRule>(),
             FirewallRules = mappedFirewallRules,
             ProxyRules = mappedProxyRules
         };
+    }
+
+    private static string ResolveActiveSystemDnsOrDefault()
+    {
+        try
+        {
+            foreach (NetworkInterface nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up) continue;
+                if (nic.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+                if (nic.Name.Contains("tun", StringComparison.OrdinalIgnoreCase)
+                    || nic.Name.Contains("xray", StringComparison.OrdinalIgnoreCase)
+                    || nic.Name.Contains("sing", StringComparison.OrdinalIgnoreCase)
+                    || nic.Name.Contains("happ", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                IPInterfaceProperties props = nic.GetIPProperties();
+                if (props.GatewayAddresses.Count == 0) continue;
+
+                foreach (IPAddress dns in props.DnsAddresses)
+                {
+                    if (dns.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(dns))
+                    {
+                        return dns.ToString();
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to public resolver
+        }
+
+        return "1.1.1.1";
     }
 
     public UiEnvelopeSyncState? ExtractEnvelopeSyncState(

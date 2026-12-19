@@ -414,21 +414,21 @@ namespace ProxyControl
             if (vm.FirewallMonitorVm.IsPresetModalVisible)
             {
                 ICommand? command = isEscape ? vm.FirewallMonitorVm.CancelPresetModalCommand : vm.FirewallMonitorVm.ConfirmPresetModalCommand;
-                command?.Execute(null);
+                if (command != null && command.CanExecute(null)) command.Execute(null);
                 return true;
             }
 
             if (vm.IsProxyModalVisible)
             {
                 ICommand? command = isEscape ? vm.CloseProxyModalCommand : vm.SaveProxyModalCommand;
-                command?.Execute(null);
+                if (command != null && command.CanExecute(null)) command.Execute(null);
                 return true;
             }
 
             if (vm.IsModalVisible)
             {
                 ICommand? command = isEscape ? vm.CloseModalCommand : vm.SaveModalRuleCommand;
-                command?.Execute(null);
+                if (command != null && command.CanExecute(null)) command.Execute(null);
                 return true;
             }
 

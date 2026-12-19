@@ -145,14 +145,38 @@ namespace ProxyControl.Models
         public string Host
         {
             get => _host;
-            set { _host = value; OnPropertyChanged(); }
+            set { _host = value; OnPropertyChanged(); OnPropertyChanged(nameof(HostDisplay)); }
         }
+
+        [JsonIgnore]
+        public string? ResolvedDomain { get; set; }
+
+        [JsonIgnore]
+        public string HostDisplay => ProxyControl.Services.DnsDomainCorrelationService.FormatEndpointWithDomain(Host, 0, ResolvedDomain);
         public string ProcessName { get; set; } = ""; // Для сохранения в лог
         public string ProcessPath { get; set; } = ""; // Стабильный источник иконки
-        public string Status { get; set; } = "";
-        public string Details { get; set; } = "";
+        private string _status = "";
+        public string Status
+        {
+            get => _status;
+            set { if (_status == value) return; _status = value; OnPropertyChanged(); }
+        }
+
+        private string _details = "";
+        public string Details
+        {
+            get => _details;
+            set { if (_details == value) return; _details = value; OnPropertyChanged(); }
+        }
+
         public string? FlagUrl { get; set; }
-        public string Color { get; set; } = "White";
+
+        private string _color = "White";
+        public string Color
+        {
+            get => _color;
+            set { if (_color == value) return; _color = value; OnPropertyChanged(); }
+        }
 
         [JsonIgnore]
         public ImageSource? SiteIcon

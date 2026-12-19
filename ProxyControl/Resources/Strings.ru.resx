@@ -754,4 +754,11 @@
   <data name="Fw_PresetAppliedProxyOnlyFormat" xml:space="preserve"><value>Создано правило Proxy ({0}) для {1}</value></data>
   <data name="Modal_BrowseExeFilter" xml:space="preserve"><value>Исполняемые файлы (*.exe)|*.exe</value></data>
   <data name="Modal_BrowseExeTitle" xml:space="preserve"><value>Выбор приложения</value></data>
+  <data name="RestartProxyButton" xml:space="preserve"><value>🔄 Перезапустить прокси</value></data>
+  <data name="RestartProxyTooltip" xml:space="preserve"><value>Применить правила маршрутизации и перезапустить ядро прокси (КПП 2)</value></data>
+  <data name="Modal_DuplicateRuleErrorFormat" xml:space="preserve"><value>Дубликат: правило в {0} для {1} → {2} ({3}) уже существует.</value></data>
+  <data name="Modal_ConflictingRuleErrorFormat" xml:space="preserve"><value>Конфликт в {0}: для {1} → {2} уже задано действие {3}. Измените или удалите существующее правило.</value></data>
+  <data name="Modal_EmptyTargetError" xml:space="preserve"><value>Укажите приложение или домен/IP.</value></data>
+  <data name="Common_SavingButton" xml:space="preserve"><value>Сохранение...</value></data>
+  <data name="Ui_PathTooltipFormat" xml:space="preserve"><value>Полный путь: {0}</value></data>
 </root>

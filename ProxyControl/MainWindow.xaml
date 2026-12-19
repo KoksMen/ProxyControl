@@ -1255,6 +1255,17 @@
                             </StackPanel>
                         </Button>
 
+                        <!-- Quick Restart Proxy / Apply Core -->
+                        <Button
+                            Command="{Binding ApplyPendingRestartCommand}"
+                            Style="{StaticResource TitleBarActionButtonStyle}"
+                            ToolTip="{Binding RestartProxyTooltip}">
+                            <TextBlock
+                                FontSize="11"
+                                FontWeight="Medium"
+                                Text="{Binding RestartProxyLabel}" />
+                        </Button>
+
                         <!-- Quick Test Proxies -->
                         <Button
                             Command="{Binding CheckAllProxiesCommand}"
@@ -3137,6 +3148,7 @@
                                                                     FontWeight="Medium"
                                                                     Foreground="{DynamicResource ForegroundBrush}"
                                                                     Text="{Binding DisplayName}"
+                                                                    ToolTip="{Binding AppPathTooltip}"
                                                                     TextTrimming="CharacterEllipsis" />
 
                                                                 <!--  Rule Count Badge  -->
@@ -3402,7 +3414,9 @@
                                                                     <TextBlock
                                                                         FontSize="10"
                                                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                                        Text="{Binding TargetApps, Converter={StaticResource ListToStr}}" />
+                                                                        Text="{Binding TargetAppsDisplay}"
+                                                                        ToolTip="{Binding TargetAppsFullTooltip}"
+                                                                        TextTrimming="CharacterEllipsis" />
                                                                     <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                                                         <Border
                                                                             Margin="0,0,6,0"
@@ -4837,10 +4851,12 @@
                                         </Grid>
                                     </Border>
 
-                                    <!--  Section 6: Power & Service Actions  -->
+                                     <!--  Section 6: Power & Service Actions  -->
                                     <Grid Margin="0,0,0,10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="12" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
@@ -4892,6 +4908,16 @@
                                         </Button>
                                         <Button
                                             Grid.Column="2"
+                                            Height="38"
+                                            Padding="16,0"
+                                            Command="{Binding ApplyPendingRestartCommand}"
+                                            Content="{Binding RestartProxyLabel}"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            Style="{StaticResource AccentBtn}"
+                                            ToolTip="{Binding RestartProxyTooltip}" />
+                                        <Button
+                                            Grid.Column="4"
                                             Height="38"
                                             Command="{Binding ExitAppCommand}"
                                             Content="{DynamicResource Settings_ExitAppButton}"
@@ -5432,7 +5458,6 @@
                                         ScrollViewer.CanContentScroll="True"
                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                        ScrollViewer.ScrollChanged="MonitorConnectionsScrollViewer_OnScrollChanged"
                                         VirtualizingPanel.IsVirtualizing="True"
                                         VirtualizingPanel.VirtualizationMode="Recycling"
                                         VirtualizingPanel.ScrollUnit="Pixel"
@@ -5519,7 +5544,8 @@
                                                                     FontSize="13"
                                                                     FontWeight="SemiBold"
                                                                     Foreground="{DynamicResource ForegroundBrush}"
-                                                                    Text="{Binding Host}"
+                                                                    Text="{Binding HostDisplay}"
+                                                                    ToolTip="{Binding Host}"
                                                                     TextTrimming="CharacterEllipsis" />
                                                                 <TextBlock
                                                                     Margin="0,3,0,0"
@@ -6055,7 +6081,6 @@
                                         ScrollViewer.CanContentScroll="True"
                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                        ScrollViewer.ScrollChanged="ConnectionLogsScrollViewer_OnScrollChanged"
                                         VirtualizingPanel.IsVirtualizing="True"
                                         VirtualizingPanel.VirtualizationMode="Recycling"
                                         VirtualizingPanel.ScrollUnit="Pixel"
@@ -6225,7 +6250,8 @@
                                                                         FontSize="14"
                                                                         FontWeight="SemiBold"
                                                                         Foreground="{DynamicResource ForegroundBrush}"
-                                                                        Text="{Binding Host}"
+                                                                        Text="{Binding HostDisplay}"
+                                                                        ToolTip="{Binding Host}"
                                                                         TextTrimming="CharacterEllipsis" />
                                                                     <TextBlock
                                                                         Margin="10,0,0,0"
@@ -6870,29 +6896,45 @@
                     </StackPanel>
                     </ScrollViewer>
 
-                    <!--  Footer Buttons  -->
-                    <Grid Grid.Row="2" Margin="0,24,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <!--  Inline Validation / Conflict Alert + Footer Buttons  -->
+                    <StackPanel Grid.Row="2" Margin="0,18,0,0">
+                        <Border
+                            Margin="0,0,0,12"
+                            Padding="10,8"
+                            Background="#450A0A"
+                            BorderBrush="#EF4444"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Visibility="{Binding HasModalValidationError, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="#FECACA"
+                                Text="{Binding ModalValidationError}"
+                                TextWrapping="Wrap" />
+                        </Border>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                        <Button
-                            Grid.Column="1"
-                            MinWidth="100"
-                            Margin="0,0,12,0"
-                            Padding="16,10"
-                            Command="{Binding CloseModalCommand}"
-                            Content="{DynamicResource Common_Cancel}" />
-                        <Button
-                            Grid.Column="2"
-                            MinWidth="120"
-                            Padding="16,10"
-                            Command="{Binding SaveModalRuleCommand}"
-                            Content="{DynamicResource Modal_SaveRuleButton}"
-                            Style="{StaticResource AccentBtn}" />
-                    </Grid>
+                            <Button
+                                Grid.Column="1"
+                                MinWidth="100"
+                                Margin="0,0,12,0"
+                                Padding="16,10"
+                                Command="{Binding CloseModalCommand}"
+                                Content="{DynamicResource Common_Cancel}" />
+                            <Button
+                                Grid.Column="2"
+                                MinWidth="120"
+                                Padding="16,10"
+                                Command="{Binding SaveModalRuleCommand}"
+                                Content="{DynamicResource Modal_SaveRuleButton}"
+                                Style="{StaticResource AccentBtn}" />
+                        </Grid>
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>
@@ -7151,24 +7193,37 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Footer Buttons -->
-                    <WrapPanel
-                        Grid.Row="2"
-                        Margin="0,18,0,0"
-                        HorizontalAlignment="Right">
-                        <Button
-                            MinWidth="100"
-                            Margin="0,0,10,0"
-                            Padding="14,9"
-                            Command="{Binding FirewallMonitorVm.CancelPresetModalCommand}"
-                            Content="{DynamicResource Common_Cancel}" />
-                        <Button
-                            MinWidth="130"
-                            Padding="16,9"
-                            Command="{Binding FirewallMonitorVm.ConfirmPresetModalCommand}"
-                            Content="{DynamicResource Fw_PresetConfirmButton}"
-                            Style="{StaticResource AccentBtn}" />
-                    </WrapPanel>
+                    <!-- Inline Validation / Conflict Alert + Footer Buttons -->
+                    <StackPanel Grid.Row="2" Margin="0,14,0,0">
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="10,8"
+                            Background="#450A0A"
+                            BorderBrush="#EF4444"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Visibility="{Binding FirewallMonitorVm.HasPresetValidationError, Converter={StaticResource BoolToVis}}">
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="#FECACA"
+                                Text="{Binding FirewallMonitorVm.PresetValidationError}"
+                                TextWrapping="Wrap" />
+                        </Border>
+                        <WrapPanel HorizontalAlignment="Right">
+                            <Button
+                                MinWidth="100"
+                                Margin="0,0,10,0"
+                                Padding="14,9"
+                                Command="{Binding FirewallMonitorVm.CancelPresetModalCommand}"
+                                Content="{DynamicResource Common_Cancel}" />
+                            <Button
+                                MinWidth="130"
+                                Padding="16,9"
+                                Command="{Binding FirewallMonitorVm.ConfirmPresetModalCommand}"
+                                Content="{DynamicResource Fw_PresetConfirmButton}"
+                                Style="{StaticResource AccentBtn}" />
+                        </WrapPanel>
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>

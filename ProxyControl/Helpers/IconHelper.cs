@@ -13,19 +13,29 @@ namespace ProxyControl.Helpers
 {
     public static class IconHelper
     {
-        // Кэш иконок
-        private static readonly ConcurrentDictionary<string, ImageSource> _iconCache = new ConcurrentDictionary<string, ImageSource>();
+        // Кэш иконок (null sentinel caches failed lookups to avoid repeated filesystem/process probes)
+        private static readonly ConcurrentDictionary<string, ImageSource> _iconCache = new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, DateTimeOffset> _failedLookups = new ConcurrentDictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+
+        private static bool IsLookupCoolingDown(string key) =>
+            _failedLookups.TryGetValue(key, out DateTimeOffset until) && DateTimeOffset.UtcNow < until;
+
+        private static void RecordFailedLookup(string key) =>
+            _failedLookups[key] = DateTimeOffset.UtcNow.AddSeconds(30);
 
         public static ImageSource? GetIconByProcessName(string processName)
         {
             if (string.IsNullOrEmpty(processName)) return null;
-            if (processName.ToLower() == "unknown") return null;
+            if (processName.Equals("unknown", StringComparison.OrdinalIgnoreCase) || processName == "*") return null;
 
             if (_iconCache.TryGetValue(processName, out var cached)) return cached;
+            if (Path.IsPathRooted(processName)) return GetIconByPath(processName, processName);
+            if (IsLookupCoolingDown("proc:" + processName)) return null;
 
+            Process[]? processes = null;
             try
             {
-                var processes = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(processName));
+                processes = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(processName));
                 if (processes.Length > 0)
                 {
                     try
@@ -40,22 +50,43 @@ namespace ProxyControl.Helpers
                 }
             }
             catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[IconHelper] Process icon lookup skipped for '{processName}': {ex.Message}"); }
+            finally
+            {
+                if (processes != null)
+                {
+                    foreach (var p in processes)
+                    {
+                        p.Dispose();
+                    }
+                }
+            }
 
+            RecordFailedLookup("proc:" + processName);
             return null;
         }
 
-        public static ImageSource? GetIconByPath(string path, string cacheKey = null)
+        public static ImageSource? GetIconByPath(string path, string? cacheKey = null)
         {
+            if (string.IsNullOrWhiteSpace(path)) return null;
             string key = cacheKey ?? path;
             if (_iconCache.TryGetValue(key, out var cached)) return cached;
+            if (IsLookupCoolingDown("path:" + path)) return null;
 
             try
             {
-                if (!File.Exists(path)) return null;
+                if (!File.Exists(path))
+                {
+                    RecordFailedLookup("path:" + path);
+                    return null;
+                }
 
                 using (var icon = System.Drawing.Icon.ExtractAssociatedIcon(path))
                 {
-                    if (icon == null) return null;
+                    if (icon == null)
+                    {
+                        RecordFailedLookup("path:" + path);
+                        return null;
+                    }
 
                     var imageSource = Imaging.CreateBitmapSourceFromHIcon(
                         icon.Handle,
@@ -69,6 +100,7 @@ namespace ProxyControl.Helpers
             }
             catch
             {
+                RecordFailedLookup("path:" + path);
                 return null;
             }
         }

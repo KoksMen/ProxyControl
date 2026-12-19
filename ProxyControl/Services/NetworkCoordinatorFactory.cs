@@ -17,7 +17,7 @@ public static class NetworkCoordinatorFactory
         var fwClient = new NamedPipeIpcClient(
             string.IsNullOrWhiteSpace(firewallPipeName) ? IpcConstants.FirewallServicePipeName : firewallPipeName!,
             "ProxyControl",
-            "4.0.0");
+            AppVersionInfo.GetAssemblyVersion(typeof(NetworkCoordinatorFactory).Assembly));
         return new PolicyCoordinator(
             store,
             fwClient,

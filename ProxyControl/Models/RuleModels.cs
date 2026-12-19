@@ -180,10 +180,21 @@ namespace ProxyControl.Models
             {
                 _targetApps = value ?? new List<string>();
                 OnPropertyChanged();
-                // AppKey зависит от TargetApps, уведомляем об изменении для обновления группировки
                 OnPropertyChanged(nameof(AppKey));
+                OnPropertyChanged(nameof(TargetAppsDisplay));
+                OnPropertyChanged(nameof(TargetAppsFullTooltip));
             }
         }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string TargetAppsDisplay => TargetApps == null || TargetApps.Count == 0
+            ? "*"
+            : string.Join("; ", TargetApps.Select(AppRuleInfo.FormatShortAppDisplay));
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string TargetAppsFullTooltip => TargetApps == null || TargetApps.Count == 0
+            ? "*"
+            : string.Join("; ", TargetApps);
 
         public List<string> TargetHosts
         {
@@ -315,7 +326,40 @@ namespace ProxyControl.Models
         public string Host
         {
             get => _host;
-            set { _host = value; OnPropertyChanged(); }
+            set
+            {
+                _host = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HostDisplay));
+            }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? ResolvedDomain { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool IsExactForwardDomain { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string HostDisplay => ProxyControl.Services.DnsDomainCorrelationService.FormatEndpointWithDomain(Host, 0, ResolvedDomain);
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string PreferredRuleHost
+        {
+            get
+            {
+                if (IsExactForwardDomain && !string.IsNullOrWhiteSpace(ResolvedDomain))
+                {
+                    return ResolvedDomain!;
+                }
+                if (ProxyControl.Services.DnsDomainCorrelationService.TryGetCachedDomain(Host, out string cached, out bool isExact)
+                    && isExact
+                    && !string.IsNullOrWhiteSpace(cached))
+                {
+                    return cached;
+                }
+                return Host;
+            }
         }
         public string Result { get; set; } = ""; // Blocked, Proxy IP, etc.
         public string Color { get; set; } = "#White";
@@ -353,6 +397,8 @@ namespace ProxyControl.Models
             ProcessName = ProcessName,
             ProcessPath = ProcessPath,
             Host = Host,
+            ResolvedDomain = ResolvedDomain,
+            IsExactForwardDomain = IsExactForwardDomain,
             Result = Result,
             Color = Color,
             IsWfpBlocked = IsWfpBlocked,
@@ -457,11 +503,28 @@ namespace ProxyControl.Models
     public class AppRuleInfo
     {
         public string AppName { get; set; } = "*";
+        public string? DisplayNameOverride { get; set; }
         public int RuleCount { get; set; }
         public ImageSource? AppIcon { get; set; }
         public List<TrafficRule> Rules { get; set; } = new();
         public bool IsScopeEnabled { get; set; } = true;
-        public string DisplayName => AppName == "*" ? "All Apps" : AppName;
+        public string DisplayName => !string.IsNullOrWhiteSpace(DisplayNameOverride)
+            ? DisplayNameOverride!
+            : (AppName == "*" ? "All Apps" : FormatShortAppDisplay(AppName));
+        public string AppPathTooltip => AppName == "*" ? "All Apps" : AppName;
         public string Icon => AppName == "*" ? "🌐" : "📱";
+
+        public static string FormatShortAppDisplay(string? appIdOrPath)
+        {
+            if (string.IsNullOrWhiteSpace(appIdOrPath)) return "*";
+            string trimmed = appIdOrPath.Trim();
+            if (trimmed == "*") return "*";
+            if (System.IO.Path.IsPathRooted(trimmed))
+            {
+                string fileName = System.IO.Path.GetFileName(trimmed);
+                return string.IsNullOrWhiteSpace(fileName) ? trimmed : fileName;
+            }
+            return trimmed;
+        }
     }
 }

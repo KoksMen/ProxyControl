@@ -312,7 +312,7 @@ public static class SingBoxConfigGenerator
             ["outbounds"] = outbounds,
             ["route"] = new JsonObject
             {
-                ["auto_detect_interface"] = true,
+                ["auto_detect_interface"] = options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed,
                 ["default_domain_resolver"] = "bootstrap-dns",
                 ["rules"] = rules,
                 ["final"] = finalOutbound
@@ -430,7 +430,7 @@ public static class SingBoxConfigGenerator
         {
             if (AppPathMatcher.IsRootedPath(rawApp))
             {
-                string norm = AppPathMatcher.NormalizeFullPath(rawApp);
+                string norm = AppPathMatcher.NormalizeFullPathWithDiskCase(rawApp);
                 if (!string.IsNullOrWhiteSpace(norm) && !rootedPaths.Contains(norm, StringComparer.OrdinalIgnoreCase))
                 {
                     rootedPaths.Add(norm);

@@ -350,6 +350,8 @@ namespace ProxyControl.ViewModels
         public IEnumerable<BlockDirection> BlockDirectionTypes => Enum.GetValues(typeof(BlockDirection)).Cast<BlockDirection>();
 
         private string _currentView = "Rules";
+        private bool _logsDisplayDirty;
+
         public string CurrentView
         {
             get => _currentView;
@@ -358,6 +360,16 @@ namespace ProxyControl.ViewModels
                 if (_currentView == value) return;
                 _currentView = value;
                 OnPropertyChanged();
+
+                if (string.Equals(_currentView, "Logs", StringComparison.OrdinalIgnoreCase) && _logsDisplayDirty)
+                {
+                    _logsDisplayDirty = false;
+                    RebuildLogsDisplay();
+                }
+                else if (string.Equals(_currentView, "FirewallMonitor", StringComparison.OrdinalIgnoreCase))
+                {
+                    FirewallMonitorVm.FlushPendingEvents();
+                }
             }
         }
 
@@ -405,7 +417,7 @@ namespace ProxyControl.ViewModels
 
         public Task LoadLogsAsync() => NavigateToViewAsync("Logs");
 
-        private string _currentVersion = "3.5.0";
+        private string _currentVersion = ProxyControl.Contracts.AppVersionInfo.GetAssemblyVersion(typeof(MainViewModel).Assembly);
         public string CurrentVersion
         {
             get => _currentVersion;
@@ -769,6 +781,26 @@ namespace ProxyControl.ViewModels
         }
 
         public ICommand ApplyPendingRestartCommand { get; }
+
+        private bool _isApplyingRestart;
+        public bool IsApplyingRestart
+        {
+            get => _isApplyingRestart;
+            private set
+            {
+                RunOnUiThreadIfAvailable(() =>
+                {
+                    if (_isApplyingRestart == value) return;
+                    _isApplyingRestart = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(CanRestartProxy));
+                    (ApplyPendingRestartCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                });
+            }
+        }
+        public bool CanRestartProxy => !IsApplyingRestart;
+        public string RestartProxyLabel => GetLocalizedString("RestartProxyButton", "🔄 Restart Proxy");
+        public string RestartProxyTooltip => GetLocalizedString("RestartProxyTooltip", "Apply routing changes and restart the proxy core (КПП 2)");
 
         private static readonly System.Resources.ResourceManager StringsRes =
             new("ProxyControl.Resources.Strings", typeof(MainViewModel).Assembly);
@@ -1221,7 +1253,7 @@ namespace ProxyControl.ViewModels
             set { _isWhatsNewModalVisible = value; OnPropertyChanged(); }
         }
 
-        private string _whatsNewVersion = "3.5.0";
+        private string _whatsNewVersion = ProxyControl.Contracts.AppVersionInfo.GetAssemblyVersion(typeof(MainViewModel).Assembly);
         public string WhatsNewVersion
         {
             get => _whatsNewVersion;
@@ -1315,18 +1347,54 @@ namespace ProxyControl.ViewModels
                         );
                     }
 
-                    return query
+                    var distinctApps = query
                         .SelectMany(r => r.TargetApps ?? new List<string>())
                         .Distinct()
+                        .ToList();
+
+                    var groupRulesByApp = new Dictionary<string, List<TrafficRule>>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var r in RulesList.Where(r => (r.GroupName ?? "General") == _selectedGroupName))
+                    {
+                        foreach (var targetApp in r.TargetApps ?? new List<string>())
+                        {
+                            if (!groupRulesByApp.TryGetValue(targetApp, out var list))
+                            {
+                                list = new List<TrafficRule>();
+                                groupRulesByApp[targetApp] = list;
+                            }
+                            list.Add(r);
+                        }
+                    }
+
+                    var shortNameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var a in distinctApps)
+                    {
+                        string shortName = AppRuleInfo.FormatShortAppDisplay(a);
+                        shortNameCounts[shortName] = shortNameCounts.TryGetValue(shortName, out int c) ? c + 1 : 1;
+                    }
+
+                    return distinctApps
                         .Select(app =>
                         {
-                            var appRules = RulesList
-                                .Where(r => (r.GroupName ?? "General") == _selectedGroupName &&
-                                    (r.TargetApps?.Contains(app) ?? false))
-                                .ToList();
+                            var appRules = groupRulesByApp.TryGetValue(app, out var list) ? list : new List<TrafficRule>();
+                            string shortName = AppRuleInfo.FormatShortAppDisplay(app);
+                            string? disambiguated = null;
+                            if (System.IO.Path.IsPathRooted(app)
+                                && shortNameCounts.TryGetValue(shortName, out int count)
+                                && count > 1)
+                            {
+                                string? parentDir = System.IO.Path.GetFileName(
+                                    System.IO.Path.GetDirectoryName(app)?.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+                                if (!string.IsNullOrWhiteSpace(parentDir))
+                                {
+                                    disambiguated = $"{shortName} ({parentDir})";
+                                }
+                            }
+
                             return new AppRuleInfo
                             {
                                 AppName = app,
+                                DisplayNameOverride = disambiguated,
                                 RuleCount = appRules.Count,
                                 AppIcon = appRules
                                     .Select(r => r.AppIcon)
@@ -1589,7 +1657,7 @@ namespace ProxyControl.ViewModels
         public string ToggleProxyMenuText => IsProxyRunning
             ? GetLocalizedString("Tray_TurnProxyOff", "Turn Proxy OFF")
             : GetLocalizedString("Tray_TurnProxyOn", "Turn Proxy ON");
-        public string AppVersion => "v" + Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+        public string AppVersion => ProxyControl.Contracts.AppVersionInfo.GetVersionWithPrefix(typeof(MainViewModel).Assembly);
 
         private bool _isUpdateModalVisible;
         public bool IsUpdateModalVisible
@@ -1674,6 +1742,39 @@ namespace ProxyControl.ViewModels
             get => _isModalVisible;
             set { _isModalVisible = value; OnPropertyChanged(); }
         }
+
+        private bool _isRuleModalBusy;
+        public bool IsRuleModalBusy
+        {
+            get => _isRuleModalBusy;
+            private set
+            {
+                RunOnUiThreadIfAvailable(() =>
+                {
+                    if (_isRuleModalBusy == value) return;
+                    _isRuleModalBusy = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(CanSaveModalRule));
+                    (SaveModalRuleCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                    (CloseModalCommand as RelayCommand)?.RaiseCanExecuteChanged();
+                });
+            }
+        }
+        public bool CanSaveModalRule => !IsRuleModalBusy;
+
+        private string _modalValidationError = string.Empty;
+        public string ModalValidationError
+        {
+            get => _modalValidationError;
+            set
+            {
+                if (_modalValidationError == (value ?? string.Empty)) return;
+                _modalValidationError = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasModalValidationError));
+            }
+        }
+        public bool HasModalValidationError => !string.IsNullOrWhiteSpace(_modalValidationError);
 
         private string? _editingFirewallRuleId;
         private bool _modalSaveAsFirewallOnly;
@@ -2769,7 +2870,7 @@ namespace ProxyControl.ViewModels
                 evt => OpenFirewallRuleModal(
                     ruleId: null,
                     processName: !string.IsNullOrWhiteSpace(evt.ProcessPath) ? evt.ProcessPath : evt.ProcessName,
-                    host: evt.Destination,
+                    host: evt.PreferredRuleDestination,
                     action: evt.Transport == MonitorTransport.Wfp ? RuleAction.Direct : RuleAction.Proxy,
                     firewallOnly: evt.Transport != MonitorTransport.Proxy || evt.IsBlocked,
                     firewallAction: evt.IsBlocked ? "Allow" : "Block",
@@ -2832,7 +2933,7 @@ namespace ProxyControl.ViewModels
             _settingsService = settingsService ?? new SettingsService();
             _updateService = new GithubUpdateService();
             _config = new AppConfig();
-            ApplyPendingRestartCommand = new RelayCommand(_ => _ = ApplyPendingRestartAsync());
+            ApplyPendingRestartCommand = new RelayCommand(_ => _ = ApplyPendingRestartAsync(), _ => !IsApplyingRestart);
 
             _uiBatchTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
@@ -2846,9 +2947,7 @@ namespace ProxyControl.ViewModels
             }
 
             // Initialize version
-            var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            if (version != null)
-                CurrentVersion = $"{version.Major}.{version.Minor}.{version.Build}";
+            CurrentVersion = ProxyControl.Contracts.AppVersionInfo.GetAssemblyVersion(typeof(MainViewModel).Assembly);
 
             _proxyService.OnConnectionLog += OnLogReceived;
             _dnsProxyService.OnConnectionLog += OnLogReceived;
@@ -2948,8 +3047,8 @@ namespace ProxyControl.ViewModels
             DeletePresetCommand = new RelayCommand(p => DeletePreset(p as RulePreset));
 
             OpenRuleModalCommand = new RelayCommand(rule => OpenRuleModal(rule as TrafficRule));
-            SaveModalRuleCommand = new RelayCommand(_ => SaveRuleFromModal());
-            CloseModalCommand = new RelayCommand(_ => IsModalVisible = false);
+            SaveModalRuleCommand = new RelayCommand(_ => SaveRuleFromModal(), _ => !IsRuleModalBusy);
+            CloseModalCommand = new RelayCommand(_ => IsModalVisible = false, _ => !IsRuleModalBusy);
 
             EditRuleCommand = new RelayCommand(rule => OpenRuleModal(rule as TrafficRule));
             SelectRuleCommand = new RelayCommand(rule => { SelectedRule = rule as TrafficRule; });
@@ -3030,8 +3129,8 @@ namespace ProxyControl.ViewModels
             ClearMonitorFiltersCommand = new RelayCommand(_ => ClearMonitorFilters());
 
             OpenRuleModalCommand = new RelayCommand(obj => OpenRuleModal(obj));
-            CloseModalCommand = new RelayCommand(_ => IsModalVisible = false);
-            SaveModalRuleCommand = new RelayCommand(_ => SaveRuleFromModal());
+            CloseModalCommand = new RelayCommand(_ => IsModalVisible = false, _ => !IsRuleModalBusy);
+            SaveModalRuleCommand = new RelayCommand(_ => SaveRuleFromModal(), _ => !IsRuleModalBusy);
             BrowseExeCommand = new RelayCommand(_ => BrowseExeFile());
             BrowseShortcutCommand = new RelayCommand(_ => BrowseShortcutFile());
 
@@ -3828,6 +3927,7 @@ namespace ProxyControl.ViewModels
 
         private void OpenRuleModal(object? obj)
         {
+            ModalValidationError = string.Empty;
             _editingFirewallRuleId = null;
             ModalSaveAsFirewallOnly = false;
             ModalFirewallAction = "Allow";
@@ -3971,169 +4071,242 @@ namespace ProxyControl.ViewModels
 
         internal async Task SaveRuleFromModalAsync()
         {
-            if (!IsRenameGroupMode && ModalIsScheduleEnabled)
+            if (IsRuleModalBusy)
             {
-                if (ParseTime(ModalTimeStart) == null || ParseTime(ModalTimeEnd) == null)
-                {
-                    RequestShowNotification?.Invoke(
-                        GetLocalizedString("MainVm_ErrorTitle", "Error"),
-                        GetLocalizedString("MainVm_InvalidScheduleTimeFormat", "Invalid schedule time format. Please use HH:mm."),
-                        3000);
-                    return;
-                }
-            }
-
-            if (!IsRenameGroupMode && (ModalSaveAsFirewallOnly || !string.IsNullOrEmpty(_editingFirewallRuleId)))
-            {
-                var isLanOnly = string.Equals(ModalFirewallAction, "LanOnly", StringComparison.OrdinalIgnoreCase);
-                var fwAction = string.Equals(ModalFirewallAction, "Block", StringComparison.OrdinalIgnoreCase)
-                    ? RuleAction.Block
-                    : RuleAction.Direct;
-                var hostTokens = SplitModalTokens(ModalHost, "*");
-                if (isLanOnly && fwAction != RuleAction.Block && !hostTokens.All(IsValidLanOnlyHostPattern))
-                {
-                    ShowLanOnlyInvalidHostError();
-                    return;
-                }
-
-                var editingId = _editingFirewallRuleId;
-                _editingFirewallRuleId = null;
-                IsModalVisible = false;
-                await SaveFirewallOnlyRuleFromModalAsync(editingId, ModalProcessName, ModalHost, fwAction, null, null, isLanOnly, ToTrafficDirection(ModalBlockDirection)).ConfigureAwait(false);
                 return;
             }
 
-            if (IsRenameGroupMode)
+            IsRuleModalBusy = true;
+            ModalValidationError = string.Empty;
+            try
             {
-                // Rename Group Logic
-                string? renamedGroup = null;
-                if (!string.IsNullOrEmpty(_batchEditValue) && !string.IsNullOrEmpty(ModalGroupName))
+                if (!IsRenameGroupMode && ModalIsScheduleEnabled)
                 {
-                    renamedGroup = ModalGroupName.Trim();
-                    var rulesToUpdate = RulesList.Where(r => r.GroupName == _batchEditValue).ToList();
-                    foreach (var rule in rulesToUpdate)
+                    if (ParseTime(ModalTimeStart) == null || ParseTime(ModalTimeEnd) == null)
                     {
-                        rule.GroupName = renamedGroup;
+                        string msg = GetLocalizedString("MainVm_InvalidScheduleTimeFormat", "Invalid schedule time format. Please use HH:mm.");
+                        ModalValidationError = msg;
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("MainVm_ErrorTitle", "Error"),
+                            msg,
+                            3000);
+                        return;
+                    }
+                }
+
+                if (!IsRenameGroupMode && (ModalSaveAsFirewallOnly || !string.IsNullOrEmpty(_editingFirewallRuleId)))
+                {
+                    var isLanOnly = string.Equals(ModalFirewallAction, "LanOnly", StringComparison.OrdinalIgnoreCase);
+                    var fwAction = string.Equals(ModalFirewallAction, "Block", StringComparison.OrdinalIgnoreCase)
+                        ? RuleAction.Block
+                        : RuleAction.Direct;
+                    var hostTokens = SplitModalTokens(ModalHost, "*");
+                    if (isLanOnly && fwAction != RuleAction.Block && !hostTokens.All(IsValidLanOnlyHostPattern))
+                    {
+                        ModalValidationError = GetLocalizedString("Modal_LanOnlyInvalidHostMessage", "LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain.");
+                        ShowLanOnlyInvalidHostError();
+                        return;
                     }
 
-                    // Also update configurations lists just in case
-                    var blackListUpdates = _config.BlackListRules.Where(r => r.GroupName == _batchEditValue).ToList();
-                    blackListUpdates.ForEach(r => r.GroupName = renamedGroup);
-
-                    var whiteListUpdates = _config.WhiteListRules.Where(r => r.GroupName == _batchEditValue).ToList();
-                    whiteListUpdates.ForEach(r => r.GroupName = renamedGroup);
-                }
-
-                _isBatchEditMode = false;
-                IsRenameGroupMode = false;
-                ReloadRulesForCurrentMode();
-                if (!string.IsNullOrEmpty(renamedGroup)) SelectedGroupName = renamedGroup;
-            }
-            else if (_isBatchEditMode)
-            {
-                // Batch Update
-                IEnumerable<TrafficRule> targets = Enumerable.Empty<TrafficRule>();
-
-                if (_batchEditTarget == "Group")
-                {
-                    targets = RulesList.Where(r => r.GroupName == _batchEditValue).ToList();
-                }
-                else if (_batchEditTarget == "App")
-                {
-                    targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue)).ToList();
-                }
-
-                foreach (var rule in targets)
-                {
-                    // Update common properties
-                    rule.Action = ModalAction;
-                    rule.BlockDirection = ModalBlockDirection;
-                    rule.ExpandedDirections.Clear();
-                    rule.ProxyId = (ModalAction == RuleAction.Proxy && ModalSelectedProxy != null) ? ModalSelectedProxy.Id : null;
-                    rule.TrafficType = ModalTrafficType;
-
-                    rule.IsScheduleEnabled = ModalIsScheduleEnabled;
-                    rule.TimeStart = ModalTimeStart;
-                    rule.TimeEnd = ModalTimeEnd;
-                    rule.ScheduleStart = ParseTime(ModalTimeStart);
-                    rule.ScheduleEnd = ParseTime(ModalTimeEnd);
-
-                    StoreRule(rule, ModalTargetMode, ModalIsTemporary);
-                }
-
-                _isBatchEditMode = false; // Reset
-                ReloadRulesForCurrentMode(preserveSelection: true); // Refresh view
-            }
-            else if (IsEditMode && _editingRule != null)
-            {
-                // Edit existing rule
-                _editingRule.TargetApps = SplitModalTokens(ModalProcessName, "*").Select(NormalizeModalAppToken).ToList();
-                _editingRule.TargetHosts = new List<string> { ModalHost?.Trim() ?? "" };
-                _editingRule.Action = ModalAction;
-                _editingRule.BlockDirection = ModalBlockDirection;
-                _editingRule.ExpandedDirections.Clear();
-                _editingRule.GroupName = ModalGroupName?.Trim() ?? "General";
-                _editingRule.ProxyId = (ModalAction == RuleAction.Proxy && ModalSelectedProxy != null) ? ModalSelectedProxy.Id : null;
-                _editingRule.AppIcon = _modalIcon;
-                _editingRule.IconBase64 = _modalIcon != null ? IconHelper.ImageSourceToBase64(_modalIcon) : null;
-                _editingRule.TrafficType = ModalTrafficType;
-
-                _editingRule.IsScheduleEnabled = ModalIsScheduleEnabled;
-                _editingRule.TimeStart = ModalTimeStart;
-                _editingRule.TimeEnd = ModalTimeEnd;
-                _editingRule.ScheduleStart = ParseTime(ModalTimeStart);
-                _editingRule.ScheduleEnd = ParseTime(ModalTimeEnd);
-
-                StoreRule(_editingRule, ModalTargetMode, ModalIsTemporary);
-            }
-            else
-            {
-                // Create new rule(s) - Split by separator
-                var apps = SplitModalTokens(ModalProcessName, "*").Select(NormalizeModalAppToken).ToList();
-                var hosts = SplitModalTokens(ModalHost, "*");
-
-                // Generate a rule for each combination
-                foreach (var app in apps)
-                {
-                    var icon = IconHelper.GetIconByProcessName(app);
-                    var icon64 = icon != null ? IconHelper.ImageSourceToBase64(icon) : null;
-
-                    foreach (var host in hosts)
+                    var editingId = _editingFirewallRuleId;
+                    bool saved = await SaveFirewallOnlyRuleFromModalAsync(editingId, ModalProcessName, ModalHost, fwAction, null, null, isLanOnly, ToTrafficDirection(ModalBlockDirection));
+                    if (saved)
                     {
-                        var rule = new TrafficRule
-                        {
-                            TargetApps = new List<string> { app },
-                            TargetHosts = new List<string> { host },
-                            IsEnabled = true,
-                            Action = ModalAction,
-                            BlockDirection = ModalBlockDirection,
-                            GroupName = ModalGroupName,
-                            ProxyId = (ModalAction == RuleAction.Proxy && ModalSelectedProxy != null) ? ModalSelectedProxy.Id : null,
-                            AppIcon = icon,
-                            IconBase64 = icon64,
-                            TrafficType = ModalTrafficType,
+                        _editingFirewallRuleId = null;
+                        RunOnUiThreadIfAvailable(() => IsModalVisible = false);
+                    }
+                    return;
+                }
 
-                            IsScheduleEnabled = ModalIsScheduleEnabled,
-                            TimeStart = ModalTimeStart?.Trim() ?? "",
-                            TimeEnd = ModalTimeEnd?.Trim() ?? "",
-                            ScheduleStart = ParseTime(ModalTimeStart),
-                            ScheduleEnd = ParseTime(ModalTimeEnd),
-                            ScheduleDays = new DayOfWeek[0], // Default
-                            IsTemporary = ModalIsTemporary
-                        };
+                if (IsRenameGroupMode)
+                {
+                    string? renamedGroup = null;
+                    if (!string.IsNullOrEmpty(_batchEditValue) && !string.IsNullOrEmpty(ModalGroupName))
+                    {
+                        renamedGroup = ModalGroupName.Trim();
+                        var rulesToUpdate = RulesList.Where(r => r.GroupName == _batchEditValue).ToList();
+                        foreach (var rule in rulesToUpdate)
+                        {
+                            rule.GroupName = renamedGroup;
+                        }
+
+                        var blackListUpdates = _config.BlackListRules.Where(r => r.GroupName == _batchEditValue).ToList();
+                        blackListUpdates.ForEach(r => r.GroupName = renamedGroup);
+
+                        var whiteListUpdates = _config.WhiteListRules.Where(r => r.GroupName == _batchEditValue).ToList();
+                        whiteListUpdates.ForEach(r => r.GroupName = renamedGroup);
+                    }
+
+                    _isBatchEditMode = false;
+                    IsRenameGroupMode = false;
+                    ReloadRulesForCurrentMode();
+                    if (!string.IsNullOrEmpty(renamedGroup)) SelectedGroupName = renamedGroup;
+                }
+                else if (_isBatchEditMode)
+                {
+                    IEnumerable<TrafficRule> targets = Enumerable.Empty<TrafficRule>();
+
+                    if (_batchEditTarget == "Group")
+                    {
+                        targets = RulesList.Where(r => r.GroupName == _batchEditValue).ToList();
+                    }
+                    else if (_batchEditTarget == "App")
+                    {
+                        targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue)).ToList();
+                    }
+
+                    foreach (var rule in targets)
+                    {
+                        rule.Action = ModalAction;
+                        rule.BlockDirection = ModalBlockDirection;
+                        rule.ExpandedDirections.Clear();
+                        rule.ProxyId = (ModalAction == RuleAction.Proxy && ModalSelectedProxy != null) ? ModalSelectedProxy.Id : null;
+                        rule.TrafficType = ModalTrafficType;
+
+                        rule.IsScheduleEnabled = ModalIsScheduleEnabled;
+                        rule.TimeStart = ModalTimeStart;
+                        rule.TimeEnd = ModalTimeEnd;
+                        rule.ScheduleStart = ParseTime(ModalTimeStart);
+                        rule.ScheduleEnd = ParseTime(ModalTimeEnd);
 
                         StoreRule(rule, ModalTargetMode, ModalIsTemporary);
+                    }
 
-                        bool isCurrentModeView = (IsBlackListMode && ModalTargetMode == RuleMode.BlackList) || (!IsBlackListMode && ModalTargetMode == RuleMode.WhiteList);
-                        if (isCurrentModeView) { SubscribeToItem(rule); RulesList.Add(rule); }
+                    _isBatchEditMode = false;
+                    ReloadRulesForCurrentMode(preserveSelection: true);
+                }
+                else
+                {
+                    var apps = SplitModalTokens(ModalProcessName, "*").Select(NormalizeModalAppToken).ToList();
+                    var hosts = SplitModalTokens(ModalHost, "*");
+                    string? candidateProxyId = (ModalAction == RuleAction.Proxy && ModalSelectedProxy != null)
+                        ? ModalSelectedProxy.Id
+                        : null;
+                    TrafficDirection candidateDir = ToTrafficDirection(ModalBlockDirection);
+
+                    IEnumerable<TrafficRule> existingContourRules = ModalIsTemporary
+                        ? RulesList.Where(r => r.IsTemporary)
+                        : (ModalTargetMode == RuleMode.BlackList ? _config.BlackListRules : _config.WhiteListRules);
+                    string? excludeRuleId = IsEditMode && _editingRule != null ? _editingRule.Id : null;
+
+                    foreach (var app in apps)
+                    {
+                        foreach (var host in hosts)
+                        {
+                            var overlap = RuleDuplicateDetector.FindProxyRuleOverlap(
+                                existingContourRules,
+                                app,
+                                host,
+                                ModalAction,
+                                candidateProxyId,
+                                candidateDir,
+                                excludeRuleId);
+                            if (overlap.HasOverlap)
+                            {
+                                string scopeLabel = app == "*" ? "*" : System.IO.Path.GetFileName(app);
+                                string errMsg = FormatRuleOverlapMessage("Proxy", scopeLabel, host, ModalAction.ToString(), overlap);
+                                ModalValidationError = errMsg;
+                                RequestShowNotification?.Invoke(
+                                    GetLocalizedString("MainVm_ErrorTitle", "Rule Validation"),
+                                    errMsg,
+                                    4500);
+                                return;
+                            }
+                        }
+                    }
+
+                    if (IsEditMode && _editingRule != null)
+                    {
+                        _editingRule.TargetApps = apps;
+                        _editingRule.TargetHosts = new List<string> { ModalHost?.Trim() ?? "" };
+                        _editingRule.Action = ModalAction;
+                        _editingRule.BlockDirection = ModalBlockDirection;
+                        _editingRule.ExpandedDirections.Clear();
+                        _editingRule.GroupName = ModalGroupName?.Trim() ?? "General";
+                        _editingRule.ProxyId = candidateProxyId;
+                        _editingRule.AppIcon = _modalIcon;
+                        _editingRule.IconBase64 = _modalIcon != null ? IconHelper.ImageSourceToBase64(_modalIcon) : null;
+                        _editingRule.TrafficType = ModalTrafficType;
+
+                        _editingRule.IsScheduleEnabled = ModalIsScheduleEnabled;
+                        _editingRule.TimeStart = ModalTimeStart;
+                        _editingRule.TimeEnd = ModalTimeEnd;
+                        _editingRule.ScheduleStart = ParseTime(ModalTimeStart);
+                        _editingRule.ScheduleEnd = ParseTime(ModalTimeEnd);
+
+                        StoreRule(_editingRule, ModalTargetMode, ModalIsTemporary);
+                    }
+                    else
+                    {
+                        foreach (var app in apps)
+                        {
+                            var icon = IconHelper.GetIconByProcessName(app);
+                            var icon64 = icon != null ? IconHelper.ImageSourceToBase64(icon) : null;
+
+                            foreach (var host in hosts)
+                            {
+                                var rule = new TrafficRule
+                                {
+                                    TargetApps = new List<string> { app },
+                                    TargetHosts = new List<string> { host },
+                                    IsEnabled = true,
+                                    Action = ModalAction,
+                                    BlockDirection = ModalBlockDirection,
+                                    GroupName = ModalGroupName,
+                                    ProxyId = candidateProxyId,
+                                    AppIcon = icon,
+                                    IconBase64 = icon64,
+                                    TrafficType = ModalTrafficType,
+
+                                    IsScheduleEnabled = ModalIsScheduleEnabled,
+                                    TimeStart = ModalTimeStart?.Trim() ?? "",
+                                    TimeEnd = ModalTimeEnd?.Trim() ?? "",
+                                    ScheduleStart = ParseTime(ModalTimeStart),
+                                    ScheduleEnd = ParseTime(ModalTimeEnd),
+                                    ScheduleDays = Array.Empty<DayOfWeek>(),
+                                    IsTemporary = ModalIsTemporary
+                                };
+
+                                StoreRule(rule, ModalTargetMode, ModalIsTemporary);
+
+                                bool isCurrentModeView = (IsBlackListMode && ModalTargetMode == RuleMode.BlackList) || (!IsBlackListMode && ModalTargetMode == RuleMode.WhiteList);
+                                if (isCurrentModeView) { SubscribeToItem(rule); RulesList.Add(rule); }
+                            }
+                        }
                     }
                 }
+
+                RequestSaveSettings();
+                ReloadRulesForCurrentMode(preserveSelection: true);
+                RefreshRuleGroups();
+                OnPropertyChanged(nameof(ExistingGroups));
+                IsModalVisible = false;
             }
-            RequestSaveSettings();
-            ReloadRulesForCurrentMode(preserveSelection: true); // Force reload to ensure active proxy service gets new rules immediately
-            RefreshRuleGroups();
-            OnPropertyChanged(nameof(ExistingGroups));
-            IsModalVisible = false;
+            finally
+            {
+                IsRuleModalBusy = false;
+            }
+        }
+
+        private static string FormatRuleOverlapMessage(
+            string contour,
+            string scopeLabel,
+            string host,
+            string candidateAction,
+            RuleOverlapCheckResult overlap)
+        {
+            string actionDisplay = overlap.IsSameAction ? candidateAction : overlap.ExistingActionDisplay;
+            string key = overlap.IsSameAction ? "Modal_DuplicateRuleErrorFormat" : "Modal_ConflictingRuleErrorFormat";
+            string fallback = overlap.IsSameAction
+                ? "Duplicate: rule in {0} for {1} -> {2} ({3}) already exists."
+                : "Conflict in {0}: {1} -> {2} already has action {3}. Edit or remove the existing rule instead.";
+            return string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                GetLocalizedString(key, fallback),
+                contour,
+                scopeLabel,
+                host,
+                GetLocalizedString("Loc_Val_" + actionDisplay, actionDisplay));
         }
 
         internal async Task SyncStartupFirewallAndRulesAsync()
@@ -4510,7 +4683,7 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        internal async Task SaveFirewallOnlyRuleFromModalAsync(
+        internal async Task<bool> SaveFirewallOnlyRuleFromModalAsync(
             string? editingRuleId,
             string processName,
             string hostPattern,
@@ -4534,8 +4707,9 @@ namespace ProxyControl.ViewModels
                 var hostTokens = SplitModalTokens(hostPattern, "*");
                 if (effectiveLanOnly && !hostTokens.All(IsValidLanOnlyHostPattern))
                 {
+                    ModalValidationError = GetLocalizedString("Modal_LanOnlyInvalidHostMessage", "LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain.");
                     ShowLanOnlyInvalidHostError();
-                    return;
+                    return false;
                 }
 
                 var routeAction = action switch
@@ -4562,6 +4736,27 @@ namespace ProxyControl.ViewModels
 
                     foreach (var cleanHost in hostTokens)
                     {
+                        var fwOverlap = RuleDuplicateDetector.FindPolicyRuleOverlap(
+                            updatedFirewallRules,
+                            hasApp ? cleanProcess : "*",
+                            cleanHost,
+                            routeAction,
+                            effectiveLanOnly,
+                            routeAction == RouteAction.Proxy ? proxyId : null,
+                            direction);
+                        if (fwOverlap.HasOverlap)
+                        {
+                            string scopeLabel = hasApp ? System.IO.Path.GetFileName(cleanProcess) : "*";
+                            string candidateDisplay = effectiveLanOnly ? "LanOnly" : (routeAction == RouteAction.Block ? "Block" : "Allow");
+                            string errMsg = FormatRuleOverlapMessage("FireWall", scopeLabel, cleanHost, candidateDisplay, fwOverlap);
+                            ModalValidationError = errMsg;
+                            RequestShowNotification?.Invoke(
+                                GetLocalizedString("MainVm_FirewallRuleErrorTitle", "Firewall Rule Error"),
+                                errMsg,
+                                4500);
+                            return false;
+                        }
+
                         var matchKind = cleanHost == "*"
                             ? DestinationMatchKind.Any
                             : cleanHost.StartsWith("*.", StringComparison.Ordinal)
@@ -4599,18 +4794,17 @@ namespace ProxyControl.ViewModels
                 var saveState = await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto { PolicyJson = json }).ConfigureAwait(false);
                 if (!string.IsNullOrWhiteSpace(saveState.LastError))
                 {
+                    ModalValidationError = SecretSanitizer.Sanitize(saveState.LastError);
                     RequestShowNotification?.Invoke(
                         GetLocalizedString("MainVm_FirewallRuleErrorTitle", "Firewall Rule Error"),
                         saveState.LastError,
                         4000);
-                    return;
+                    return false;
                 }
 
-                await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
-                bool requiresTunnelApply = routeAction == RouteAction.Proxy
-                    || (updatedDoc.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
-                        && updatedDoc.ProtectionMode != FirewallProtectionMode.Disabled);
-                var applyResp = requiresTunnelApply
+                // FireWall-only changes always apply immediately at КПП 1 without blocking on a proxy core restart;
+                // only explicit Proxy-routed rules trigger ApplyAndRestartAsync.
+                var applyResp = routeAction == RouteAction.Proxy
                     ? await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false)
                     : await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto()).ConfigureAwait(false);
                 if (applyResp.State != null)
@@ -4633,11 +4827,14 @@ namespace ProxyControl.ViewModels
                         4000);
                 }
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
+                return true;
             }
             catch (Exception ex)
             {
                 var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                ModalValidationError = sanitized;
                 AppLoggerService.Instance.Warning("Firewall", $"Failed to save firewall rule: {sanitized}");
+                return false;
             }
         }
 
@@ -6402,6 +6599,10 @@ namespace ProxyControl.ViewModels
                 foreach (var evt in ordered)
                 {
                     var host = WfpPathAndEndpointHelper.FormatEndpoint(evt.Destination, evt.Port);
+                    bool isExactForward = false;
+                    string? resolvedDomain = System.Net.IPAddress.TryParse(evt.Destination, out _)
+                        ? DnsDomainCorrelationService.ResolveDomainOrQueueLookup(evt.Destination, out isExactForward)
+                        : null;
                     var reason = string.IsNullOrWhiteSpace(evt.Explanation)
                         ? evt.ReasonCode
                         : $"{evt.ReasonCode}: {evt.Explanation}";
@@ -6415,6 +6616,8 @@ namespace ProxyControl.ViewModels
                         ProcessName = procName,
                         ProcessPath = procPath,
                         Host = host,
+                        ResolvedDomain = resolvedDomain,
+                        IsExactForwardDomain = isExactForward,
                         Result = "Blocked (WFP)",
                         Color = "#EF4444",
                         IsWfpBlocked = true,
@@ -6429,6 +6632,8 @@ namespace ProxyControl.ViewModels
                         ProcessPath = procPath,
                         Destination = evt.Destination,
                         Port = evt.Port,
+                        ResolvedDomain = resolvedDomain,
+                        IsExactForwardDomain = isExactForward,
                         Transport = MonitorTransport.Wfp,
                         Direction = direction,
                         Decision = MonitorDecision.BlockedWfp,
@@ -6486,7 +6691,7 @@ namespace ProxyControl.ViewModels
             if (log == null) return;
             try
             {
-                var (hostOnly, _) = WfpPathAndEndpointHelper.SplitEndpoint(log.Host);
+                var (hostOnly, _) = WfpPathAndEndpointHelper.SplitEndpoint(log.PreferredRuleHost);
                 string resolvedApp = !string.IsNullOrWhiteSpace(log.ProcessPath)
                     ? NormalizeModalAppToken(log.ProcessPath)
                     : string.Empty;
@@ -6510,13 +6715,16 @@ namespace ProxyControl.ViewModels
                     IconBase64 = icon != null ? IconHelper.ImageSourceToBase64(icon) : null
                 };
 
-                StoreRule(rule, _config.CurrentMode, isTemporary: false);
-                SubscribeToItem(rule);
-                RulesList.Add(rule);
-                RequestSaveSettings();
-                ReloadRulesForCurrentMode(preserveSelection: true);
-                RefreshRuleGroups();
-                RefreshProxyAndDnsFastRuleIndexes();
+                await RunOnUiThreadAsync(() =>
+                {
+                    StoreRule(rule, _config.CurrentMode, isTemporary: false);
+                    SubscribeToItem(rule);
+                    RulesList.Add(rule);
+                    RequestSaveSettings();
+                    ReloadRulesForCurrentMode(preserveSelection: true);
+                    RefreshRuleGroups();
+                    RefreshProxyAndDnsFastRuleIndexes();
+                });
 
                 string message = $"{targetApp} -> {hostOnly} ({(viaProxy ? "Proxy" : "Direct")})";
                 await ShowLocalizedNotificationAsync("MainVm_RuleAddedTitle", "Rule Added", message);
@@ -6619,11 +6827,29 @@ namespace ProxyControl.ViewModels
 
                 if (hasStreamChanges || effectiveWfp != null)
                 {
-                    RebuildLogsDisplay();
+                    bool deferOffscreenRebuild = Application.Current?.MainWindow != null
+                        && (Application.Current.MainWindow.WindowState == WindowState.Minimized
+                            || !string.Equals(CurrentView, "Logs", StringComparison.OrdinalIgnoreCase));
+                    if (deferOffscreenRebuild)
+                    {
+                        _logsDisplayDirty = true;
+                    }
+                    else
+                    {
+                        _logsDisplayDirty = false;
+                        RebuildLogsDisplay();
+                    }
                 }
             }
 
-            FirewallMonitorVm.FlushPendingEvents();
+            bool skipOffscreenMonitorFlush = Application.Current?.MainWindow != null
+                && (Application.Current.MainWindow.WindowState == WindowState.Minimized
+                    || (!string.Equals(CurrentView, "FirewallMonitor", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(CurrentView, "Monitor", StringComparison.OrdinalIgnoreCase)));
+            if (!skipOffscreenMonitorFlush)
+            {
+                FirewallMonitorVm.FlushPendingEvents();
+            }
         }
 
         private void AddConnectionLogToBuffers(ConnectionLog log) => _logsBuffer.Add(log);
@@ -6861,6 +7087,13 @@ namespace ProxyControl.ViewModels
 
         private async Task PollLiveOsConnectionsAsync()
         {
+            if (Application.Current?.MainWindow != null
+                && (Application.Current.MainWindow.WindowState == WindowState.Minimized
+                    || !string.Equals(CurrentView, "FirewallMonitor", StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
             try
             {
                 var conns = await Task.Run(() => LiveOsConnectionScanner.GetActiveTcpConnections()).ConfigureAwait(false);
@@ -6893,6 +7126,7 @@ namespace ProxyControl.ViewModels
                     ImageSource? icon = !string.IsNullOrWhiteSpace(c.ProcessPath)
                         ? IconHelper.GetIconByPath(c.ProcessPath, c.ProcessName)
                         : null;
+                    string? resolvedOsDomain = DnsDomainCorrelationService.ResolveDomainOrQueueLookup(c.RemoteIp, out bool isExactOsForward);
 
                     events.Add(new FirewallMonitorEvent
                     {
@@ -6902,6 +7136,8 @@ namespace ProxyControl.ViewModels
                         AppIcon = icon,
                         Destination = c.RemoteIp,
                         Port = c.RemotePort,
+                        ResolvedDomain = resolvedOsDomain,
+                        IsExactForwardDomain = isExactOsForward,
                         Transport = isTun ? MonitorTransport.Tun : MonitorTransport.Wfp,
                         Decision = decision,
                         RuleIdOrReason = reason,
@@ -6933,6 +7169,8 @@ namespace ProxyControl.ViewModels
                 : result.Contains("DefaultDeny", StringComparison.OrdinalIgnoreCase)
                     ? MonitorDecision.BlockedDefaultDeny
                     : result.Contains("Block", StringComparison.OrdinalIgnoreCase)
+                        || result.Contains("Failed", StringComparison.OrdinalIgnoreCase)
+                        || result.Contains("Error", StringComparison.OrdinalIgnoreCase)
                         ? MonitorDecision.BlockedRule
                         : result.Contains("Direct", StringComparison.OrdinalIgnoreCase)
                             ? MonitorDecision.AllowedDirect
@@ -9417,6 +9655,12 @@ namespace ProxyControl.ViewModels
 
         private async Task ApplyPendingRestartAsync()
         {
+            if (IsApplyingRestart)
+            {
+                return;
+            }
+
+            IsApplyingRestart = true;
             try
             {
                 var runtimeConfig = CreateRuntimeConfig();
@@ -9462,6 +9706,10 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(TunModeStatus));
                 AppLoggerService.Instance.Error("Coordinator", $"ApplyAndRestart exception: {safeError}");
                 ShowMessage(GetLocalizedString("MainVm_ApplyRestartTitle", "Apply & Restart"), safeError);
+            }
+            finally
+            {
+                IsApplyingRestart = false;
             }
         }
 
@@ -9530,5 +9778,39 @@ namespace ProxyControl.ViewModels
         public string Details { get; init; } = string.Empty;
     }
 
-    public class RelayCommand : ICommand { private Action<object> e; public RelayCommand(Action<object> e) => this.e = e; public event EventHandler? CanExecuteChanged; public bool CanExecute(object? p) => true; public void Execute(object? p) => e(p!); }
+    public class RelayCommand : ICommand
+    {
+        private readonly Action<object> _execute;
+        private readonly Func<object?, bool>? _canExecute;
+
+        public RelayCommand(Action<object> execute, Func<object?, bool>? canExecute = null)
+        {
+            _execute = execute;
+            _canExecute = canExecute;
+        }
+
+        public event EventHandler? CanExecuteChanged;
+        public void RaiseCanExecuteChanged()
+        {
+            var handler = CanExecuteChanged;
+            if (handler == null) return;
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                dispatcher.BeginInvoke(new Action(() => CanExecuteChanged?.Invoke(this, EventArgs.Empty)));
+                return;
+            }
+
+            handler.Invoke(this, EventArgs.Empty);
+        }
+        public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
+        public void Execute(object? parameter)
+        {
+            if (CanExecute(parameter))
+            {
+                _execute(parameter!);
+            }
+        }
+    }
 }

@@ -83,17 +83,30 @@ namespace ProxyControl
 
     public class StatusColorConverter : IValueConverter
     {
+        private static readonly SolidColorBrush OnlineBrush = CreateFrozenBrush(85, 255, 85);
+        private static readonly SolidColorBrush OfflineBrush = CreateFrozenBrush(255, 85, 85);
+        private static readonly SolidColorBrush CheckingBrush = CreateFrozenBrush(255, 170, 0);
+        private static readonly SolidColorBrush UpdatedBrush = CreateFrozenBrush(85, 170, 255);
+        private static readonly SolidColorBrush DefaultBrush = CreateFrozenBrush(170, 170, 170);
+
+        private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
             string status = value as string ?? "";
             return status switch
             {
-                "Online" => new SolidColorBrush(Color.FromRgb(85, 255, 85)), // #55FF55
-                "Offline" => new SolidColorBrush(Color.FromRgb(255, 85, 85)), // #FF5555
-                "Checking..." => new SolidColorBrush(Color.FromRgb(255, 170, 0)), // Orange
-                "New" => new SolidColorBrush(Color.FromRgb(85, 170, 255)), // Blue
-                "Updated" => new SolidColorBrush(Color.FromRgb(85, 170, 255)), // Blue
-                _ => new SolidColorBrush(Color.FromRgb(170, 170, 170)) // Gray
+                "Online" => OnlineBrush,
+                "Offline" => OfflineBrush,
+                "Checking..." => CheckingBrush,
+                "New" => UpdatedBrush,
+                "Updated" => UpdatedBrush,
+                _ => DefaultBrush
             };
         }
 
@@ -199,6 +212,7 @@ namespace ProxyControl
     {
         private static readonly System.Resources.ResourceManager StringsRes =
             new("ProxyControl.Resources.Strings", typeof(LocalizedDisplayConverter).Assembly);
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Raw, string CultureName), string> Cache = new();
 
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
@@ -206,18 +220,22 @@ namespace ProxyControl
             string raw = value.ToString() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
 
-            string keySuffix = raw.Trim()
-                .Replace("...", string.Empty, StringComparison.Ordinal)
-                .Replace(" ", "_", StringComparison.Ordinal);
-
-            string resourceKey = "Loc_Val_" + keySuffix;
-            if (Application.Current?.TryFindResource(resourceKey) is string resStr && !string.IsNullOrEmpty(resStr))
+            string uiCultureName = CultureInfo.CurrentUICulture.Name;
+            return Cache.GetOrAdd((raw, uiCultureName), key =>
             {
-                return resStr;
-            }
+                string keySuffix = key.Raw.Trim()
+                    .Replace("...", string.Empty, StringComparison.Ordinal)
+                    .Replace(" ", "_", StringComparison.Ordinal);
 
-            string? fallback = StringsRes.GetString(resourceKey, CultureInfo.CurrentUICulture);
-            return string.IsNullOrEmpty(fallback) ? raw : fallback;
+                string resourceKey = "Loc_Val_" + keySuffix;
+                if (Application.Current?.TryFindResource(resourceKey) is string resStr && !string.IsNullOrEmpty(resStr))
+                {
+                    return resStr;
+                }
+
+                string? fallback = StringsRes.GetString(resourceKey, CultureInfo.CurrentUICulture);
+                return string.IsNullOrEmpty(fallback) ? key.Raw : fallback;
+            });
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

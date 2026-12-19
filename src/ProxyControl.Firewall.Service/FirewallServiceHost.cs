@@ -17,7 +17,7 @@ namespace ProxyControl.Firewall.Service;
 public sealed class FirewallServiceHost : IDisposable
 {
     public const string ComponentName = "ProxyControl.Firewall.Service";
-    public const string ComponentVersion = "4.0.0";
+    public static string ComponentVersion => AppVersionInfo.GetAssemblyVersion(typeof(FirewallServiceHost).Assembly);
 
     private readonly string _pipeName;
     private readonly InMemoryDiagnosticSink _diagnostics;
@@ -117,7 +117,7 @@ public sealed class FirewallServiceHost : IDisposable
 
     public void Start()
     {
-        string startMsg = $"Starting Firewall Service IPC (net48, {RuntimeInformation.ProcessArchitecture}, Provider={WfpNextIds.ProviderKey}) on pipe '{_pipeName}'.";
+        string startMsg = $"Starting Firewall Service v{ComponentVersion} IPC (net48, {RuntimeInformation.ProcessArchitecture}, Provider={WfpNextIds.ProviderKey}) on pipe '{_pipeName}'.";
         _diagnostics.Record("Info", ComponentName, "startup", startMsg);
         _firewallLogger?.Log("Info", "Service", startMsg);
         _hostsEngine.StartMonitoring();

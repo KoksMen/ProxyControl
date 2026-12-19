@@ -408,7 +408,7 @@ public sealed class Ticket14aTrafficDirectionVisibilityTests
 
         string source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "ProxyControl.Firewall.Service", "RealWfpEnforcer.cs"));
         Assert.Contains("WfpPathAndEndpointHelper.ResolveWfpDirection", source, StringComparison.Ordinal);
-        Assert.Contains("_filterIdToLayer", source, StringComparison.Ordinal);
+        Assert.Contains("out WfpLayerKind? fallbackLayer", source, StringComparison.Ordinal);
         Assert.Contains("Direction = direction", source, StringComparison.Ordinal);
     }
 

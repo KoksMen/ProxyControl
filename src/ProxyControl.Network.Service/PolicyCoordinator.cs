@@ -134,7 +134,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
                 try
                 {
-                    FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false, coreInternalMixedPort: _coreInternalMixedPort);
+                    FirewallPlanDto fwPlan = CompileFirewallPlan(
+                        _activePolicy,
+                        simulateFailure: false,
+                        coreInternalMixedPort: _coreInternalMixedPort,
+                        systemDohEndpoints: DiscoverWindowsSystemDohEndpoints());
                     IpcResponse fwResp = await _firewallClient.SendAsync(
                         IpcCommands.FirewallApplyPlan,
                         fwPlan,
@@ -465,7 +469,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
                 try
                 {
-                    FirewallPlanDto fwPlan = CompileFirewallPlan(_activePolicy, simulateFailure: false, coreInternalMixedPort: _coreInternalMixedPort);
+                    FirewallPlanDto fwPlan = CompileFirewallPlan(
+                        _activePolicy,
+                        simulateFailure: false,
+                        coreInternalMixedPort: _coreInternalMixedPort,
+                        systemDohEndpoints: DiscoverWindowsSystemDohEndpoints());
                     IpcResponse fwResp = await _firewallClient.SendAsync(
                         IpcCommands.FirewallApplyPlan,
                         fwPlan,
@@ -623,7 +631,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 candidate,
                 simulateFirewallFailure,
                 resolvedCoreExe,
-                coreInternalMixedPort: _coreInternalMixedPort);
+                coreInternalMixedPort: _coreInternalMixedPort,
+                systemDohEndpoints: DiscoverWindowsSystemDohEndpoints());
 
             IpcResponse fwResp = await _firewallClient.SendAsync(
                 IpcCommands.FirewallApplyPlan,
@@ -776,7 +785,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 candidate,
                 simulateFirewallFailure,
                 resolvedCoreExe,
-                coreInternalMixedPort: _coreInternalMixedPort);
+                coreInternalMixedPort: _coreInternalMixedPort,
+                systemDohEndpoints: DiscoverWindowsSystemDohEndpoints());
 
             IpcResponse fwResp = await _firewallClient.SendAsync(
                 IpcCommands.FirewallApplyPlan,
@@ -823,67 +833,19 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
 
             PolicyDocument previousActive = _activePolicy;
-            bool reloadedCoreForFirewallChange = false;
             bool firewallChangedTunnelConfig = candidate.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
                 && HasCoreOrTunnelDiff(previousActive, candidate);
-            List<ProxyProfile> enabledCandidateProfiles = candidate.Profiles.Where(p => p.IsEnabled).ToList();
-
-            if (firewallChangedTunnelConfig && _coreManager.IsRunning && enabledCandidateProfiles.Count > 0)
-            {
-                string? reloadCoreExe = CoreExecutableOverrideForTest ?? EssentialRuleConventions.FindCoreExecutable(coreExeName);
-                if (reloadCoreExe != null)
-                {
-                    try
-                    {
-                        string generatedJson = GenerateCoreConfig(candidate, enabledCandidateProfiles, _coreInternalMixedPort, _coreInternalAuthPassword);
-                        string genDir = Path.Combine(_store.DataDirectory, "generated");
-                        Directory.CreateDirectory(genDir);
-                        string stagingConfigName = activeCore == CoreEngineKind.Xray ? "xray.staging.json" : "sing-box.staging.json";
-                        string stagedConfigPath = Path.Combine(genDir, stagingConfigName);
-                        File.WriteAllText(stagedConfigPath, generatedJson, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-                        CliConfigValidationResult cliRes = SkipCoreCliValidationForTest
-                            ? new CliConfigValidationResult(true, 0, string.Empty)
-                            : await _coreManager.ValidateConfigViaCliAsync(
-                                activeCore, reloadCoreExe, generatedJson, correlationId, cancellationToken).ConfigureAwait(false);
-                        if (!cliRes.IsValid)
-                        {
-                            throw new InvalidOperationException($"{activeCore} check failed (exit {cliRes.ExitCode}): {cliRes.SanitizedOutput}");
-                        }
-
-                        string activeConfigName = activeCore == CoreEngineKind.Xray ? "xray.active.json" : "sing-box.active.json";
-                        string activeConfigPath = Path.Combine(genDir, activeConfigName);
-                        File.Copy(stagedConfigPath, activeConfigPath, overwrite: true);
-                        await StartCoreWithTrackingAsync(candidate, activeCore, reloadCoreExe, activeConfigPath, correlationId, "Firewall-only reloaded managed", cancellationToken).ConfigureAwait(false);
-                        reloadedCoreForFirewallChange = true;
-                    }
-                    catch (Exception ex)
-                    {
-                        _coreNeedsRestart = true;
-                        string err = SecretSanitizer.Sanitize($"Firewall-only core reload failed (fail-closed): {ex.Message}");
-                        err = await TryRollbackWfpPlanAsync(previousActive, prevGen, correlationId, err).ConfigureAwait(false);
-                        _lastError = err;
-                        _status = PolicyGenerationStatus.RolledBack;
-                        _diagnostics.Record("Error", "PolicyCoordinator", correlationId, err);
-                        _store.WriteJournal(new RecoveryJournalEntry(
-                            DateTimeOffset.UtcNow, correlationId, "RolledBack", prevGen, targetGen, _activePolicy.BlockOverlays.Count, err));
-                        return (false, IpcErrorCode.ApplyFailedRolledBack, err, GetStateEnvelope());
-                    }
-                }
-            }
 
             _activePolicy = candidate;
             PolicyChangeClassification remainingDiff = PolicyEvaluator.ClassifyChanges(candidate, _draftPolicy);
-            if (reloadedCoreForFirewallChange || (!firewallChangedTunnelConfig && !HasCoreOrTunnelDiff(candidate, _draftPolicy)))
+            if (!firewallChangedTunnelConfig && !HasCoreOrTunnelDiff(candidate, _draftPolicy) && !_isInitialSetupRequired)
             {
                 _coreNeedsRestart = false;
             }
-            if ((_isInitialSetupRequired || firewallChangedTunnelConfig) && !reloadedCoreForFirewallChange && !_coreManager.IsRunning)
+            if ((_isInitialSetupRequired || firewallChangedTunnelConfig)
+                && (firewallChangedTunnelConfig || candidate.Profiles.Any(p => p.IsEnabled)))
             {
-                if (firewallChangedTunnelConfig || candidate.Profiles.Any(p => p.IsEnabled))
-                {
-                    _coreNeedsRestart = true;
-                }
+                _coreNeedsRestart = true;
             }
             _isInitialSetupRequired = false;
             _lastError = null;
@@ -894,9 +856,11 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 _hasPendingRestart = true;
                 _pendingRestartReasons = remainingDiff.PendingRestartReasons.Count > 0
                     ? remainingDiff.PendingRestartReasons.ToList()
-                    : (_pendingRestartReasons.Count > 0
-                        ? _pendingRestartReasons
-                        : new List<string> { "Core tunnel restart is still required." });
+                    : (firewallChangedTunnelConfig
+                        ? new List<string> { "FireWall applied immediately; restart proxy to sync TUN/Mixed core." }
+                        : (_pendingRestartReasons.Count > 0
+                            ? _pendingRestartReasons
+                            : new List<string> { "Core tunnel restart is still required." }));
                 _status = PolicyGenerationStatus.PendingRestart;
             }
             else
@@ -942,7 +906,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                 fallbackPolicy,
                 simulateFailure: false,
                 rollbackCoreExe,
-                coreInternalMixedPort: _coreInternalMixedPort);
+                coreInternalMixedPort: _coreInternalMixedPort,
+                systemDohEndpoints: DiscoverWindowsSystemDohEndpoints());
             IpcResponse rollbackResp = await _firewallClient.SendAsync(
                 IpcCommands.FirewallApplyPlan,
                 rollbackPlan,
@@ -1182,7 +1147,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         int? coreInternalMixedPort = null,
         string? proxyControlExePath = null,
         Func<string, System.Net.IPAddress[]>? hostResolver = null,
-        DateTimeOffset? now = null) =>
+        DateTimeOffset? now = null,
+        IReadOnlyList<string>? systemDohEndpoints = null) =>
         FirewallPlanBuilder.Build(policy, new FirewallPlanBuildOptions
         {
             SimulateFailure = simulateFailure,
@@ -1191,8 +1157,68 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             CoreInternalMixedPort = coreInternalMixedPort,
             ProxyControlExePath = proxyControlExePath,
             HostResolver = hostResolver,
+            SystemDohEndpoints = systemDohEndpoints,
             Now = now
         });
+
+    private static readonly object SystemDohCacheLock = new();
+    private static DateTimeOffset _systemDohCacheExpiresUtc = DateTimeOffset.MinValue;
+    private static IReadOnlyList<string> _cachedSystemDohEndpoints = Array.Empty<string>();
+
+    private static IReadOnlyList<string> DiscoverWindowsSystemDohEndpoints()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return Array.Empty<string>();
+        }
+
+        lock (SystemDohCacheLock)
+        {
+            if (DateTimeOffset.UtcNow < _systemDohCacheExpiresUtc)
+            {
+                return _cachedSystemDohEndpoints;
+            }
+
+            var endpoints = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using Microsoft.Win32.RegistryKey? ifaceRoot = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Services\Dnscache\InterfaceSpecificParameters");
+                if (ifaceRoot != null)
+                {
+                    foreach (string ifaceName in ifaceRoot.GetSubKeyNames())
+                    {
+                        foreach (string familySubkey in new[] { @"DohInterfaceSettings\Doh", @"DohInterfaceSettings\Doh6" })
+                        {
+                            using Microsoft.Win32.RegistryKey? dohKey = ifaceRoot.OpenSubKey($@"{ifaceName}\{familySubkey}");
+                            if (dohKey == null) continue;
+                            foreach (string dnsIpKey in dohKey.GetSubKeyNames())
+                            {
+                                if (!System.Net.IPAddress.TryParse(dnsIpKey, out System.Net.IPAddress? parsedIp)) continue;
+                                using Microsoft.Win32.RegistryKey? serverKey = dohKey.OpenSubKey(dnsIpKey);
+                                object? flagsObj = serverKey?.GetValue("DohFlags");
+                                long flags = flagsObj is int i ? i : (flagsObj is long l ? l : 0);
+                                if (flags <= 0) continue;
+
+                                string formatted = parsedIp.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+                                    ? $"[{parsedIp}]:443"
+                                    : $"{parsedIp}:443";
+                                endpoints.Add(formatted);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Best-effort registry inspection; ignore access/layout failures
+            }
+
+            _cachedSystemDohEndpoints = endpoints.ToArray();
+            _systemDohCacheExpiresUtc = DateTimeOffset.UtcNow.AddSeconds(30);
+            return _cachedSystemDohEndpoints;
+        }
+    }
 
     internal string? CoreExecutableOverrideForTest { get; set; }
     internal bool SkipCoreCliValidationForTest { get; set; }
@@ -1519,7 +1545,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             NetworkService = new ComponentHealthDto
             {
                 ComponentName = "ProxyControl.NetworkCoordinator",
-                ComponentVersion = "4.0.0",
+                ComponentVersion = AppVersionInfo.GetAssemblyVersion(typeof(PolicyCoordinator).Assembly),
                 RuntimeFramework = RuntimeInformation.FrameworkDescription,
                 ProtocolVersion = IpcConstants.ProtocolVersion,
                 IsHealthy = _status != PolicyGenerationStatus.Degraded,

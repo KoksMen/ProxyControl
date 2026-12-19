@@ -754,4 +754,11 @@
   <data name="Fw_PresetAppliedProxyOnlyFormat" xml:space="preserve"><value>Created Proxy ({0}) rule for {1}</value></data>
   <data name="Modal_BrowseExeFilter" xml:space="preserve"><value>Executable Files (*.exe)|*.exe</value></data>
   <data name="Modal_BrowseExeTitle" xml:space="preserve"><value>Select Application</value></data>
+  <data name="RestartProxyButton" xml:space="preserve"><value>🔄 Restart Proxy</value></data>
+  <data name="RestartProxyTooltip" xml:space="preserve"><value>Apply routing changes and restart the proxy core (КПП 2)</value></data>
+  <data name="Modal_DuplicateRuleErrorFormat" xml:space="preserve"><value>Duplicate: rule in {0} for {1} → {2} ({3}) already exists.</value></data>
+  <data name="Modal_ConflictingRuleErrorFormat" xml:space="preserve"><value>Conflict in {0}: {1} → {2} already has action {3}. Edit or remove the existing rule instead.</value></data>
+  <data name="Modal_EmptyTargetError" xml:space="preserve"><value>Specify an application or host/IP pattern.</value></data>
+  <data name="Common_SavingButton" xml:space="preserve"><value>Saving...</value></data>
+  <data name="Ui_PathTooltipFormat" xml:space="preserve"><value>Full path: {0}</value></data>
 </root>

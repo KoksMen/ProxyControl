@@ -15,7 +15,7 @@ namespace ProxyControl.Network.Service;
 public sealed class NetworkServiceHost : IDisposable
 {
     public const string ComponentName = "ProxyControl.Network.Service";
-    public const string ComponentVersion = "4.0.0";
+    public static string ComponentVersion => AppVersionInfo.GetAssemblyVersion(typeof(NetworkServiceHost).Assembly);
 
     private readonly string _networkPipeName;
     private readonly string _firewallPipeName;

@@ -114,7 +114,7 @@ internal static class Program
             };
 
             host.Start();
-            Console.WriteLine($"[{FirewallServiceHost.ComponentName}] Running in DEBUG console mode (net48, dryRunWfp={dryRunWfp}). Press Ctrl+C to exit.");
+            Console.WriteLine($"[{FirewallServiceHost.ComponentName}] v{FirewallServiceHost.ComponentVersion} running in DEBUG console mode (net48, dryRunWfp={dryRunWfp}). Press Ctrl+C to exit.");
             stopEvent.Wait();
             host.StopAsync(cleanupWfpObjects: !dryRunWfp).GetAwaiter().GetResult();
         }

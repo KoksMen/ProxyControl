@@ -4,7 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>4.0.0-alpha.2</Version>
     <Product>ProxyControl NEXT Updater</Product>
   </PropertyGroup>
 

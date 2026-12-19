@@ -15,6 +15,7 @@ public sealed record FirewallPlanBuildOptions
     public int? CoreInternalMixedPort { get; init; }
     public string? ProxyControlExePath { get; init; }
     public Func<string, IPAddress[]>? HostResolver { get; init; }
+    public IReadOnlyList<string>? SystemDohEndpoints { get; init; }
     public DateTimeOffset? Now { get; init; }
 }
 
@@ -505,7 +506,9 @@ public static class FirewallPlanBuilder
     internal static List<string> CollectAllowedDohEndpoints(PolicyDocument policy, FirewallPlanBuildOptions options)
     {
         var result = new List<string>();
-        if (!policy.EnableDoh)
+        bool hasSystemDoh = policy.ProtectionMode == FirewallProtectionMode.Normal
+            && options.SystemDohEndpoints is { Count: > 0 };
+        if (!policy.EnableDoh && !hasSystemDoh)
         {
             return result;
         }
@@ -557,15 +560,26 @@ public static class FirewallPlanBuilder
             }
         }
 
-        if (WfpPathAndEndpointHelper.TryParseDohEndpoint(policy.DohEndpoint, out string dohHost, out int dohPort, out _))
+        if (policy.EnableDoh)
         {
-            AddHostOrIp(dohHost, dohPort);
+            if (WfpPathAndEndpointHelper.TryParseDohEndpoint(policy.DohEndpoint, out string dohHost, out int dohPort, out _))
+            {
+                AddHostOrIp(dohHost, dohPort);
+            }
+
+            string bootstrapServer = string.IsNullOrWhiteSpace(policy.BootstrapDnsServer)
+                ? "1.1.1.1"
+                : policy.BootstrapDnsServer.Trim();
+            AddHostOrIp(bootstrapServer, 443);
         }
 
-        string bootstrapServer = string.IsNullOrWhiteSpace(policy.BootstrapDnsServer)
-            ? "1.1.1.1"
-            : policy.BootstrapDnsServer.Trim();
-        AddHostOrIp(bootstrapServer, 443);
+        if (hasSystemDoh)
+        {
+            foreach (string endpoint in options.SystemDohEndpoints!)
+            {
+                AddHostOrIp(endpoint, 443);
+            }
+        }
 
         return result;
     }
@@ -995,18 +1009,46 @@ public static class FirewallPlanBuilder
         return !string.IsNullOrWhiteSpace(runningPath) ? runningPath : trimmed;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset ExpiresUtc, IPAddress[] Ips)> DefaultDnsCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
     private static IPAddress[] ResolveHostAddressesSafe(string host, Func<string, IPAddress[]>? resolver)
     {
+        if (resolver != null)
+        {
+            try
+            {
+                return resolver(host).Distinct().ToArray();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine(SecretSanitizer.Sanitize($"[FirewallPlanBuilder] DNS resolution failed for '{host}': {ex.Message}"));
+                return Array.Empty<IPAddress>();
+            }
+        }
+
+        string key = host.Trim();
+        if (DefaultDnsCache.TryGetValue(key, out var cached) && DateTimeOffset.UtcNow < cached.ExpiresUtc)
+        {
+            return cached.Ips;
+        }
+
         try
         {
-            IPAddress[] ips = resolver != null
-                ? resolver(host)
-                : Dns.GetHostAddresses(host);
-            return ips.Distinct().ToArray();
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1200));
+            Task<IPAddress[]> resolveTask = Dns.GetHostAddressesAsync(key, cts.Token);
+            IPAddress[] ips = resolveTask.GetAwaiter().GetResult().Distinct().ToArray();
+            DefaultDnsCache[key] = (DateTimeOffset.UtcNow.AddSeconds(ips.Length > 0 ? 60 : 10), ips);
+            return ips;
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.WriteLine(SecretSanitizer.Sanitize($"[FirewallPlanBuilder] DNS resolution failed for '{host}': {ex.Message}"));
+            if (cached.Ips is { Length: > 0 })
+            {
+                return cached.Ips;
+            }
+            DefaultDnsCache[key] = (DateTimeOffset.UtcNow.AddSeconds(10), Array.Empty<IPAddress>());
             return Array.Empty<IPAddress>();
         }
     }
