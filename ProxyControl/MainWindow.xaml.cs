@@ -95,6 +95,10 @@ namespace ProxyControl
             }
 
             IsVisibleChanged += (_, _) => UpdateUiPauseState();
+            if (DataContext is MainViewModel initialVm)
+            {
+                initialVm.SetHiddenTabUiPauseEnabled(true);
+            }
             UpdateUiPauseState();
         }
 

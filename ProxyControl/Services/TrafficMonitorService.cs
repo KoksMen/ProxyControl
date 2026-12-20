@@ -55,6 +55,7 @@ namespace ProxyControl.Services
         private DateTime _lastSpeedUpdateUtc = DateTime.UtcNow;
 
         public bool IsUiRedrawPaused => _isUiRedrawPaused;
+        public bool IsUiBatchTimerRunning => _uiBatchTimer.IsEnabled;
 
         private class TrafficDelta
         {
@@ -209,8 +210,16 @@ namespace ProxyControl.Services
                 return;
 
             _isUiRedrawPaused = paused;
-            if (!paused)
+            if (paused)
             {
+                _uiBatchTimer.Stop();
+            }
+            else
+            {
+                if (IsLiveMode)
+                {
+                    _uiBatchTimer.Start();
+                }
                 SyncDisplayedProcessListIfLive();
                 if (_hasPendingUiFlush || !_pendingConnections.IsEmpty || !_pendingTraffic.IsEmpty)
                 {
@@ -635,7 +644,10 @@ namespace ProxyControl.Services
         public void SwitchToLiveMode()
         {
             IsLiveMode = true;
-            _uiBatchTimer.Start();
+            if (!_isUiRedrawPaused)
+            {
+                _uiBatchTimer.Start();
+            }
             Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
             {
                 DisplayedProcessList.Clear();

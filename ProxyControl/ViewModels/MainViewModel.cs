@@ -359,6 +359,7 @@ namespace ProxyControl.ViewModels
 
         private string _currentView = "Rules";
         private bool _logsDisplayDirty;
+        private bool _pauseHiddenTabUiUpdates;
 
         public string CurrentView
         {
@@ -368,16 +369,7 @@ namespace ProxyControl.ViewModels
                 if (_currentView == value) return;
                 _currentView = value;
                 OnPropertyChanged();
-
-                if (string.Equals(_currentView, "Logs", StringComparison.OrdinalIgnoreCase) && _logsDisplayDirty)
-                {
-                    _logsDisplayDirty = false;
-                    RebuildLogsDisplay();
-                }
-                else if (string.Equals(_currentView, "FirewallMonitor", StringComparison.OrdinalIgnoreCase))
-                {
-                    FirewallMonitorVm.FlushPendingEvents();
-                }
+                UpdateEffectiveUiPauseState();
             }
         }
 
@@ -486,6 +478,7 @@ namespace ProxyControl.ViewModels
         public ObservableCollection<ConnectionLog> Logs { get; set; } = new BatchObservableCollection<ConnectionLog>();
         public int UiBatchIntervalMs => (int)_uiBatchTimer.Interval.TotalMilliseconds;
         public bool IsUiUpdatesPaused => _isUiUpdatesPaused;
+        public bool IsMonitorUiUpdatesPaused => _trafficMonitorService.IsUiRedrawPaused;
         public ObservableCollection<ActiveProcessInfo> ActiveProcesses { get; } = new();
         public ICollectionView ActiveProcessesView { get; private set; } = null!;
         private readonly ObservableCollection<ConnectionHistoryItem> _emptyMonitorConnections = new ObservableCollection<ConnectionHistoryItem>();
@@ -6880,12 +6873,59 @@ namespace ProxyControl.ViewModels
             FirewallMonitorVm.EnqueueEvent(MapConnectionLogToMonitorEvent(log));
         }
 
+        public void SetHiddenTabUiPauseEnabled(bool enabled)
+        {
+            if (_pauseHiddenTabUiUpdates == enabled) return;
+            _pauseHiddenTabUiUpdates = enabled;
+            UpdateEffectiveUiPauseState();
+        }
+
+        private bool ShouldDeferViewUi(string targetView)
+        {
+            if (_isUiUpdatesPaused || Application.Current?.MainWindow?.WindowState == WindowState.Minimized)
+                return true;
+
+            bool enforceTabPause = _pauseHiddenTabUiUpdates || Application.Current?.MainWindow != null;
+            return enforceTabPause && !string.Equals(CurrentView, targetView, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void UpdateEffectiveUiPauseState()
+        {
+            bool monitorPaused = ShouldDeferViewUi("Monitor");
+            bool fwMonitorPaused = ShouldDeferViewUi("FirewallMonitor");
+            bool logsDeferred = ShouldDeferViewUi("Logs");
+
+            _trafficMonitorService.SetUiRedrawPaused(monitorPaused);
+            FirewallMonitorVm.SetUiUpdatesPaused(fwMonitorPaused);
+
+            if (_isUiUpdatesPaused)
+            {
+                _uiBatchTimer.Stop();
+            }
+            else
+            {
+                if (!_skipStartupSideEffects)
+                {
+                    _uiBatchTimer.Start();
+                }
+
+                if (!logsDeferred && _logsDisplayDirty)
+                {
+                    _logsDisplayDirty = false;
+                    RebuildLogsDisplay();
+                }
+            }
+        }
+
         public void SetUiUpdatesPaused(bool isPaused)
         {
-            if (_isUiUpdatesPaused == isPaused) return;
+            if (_isUiUpdatesPaused == isPaused)
+            {
+                UpdateEffectiveUiPauseState();
+                return;
+            }
             _isUiUpdatesPaused = isPaused;
-            _trafficMonitorService.SetUiRedrawPaused(isPaused);
-            FirewallMonitorVm.SetUiUpdatesPaused(isPaused);
+            UpdateEffectiveUiPauseState();
             if (!isPaused)
             {
                 FlushPendingBatch();
@@ -6946,10 +6986,7 @@ namespace ProxyControl.ViewModels
 
                 if (hasStreamChanges || effectiveWfp != null)
                 {
-                    bool deferOffscreenRebuild = Application.Current?.MainWindow != null
-                        && (Application.Current.MainWindow.WindowState == WindowState.Minimized
-                            || !string.Equals(CurrentView, "Logs", StringComparison.OrdinalIgnoreCase));
-                    if (deferOffscreenRebuild)
+                    if (ShouldDeferViewUi("Logs"))
                     {
                         _logsDisplayDirty = true;
                     }
@@ -6961,11 +6998,7 @@ namespace ProxyControl.ViewModels
                 }
             }
 
-            bool skipOffscreenMonitorFlush = Application.Current?.MainWindow != null
-                && (Application.Current.MainWindow.WindowState == WindowState.Minimized
-                    || (!string.Equals(CurrentView, "FirewallMonitor", StringComparison.OrdinalIgnoreCase)
-                        && !string.Equals(CurrentView, "Monitor", StringComparison.OrdinalIgnoreCase)));
-            if (!skipOffscreenMonitorFlush)
+            if (!ShouldDeferViewUi("FirewallMonitor"))
             {
                 FirewallMonitorVm.FlushPendingEvents();
             }
@@ -7206,9 +7239,7 @@ namespace ProxyControl.ViewModels
 
         private async Task PollLiveOsConnectionsAsync()
         {
-            if (Application.Current?.MainWindow != null
-                && (Application.Current.MainWindow.WindowState == WindowState.Minimized
-                    || !string.Equals(CurrentView, "FirewallMonitor", StringComparison.OrdinalIgnoreCase)))
+            if (ShouldDeferViewUi("FirewallMonitor"))
             {
                 return;
             }
