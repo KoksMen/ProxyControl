@@ -50,17 +50,28 @@ public sealed class Ticket17jHiddenTabPauseTests
         return (vm, coord, tempDir);
     }
 
+    private static void TryDeleteDirectory(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+        catch (IOException ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Ticket17j temp cleanup skipped (IO): {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Ticket17j temp cleanup skipped (Auth): {ex.Message}");
+        }
+    }
+
     private static void Cleanup(MainViewModel vm, PolicyCoordinator coord, string tempDir)
     {
         vm.Cleanup();
         coord.Dispose();
-        try
-        {
-            if (Directory.Exists(tempDir))
-                Directory.Delete(tempDir, recursive: true);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        TryDeleteDirectory(tempDir);
     }
 
     [Fact]
@@ -100,13 +111,7 @@ public sealed class Ticket17jHiddenTabPauseTests
         }
         finally
         {
-            try
-            {
-                if (Directory.Exists(tempDir))
-                    Directory.Delete(tempDir, recursive: true);
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            TryDeleteDirectory(tempDir);
         }
     }
 

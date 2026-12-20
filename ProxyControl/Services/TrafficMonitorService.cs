@@ -216,6 +216,13 @@ namespace ProxyControl.Services
             }
             else
             {
+                _lastSpeedUpdateUtc = DateTime.UtcNow;
+                foreach (var stats in _liveProcessStats.Values)
+                {
+                    Interlocked.Exchange(ref stats.BytesDownLastSecond, 0);
+                    Interlocked.Exchange(ref stats.BytesUpLastSecond, 0);
+                }
+
                 if (IsLiveMode)
                 {
                     _uiBatchTimer.Start();
