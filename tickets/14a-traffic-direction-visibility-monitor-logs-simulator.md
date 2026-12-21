@@ -8,9 +8,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready
+**Status:** done
 
-- [ ] `RealWfpEnforcer.OnWfpNetEvent` сохраняет фактическое направление (`Inbound` / `Outbound`) из `NetEventData.direction` в `BlockedConnectionEventDto`.
-- [ ] Во вкладке монитора фаервола (`FirewallMonitorView`) и журнале (`Logs`) отображается направление каждого WFP-события, а также работает фильтр по направлению (`All` / `Outbound` / `Inbound`).
-- [ ] Симулятор в `RulesNextView` позволяет выбрать направление (`Outbound` / `Inbound`) и корректно отражает результат оценки `PolicyEvaluator` для выбранного направления.
-- [ ] Добавлены unit/UI-тесты на проброс `Direction` в `BlockedConnectionEventDto`, фильтрацию в `FirewallMonitorViewModel`, симулятор `RulesNextViewModel` и паритет ключей `RU`/`EN`.
+- [x] `RealWfpEnforcer.OnWfpNetEvent` сохраняет фактическое направление (`Inbound` / `Outbound`) из `NetEventData.direction` в `BlockedConnectionEventDto`.
+- [x] Во вкладке монитора фаервола (`FirewallMonitorView`) и журнале (`Logs`) отображается направление каждого WFP-события, а также работает фильтр по направлению (`All` / `Outbound` / `Inbound`).
+- [x] Симулятор в `RulesNextView` позволяет выбрать направление (`Outbound` / `Inbound`) и корректно отражает результат оценки `PolicyEvaluator` для выбранного направления.
+- [x] Добавлены unit/UI-тесты на проброс `Direction` в `BlockedConnectionEventDto`, фильтрацию в `FirewallMonitorViewModel`, симулятор `RulesNextViewModel` и паритет ключей `RU`/`EN`.

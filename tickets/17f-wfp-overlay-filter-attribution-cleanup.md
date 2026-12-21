@@ -6,8 +6,8 @@
 
 **Блокируется:** `17a`.
 
-**Статус:** ready-for-agent
+**Статус:** done
 
 ## Критерии приёмки и проверка
-- [ ] Unit-тест на `WfpFilterAttributionTracker` + логику обновления оверлеев: после замены оверлеев старые `filterId` переходят в архив, а новые — в активный пул.
-- [ ] Сборка `Release` (включая `ProxyControl.Firewall.Service`) и `ProxyControl.Tests` (не-IPC) проходят.
+- [x] Unit-тест на `WfpFilterAttributionTracker` + логику обновления оверлеев: после замены оверлеев старые `filterId` переходят в архив, а новые — в активный пул.
+- [x] Сборка `Release` (включая `ProxyControl.Firewall.Service`) и `ProxyControl.Tests` (не-IPC) проходят.

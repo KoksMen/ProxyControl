@@ -8,9 +8,9 @@
 
 **Блокируется:** `17a`, `17c`.
 
-**Статус:** ready-for-agent
+**Статус:** done
 
 ## Критерии приёмки и проверка
-- [ ] Тест: при `UseImmediateRuleReapplyV350 = false` смена `SystemProxy → Tun` и `Tun → SystemProxy` выставляет `HasPendingRestart = true` и не вызывает `RestoreSystemProxy` / `EnforceSystemProxy` / перезапуск TUN.
-- [ ] Тест: при `UseImmediateRuleReapplyV350 = true` переключение работает немедленно, как раньше.
-- [ ] `ProxyControl.Tests` (не-IPC) проходит.
+- [x] Тест: при `UseImmediateRuleReapplyV350 = false` смена `SystemProxy → Tun` и `Tun → SystemProxy` выставляет `HasPendingRestart = true` и не вызывает `RestoreSystemProxy` / `EnforceSystemProxy` / перезапуск TUN.
+- [x] Тест: при `UseImmediateRuleReapplyV350 = true` переключение работает немедленно, как раньше.
+- [x] `ProxyControl.Tests` (не-IPC) проходит.

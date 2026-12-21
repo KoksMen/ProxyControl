@@ -771,4 +771,5 @@ Restart application as Administrator?</value></data>
   <data name="Modal_EmptyTargetError" xml:space="preserve"><value>Specify an application or host/IP pattern.</value></data>
   <data name="Common_SavingButton" xml:space="preserve"><value>Saving...</value></data>
   <data name="Ui_PathTooltipFormat" xml:space="preserve"><value>Full path: {0}</value></data>
+  <data name="Fw_DecisionExternalWfp" xml:space="preserve"><value>External WFP</value></data>
 </root>

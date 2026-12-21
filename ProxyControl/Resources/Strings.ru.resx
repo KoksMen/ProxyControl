@@ -771,4 +771,5 @@
   <data name="Modal_EmptyTargetError" xml:space="preserve"><value>Укажите приложение или домен/IP.</value></data>
   <data name="Common_SavingButton" xml:space="preserve"><value>Сохранение...</value></data>
   <data name="Ui_PathTooltipFormat" xml:space="preserve"><value>Полный путь: {0}</value></data>
+  <data name="Fw_DecisionExternalWfp" xml:space="preserve"><value>Внешний WFP</value></data>
 </root>

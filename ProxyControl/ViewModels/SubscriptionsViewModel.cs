@@ -244,7 +244,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             .Select(s => s.ProfileId)
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? previousDefaultProxyId = await GetCurrentDefaultProxyProfileIdAsync().ConfigureAwait(false);
+        string? previousDefaultProxyId = await GetCurrentDefaultProxyProfileIdAsync();
         try
         {
             CoordinatorActionResultDto res = await _coordinator.AddAndFetchSubscriptionUrlAsync(
@@ -293,7 +293,7 @@ public sealed class SubscriptionsViewModel : INotifyPropertyChanged
             .SelectMany(s => s.Servers.Select(srv => srv.ProfileId))
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string? previousDefaultProxyId = await GetCurrentDefaultProxyProfileIdAsync().ConfigureAwait(false);
+        string? previousDefaultProxyId = await GetCurrentDefaultProxyProfileIdAsync();
         try
         {
             CoordinatorActionResultDto res = await _coordinator.RefreshAllSubscriptionsAsync(cancellationToken: cancellationToken);

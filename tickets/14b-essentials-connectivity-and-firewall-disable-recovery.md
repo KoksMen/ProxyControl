@@ -16,10 +16,10 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready
+**Status:** done
 
-- [ ] После `Allow Essentials` в режиме `Normal` работают: `ping` (ICMP), обновление/загрузка подписок в `ProxyControl.exe`, проверка/пинг прокси и системный DNS (`dnscache`), при этом неразрешённые сторонние приложения по-прежнему блокируются `Default Deny`.
-- [ ] `AllowSystemDhcp` и `AllowSystemDns` синхронизируются с `PolicyDocument` и не затираются при сохранении настроек фаервола.
-- [ ] Переключение фаервола в `Disabled` (как в настройках, так и в мониторе) синхронно и атомарно снимает WFP-ограничения и не блокирует трафик через `GlobalDefaultRoute = Block` в `PolicyEvaluator`/`sing-box`; при ошибке службы UI откатывает выбранный режим обратно.
-- [ ] Остановка и удаление службы `ProxyControl.Firewall.Service` (включая кнопку удаления службы в настройках) очищают `PERSISTENT` и `BOOTTIME` WFP-фильтры `WfpNextIds.ProviderKey`, возвращая доступ к интернету даже после перезагрузки.
-- [ ] Регрессионные unit/integration-тесты покрывают ICMP в `WfpFilterPlanCompiler`, `PolicyEvaluator` в режиме `Disabled`, синхронизацию `EnabledSystemExceptions` и очистку при остановке/удалении службы.
+- [x] После `Allow Essentials` в режиме `Normal` работают: `ping` (ICMP), обновление/загрузка подписок в `ProxyControl.exe`, проверка/пинг прокси и системный DNS (`dnscache`), при этом неразрешённые сторонние приложения по-прежнему блокируются `Default Deny`.
+- [x] `AllowSystemDhcp` и `AllowSystemDns` синхронизируются с `PolicyDocument` и не затираются при сохранении настроек фаервола.
+- [x] Переключение фаервола в `Disabled` (как в настройках, так и в мониторе) синхронно и атомарно снимает WFP-ограничения и не блокирует трафик через `GlobalDefaultRoute = Block` в `PolicyEvaluator`/`sing-box`; при ошибке службы UI откатывает выбранный режим обратно.
+- [x] Остановка и удаление службы `ProxyControl.Firewall.Service` (включая кнопку удаления службы в настройках) очищают `PERSISTENT` и `BOOTTIME` WFP-фильтры `WfpNextIds.ProviderKey`, возвращая доступ к интернету даже после перезагрузки.
+- [x] Регрессионные unit/integration-тесты покрывают ICMP в `WfpFilterPlanCompiler`, `PolicyEvaluator` в режиме `Disabled`, синхронизацию `EnabledSystemExceptions` и очистку при остановке/удалении службы.

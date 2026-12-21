@@ -4330,7 +4330,7 @@ namespace ProxyControl.ViewModels
                     if (IsEditMode && _editingRule != null)
                     {
                         _editingRule.TargetApps = apps;
-                        _editingRule.TargetHosts = new List<string> { ModalHost?.Trim() ?? "" };
+                        _editingRule.TargetHosts = hosts;
                         _editingRule.Action = ModalAction;
                         _editingRule.BlockDirection = ModalBlockDirection;
                         _editingRule.ExpandedDirections.Clear();

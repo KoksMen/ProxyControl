@@ -189,9 +189,9 @@ internal static class DnsDomainCorrelationService
                     RecordHostnameAddresses(cleanHost, ips, isExactForward: true);
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore background warmup failures (e.g. Windows DoH blocked); UDP fallback handles direct connections
+                System.Diagnostics.Trace.WriteLine($"[DnsDomainCorrelationService] Background warmup failed for '{cleanHost}': {ex.Message}");
             }
             finally
             {
@@ -266,9 +266,9 @@ internal static class DnsDomainCorrelationService
                     RecordHostnameAddresses(entry.HostName, new[] { parsed }, isExactForward: false, TimeSpan.FromMinutes(10));
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Reverse DNS failed or timed out; negative cache already set for 2 minutes
+                System.Diagnostics.Trace.WriteLine($"[DnsDomainCorrelationService] Background PTR lookup failed for '{ipKey}': {ex.Message}");
             }
             finally
             {
@@ -359,9 +359,9 @@ internal static class DnsDomainCorrelationService
                 IpToDomain.TryAdd(ipKey, new CorrelationEntry(domain, IsExactForward: true, longExpiry));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore unreadable hosts file
+            System.Diagnostics.Trace.WriteLine($"[DnsDomainCorrelationService] Hosts file load failed: {ex.Message}");
         }
     }
 

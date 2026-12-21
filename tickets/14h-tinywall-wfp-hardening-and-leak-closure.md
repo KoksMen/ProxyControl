@@ -15,9 +15,9 @@
 - `14b: Рабочий интернет для ProxyControl / Allow Essentials и гарантированный возврат сети при выключении FireWall`
 - `14g: Чисто службовый запуск ProxyControl.Firewall.Service без интерактивного консольного режима`
 
-**Status:** ready
+**Status:** blocked-on-vm *(пункты реализованы в `15d`/`15e`/`15f`, ожидается живая проверка в Windows 11 VM)*
 
-- [ ] В `RealWfpEnforcer` и `WfpFilterPlanCompiler` подключены `ALE_RESOURCE_ASSIGNMENT_V4/V6` (блокировка raw sockets), `ICMP_ERROR_V4/V6` и `INBOUND_TRANSPORT_V4/V6_DISCARD`.
-- [ ] В режиме `Normal` закрыты глобальные дыры `Loopback (127.0.0.0/8, ::1)` и неадресного `DHCP` (`67/68`, `546/547`), а DNS-исключения `443` сужены до целевых сервисов/адресов; ядра не получают бесконтрольный `Allow *` поверх `core-upstream-*`.
-- [ ] В режимах `TUN`/`Mixed` IPv6-трафик приложений под правилом `Proxy` не утекает напрямую мимо IPv4-only TUN.
+- [x] В `RealWfpEnforcer` и `WfpFilterPlanCompiler` подключены `ALE_RESOURCE_ASSIGNMENT_V4/V6` (блокировка raw sockets), `ICMP_ERROR_V4/V6` и `INBOUND_TRANSPORT_V4/V6_DISCARD`.
+- [x] В режиме `Normal` закрыты глобальные дыры `Loopback (127.0.0.0/8, ::1)` и неадресного `DHCP` (`67/68`, `546/547`), а DNS-исключения `443` сужены до целевых сервисов/адресов; ядра не получают бесконтрольный `Allow *` поверх `core-upstream-*`.
+- [x] В режимах `TUN`/`Mixed` IPv6-трафик приложений под правилом `Proxy` не утекает напрямую мимо IPv4-only TUN.
 - [ ] Все регрессионные сценарии тикетов `14a` (определение `Inbound`/`Outbound`), `14b` (`Allow Essentials`, `ping`, подписки, проверка прокси, полный возврат интернета в `Disabled`/cleanup) и `14g` (работа только как Windows Service) проходят как в автотестах, так и при живой проверке в Windows 11 VM.

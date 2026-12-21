@@ -465,9 +465,9 @@ public sealed class UiPolicySynchronizer
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Fall through to public resolver
+            System.Diagnostics.Trace.WriteLine($"[UiPolicySynchronizer] Active system DNS lookup failed, falling back to 1.1.1.1: {ex.Message}");
         }
 
         return "1.1.1.1";

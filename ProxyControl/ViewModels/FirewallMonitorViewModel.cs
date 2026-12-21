@@ -90,7 +90,7 @@ public sealed class FirewallMonitorEvent
         MonitorDecision.AllowedDirect => "Allowed Direct",
         MonitorDecision.BlockedDefaultDeny => "Blocked DefaultDeny",
         MonitorDecision.BlockedRule => "Blocked Rule",
-        MonitorDecision.BlockedWfp when string.Equals(RuleIdOrReason, ProxyControl.Contracts.WfpFilterAttributionTracker.ExternalOrUnknownReason, StringComparison.OrdinalIgnoreCase) => "External WFP",
+        MonitorDecision.BlockedWfp when string.Equals(RuleIdOrReason, ProxyControl.Contracts.WfpFilterAttributionTracker.ExternalOrUnknownReason, StringComparison.OrdinalIgnoreCase) => FirewallMonitorViewModel.GetLocalizedString("Fw_DecisionExternalWfp", nameof(MonitorDecision.BlockedWfp)),
         MonitorDecision.BlockedWfp => "Blocked WFP",
         _ => Decision.ToString()
     };
@@ -1473,7 +1473,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private static readonly System.Resources.ResourceManager StringsRes =
         new("ProxyControl.Resources.Strings", typeof(FirewallMonitorViewModel).Assembly);
 
-    private static string GetLocalizedString(string key, string fallback) =>
+    internal static string GetLocalizedString(string key, string fallback) =>
         StringsRes.GetString(key, System.Globalization.CultureInfo.CurrentUICulture) ?? fallback;
 
     public string AllowEssentialsButtonText =>

@@ -6,8 +6,8 @@
 
 **Блокируется:** `17a`.
 
-**Статус:** ready-for-agent
+**Статус:** done
 
 ## Критерии приёмки и проверка
-- [ ] Unit-тест: при добавлении более `MaxEntries` уникальных доменов/PTR-запросов размер `WarmedHostnames` и `PendingOrNegativePtr` остаётся ограниченным.
-- [ ] `ProxyControl.Tests` (не-IPC) проходит.
+- [x] Unit-тест: при добавлении более `MaxEntries` уникальных доменов/PTR-запросов размер `WarmedHostnames` и `PendingOrNegativePtr` остаётся ограниченным.
+- [x] `ProxyControl.Tests` (не-IPC) проходит.

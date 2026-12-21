@@ -106,6 +106,61 @@ public sealed class Ticket17DiagnosticReproTests
     }
 
     [Fact]
+    public async Task RuleModal_EditMode_SavesMultiHosts_AsSeparateNormalizedEntries()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-t17l-multihost-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        string pipeName = "pcn-t17l-fw-" + Guid.NewGuid().ToString("N");
+        using var fwServer = new NamedPipeIpcServer(pipeName, (req, _) => Task.FromResult(IpcResponse.Ok(req.CorrelationId)));
+        fwServer.Start();
+
+        try
+        {
+            var store = new PolicyStore(tempDir);
+            var fwClient = new NamedPipeIpcClient(pipeName, "Test", "4.0.0");
+            using var coord = new PolicyCoordinator(
+                store,
+                fwClient,
+                new InMemoryDiagnosticSink(),
+                coreInternalMixedPort: TestPortAllocator.AllocateConsecutiveCoreBasePort());
+            await coord.InitializeAsync();
+
+            var settingsSvc = new SettingsService(Path.Combine(tempDir, "settings.json"));
+            var vm = new MainViewModel(coord, settingsSvc, new FakeLifecycleOps(), skipStartupSideEffects: true);
+            try
+            {
+                vm.OpenRuleModalCommand.Execute(null);
+                vm.ModalSaveAsFirewallOnly = false;
+                vm.ModalProcessName = @"C:\Apps\browser.exe";
+                vm.ModalHost = "example.com";
+                vm.ModalAction = RuleAction.Direct;
+                await vm.SaveRuleFromModalAsync();
+                Assert.False(vm.IsModalVisible);
+                var rule = Assert.Single(vm.RulesList);
+
+                vm.EditRuleCommand.Execute(rule);
+                Assert.True(vm.IsEditMode);
+                vm.ModalHost = "alpha.example.com, beta.example.com; gamma.example.com";
+                await vm.SaveRuleFromModalAsync();
+                Assert.False(vm.IsModalVisible);
+
+                Assert.Equal(
+                    new[] { "alpha.example.com", "beta.example.com", "gamma.example.com" },
+                    rule.TargetHosts);
+            }
+            finally
+            {
+                vm.Cleanup();
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [Fact]
     public async Task PresetModal_CanExecuteBlocksReentrancy_AndRejectsDuplicateOrConflictingRules()
     {
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -861,7 +916,7 @@ public sealed class Ticket17DiagnosticReproTests
             Decision = MonitorDecision.BlockedWfp,
             RuleIdOrReason = WfpFilterAttributionTracker.ExternalOrUnknownReason
         };
-        Assert.Equal("External WFP", extEvt.DecisionDisplay);
+        Assert.Equal(FirewallMonitorViewModel.GetLocalizedString("Fw_DecisionExternalWfp", string.Empty), extEvt.DecisionDisplay);
 
         var initialDoc = PolicyDocument.CreateEmpty() with
         {
@@ -938,6 +993,7 @@ public sealed class Ticket17DiagnosticReproTests
     private static void TryDeleteDir(string path)
     {
         if (!Directory.Exists(path)) return;
-        try { Directory.Delete(path, true); } catch { }
+        try { Directory.Delete(path, true); }
+        catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[Ticket17DiagnosticReproTests] Cleanup skipped for '{path}': {ex.Message}"); }
     }
 }

@@ -8,9 +8,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready
+**Status:** done
 
-- [ ] `ProxyControl.Firewall.Service.exe` собран с `OutputType=WinExe`; прямой запуск `.exe` пользователем не открывает консоль и не захватывает рабочий Named Pipe `ProxyControl.Firewall.Service`.
-- [ ] При запуске через Windows SCM (`sc start ProxyControl.Firewall.Service` с `--enable-wfp`) служба стабильно стартует под `LocalSystem`, поднимает защищённый IPC pipe и применяет WFP-фильтры.
-- [ ] Команда `--cleanup-wfp` продолжает корректно очищать WFP-объекты провайдера `ProxyControl NEXT` при вызове от администратора (например, из `Cleanup-All.ps1` / `LifecycleSystemOperations`).
-- [ ] Интеграционные и unit-тесты `FirewallServiceInstallerTests` и `FirewallServiceRegressionTests` проходят без ошибок.
+- [x] `ProxyControl.Firewall.Service.exe` собран с `OutputType=WinExe`; прямой запуск `.exe` пользователем не открывает консоль и не захватывает рабочий Named Pipe `ProxyControl.Firewall.Service`.
+- [x] При запуске через Windows SCM (`sc start ProxyControl.Firewall.Service` с `--enable-wfp`) служба стабильно стартует под `LocalSystem`, поднимает защищённый IPC pipe и применяет WFP-фильтры.
+- [x] Команда `--cleanup-wfp` продолжает корректно очищать WFP-объекты провайдера `ProxyControl NEXT` при вызове от администратора (например, из `Cleanup-All.ps1` / `LifecycleSystemOperations`).
+- [x] Интеграционные и unit-тесты `FirewallServiceInstallerTests` и `FirewallServiceRegressionTests` проходят без ошибок.

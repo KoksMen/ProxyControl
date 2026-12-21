@@ -792,9 +792,13 @@ namespace ProxyControl.Services
                         return found;
                     }
                 }
-                catch
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
-                    // Try next server
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug("DNS", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Direct UDP DNS query via {dnsServer} failed for '{key}': {ex.Message}"));
                 }
             }
 

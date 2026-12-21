@@ -98,8 +98,9 @@ namespace ProxyControl.Helpers
                     return imageSource;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                System.Diagnostics.Trace.WriteLine($"[IconHelper] Icon extraction skipped for '{path}': {ex.Message}");
                 RecordFailedLookup("path:" + path);
                 return null;
             }
