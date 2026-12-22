@@ -45,9 +45,32 @@ namespace ProxyControl.Services
                             var assets = root.GetProperty("assets");
                             if (assets.GetArrayLength() > 0)
                             {
-                                string downloadUrl = assets[0].GetProperty("browser_download_url").GetString();
+                                JsonElement? selectedAsset = null;
+                                foreach (var asset in assets.EnumerateArray())
+                                {
+                                    string name = asset.TryGetProperty("name", out var nProp) ? nProp.GetString() ?? "" : "";
+                                    if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        selectedAsset = asset;
+                                        break;
+                                    }
+                                    if (selectedAsset == null && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        selectedAsset = asset;
+                                    }
+                                }
+
+                                if (selectedAsset == null)
+                                {
+                                    if (!silent)
+                                        OnMessage?.Invoke("Check for Updates", "No compatible update package found in release.");
+                                    return;
+                                }
+
+                                var chosen = selectedAsset.Value;
+                                string downloadUrl = chosen.GetProperty("browser_download_url").GetString();
                                 long fileSize = 0;
-                                if (assets[0].TryGetProperty("size", out var sizeProp))
+                                if (chosen.TryGetProperty("size", out var sizeProp))
                                 {
                                     fileSize = sizeProp.GetInt64();
                                 }
@@ -130,7 +153,9 @@ namespace ProxyControl.Services
             try
             {
                 string currentExe = Process.GetCurrentProcess().MainModule.FileName;
-                string tempExe = Path.Combine(Path.GetDirectoryName(currentExe), "update_temp.exe");
+                string appDir = Path.GetDirectoryName(currentExe)!;
+                bool isZip = url.Split('?')[0].EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+                string tempFile = Path.Combine(appDir, isZip ? "update_temp.zip" : "update_temp.exe");
 
                 using (var client = new HttpClient())
                 {
@@ -145,7 +170,7 @@ namespace ProxyControl.Services
                         if (totalBytes <= 0) totalBytes = 1; // Защита от деления на ноль
 
                         using (var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken))
-                        using (var fileStream = new FileStream(tempExe, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
+                        using (var fileStream = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
                         {
                             var buffer = new byte[8192];
                             long totalRead = 0;
@@ -194,15 +219,38 @@ namespace ProxyControl.Services
                 onProgress?.Invoke("Step 3/3: Finalizing...", "Restarting application...", 100);
                 await Task.Delay(800);
 
-                string batPath = Path.Combine(Path.GetDirectoryName(currentExe), "updater.bat");
-                string batContent = $@"
+                string batPath = Path.Combine(appDir, "updater.bat");
+                string batContent;
+                if (isZip)
+                {
+                    string extractDir = Path.Combine(appDir, "_update_extract");
+                    if (Directory.Exists(extractDir))
+                    {
+                        Directory.Delete(extractDir, true);
+                    }
+                    System.IO.Compression.ZipFile.ExtractToDirectory(tempFile, extractDir);
+
+                    batContent = $@"
 @echo off
 timeout /t 2 /nobreak
-del ""{currentExe}""
-move ""{tempExe}"" ""{currentExe}""
+robocopy ""{extractDir}"" ""{appDir}"" /E /IS /IT /R:5 /W:1 >nul
+rmdir /s /q ""{extractDir}""
+del ""{tempFile}""
 start """" ""{currentExe}""
 del ""%~f0""
 ";
+                }
+                else
+                {
+                    batContent = $@"
+@echo off
+timeout /t 2 /nobreak
+del ""{currentExe}""
+move ""{tempFile}"" ""{currentExe}""
+start """" ""{currentExe}""
+del ""%~f0""
+";
+                }
                 File.WriteAllText(batPath, batContent);
 
                 var startInfo = new ProcessStartInfo
