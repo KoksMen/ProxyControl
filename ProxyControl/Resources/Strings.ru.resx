@@ -1,0 +1,775 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>ProxyControl NEXT</value></data>
+  <data name="NavProxies" xml:space="preserve"><value>Прокси</value></data>
+  <data name="NavSubscriptions" xml:space="preserve"><value>Подписки</value></data>
+  <data name="NavRules" xml:space="preserve"><value>Правила</value></data>
+  <data name="NavGroups" xml:space="preserve"><value>Группы политики</value></data>
+  <data name="NavFirewall" xml:space="preserve"><value>Фаервол</value></data>
+  <data name="NavBlockedLog" xml:space="preserve"><value>Журнал блокировок</value></data>
+  <data name="NavHosts" xml:space="preserve"><value>Защита hosts</value></data>
+  <data name="NavLogs" xml:space="preserve"><value>Логи соединений</value></data>
+  <data name="NavSettings" xml:space="preserve"><value>Настройки</value></data>
+  <data name="NavSimulator" xml:space="preserve"><value>Почему это решение?</value></data>
+  <data name="FirewallModeNormal" xml:space="preserve"><value>Normal (Default Deny)</value></data>
+  <data name="FirewallModeAllowOutgoing" xml:space="preserve"><value>Разрешить исходящие</value></data>
+  <data name="FirewallModeBlockAll" xml:space="preserve"><value>Блокировать всё</value></data>
+  <data name="FirewallModeDisabled" xml:space="preserve"><value>Отключён</value></data>
+  <data name="RouteActionDirect" xml:space="preserve"><value>Напрямую (Direct)</value></data>
+  <data name="RouteActionProxy" xml:space="preserve"><value>Через прокси (Proxy)</value></data>
+  <data name="RouteActionBlock" xml:space="preserve"><value>Блокировать (Block)</value></data>
+  <data name="TransportProxyOnly" xml:space="preserve"><value>Только прокси</value></data>
+  <data name="TransportTunOnly" xml:space="preserve"><value>Только TUN</value></data>
+  <data name="TransportMixed" xml:space="preserve"><value>Смешанный</value></data>
+  <data name="ModeBlackList" xml:space="preserve"><value>BlackList (Default Deny -> Proxy)</value></data>
+  <data name="ModeWhiteList" xml:space="preserve"><value>WhiteList (Default Deny -> Direct)</value></data>
+  <data name="CoreSelectionLabel" xml:space="preserve"><value>Активное сетевое ядро</value></data>
+  <data name="CoreSingBox" xml:space="preserve"><value>sing-box</value></data>
+  <data name="CoreXray" xml:space="preserve"><value>Xray</value></data>
+  <data name="LanOnlyLabel" xml:space="preserve"><value>Только локальная сеть (LAN-only)</value></data>
+  <data name="PendingRestartBanner" xml:space="preserve"><value>Ожидается перезапуск туннеля для применения маршрутизации</value></data>
+  <data name="BlockOverlayActive" xml:space="preserve"><value>Block overlay активен немедленно</value></data>
+  <data name="ApplyAndRestart" xml:space="preserve"><value>Применить и перезапустить туннель</value></data>
+  <data name="ImmediateReapplyOption" xml:space="preserve"><value>Немедленное переприменение (режим v3.5.0, разрывает соединения)</value></data>
+  <data name="SubscriptionAddUrl" xml:space="preserve"><value>Добавить ссылку подписки</value></data>
+  <data name="SubscriptionUpdateAll" xml:space="preserve"><value>Обновить все подписки</value></data>
+  <data name="HostsPolicyNotifyOnly" xml:space="preserve"><value>Только уведомлять</value></data>
+  <data name="HostsPolicyRestoreBaseline" xml:space="preserve"><value>Восстанавливать эталон</value></data>
+  <data name="HostsApproveBaseline" xml:space="preserve"><value>Утвердить текущий эталон</value></data>
+  <data name="HostsRestoreNow" xml:space="preserve"><value>Восстановить эталон сейчас</value></data>
+  <data name="AllowDirectAction" xml:space="preserve"><value>Разрешить напрямую</value></data>
+  <data name="AllowProxyAction" xml:space="preserve"><value>Разрешить через прокси</value></data>
+  <data name="BlockAppAction" xml:space="preserve"><value>Заблокировать приложение</value></data>
+  <data name="TrayHideToTray" xml:space="preserve"><value>Свернуть в трей</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Выход</value></data>
+  <data name="ExitKeepWfp" xml:space="preserve"><value>Оставить защиту фаервола WFP активной</value></data>
+  <data name="ExitRemoveWfp" xml:space="preserve"><value>Снять правила WFP при выходе</value></data>
+  <data name="LanguageLabel" xml:space="preserve"><value>Язык интерфейса</value></data>
+  <data name="LocalProxyPortLabel" xml:space="preserve"><value>Локальный порт прокси</value></data>
+  <data name="LocalProxyPortTooltip" xml:space="preserve"><value>Локальный порт прослушивания HTTP/SOCKS5-прокси (по умолчанию 8000)</value></data>
+  <data name="ImmediateReapplyTooltip" xml:space="preserve"><value>Выключено (по умолчанию): изменения Direct/Proxy ожидают PendingRestart, а BlockOverlay применяется немедленно. Включено: немедленное переприменение с разрывом соединений как в v3.5.0.</value></data>
+  <data name="Loc_Logs_BlockedWfp" xml:space="preserve"><value>Заблокированные (WFP)</value></data>
+  <data name="Loc_Logs_RefreshWfp" xml:space="preserve"><value>Обновить WFP</value></data>
+  <data name="Loc_Logs_AllowDirect" xml:space="preserve"><value>Разрешить Direct</value></data>
+  <data name="Loc_Logs_AllowProxy" xml:space="preserve"><value>Разрешить Через прокси</value></data>
+  <data name="Loc_Settings_FirewallHosts" xml:space="preserve"><value>Фаервол и Hosts</value></data>
+  <data name="Loc_Settings_FirewallHostsDesc" xml:space="preserve"><value>Режим WFP-фаервола, регистрация службы, системные исключения, защита hosts и очистка</value></data>
+  <data name="Loc_Settings_FirewallMode" xml:space="preserve"><value>Режим фаервола</value></data>
+  <data name="Loc_Settings_FirewallService" xml:space="preserve"><value>Служба Firewall.Service</value></data>
+  <data name="Loc_Settings_RegisterService" xml:space="preserve"><value>Зарегистрировать</value></data>
+  <data name="Loc_Settings_UnregisterService" xml:space="preserve"><value>Удалить</value></data>
+  <data name="Loc_Settings_SystemExceptions" xml:space="preserve"><value>Системные исключения (явные)</value></data>
+  <data name="Loc_Settings_AllowDhcp" xml:space="preserve"><value>Разрешить DHCP</value></data>
+  <data name="Loc_Settings_AllowDns" xml:space="preserve"><value>Разрешить DNS</value></data>
+  <data name="Loc_Settings_ApplyExceptions" xml:space="preserve"><value>Применить</value></data>
+  <data name="Loc_Settings_HostsProtection" xml:space="preserve"><value>Защита hosts</value></data>
+  <data name="Loc_Settings_HostsRefresh" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Loc_Settings_HostsApprove" xml:space="preserve"><value>Утвердить эталон</value></data>
+  <data name="Loc_Settings_HostsRestore" xml:space="preserve"><value>Откатить</value></data>
+  <data name="Loc_Settings_AskWfpOnExit" xml:space="preserve"><value>Спрашивать про WFP при выходе</value></data>
+  <data name="Loc_Settings_KeepWfpOnExit" xml:space="preserve"><value>Оставлять WFP-правила при выходе</value></data>
+  <data name="Loc_Settings_FullCleanup" xml:space="preserve"><value>Полный Cleanup</value></data>
+  <data name="Loc_Cleanup_ConfirmTitle" xml:space="preserve"><value>Полный Cleanup</value></data>
+  <data name="Loc_Cleanup_ConfirmMessage" xml:space="preserve"><value>Остановить прокси/DNS/TUN, удалить все WFP-правила и TUN-адаптеры, восстановить WinINet, DNS и эталон hosts, а также удалить службу ProxyControl.Firewall.Service?</value></data>
+  <data name="Loc_Cleanup_DoneTitle" xml:space="preserve"><value>Фаервол</value></data>
+  <data name="Loc_Cleanup_DoneMessage" xml:space="preserve"><value>Полный откат выполнен</value></data>
+  <data name="Loc_Cleanup_ErrorTitle" xml:space="preserve"><value>Ошибка очистки</value></data>
+  <data name="Loc_Cleanup_RemovedStatus" xml:space="preserve"><value>Удалена</value></data>
+  <data name="Loc_Exit_PromptTitle" xml:space="preserve"><value>Выход из ProxyControl</value></data>
+  <data name="Loc_Exit_ModalSubtitle" xml:space="preserve"><value>Защита WFP и фаервол при выходе</value></data>
+  <data name="Loc_Exit_ModalDescription" xml:space="preserve"><value>Выберите, должны ли правила фаервола WFP оставаться активными после закрытия ProxyControl. Сохранение защиты предотвращает утечку трафика при выключенном приложении.</value></data>
+  <data name="Loc_Exit_DontAskAgain" xml:space="preserve"><value>Больше не спрашивать (запомнить выбор)</value></data>
+  <data name="Loc_Exit_KeepWfpButton" xml:space="preserve"><value>Оставить защиту WFP активной</value></data>
+  <data name="Loc_Exit_KeepWfpHint" xml:space="preserve"><value>Закрыть приложение, но сохранить правила фаервола активными</value></data>
+  <data name="Loc_Exit_DisableWfpButton" xml:space="preserve"><value>Отключить правила FireWall и выйти</value></data>
+  <data name="Loc_Exit_DisableWfpHint" xml:space="preserve"><value>Снять фильтры WFP, восстановить обычный доступ к сети и выйти</value></data>
+  <data name="RulesNext_ApplySuccess" xml:space="preserve"><value>Изменения правил применены.</value></data>
+  <data name="RulesNext_ApplyFailed" xml:space="preserve"><value>Ошибка применения правил.</value></data>
+  <data name="RulesNext_PendingDefaultSummary" xml:space="preserve"><value>Есть отложенные изменения правил Direct/Proxy.</value></data>
+  <data name="RulesNext_OperationFailedPrefix" xml:space="preserve"><value>Ошибка операции с правилами</value></data>
+  <data name="Sub_DialogTitle" xml:space="preserve"><value>Подписка</value></data>
+  <data name="Sub_HappCryptUnsupported" xml:space="preserve"><value>Зашифрованные ссылки happ://crypt5/ невозможно расшифровать без проприетарного ключа Happ. Укажите исходный https:// URL подписки.</value></data>
+  <data name="Sub_InvalidUrl" xml:space="preserve"><value>URL подписки должен быть корректным адресом http:// или https://.</value></data>
+  <data name="Sub_Fetching" xml:space="preserve"><value>Загрузка подписки...</value></data>
+  <data name="Sub_FetchFailed" xml:space="preserve"><value>Не удалось загрузить подписку.</value></data>
+  <data name="Sub_UpdatedFormat" xml:space="preserve"><value>Подписка '{0}' обновлена.</value></data>
+  <data name="Sub_ErrorFormat" xml:space="preserve"><value>Ошибка подписки: {0}</value></data>
+  <data name="Sub_RefreshingFormat" xml:space="preserve"><value>Обновление '{0}'...</value></data>
+  <data name="Sub_RefreshFailedPreserve" xml:space="preserve"><value>Ошибка обновления; прежние серверы сохранены.</value></data>
+  <data name="Sub_RefreshedFormat" xml:space="preserve"><value>Подписка '{0}' обновлена.</value></data>
+  <data name="Sub_RefreshErrorFormat" xml:space="preserve"><value>Ошибка обновления: {0}</value></data>
+  <data name="Sub_RemovedFormat" xml:space="preserve"><value>Подписка '{0}' удалена.</value></data>
+  <data name="Sub_ConflictRemovedFormat" xml:space="preserve"><value>Conflict (Block): {0} правил(а) ссылаются на удалённый сервер подписки. Трафик заблокирован до переназначения.</value></data>
+  <data name="Sub_ConflictUnpinnedFormat" xml:space="preserve"><value>Правила переведены в Conflict (Block): {0} правил(а) ссылались на откреплённый или удалённый сервер подписки.</value></data>
+  <data name="Sub_RefreshFailedSummaryFormat" xml:space="preserve"><value>Ошибка обновления подписки '{0}'</value></data>
+  <data name="Sub_ServerCountFormat" xml:space="preserve"><value>Серверов: {0}</value></data>
+  <data name="Sub_RefreshAllFailed" xml:space="preserve"><value>Не удалось обновить некоторые подписки.</value></data>
+  <data name="Sub_RemoveErrorFormat" xml:space="preserve"><value>Ошибка удаления: {0}</value></data>
+  <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, ICMP, NCSI, оба ядра, ProxyControl)</value></data>
+  <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Разрешить базовые исключения (точечный DNS/DoT/DoH 53/853/443 для dnscache и ядер, DHCP v4/v6, ICMP Echo для ping.exe, NCSI/nlasvc), ProxyControl.exe, sing-box.exe и xray.exe</value></data>
+  <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Разрешены базовые исключения: DNS (53/853/443), DHCP (v4/v6), ICMP (ping), NCSI, {0}. Системный стек и ProxyControl/ядра разрешены; для браузеров и пользовательских приложений требуется явное правило или режим AllowOutgoing.</value></data>
+  <data name="Fw_ActiveCoreFallbackLabel" xml:space="preserve"><value>активное ядро</value></data>
+  <data name="Fw_AllowEssentialsFailedFormat" xml:space="preserve"><value>Не удалось разрешить базовые исключения: {0}</value></data>
+  <data name="Fw_NoCoreBinariesLabel" xml:space="preserve"><value>исполняемые файлы не найдены</value></data>
+  <data name="Fw_MissingBinariesSuffixFormat" xml:space="preserve"><value> (отсутствуют: {0})</value></data>
+  <data name="Fw_ServiceOfflineError" xml:space="preserve"><value>Служба Firewall.Service недоступна или требуются права администратора. Запустите службу через UAC для применения правил WFP.</value></data>
+  <data name="Fw_UacPromptTitle" xml:space="preserve"><value>Требуется запуск Firewall.Service через UAC</value></data>
+  <data name="Fw_UacPromptMessage" xml:space="preserve"><value>Служба ProxyControl.Firewall.Service недоступна или не хватает прав администратора для применения правил WFP. Запустить службу / перезапустить приложение от имени администратора через UAC сейчас?</value></data>
+  <data name="Fw_ServiceOfflineStatus" xml:space="preserve"><value>Офлайн (служба Firewall.Service недоступна)</value></data>
+  <data name="Fw_ServiceRunningStatus" xml:space="preserve"><value>Работает</value></data>
+  <data name="Fw_AdminRequiredStatus" xml:space="preserve"><value>WFP отключён (требуются права администратора)</value></data>
+  <data name="Fw_EssentialsSavedModeInactiveFormat" xml:space="preserve"><value>Базовые правила сохранены, но текущий режим фаервола «{0}» блокирует или отключает разрешения WFP — переключите режим на Normal или AllowOutgoing.</value></data>
+  <data name="RulesNext_TabHeader" xml:space="preserve"><value>🩺 Диагностика и симулятор</value></data>
+  <data name="RulesNext_ApplyChangesButton" xml:space="preserve"><value>Применить изменения</value></data>
+  <data name="RulesNext_PendingBannerTitle" xml:space="preserve"><value>Ожидается применение изменений (PendingRestart)</value></data>
+  <data name="RulesNext_ImmediateReapply" xml:space="preserve"><value>Немедленное переприменение v3.5.0</value></data>
+  <data name="RulesNext_GroupsHeader" xml:space="preserve"><value>Группы и приложения (единый политический родитель)</value></data>
+  <data name="RulesNext_NewGroupLabel" xml:space="preserve"><value>Имя новой группы или подгруппы (создаётся внутри выбранной группы):</value></data>
+  <data name="RulesNext_CreateGroupButton" xml:space="preserve"><value>+ Создать группу</value></data>
+  <data name="RulesNext_NewGroupTooltip" xml:space="preserve"><value>Введите имя новой группы или подгруппы</value></data>
+  <data name="RulesNext_LanOnly" xml:space="preserve"><value>Только LAN</value></data>
+  <data name="RulesNext_EmptyGroups" xml:space="preserve"><value>Групп пока нет — введите имя выше и нажмите «+ Создать группу».</value></data>
+  <data name="RulesNext_AssignToGroupButton" xml:space="preserve"><value>Назначить в выбранную группу</value></data>
+  <data name="RulesNext_UnassignedAppsHeader" xml:space="preserve"><value>Приложения без группы</value></data>
+  <data name="RulesNext_ConflictsHeader" xml:space="preserve"><value>Конфликты политики (Conflict / Block)</value></data>
+  <data name="RulesNext_SelectWinnerButton" xml:space="preserve"><value>Выбрать победителя</value></data>
+  <data name="RulesNext_NoConflicts" xml:space="preserve"><value>Конфликтов политики не обнаружено.</value></data>
+  <data name="RulesNext_SimulatorHeader" xml:space="preserve"><value>Симулятор: Почему это решение?</value></data>
+  <data name="RulesNext_SimulatorAppLabel" xml:space="preserve"><value>Приложение (AppId, напр. chrome.exe)</value></data>
+  <data name="RulesNext_SimulatorDestinationLabel" xml:space="preserve"><value>Домен или IP (напр. 1.1.1.1)</value></data>
+  <data name="RulesNext_ZoneInternet" xml:space="preserve"><value>Интернет</value></data>
+  <data name="RulesNext_ZoneLan" xml:space="preserve"><value>Локальная сеть</value></data>
+  <data name="RulesNext_SimulatorViaLocalProxy" xml:space="preserve"><value>Через локальный proxy endpoint</value></data>
+  <data name="RulesNext_SimulatorCheckButton" xml:space="preserve"><value>Проверить</value></data>
+  <data name="RulesNext_SimPrompt" xml:space="preserve"><value>Введите AppId и адрес, затем нажмите «Проверить».</value></data>
+  <data name="RulesNext_SimRouteFormat" xml:space="preserve"><value>Маршрут: {0}</value></data>
+  <data name="RulesNext_SimLevelFormat" xml:space="preserve"><value>Уровень приоритета: {0}</value></data>
+  <data name="RulesNext_SimRuleFormat" xml:space="preserve"><value>Правило/группа: {0}</value></data>
+  <data name="RulesNext_SimRuleNone" xml:space="preserve"><value>нет</value></data>
+  <data name="RulesNext_SimReason_DefaultDeny" xml:space="preserve"><value>Подходящее разрешающее правило не найдено; заблокировано политикой Default Deny.</value></data>
+  <data name="RulesNext_SimReason_BlockAll" xml:space="preserve"><value>Глобальный режим фаервола установлен в BlockAll (блокировать всё).</value></data>
+  <data name="RulesNext_SimReason_AllowOutgoing" xml:space="preserve"><value>Режим фаервола (AllowOutgoing) разрешает несопоставленные исходящие соединения напрямую.</value></data>
+  <data name="RulesNext_SimReason_Disabled" xml:space="preserve"><value>Защита фаервола отключена; несопоставленные исходящие соединения разрешены напрямую.</value></data>
+  <data name="RulesNext_SimReason_LanOnlyBlocked" xml:space="preserve"><value>Приложение ограничено только локальной сетью (LAN-only) и не может выходить в Интернет.</value></data>
+  <data name="RulesNext_SimReason_MultipleParents" xml:space="preserve"><value>Приложению назначено несколько политических групп-родителей; трафик заблокирован до разрешения конфликта.</value></data>
+  <data name="RulesNext_SimReason_IncompatibleProxyOnly" xml:space="preserve"><value>Приложение не поддерживает прокси-протокол в строгом режиме ProxyOnly; скрытый обход запрещён.</value></data>
+  <data name="RulesNext_SimReason_MissingOrDisabledProfile" xml:space="preserve"><value>Указанный профиль прокси отсутствует или отключён; скрытый откат в Direct запрещён.</value></data>
+  <data name="RulesNext_SimReason_UnpinnedProfile" xml:space="preserve"><value>Указанный сервер подписки не закреплён; маршрут заблокирован до закрепления или переназначения.</value></data>
+  <data name="RulesNext_SimReason_ProxyUnavailable" xml:space="preserve"><value>Профиль прокси недоступен при включённом AutoProtect; маршрут заблокирован без отката в Direct.</value></data>
+  <data name="RulesNext_SimReason_ConflictBlocked" xml:space="preserve"><value>Заблокировано из-за неразрешённого конфликта политики ({0}).</value></data>
+  <data name="RulesNext_ConflictCode_MultipleParents" xml:space="preserve"><value>Несколько политических родителей</value></data>
+  <data name="RulesNext_ConflictCode_DuplicateRule" xml:space="preserve"><value>Конфликт правил одного уровня</value></data>
+  <data name="RulesNext_ConflictCode_MissingProfile" xml:space="preserve"><value>Отсутствующий профиль прокси</value></data>
+  <data name="RulesNext_ConflictCode_DisabledProfile" xml:space="preserve"><value>Отключённый профиль прокси</value></data>
+  <data name="RulesNext_ConflictCode_UnpinnedProfile" xml:space="preserve"><value>Незакреплённый сервер подписки</value></data>
+  <data name="RulesNext_ConflictDesc_MultipleParents" xml:space="preserve"><value>Приложение '{0}' относится к нескольким политическим группам.</value></data>
+  <data name="RulesNext_ConflictDesc_DuplicateRule" xml:space="preserve"><value>Несколько правил задают противоречащие маршруты для '{0}'.</value></data>
+  <data name="RulesNext_ConflictDesc_MissingProfile" xml:space="preserve"><value>Правило или маршрут по умолчанию для '{0}' ссылается на отсутствующий профиль прокси.</value></data>
+  <data name="RulesNext_ConflictDesc_DisabledProfile" xml:space="preserve"><value>Правило или маршрут по умолчанию для '{0}' ссылается на отключённый профиль прокси.</value></data>
+  <data name="RulesNext_ConflictDesc_UnpinnedProfile" xml:space="preserve"><value>Правило или маршрут по умолчанию для '{0}' ссылается на незакреплённый сервер подписки.</value></data>
+  <data name="RulesNext_Pending_ProtectionModeChanged" xml:space="preserve"><value>Изменён режим защиты фаервола</value></data>
+  <data name="RulesNext_Pending_TransportModeChanged" xml:space="preserve"><value>Изменён глобальный режим транспорта</value></data>
+  <data name="RulesNext_Pending_GlobalDefaultChanged" xml:space="preserve"><value>Изменён глобальный маршрут по умолчанию (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_Pending_ListModeChanged" xml:space="preserve"><value>Изменён режим списков маршрутизации</value></data>
+  <data name="RulesNext_Pending_DefaultProxyChanged" xml:space="preserve"><value>Изменён прокси по умолчанию (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_Pending_LocalPortChanged" xml:space="preserve"><value>Изменён локальный порт прокси</value></data>
+  <data name="RulesNext_Pending_ActiveCoreChanged" xml:space="preserve"><value>Изменено активное сетевое ядро</value></data>
+  <data name="RulesNext_Pending_ProfilesChanged" xml:space="preserve"><value>Изменены профили прокси (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_Pending_GroupsChanged" xml:space="preserve"><value>Изменены группы политики (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_Pending_RuleOrAppChanged" xml:space="preserve"><value>Изменены правила или политики приложений (требуется перезапуск туннеля)</value></data>
+  <data name="RulesNext_SimReason_ImmediateBlockOverlay" xml:space="preserve"><value>Немедленно заблокировано активным правилом Block overlay ({0}).</value></data>
+  <data name="RulesNext_SimReason_MatchedFormat" xml:space="preserve"><value>Сработало правило уровня {0} ({1}) → {2}</value></data>
+  <data name="MainVm_ErrorTitle" xml:space="preserve"><value>Ошибка</value></data>
+  <data name="MainVm_ConfigApplyFailedFormat" xml:space="preserve"><value>Не удалось применить конфигурацию: {0}</value></data>
+  <data name="MainVm_SettingsSaveFailedFormat" xml:space="preserve"><value>Не удалось сохранить настройки: {0}</value></data>
+  <data name="MainVm_SettingsSaveFailedGeneric" xml:space="preserve"><value>Не удалось записать настройки на диск.</value></data>
+  <data name="MainVm_CoordinatorSyncFailedFormat" xml:space="preserve"><value>Не удалось синхронизировать политику с координатором: {0}</value></data>
+  <data name="MainVm_ImportFailedFormat" xml:space="preserve"><value>Не удалось импортировать настройки: {0}</value></data>
+  <data name="MainVm_ExportFailedFormat" xml:space="preserve"><value>Не удалось экспортировать настройки: {0}</value></data>
+  <data name="MainVm_ProxySaveFailedFormat" xml:space="preserve"><value>Не удалось сохранить настройки прокси: {0}</value></data>
+  <data name="MainVm_PasteProxyFailedFormat" xml:space="preserve"><value>Не удалось вставить прокси из буфера обмена: {0}</value></data>
+  <data name="MainVm_DuplicateProxyTitle" xml:space="preserve"><value>Дубликат имени прокси</value></data>
+  <data name="MainVm_DuplicateProxyMessage" xml:space="preserve"><value>Имена прокси должны быть уникальными.</value></data>
+  <data name="MainVm_DeleteSubscriptionTitle" xml:space="preserve"><value>Удалить подписку?</value></data>
+  <data name="MainVm_DeleteSubscriptionConfirmFormat" xml:space="preserve"><value>Удалить подписку '{0}'?</value></data>
+  <data name="MainVm_ProxyCheckFailedSummaryFormat" xml:space="preserve"><value>Не удалось проверить {0}</value></data>
+  <data name="MainVm_ProxyServiceStartFailedFormat" xml:space="preserve"><value>Не удалось запустить локальный прокси-сервис: {0}</value></data>
+  <data name="MainVm_DnsServiceUpdateFailedFormat" xml:space="preserve"><value>Не удалось обновить состояние DNS-сервиса: {0}</value></data>
+  <data name="MainVm_ImportedMessage" xml:space="preserve"><value>Импортировано!</value></data>
+  <data name="MainVm_ExportedMessage" xml:space="preserve"><value>Экспортировано!</value></data>
+  <data name="Modal_TrafficDirection" xml:space="preserve"><value>НАПРАВЛЕНИЕ ТРАФИКА</value></data>
+  <data name="Modal_TrafficDirectionTooltip" xml:space="preserve"><value>Направление трафика: Both (оба), Outbound (исходящие) или Inbound (входящие)</value></data>
+  <data name="Fw_ActiveRulesDirectionHeader" xml:space="preserve"><value>Направление</value></data>
+  <data name="Fw_RuleDirectionUpdateFailedFormat" xml:space="preserve"><value>Не удалось изменить направление правила: {0}</value></data>
+  <data name="MainVm_FirewallRuleErrorTitle" xml:space="preserve"><value>Ошибка правила фаервола</value></data>
+  <data name="Modal_LanOnlyInvalidHostMessage" xml:space="preserve"><value>Правило LAN-only не может указывать на публичный IP или слишком широкую подсеть. Укажите '*', локальный IP/CIDR или локальный домен.</value></data>
+  <data name="Loc_Settings_HostsUnlock" xml:space="preserve"><value>Разблокировать</value></data>
+  <data name="Loc_Settings_HostsRelock" xml:space="preserve"><value>Заблокировать</value></data>
+  <data name="Loc_Settings_HostsHistory" xml:space="preserve"><value>История защиты hosts</value></data>
+  <data name="Loc_Settings_HostsConflictWarning" xml:space="preserve"><value>Обнаружен внешний конфликт файла hosts — проверьте историю или откатите эталон.</value></data>
+  <data name="Hosts_StateLocked" xml:space="preserve"><value>Заблокирован</value></data>
+  <data name="Hosts_StateTempUnlocked" xml:space="preserve"><value>Временно разблокирован</value></data>
+  <data name="Hosts_StateUnlocked" xml:space="preserve"><value>Разблокирован</value></data>
+  <data name="Hosts_StateUnavailable" xml:space="preserve"><value>Недоступно (Firewall.Service не запущен)</value></data>
+  <data name="Hosts_BaselineMatches" xml:space="preserve"><value>Совпадает с эталоном</value></data>
+  <data name="Hosts_BaselineModified" xml:space="preserve"><value>Изменён</value></data>
+  <data name="Hosts_BaselineMissing" xml:space="preserve"><value>Эталон не утверждён</value></data>
+  <data name="Hosts_ConflictTag" xml:space="preserve"><value>Конфликт</value></data>
+  <data name="Hosts_ToastTitle" xml:space="preserve"><value>Защита hosts</value></data>
+  <data name="Hosts_ToastApproved" xml:space="preserve"><value>Эталон утверждён, файл hosts заблокирован.</value></data>
+  <data name="Hosts_ToastApprovedNotifyOnly" xml:space="preserve"><value>Эталон утверждён (режим «Только уведомлять»).</value></data>
+  <data name="Hosts_ToastRestored" xml:space="preserve"><value>Файл hosts восстановлен из эталона.</value></data>
+  <data name="Hosts_ToastUnlocked" xml:space="preserve"><value>Файл hosts временно разблокирован для редактирования.</value></data>
+  <data name="Hosts_ToastRelocked" xml:space="preserve"><value>Защита файла hosts снова заблокирована.</value></data>
+  <data name="Hosts_ToastPolicyFormat" xml:space="preserve"><value>Политика защиты hosts: {0}</value></data>
+  <data name="Hosts_ToastExternalDetected" xml:space="preserve"><value>Обнаружено внешнее изменение файла hosts.</value></data>
+  <data name="Hosts_ToastConflict" xml:space="preserve"><value>Обнаружен внешний конфликт файла hosts!</value></data>
+  <data name="Hosts_ToastAutoRestored" xml:space="preserve"><value>Несанкционированное изменение hosts автоматически откачено.</value></data>
+  <data name="Hosts_ToastErrorFormat" xml:space="preserve"><value>Ошибка операции hosts: {0}</value></data>
+  <data name="Loc_Logs_HideDuplicates" xml:space="preserve"><value>Спрятать дубли</value></data>
+  <data name="Loc_Logs_HideDuplicatesTooltip" xml:space="preserve"><value>Сворачивать дубли событий (Процесс, Назначение/Порт, Транспорт, Решение) в одну строку со счётчиком ×N</value></data>
+  <data name="Loc_Logs_HideProcess" xml:space="preserve"><value>Скрыть процесс</value></data>
+  <data name="Loc_Logs_HideProcessTooltip" xml:space="preserve"><value>Скрыть процесс из ленты без изменения правил фаервола или маршрутизации</value></data>
+  <data name="Loc_Logs_HiddenProcessesFormat" xml:space="preserve"><value>Скрытые ({0})</value></data>
+  <data name="Loc_Logs_HiddenProcessesTitle" xml:space="preserve"><value>Скрытые из ленты (правила не изменены)</value></data>
+  <data name="Loc_Logs_ShowProcess" xml:space="preserve"><value>Показать</value></data>
+  <data name="Loc_Logs_ResetHiddenProcesses" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="Fw_HideDuplicates" xml:space="preserve"><value>Спрятать дубли</value></data>
+  <data name="Fw_HideDuplicatesTooltip" xml:space="preserve"><value>Сворачивать дубли событий (Процесс, Назначение/Порт, Транспорт, Решение) в одну строку со счётчиком ×N</value></data>
+  <data name="Fw_HideProcessButton" xml:space="preserve"><value>Скрыть процесс</value></data>
+  <data name="Fw_HideProcessTooltip" xml:space="preserve"><value>Скрыть выбранный процесс из ленты без изменения правил фаервола или маршрутизации</value></data>
+  <data name="Fw_HideProcessShort" xml:space="preserve"><value>Скрыть</value></data>
+  <data name="Fw_HiddenProcessesFormat" xml:space="preserve"><value>Скрытые ({0})</value></data>
+  <data name="Fw_HiddenProcessesTitle" xml:space="preserve"><value>Скрытые из ленты (правила не изменены)</value></data>
+  <data name="Fw_ShowProcessButton" xml:space="preserve"><value>Показать</value></data>
+  <data name="Fw_ResetHiddenButton" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="Fw_CountColumnHeader" xml:space="preserve"><value>Повторы</value></data>
+  <data name="Fw_ServiceNotCheckedStatus" xml:space="preserve"><value>Не проверен</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedTitle" xml:space="preserve"><value>Предупреждение очистки WFP</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedSubtitle" xml:space="preserve"><value>Служба Firewall.Service не смогла удалить правила</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedDescription" xml:space="preserve"><value>Не удалось снять правила фаервола WFP перед выходом. Если выйти сейчас, правила WFP останутся активными в системе.</value></data>
+  <data name="Loc_Exit_StayRunningButton" xml:space="preserve"><value>Остаться в работе</value></data>
+  <data name="Loc_Exit_ForceExitButton" xml:space="preserve"><value>Всё равно выйти</value></data>
+  <data name="MainVm_FirewallErrorTitle" xml:space="preserve"><value>Ошибка фаервола</value></data>
+  <data name="MainVm_FirewallApplyWarningTitle" xml:space="preserve"><value>Предупреждение применения фаервола</value></data>
+  <data name="MainVm_FirewallApplyUnsuccessful" xml:space="preserve"><value>Применение политики завершилось с ошибкой.</value></data>
+  <data name="Loc_Settings_DohTitle" xml:space="preserve"><value>DNS over HTTPS (DoH)</value></data>
+  <data name="Loc_Settings_DohDesc" xml:space="preserve"><value>Шифровать DNS-запросы через HTTPS при активной защите DNS</value></data>
+  <data name="Loc_Settings_PrimaryDoh" xml:space="preserve"><value>Основной DoH</value></data>
+  <data name="Loc_Settings_AlternativeDoh" xml:space="preserve"><value>Запасной DoH</value></data>
+  <data name="Loc_Settings_DohAuto" xml:space="preserve"><value>Авто</value></data>
+  <data name="Loc_Settings_DohUse" xml:space="preserve"><value>Исп.</value></data>
+  <data name="Loc_Settings_DohEndpointTooltip" xml:space="preserve"><value>Адрес DoH, например https://cloudflare-dns.com/dns-query</value></data>
+  <data name="Loc_Settings_DohFallbackTooltip" xml:space="preserve"><value>Запасной адрес DoH, например https://dns.google/dns-query</value></data>
+  <data name="MainProxyTitle" xml:space="preserve"><value>Основной прокси</value></data>
+  <data name="TunProxyTitle" xml:space="preserve"><value>TUN-прокси</value></data>
+  <data name="MainVm_PinServerFirstMessage" xml:space="preserve"><value>Сначала закрепите этот сервер подписки, чтобы выбрать его основным прокси.</value></data>
+  <data name="MainVm_RuleAddedTitle" xml:space="preserve"><value>Правило добавлено</value></data>
+  <data name="MainVm_MainProxySetFormat" xml:space="preserve"><value>'{0}' ({1}) теперь выбран основным прокси для BlackList.</value></data>
+  <data name="MainVm_TunProxySetFormat" xml:space="preserve"><value>'{0}' ({1}) теперь выбран основным и TUN-прокси.</value></data>
+
+  <!-- Localized Enum/Status Display Values -->
+  <data name="Loc_Val_All" xml:space="preserve"><value>Все</value></data>
+  <data name="Loc_Val_Allow" xml:space="preserve"><value>Разрешить</value></data>
+  <data name="Loc_Val_Block" xml:space="preserve"><value>Блок</value></data>
+  <data name="Loc_Val_Direct" xml:space="preserve"><value>Напрямую</value></data>
+  <data name="Loc_Val_Proxy" xml:space="preserve"><value>Прокси</value></data>
+  <data name="Loc_Val_LanOnly" xml:space="preserve"><value>Только LAN</value></data>
+  <data name="Loc_Val_Both" xml:space="preserve"><value>Оба</value></data>
+  <data name="Loc_Val_Inbound" xml:space="preserve"><value>Входящий</value></data>
+  <data name="Loc_Val_Outbound" xml:space="preserve"><value>Исходящий</value></data>
+  <data name="Loc_Val_Firewall" xml:space="preserve"><value>Фаервол</value></data>
+  <data name="Loc_Val_Normal" xml:space="preserve"><value>Обычный</value></data>
+  <data name="Loc_Val_BlockAll" xml:space="preserve"><value>Блокировать всё</value></data>
+  <data name="Loc_Val_AllowOutgoing" xml:space="preserve"><value>Разрешать исходящий</value></data>
+  <data name="Loc_Val_Disabled" xml:space="preserve"><value>Отключён</value></data>
+  <data name="Loc_Val_Allowed_Proxy" xml:space="preserve"><value>Разрешено (Прокси)</value></data>
+  <data name="Loc_Val_Allowed_Direct" xml:space="preserve"><value>Разрешено (Напрямую)</value></data>
+  <data name="Loc_Val_Blocked_DefaultDeny" xml:space="preserve"><value>Блок (Запрет по ум.)</value></data>
+  <data name="Loc_Val_Blocked_Rule" xml:space="preserve"><value>Блок (Правило)</value></data>
+  <data name="Loc_Val_Blocked_WFP" xml:space="preserve"><value>Блок (WFP)</value></data>
+  <data name="Loc_Val_Blocked" xml:space="preserve"><value>Блокировано</value></data>
+  <data name="Loc_Val_Proxied" xml:space="preserve"><value>Прокси</value></data>
+  <data name="Loc_Val_Online" xml:space="preserve"><value>Онлайн</value></data>
+  <data name="Loc_Val_Offline" xml:space="preserve"><value>Офлайн</value></data>
+  <data name="Loc_Val_Checking" xml:space="preserve"><value>Проверка...</value></data>
+  <data name="Loc_Val_Unknown" xml:space="preserve"><value>Неизвестно</value></data>
+  <data name="Loc_Val_New" xml:space="preserve"><value>Новый</value></data>
+  <data name="Loc_Val_Updated" xml:space="preserve"><value>Обновлён</value></data>
+  <data name="Loc_Val_BlackList" xml:space="preserve"><value>BlackList</value></data>
+  <data name="Loc_Val_WhiteList" xml:space="preserve"><value>WhiteList</value></data>
+  <data name="Loc_Val_LiveSession" xml:space="preserve"><value>Текущая сессия</value></data>
+  <data name="Loc_Val_Today" xml:space="preserve"><value>Сегодня</value></data>
+  <data name="Loc_Val_Yesterday" xml:space="preserve"><value>Вчера</value></data>
+  <data name="Loc_Val_CustomRange" xml:space="preserve"><value>Диапазон</value></data>
+  <data name="Loc_Val_Подписка" xml:space="preserve"><value>Подписка</value></data>
+
+  <!-- FirewallMonitorView & ViewModel -->
+  <data name="Fw_EnableFirewallButton" xml:space="preserve"><value>Включить / Разрешить Firewall</value></data>
+  <data name="Fw_ServiceWarningBanner" xml:space="preserve"><value>⚠ Служба Firewall.Service (WFP) не запущена или отключена — возможен обход Proxy/TUN!</value></data>
+  <data name="Fw_LiveMonitorTabHeader" xml:space="preserve"><value>📡 Монитор соединений и блокировок</value></data>
+  <data name="Fw_ModeLabel" xml:space="preserve"><value>Режим:</value></data>
+  <data name="Fw_BlockedOnlyToggle" xml:space="preserve"><value>Только заблокированные</value></data>
+  <data name="Fw_ActiveOnlyToggle" xml:space="preserve"><value>🟢 Только активные</value></data>
+  <data name="Fw_ProxyToggle" xml:space="preserve"><value>Прокси</value></data>
+  <data name="Fw_TunToggle" xml:space="preserve"><value>TUN</value></data>
+  <data name="Fw_WfpToggle" xml:space="preserve"><value>WFP</value></data>
+  <data name="Fw_SearchTooltip" xml:space="preserve"><value>Фильтр по процессу, домену/IP или ID правила</value></data>
+  <data name="Fw_RefreshButton" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Fw_ClearButton" xml:space="preserve"><value>Очистить</value></data>
+  <data name="Fw_Ctx_ConfigureRule" xml:space="preserve"><value>⚙ Настроить правило...</value></data>
+  <data name="Fw_Ctx_AllowDomainProxy" xml:space="preserve"><value>Разрешить домен (Прокси)</value></data>
+  <data name="Fw_Ctx_AllowDomainDirect" xml:space="preserve"><value>Разрешить домен (Напрямую)</value></data>
+  <data name="Fw_Ctx_AllowWildcardProxy" xml:space="preserve"><value>Разрешить *.домен (Прокси)</value></data>
+  <data name="Fw_Ctx_AllowWildcardDirect" xml:space="preserve"><value>Разрешить *.домен (Напрямую)</value></data>
+  <data name="Fw_Ctx_AllowAppProxy" xml:space="preserve"><value>Разрешить приложение (Прокси)</value></data>
+  <data name="Fw_Ctx_AllowAppDirect" xml:space="preserve"><value>Разрешить приложение (Напрямую)</value></data>
+  <data name="Fw_Ctx_AllowLanOnly" xml:space="preserve"><value>Разрешить только LAN (LanOnly)</value></data>
+  <data name="Fw_Ctx_BlockForever" xml:space="preserve"><value>Блокировать навсегда (BlockOverlay)</value></data>
+  <data name="Fw_Col_Time" xml:space="preserve"><value>Время</value></data>
+  <data name="Fw_Col_Process" xml:space="preserve"><value>Процесс</value></data>
+  <data name="Fw_Col_Destination" xml:space="preserve"><value>Назначение</value></data>
+  <data name="Fw_Col_Transport" xml:space="preserve"><value>Транспорт</value></data>
+  <data name="Fw_Col_Decision" xml:space="preserve"><value>Решение</value></data>
+  <data name="Fw_Col_QuickActions" xml:space="preserve"><value>Быстрые действия</value></data>
+  <data name="Fw_QuickRuleButton" xml:space="preserve"><value>⚙ Правило</value></data>
+  <data name="Fw_QuickRuleTooltip" xml:space="preserve"><value>Открыть полную настройку правила</value></data>
+  <data name="Fw_QuickProxyButton" xml:space="preserve"><value>Прокси</value></data>
+  <data name="Fw_QuickDirectButton" xml:space="preserve"><value>Напрямую</value></data>
+  <data name="Fw_QuickBlockButton" xml:space="preserve"><value>Блок</value></data>
+  <data name="Fw_Col_RuleReason" xml:space="preserve"><value>Правило / Причина</value></data>
+  <data name="Fw_ActiveRulesTabHeader" xml:space="preserve"><value>🛡️ Правила Firewall</value></data>
+  <data name="Fw_RulesSearchTooltip" xml:space="preserve"><value>Поиск правил Firewall по процессу, шаблону или действию</value></data>
+  <data name="Fw_ShowProxyRulesCheck" xml:space="preserve"><value>Показывать правила Proxy (ui-*)</value></data>
+  <data name="Fw_RefreshRulesButton" xml:space="preserve"><value>↻ Обновить</value></data>
+  <data name="Fw_Col_Source" xml:space="preserve"><value>Источник</value></data>
+  <data name="Fw_Col_Scope" xml:space="preserve"><value>Процесс / Область</value></data>
+  <data name="Fw_Col_Pattern" xml:space="preserve"><value>Шаблон назначения</value></data>
+  <data name="Fw_Col_Action" xml:space="preserve"><value>Действие</value></data>
+  <data name="Fw_Col_Actions" xml:space="preserve"><value>Действия</value></data>
+  <data name="Fw_EditButton" xml:space="preserve"><value>Изм.</value></data>
+  <data name="Fw_DeleteButton" xml:space="preserve"><value>Удалить</value></data>
+  <data name="Fw_RulesFooterNote" xml:space="preserve"><value>Правила FireWall (КПП 1) независимы от Proxy (КПП 2). Используйте «Proxy → FireWall» для ручного переноса разрешений.</value></data>
+  <data name="Fw_AddRuleButton" xml:space="preserve"><value>+ Добавить правило Firewall</value></data>
+  <data name="Fw_DeleteAllButton" xml:space="preserve"><value>🗑 Удалить все правила Firewall</value></data>
+  <data name="Fw_DeletingAllRules" xml:space="preserve"><value>Удаление всех правил Firewall...</value></data>
+  <data name="Fw_DeletedAllRules" xml:space="preserve"><value>Все правила Firewall удалены (правила Proxy сохранены)</value></data>
+  <data name="Fw_ErrorDeletingRulesFormat" xml:space="preserve"><value>Ошибка удаления правил Firewall: {0}</value></data>
+  <data name="Fw_DeletingRuleFormat" xml:space="preserve"><value>Удаление правила {0}...</value></data>
+  <data name="Fw_DeletedRuleFormat" xml:space="preserve"><value>Правило удалено: {0} ({1})</value></data>
+  <data name="Fw_ErrorDeletingRuleFormat" xml:space="preserve"><value>Ошибка удаления правила: {0}</value></data>
+  <data name="Fw_ApplyingActionFormat" xml:space="preserve"><value>Применение {0}...</value></data>
+  <data name="Fw_ModeChangedFormat" xml:space="preserve"><value>Режим Firewall: {0}</value></data>
+  <data name="Fw_ModeAppliedFormat" xml:space="preserve"><value>Режим Firewall применён: {0}</value></data>
+  <data name="Fw_ModeApplyErrorFormat" xml:space="preserve"><value>Ошибка применения режима {0}: {1}</value></data>
+  <data name="Fw_OpenLogsFolderButton" xml:space="preserve"><value>📂 Папка логов</value></data>
+  <data name="Fw_OpenLogsFolderTooltip" xml:space="preserve"><value>Открыть папку с файлами логов FireWall и приложения</value></data>
+  <data name="Fw_ExportHistoryButton" xml:space="preserve"><value>💾 Экспорт истории</value></data>
+  <data name="Fw_ExportHistoryTooltip" xml:space="preserve"><value>Экспортировать сохранённую историю блокировок и аудита FireWall в файл</value></data>
+  <data name="Fw_ExportHistoryDialogTitle" xml:space="preserve"><value>Экспорт истории FireWall</value></data>
+  <data name="Fw_ExportHistoryFilter" xml:space="preserve"><value>Файлы логов (*.log)|*.log|Текстовые файлы (*.txt)|*.txt|Все файлы (*.*)|*.*</value></data>
+  <data name="Fw_LogsFolderOpenedFormat" xml:space="preserve"><value>Папка логов FireWall открыта.</value></data>
+  <data name="Fw_OpenLogsFolderErrorFormat" xml:space="preserve"><value>Не удалось открыть папку логов: {0}</value></data>
+  <data name="Fw_HistoryExportedFormat" xml:space="preserve"><value>История FireWall экспортирована: {0}</value></data>
+  <data name="Fw_ExportHistoryErrorFormat" xml:space="preserve"><value>Не удалось экспортировать историю FireWall: {0}</value></data>
+
+  <!-- UpdateToast & Subscription ViewModel -->
+  <data name="Update_ToastAvailableTitle" xml:space="preserve"><value>Доступно обновление</value></data>
+  <data name="Update_ToastUpdateButton" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Update_ToastVersionFormat" xml:space="preserve"><value>Версия {0} готова</value></data>
+  <data name="Sub_DefaultName" xml:space="preserve"><value>Подписка</value></data>
+  <data name="Sub_LastUpdatedFormat" xml:space="preserve"><value>Обновлено в {0}</value></data>
+  <data name="Sub_NotYetUpdated" xml:space="preserve"><value>Ещё не обновлялась</value></data>
+  <data name="Sub_RefreshingAll" xml:space="preserve"><value>Обновление всех подписок...</value></data>
+  <data name="Sub_AllRefreshed" xml:space="preserve"><value>Все подписки обновлены.</value></data>
+  <data name="Sub_ErrorLabel" xml:space="preserve"><value>Ошибка</value></data>
+
+  <!-- MainWindow & MainViewModel -->
+  <data name="Ui_PinTooltip" xml:space="preserve"><value>Закрепить окно поверх всех окон</value></data>
+  <data name="Ui_PinLabel" xml:space="preserve"><value>Закрепить</value></data>
+  <data name="Ui_QuickPingTooltip" xml:space="preserve"><value>Проверить скорость и пинг всех прокси</value></data>
+  <data name="Ui_ToTrayTooltip" xml:space="preserve"><value>Свернуть в трей</value></data>
+  <data name="Ui_ToTrayLabel" xml:space="preserve"><value>В трей</value></data>
+  <data name="Ui_MinimizeTooltip" xml:space="preserve"><value>Свернуть</value></data>
+  <data name="Ui_MaximizeTooltip" xml:space="preserve"><value>Развернуть</value></data>
+  <data name="Ui_CloseTooltip" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Открыть</value></data>
+  <data name="Tray_RoutingMode" xml:space="preserve"><value>Режим маршрутизации</value></data>
+  <data name="Tray_BlackListMode" xml:space="preserve"><value>Режим BlackList</value></data>
+  <data name="Tray_WhiteListMode" xml:space="preserve"><value>Режим WhiteList</value></data>
+  <data name="Tray_SelectMainProxy" xml:space="preserve"><value>Выбрать основной прокси</value></data>
+  <data name="Tray_TurnProxyOff" xml:space="preserve"><value>Выключить прокси</value></data>
+  <data name="Tray_TurnProxyOn" xml:space="preserve"><value>Включить прокси</value></data>
+  <data name="Proxies_Header" xml:space="preserve"><value>ПРОКСИ</value></data>
+  <data name="Proxies_ToggleSidebarTooltip" xml:space="preserve"><value>Развернуть или свернуть панель прокси</value></data>
+  <data name="Proxies_CtxCheckPing" xml:space="preserve"><value>⚡ Проверить / Пинг прокси</value></data>
+  <data name="Proxies_CtxEdit" xml:space="preserve"><value>✏️ Изменить прокси</value></data>
+  <data name="Proxies_CtxSetMain" xml:space="preserve"><value>🛡️ Сделать основным для BlackList</value></data>
+  <data name="Proxies_CtxSetTun" xml:space="preserve"><value>🚀 Назначить для режима TUN</value></data>
+  <data name="Proxies_CtxCopyEndpoint" xml:space="preserve"><value>📋 Копировать IP:Порт</value></data>
+  <data name="Proxies_CtxCopyIp" xml:space="preserve"><value>📋 Копировать IP-адрес</value></data>
+  <data name="Proxies_CtxCopyUrl" xml:space="preserve"><value>📋 Копировать URL / данные входа</value></data>
+  <data name="Proxies_CtxToggle" xml:space="preserve"><value>🔄 Включить / Отключить</value></data>
+  <data name="Proxies_CtxDelete" xml:space="preserve"><value>🗑️ Удалить прокси</value></data>
+  <data name="Proxies_MeasuringSpeedTooltip" xml:space="preserve"><value>Измерение скорости прокси</value></data>
+  <data name="Proxies_PinServerTooltip" xml:space="preserve"><value>Закрепить / открепить сервер</value></data>
+  <data name="Proxies_AddButton" xml:space="preserve"><value>➕ Добавить</value></data>
+  <data name="Proxies_AddTooltip" xml:space="preserve"><value>Добавить новый прокси</value></data>
+  <data name="Proxies_PasteButton" xml:space="preserve"><value>📋 Вставить</value></data>
+  <data name="Proxies_PasteTooltip" xml:space="preserve"><value>Вставить прокси из буфера обмена</value></data>
+  <data name="Proxies_EditSelectedButton" xml:space="preserve"><value>✏ Изменить</value></data>
+  <data name="Proxies_EditSelectedTooltip" xml:space="preserve"><value>Редактировать выбранный прокси</value></data>
+  <data name="Proxies_CheckSelectedTooltip" xml:space="preserve"><value>Проверить доступность выбранного прокси</value></data>
+  <data name="Proxies_PingAllButton" xml:space="preserve"><value>⚡ Пинг всех</value></data>
+  <data name="Proxies_CheckingButton" xml:space="preserve"><value>Проверка...</value></data>
+  <data name="Proxies_PingAllAction" xml:space="preserve"><value>Пинг всех</value></data>
+  <data name="Proxies_NoProxiesFound" xml:space="preserve"><value>В списке нет прокси. Сначала добавьте хотя бы один прокси.</value></data>
+  <data name="Proxies_RemoveSelectedButton" xml:space="preserve"><value>🗑 Удалить</value></data>
+  <data name="Tab_Rules" xml:space="preserve"><value>📋 Правила</value></data>
+  <data name="Tab_Monitor" xml:space="preserve"><value>📈 Монитор</value></data>
+  <data name="Tab_Logs" xml:space="preserve"><value>📜 Логи</value></data>
+  <data name="Tab_Firewall" xml:space="preserve"><value>🛡️ Firewall</value></data>
+  <data name="Tab_Settings" xml:space="preserve"><value>⚙️ Настройки</value></data>
+  <data name="Rules_Header" xml:space="preserve"><value>ПРАВИЛА</value></data>
+  <data name="Rules_RoutingModeHeader" xml:space="preserve"><value>🧭 РЕЖИМ МАРШРУТИЗАЦИИ</value></data>
+  <data name="Rules_TrafficRoutingHeader" xml:space="preserve"><value>📡 ПЕРЕХВАТ ТРАФИКА</value></data>
+  <data name="Rules_TransportProxyTooltip" xml:space="preserve"><value>Использовать системный HTTP(S)-прокси Windows (браузеры и приложения).</value></data>
+  <data name="Rules_TransportProxyLabel" xml:space="preserve"><value>Системный прокси</value></data>
+  <data name="Rules_TransportTunTooltip" xml:space="preserve"><value>Направлять весь сетевой трафик через виртуальный TUN-адаптер.</value></data>
+  <data name="Rules_TransportTunLabel" xml:space="preserve"><value>TUN</value></data>
+  <data name="Rules_TransportMixedTooltip" xml:space="preserve"><value>Одновременно использовать системный HTTP(S)-прокси и TUN.</value></data>
+  <data name="Rules_TransportMixedLabel" xml:space="preserve"><value>Mixed</value></data>
+  <data name="Rules_ProxyServiceTooltip" xml:space="preserve"><value>Главный переключатель локального прокси и маршрутизации</value></data>
+  <data name="Rules_ProxyServiceHeader" xml:space="preserve"><value>⚡ ПРОКСИ-СЕРВИС</value></data>
+  <data name="Rules_LiveNetworkTooltip" xml:space="preserve"><value>Текущая общая скорость сети и число активных соединений</value></data>
+  <data name="Rules_LiveNetworkHeader" xml:space="preserve"><value>📊 СЕТЬ В РЕАЛЬНОМ ВРЕМЕНИ</value></data>
+  <data name="Rules_DefaultProxyHeader" xml:space="preserve"><value>🛡️ ОСНОВНОЙ ПРОКСИ</value></data>
+  <data name="Rules_RoutingBehaviorHeader" xml:space="preserve"><value>🛡️ ПОВЕДЕНИЕ ПРАВИЛ</value></data>
+  <data name="Rules_RulesOnlyTitle" xml:space="preserve"><value>Только по правилам</value></data>
+  <data name="Rules_RulesOnlyDesc" xml:space="preserve"><value>Остальное напрямую</value></data>
+  <data name="Rules_SearchTooltip" xml:space="preserve"><value>Поиск правил по имени приложения или домену (Esc — очистить)</value></data>
+  <data name="Rules_PresetsLabel" xml:space="preserve"><value>⚡ Пресеты</value></data>
+  <data name="Rules_LoadPresetButton" xml:space="preserve"><value>Загрузить</value></data>
+  <data name="Rules_LoadPresetTooltip" xml:space="preserve"><value>Загрузить выбранный пресет</value></data>
+  <data name="Rules_DeletePresetTooltip" xml:space="preserve"><value>Удалить пресет</value></data>
+  <data name="Rules_NewPresetTooltip" xml:space="preserve"><value>Название нового пресета</value></data>
+  <data name="Rules_SavePresetButton" xml:space="preserve"><value>💾 Сохранить</value></data>
+  <data name="Rules_RulesAndSchedulesTab" xml:space="preserve"><value>📋 Правила и расписания (v3.5.0)</value></data>
+  <data name="Rules_GroupsTitle" xml:space="preserve"><value>📁 Группы</value></data>
+  <data name="Rules_CtxAddRuleGroup" xml:space="preserve"><value>➕ Добавить правило в группу</value></data>
+  <data name="Rules_CtxToggleAllRules" xml:space="preserve"><value>⚡ Вкл/Выкл все правила</value></data>
+  <data name="Rules_CtxCopyGroupName" xml:space="preserve"><value>📋 Копировать название группы</value></data>
+  <data name="Rules_CtxRenameGroup" xml:space="preserve"><value>✏️ Переименовать группу</value></data>
+  <data name="Rules_CtxDeleteGroup" xml:space="preserve"><value>🗑️ Удалить группу</value></data>
+  <data name="Rules_ToggleGroupTooltip" xml:space="preserve"><value>Включить или выключить все правила в группе</value></data>
+  <data name="Rules_EditShort" xml:space="preserve"><value>✏ Изм.</value></data>
+  <data name="Rules_RenameGroupTooltip" xml:space="preserve"><value>Переименовать выбранную группу</value></data>
+  <data name="Rules_DeleteShort" xml:space="preserve"><value>🗑 Удалить</value></data>
+  <data name="Rules_AppsTitle" xml:space="preserve"><value>💻 Приложения</value></data>
+  <data name="Rules_CtxAddRuleApp" xml:space="preserve"><value>➕ Добавить правило для приложения</value></data>
+  <data name="Rules_CtxToggleAppRules" xml:space="preserve"><value>⚡ Вкл/Выкл правила приложения</value></data>
+  <data name="Rules_CtxCopyAppName" xml:space="preserve"><value>📋 Копировать имя приложения</value></data>
+  <data name="Rules_CtxBatchEditApp" xml:space="preserve"><value>✏️ Пакетное редактирование</value></data>
+  <data name="Rules_CtxDeleteAppRules" xml:space="preserve"><value>🗑️ Удалить все правила приложения</value></data>
+  <data name="Rules_ToggleAppTooltip" xml:space="preserve"><value>Включить или выключить все правила этого приложения в текущей группе</value></data>
+  <data name="Rules_NoAppsTitle" xml:space="preserve"><value>Приложения не найдены</value></data>
+  <data name="Rules_NoAppsSubtitle" xml:space="preserve"><value>Выберите группу или добавьте правило</value></data>
+  <data name="Rules_BatchEditAppTooltip" xml:space="preserve"><value>Редактировать все правила выбранного приложения</value></data>
+  <data name="Rules_RulesListTitle" xml:space="preserve"><value>📋 Правила</value></data>
+  <data name="Rules_CtxEditRule" xml:space="preserve"><value>✏️ Изменить правило</value></data>
+  <data name="Rules_CtxDuplicateRule" xml:space="preserve"><value>📋 Дублировать правило</value></data>
+  <data name="Rules_CtxToggleRule" xml:space="preserve"><value>🔄 Включить / Выключить</value></data>
+  <data name="Rules_CtxSetProxy" xml:space="preserve"><value>🛡️ Действие: Прокси</value></data>
+  <data name="Rules_CtxSetDirect" xml:space="preserve"><value>⚡ Действие: Напрямую</value></data>
+  <data name="Rules_CtxSetBlock" xml:space="preserve"><value>🚫 Действие: Блокировать</value></data>
+  <data name="Rules_CtxCopyHosts" xml:space="preserve"><value>📋 Копировать домены/хосты</value></data>
+  <data name="Rules_CtxCopyApps" xml:space="preserve"><value>📋 Копировать приложения</value></data>
+  <data name="Rules_CtxDeleteRule" xml:space="preserve"><value>🗑️ Удалить правило</value></data>
+  <data name="Rules_ChangeActionTooltip" xml:space="preserve"><value>Изменить действие правила</value></data>
+  <data name="Rules_ChangeProxyTooltip" xml:space="preserve"><value>Выбрать прокси для этого правила</value></data>
+  <data name="Rules_NoRulesTitle" xml:space="preserve"><value>Нет подходящих правил</value></data>
+  <data name="Rules_NoRulesSubtitle" xml:space="preserve"><value>Нажмите «+ Добавить правило» ниже, чтобы создать новое</value></data>
+  <data name="Rules_EditSelectedButton" xml:space="preserve"><value>✏ Изменить</value></data>
+  <data name="Rules_MgmtTitle" xml:space="preserve"><value>Управление правилами</value></data>
+  <data name="Rules_MgmtDesc" xml:space="preserve"><value>Создание правила или массовое удаление существующих</value></data>
+  <data name="Rules_AddRuleLabel" xml:space="preserve"><value>Добавить правило</value></data>
+  <data name="Rules_DeleteAllButton" xml:space="preserve"><value>🗑 Удалить все...</value></data>
+  <data name="Settings_PageHeader" xml:space="preserve"><value>НАСТРОЙКИ</value></data>
+  <data name="Settings_PageSubtitle" xml:space="preserve"><value>Управление профилями, системными параметрами, защитой DNS и обновлениями</value></data>
+  <data name="Settings_ActiveCoreTitle" xml:space="preserve"><value>Активное сетевое ядро</value></data>
+  <data name="Settings_ActiveCoreDesc" xml:space="preserve"><value>Явный выбор между sing-box и Xray (запускается только выбранное ядро, включая TUN)</value></data>
+  <data name="Settings_XrayLabel" xml:space="preserve"><value>Xray (Proxy + TUN + XHTTP / mKCP)</value></data>
+  <data name="Settings_ProfilesTitle" xml:space="preserve"><value>Управление профилями</value></data>
+  <data name="Settings_ProfilesDesc" xml:space="preserve"><value>Сохранение и переключение между изолированными наборами прокси и правил</value></data>
+  <data name="Settings_SelectProfileLabel" xml:space="preserve"><value>ВЫБОР И АКТИВАЦИЯ ПРОФИЛЯ</value></data>
+  <data name="Settings_ProfileComboTooltip" xml:space="preserve"><value>Выберите сохранённый профиль для активации или удаления</value></data>
+  <data name="Settings_ActivateProfileButton" xml:space="preserve"><value>⚡ Активировать</value></data>
+  <data name="Settings_ActivateProfileTooltip" xml:space="preserve"><value>Применить прокси и правила этого профиля</value></data>
+  <data name="Settings_DeleteProfileTooltip" xml:space="preserve"><value>Удалить выбранный профиль</value></data>
+  <data name="Settings_SaveProfileLabel" xml:space="preserve"><value>СОХРАНИТЬ ТЕКУЩУЮ КОНФИГУРАЦИЮ КАК ПРОФИЛЬ</value></data>
+  <data name="Settings_SaveProfileNameTooltip" xml:space="preserve"><value>Введите название профиля</value></data>
+  <data name="Settings_SaveCurrentButton" xml:space="preserve"><value>💾 Сохранить</value></data>
+  <data name="Settings_SaveCurrentTooltip" xml:space="preserve"><value>Сохранить текущие прокси и правила под этим именем</value></data>
+  <data name="Settings_NewBlankButton" xml:space="preserve"><value>＋ Пустой профиль</value></data>
+  <data name="Settings_NewBlankTooltip" xml:space="preserve"><value>Создать и активировать новый пустой профиль</value></data>
+  <data name="Settings_GeneralSection" xml:space="preserve"><value>ОБЩИЕ И СИСТЕМА</value></data>
+  <data name="Settings_AutostartTitle" xml:space="preserve"><value>Автозапуск с Windows</value></data>
+  <data name="Settings_AutostartDesc" xml:space="preserve"><value>Автоматически запускать Proxy Control в фоне при входе в Windows</value></data>
+  <data name="Settings_AutoUpdateTitle" xml:space="preserve"><value>Проверять обновления при запуске</value></data>
+  <data name="Settings_AutoUpdateDesc" xml:space="preserve"><value>Автоматически проверять релизы GitHub при старте приложения</value></data>
+  <data name="Settings_LocalProxySection" xml:space="preserve"><value>ЛОКАЛЬНЫЙ ПРОКСИ И ПРИМЕНЕНИЕ ПРАВИЛ</value></data>
+  <data name="Settings_BenchmarkSection" xml:space="preserve"><value>ПРОВЕРКА ДОСТУПНОСТИ И СКОРОСТИ ПРОКСИ</value></data>
+  <data name="Settings_BenchmarkTitle" xml:space="preserve"><value>Тестовые адреса для проверки и замера скорости</value></data>
+  <data name="Settings_BenchmarkDesc" xml:space="preserve"><value>Настройка URL для проверки доступности, пинга и теста скорости прокси</value></data>
+  <data name="Settings_PingUrlLabel" xml:space="preserve"><value>URL проверки доступности и пинга</value></data>
+  <data name="Settings_PresetsLabel" xml:space="preserve"><value>Пресеты:</value></data>
+  <data name="Settings_PingUrlTooltip" xml:space="preserve"><value>URL, запрашиваемый через прокси для замера пинга и статуса</value></data>
+  <data name="Settings_SpeedUrlLabel" xml:space="preserve"><value>URL теста скорости</value></data>
+  <data name="Settings_SpeedUrlTooltip" xml:space="preserve"><value>Прямой файл, загружаемый через прокси для замера скорости в МБ/с</value></data>
+  <data name="Settings_DnsTitle" xml:space="preserve"><value>Защита DNS</value></data>
+  <data name="Settings_DnsDesc" xml:space="preserve"><value>Если выключено — управляет система. Если включено — выберите ProxyControl или активный движок</value></data>
+  <data name="Settings_DnsManagerTitle" xml:space="preserve"><value>Управление DNS</value></data>
+  <data name="Settings_DnsManagerProxyControl" xml:space="preserve"><value>ProxyControl</value></data>
+  <data name="Settings_DnsManagerProxyControlTooltip" xml:space="preserve"><value>ProxyControl перехватывает DNS локально и применяет свои настройки DNS/DoH (требуются права Администратора)</value></data>
+  <data name="Settings_DnsManagerActiveEngineFormat" xml:space="preserve"><value>Активный движок ({0})</value></data>
+  <data name="Settings_DnsManagerActiveEngineTooltip" xml:space="preserve"><value>Выбранный движок (sing-box или Xray) управляет DNS с указанными ниже настройками</value></data>
+  <data name="Settings_DnsManagerSystemHint" xml:space="preserve"><value>Управляет система (ни ProxyControl, ни движок не перехватывают DNS)</value></data>
+  <data name="MainVm_DnsAdminRequiredMessage" xml:space="preserve"><value>Защита от утечек DNS через ProxyControl требует прав Администратора для изменения системного DNS.
+
+Перезапустить приложение от имени Администратора?</value></data>
+  <data name="MainVm_DnsAdminRequiredTitle" xml:space="preserve"><value>Требуются права Администратора</value></data>
+  <data name="Settings_DnsProviderLabel" xml:space="preserve"><value>DNS-провайдер</value></data>
+  <data name="Settings_PrimaryDnsLabel" xml:space="preserve"><value>Основной DNS-сервер</value></data>
+  <data name="Settings_PrimaryDnsTooltip" xml:space="preserve"><value>Например: 8.8.8.8, 1.1.1.1 или dns.google</value></data>
+  <data name="Settings_AltDnsLabel" xml:space="preserve"><value>Резервный DNS-сервер</value></data>
+  <data name="Settings_AltDnsTooltip" xml:space="preserve"><value>Например: 1.0.0.1 или 8.8.4.4</value></data>
+  <data name="Settings_PreferPrimaryDns" xml:space="preserve"><value>Использовать резервный DNS только при сбое или таймауте основного</value></data>
+  <data name="Settings_DisableIpv6Dns" xml:space="preserve"><value>Отключить IPv6 в DNS (только IPv4 / быстрый отброс AAAA без таймаутов)</value></data>
+  <data name="Settings_CheckDnsButton" xml:space="preserve"><value>Проверить DNS</value></data>
+  <data name="Settings_SaveDnsButton" xml:space="preserve"><value>Сохранить DNS</value></data>
+  <data name="Settings_BackupTitle" xml:space="preserve"><value>Резервная копия конфигурации</value></data>
+  <data name="Settings_BackupDesc" xml:space="preserve"><value>Импорт и экспорт правил, прокси и профилей в JSON-файл</value></data>
+  <data name="Settings_ImportButton" xml:space="preserve"><value>📥 Импорт настроек</value></data>
+  <data name="Settings_ExportButton" xml:space="preserve"><value>📤 Экспорт настроек</value></data>
+  <data name="Settings_AppSubtitle" xml:space="preserve"><value>Умный прокси-менеджер и маршрутизатор трафика на уровне приложений</value></data>
+  <data name="Settings_WhatsNewButton" xml:space="preserve"><value>📋 Что нового</value></data>
+  <data name="Settings_WhatsNewTooltip" xml:space="preserve"><value>Просмотреть список изменений и новых возможностей</value></data>
+  <data name="Settings_CheckUpdatesButton" xml:space="preserve"><value>🔄 Проверить обновления</value></data>
+  <data name="Settings_ExitAppButton" xml:space="preserve"><value>🚪 ВЫЙТИ ИЗ ПРИЛОЖЕНИЯ</value></data>
+  <data name="Monitor_PageHeader" xml:space="preserve"><value>МОНИТОР</value></data>
+  <data name="Monitor_Title" xml:space="preserve"><value>Монитор трафика</value></data>
+  <data name="Monitor_Subtitle" xml:space="preserve"><value>Сетевая активность по приложениям в реальном времени</value></data>
+  <data name="Monitor_ApplyButton" xml:space="preserve"><value>Применить</value></data>
+  <data name="Monitor_AppsHeader" xml:space="preserve"><value>ПРИЛОЖЕНИЯ</value></data>
+  <data name="Monitor_TotalTrafficTooltip" xml:space="preserve"><value>Общий объём переданного трафика (Входящий + Исходящий)</value></data>
+  <data name="Monitor_ConnectionsTitle" xml:space="preserve"><value>Соединения</value></data>
+  <data name="Monitor_ConnectionsSubtitle" xml:space="preserve"><value>Просмотр подключений и создание правил маршрутизации</value></data>
+  <data name="Monitor_FiltersHeader" xml:space="preserve"><value>ФИЛЬТРЫ СОЕДИНЕНИЙ</value></data>
+  <data name="Filter_AdvancedCheck" xml:space="preserve"><value>Расширенные фильтры</value></data>
+  <data name="Filter_ResetButton" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="Filter_SearchLabel" xml:space="preserve"><value>Поиск</value></data>
+  <data name="Monitor_SearchTooltip" xml:space="preserve"><value>Поиск по процессу, хосту, статусу или деталям</value></data>
+  <data name="Filter_TypeLabel" xml:space="preserve"><value>Тип</value></data>
+  <data name="Filter_ResultLabel" xml:space="preserve"><value>Результат</value></data>
+  <data name="Filter_ProcessLabel" xml:space="preserve"><value>Процесс</value></data>
+  <data name="Filter_HostLabel" xml:space="preserve"><value>Хост</value></data>
+  <data name="Filter_StatusLabel" xml:space="preserve"><value>Статус</value></data>
+  <data name="Filter_DetailsLabel" xml:space="preserve"><value>Детали</value></data>
+  <data name="Filter_CountryLabel" xml:space="preserve"><value>Страна</value></data>
+  <data name="Filter_ResultTextLabel" xml:space="preserve"><value>Текст результата</value></data>
+  <data name="Monitor_AddRuleButton" xml:space="preserve"><value>+ Правило</value></data>
+  <data name="Monitor_CreateRuleTooltip" xml:space="preserve"><value>Создать правило</value></data>
+  <data name="Monitor_LoadingConnections" xml:space="preserve"><value>Загрузка соединений...</value></data>
+  <data name="Monitor_NoAppTitle" xml:space="preserve"><value>Приложение не выбрано</value></data>
+  <data name="Monitor_NoAppSubtitle" xml:space="preserve"><value>Выберите приложение слева для просмотра его соединений</value></data>
+  <data name="Monitor_LoadingMonitor" xml:space="preserve"><value>Загрузка монитора...</value></data>
+  <data name="Logs_PageHeader" xml:space="preserve"><value>ИСТОРИЯ СОЕДИНЕНИЙ</value></data>
+  <data name="Logs_Title" xml:space="preserve"><value>Журнал соединений</value></data>
+  <data name="Logs_Subtitle" xml:space="preserve"><value>Решения маршрутизации и быстрое создание правил из трафика</value></data>
+  <data name="Logs_ClearAllButton" xml:space="preserve"><value>Очистить всё</value></data>
+  <data name="Logs_FiltersHeader" xml:space="preserve"><value>ФИЛЬТРЫ ЖУРНАЛА</value></data>
+  <data name="Logs_SearchTooltip" xml:space="preserve"><value>Поиск по процессу, хосту, результату или типу</value></data>
+  <data name="Logs_RouteLabel" xml:space="preserve"><value>МАРШРУТ</value></data>
+  <data name="Logs_CreateRuleTooltip" xml:space="preserve"><value>Создать правило трафика</value></data>
+  <data name="Logs_LoadingHistory" xml:space="preserve"><value>Загрузка истории соединений...</value></data>
+  <data name="Fw_PageHeader" xml:space="preserve"><value>МОНИТОР ФАЕРВОЛА</value></data>
+  <data name="AppLogs_Tooltip" xml:space="preserve"><value>Логи приложения</value></data>
+  <data name="AppLogs_Header" xml:space="preserve"><value>ЛОГИ ПРИЛОЖЕНИЯ</value></data>
+  <data name="AppLogs_ClearButton" xml:space="preserve"><value>Очистить логи</value></data>
+  <data name="Modal_RuleModeProxy" xml:space="preserve"><value>🌐 Правило Proxy (+ Firewall)</value></data>
+  <data name="Modal_RuleModeFirewall" xml:space="preserve"><value>🛡️ Правило Firewall (Allow/Block/LAN)</value></data>
+  <data name="Modal_ProcessNameLabel" xml:space="preserve"><value>ИМЯ ПРОЦЕССА</value></data>
+  <data name="Modal_BrowseButton" xml:space="preserve"><value>📁 Обзор</value></data>
+  <data name="Modal_BrowseTooltip" xml:space="preserve"><value>Выбрать файл .exe или .lnk</value></data>
+  <data name="Modal_AllWildcardButton" xml:space="preserve"><value>🌐 Все (*)</value></data>
+  <data name="Modal_AllAppsTooltip" xml:space="preserve"><value>Применить ко всем приложениям (*)</value></data>
+  <data name="Modal_RunningProcessesLabel" xml:space="preserve"><value>ЗАПУЩЕННЫЕ ПРОЦЕССЫ</value></data>
+  <data name="Modal_ProcessSearchTooltip" xml:space="preserve"><value>Поиск по имени процесса или пути к exe</value></data>
+  <data name="Modal_HostPatternLabel" xml:space="preserve"><value>ШАБЛОН ХОСТА / ДОМЕНА</value></data>
+  <data name="Modal_AllHostsTooltip" xml:space="preserve"><value>Применить ко всем доменам и IP (*)</value></data>
+  <data name="Modal_GroupLabel" xml:space="preserve"><value>ГРУППА</value></data>
+  <data name="Modal_FirewallActionLabel" xml:space="preserve"><value>ДЕЙСТВИЕ FIREWALL</value></data>
+  <data name="Modal_ActionLabel" xml:space="preserve"><value>ДЕЙСТВИЕ</value></data>
+  <data name="Modal_TargetListLabel" xml:space="preserve"><value>СПИСОК НАЗНАЧЕНИЯ</value></data>
+  <data name="Modal_EnableSchedule" xml:space="preserve"><value>Включить расписание</value></data>
+  <data name="Modal_ScheduleStartLabel" xml:space="preserve"><value>Начало (ЧЧ:мм)</value></data>
+  <data name="Modal_ScheduleStartTooltip" xml:space="preserve"><value>Время начала (например, 09:00)</value></data>
+  <data name="Modal_ScheduleEndLabel" xml:space="preserve"><value>Конец (ЧЧ:мм)</value></data>
+  <data name="Modal_ScheduleEndTooltip" xml:space="preserve"><value>Время окончания (например, 17:00)</value></data>
+  <data name="Modal_TempRuleCheck" xml:space="preserve"><value>Временное правило (удаляется при выходе из ProxyControl)</value></data>
+  <data name="Modal_TempRuleTooltip" xml:space="preserve"><value>Временные правила хранятся только в памяти и не записываются в конфигурацию</value></data>
+  <data name="Modal_SelectProxyLabel" xml:space="preserve"><value>ВЫБОР ПРОКСИ</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="Common_Ok" xml:space="preserve"><value>ОК</value></data>
+  <data name="Common_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Modal_SaveRuleButton" xml:space="preserve"><value>💾 Сохранить правило</value></data>
+  <data name="ProxyModal_TypeLabel" xml:space="preserve"><value>Тип прокси</value></data>
+  <data name="ProxyModal_UrlLabel" xml:space="preserve"><value>URL</value></data>
+  <data name="ProxyModal_UrlTooltip" xml:space="preserve"><value>https://... или happ://crypt5/...</value></data>
+  <data name="ProxyModal_NameLabel" xml:space="preserve"><value>Название (опционально)</value></data>
+  <data name="ProxyModal_NameTooltip" xml:space="preserve"><value>По умолчанию из Profile-Title или домена (для подписки) / ID прокси</value></data>
+  <data name="ProxyModal_IpLabel" xml:space="preserve"><value>IP-адрес</value></data>
+  <data name="ProxyModal_PortLabel" xml:space="preserve"><value>Порт</value></data>
+  <data name="ProxyModal_UsernameLabel" xml:space="preserve"><value>Логин (необязательно)</value></data>
+  <data name="ProxyModal_PasswordLabel" xml:space="preserve"><value>Пароль (необязательно)</value></data>
+  <data name="ProxyModal_UseTlsCheck" xml:space="preserve"><value>Использовать TLS (современный защищённый прокси)</value></data>
+  <data name="ProxyModal_UseSslCheck" xml:space="preserve"><value>Использовать SSL (режим совместимости)</value></data>
+  <data name="ProxyModal_SaveButton" xml:space="preserve"><value>Сохранить прокси</value></data>
+  <data name="DeleteModal_Title" xml:space="preserve"><value>🗑️ Удалить правила</value></data>
+  <data name="DeleteModal_Subtitle" xml:space="preserve"><value>Выберите, какие правила нужно удалить.</value></data>
+  <data name="DeleteModal_AppRules" xml:space="preserve"><value>Удалить правила приложения</value></data>
+  <data name="DeleteModal_GroupRules" xml:space="preserve"><value>Удалить правила группы</value></data>
+  <data name="UpdateModal_ProgressTitle" xml:space="preserve"><value>Обновление приложения</value></data>
+  <data name="UpdateModal_AvailableTitle" xml:space="preserve"><value>Доступно обновление!</value></data>
+  <data name="UpdateModal_RemindLater" xml:space="preserve"><value>Напомнить позже</value></data>
+  <data name="UpdateModal_DownloadAndUpdate" xml:space="preserve"><value>🚀 Скачать и обновить</value></data>
+  <data name="WhatsNewModal_Title" xml:space="preserve"><value>Что нового в Proxy Control</value></data>
+  <data name="WhatsNewModal_Subtitle" xml:space="preserve"><value>Ознакомьтесь со списком добавленных функций и улучшений в этой версии:</value></data>
+  <data name="WhatsNewModal_GotItButton" xml:space="preserve"><value>Понятно, отлично! 👍</value></data>
+  <data name="MainVm_ActiveConnectionsFormat" xml:space="preserve"><value>⚡ {0} акт.</value></data>
+  <data name="MainVm_TunRequiresProxyTitle" xml:space="preserve"><value>Для TUN нужен прокси</value></data>
+  <data name="MainVm_TunRequiresProxyMsg" xml:space="preserve"><value>Добавьте и включите хотя бы один прокси перед выбором режима TUN или Mixed.</value></data>
+  <data name="MainVm_DohUnsaved" xml:space="preserve"><value>Несохранённые изменения</value></data>
+  <data name="MainVm_DohSaving" xml:space="preserve"><value>Сохранение DNS...</value></data>
+  <data name="MainVm_DohApplying" xml:space="preserve"><value>Применение...</value></data>
+  <data name="MainVm_DohSavedCleared" xml:space="preserve"><value>Сохранено · кэш DNS очищен</value></data>
+  <data name="MainVm_DohSaveFailed" xml:space="preserve"><value>Ошибка сохранения</value></data>
+  <data name="MainVm_DohSaved" xml:space="preserve"><value>Сохранено</value></data>
+  <data name="MainVm_DnsSending" xml:space="preserve"><value>Отправка DNS-запроса...</value></data>
+  <data name="MainVm_MonitorLiveTraffic" xml:space="preserve"><value>Трафик в реальном времени</value></data>
+  <data name="MainVm_MonitorTodayHistory" xml:space="preserve"><value>История за сегодня</value></data>
+  <data name="MainVm_MonitorYesterdayHistory" xml:space="preserve"><value>История за вчера</value></data>
+  <data name="MainVm_MonitorConnectionHistory" xml:space="preserve"><value>История соединений</value></data>
+  <data name="MainVm_MonitorHistoryFailed" xml:space="preserve"><value>Ошибка загрузки истории</value></data>
+  <data name="MainVm_UpdateInitializing" xml:space="preserve"><value>Инициализация...</value></data>
+  <data name="MainVm_UpdateComplete" xml:space="preserve"><value>Обновление завершено!</value></data>
+  <data name="MainVm_UpdateRestarting" xml:space="preserve"><value>Перезапуск...</value></data>
+  <data name="MainVm_AddProxyTitle" xml:space="preserve"><value>Добавить прокси</value></data>
+  <data name="MainVm_EditProxyTitle" xml:space="preserve"><value>Изменить прокси</value></data>
+  <data name="MainVm_EditSubscriptionTitle" xml:space="preserve"><value>Изменить подписку</value></data>
+  <data name="MainVm_DeleteProxyTitle" xml:space="preserve"><value>Удалить прокси?</value></data>
+  <data name="MainVm_DeleteProxyConfirmFormat" xml:space="preserve"><value>Вы уверены, что хотите удалить прокси '{0}' ({1})?</value></data>
+  <data name="MainVm_RuleDuplicatedTitle" xml:space="preserve"><value>Правило дублировано</value></data>
+  <data name="MainVm_RuleDuplicatedFormat" xml:space="preserve"><value>Правило для '{0}' продублировано.</value></data>
+  <data name="MainVm_LocalProxyStartErrorFormat" xml:space="preserve"><value>Не удалось запустить локальный прокси-сервис: {0}</value></data>
+  <data name="MainVm_RenameGroupTitle" xml:space="preserve"><value>Переименовать группу</value></data>
+  <data name="MainVm_RenameGroupSubtitleFormat" xml:space="preserve"><value>Введите новое название для '{0}'</value></data>
+  <data name="MainVm_BatchEditTitleFormat" xml:space="preserve"><value>Пакетное изменение {0}: {1}</value></data>
+  <data name="MainVm_BatchEditSubtitle" xml:space="preserve"><value>Применить изменения ко всем правилам в этой группе/приложении</value></data>
+  <data name="MainVm_DeleteRulesTitle" xml:space="preserve"><value>Удалить правила</value></data>
+  <data name="MainVm_DeleteRulesConfirmFormat" xml:space="preserve"><value>Вы уверены, что хотите удалить все правила для {0} '{1}'?</value></data>
+  <data name="MainVm_ProfileNameRequiredTitle" xml:space="preserve"><value>Требуется имя профиля</value></data>
+  <data name="MainVm_ProfileNameRequiredMsg" xml:space="preserve"><value>Введите название профиля.</value></data>
+  <data name="MainVm_ProfileSavedTitle" xml:space="preserve"><value>Профиль сохранён</value></data>
+  <data name="MainVm_ProfileSavedFormat" xml:space="preserve"><value>Профиль '{0}' теперь содержит {1} прокси, {2} правил и {3} пресетов.</value></data>
+  <data name="MainVm_ActivateProfileTitle" xml:space="preserve"><value>Активировать профиль</value></data>
+  <data name="MainVm_ActivateProfileConfirmFormat" xml:space="preserve"><value>Активировать профиль '{0}'? Текущие прокси, правила и пресеты будут заменены.</value></data>
+  <data name="MainVm_ProfileActivatedTitle" xml:space="preserve"><value>Профиль активирован</value></data>
+  <data name="MainVm_ProfileActivatedFormat" xml:space="preserve"><value>Профиль '{0}' активен.</value></data>
+  <data name="MainVm_DeleteProfileTitle" xml:space="preserve"><value>Удалить профиль</value></data>
+  <data name="MainVm_DeleteProfileConfirmFormat" xml:space="preserve"><value>Удалить профиль '{0}'?</value></data>
+  <data name="MainVm_PresetSavedTitle" xml:space="preserve"><value>Пресет сохранён</value></data>
+  <data name="MainVm_PresetSavedFormat" xml:space="preserve"><value>Правила сохранены в пресет '{0}'</value></data>
+  <data name="MainVm_LoadPresetTitle" xml:space="preserve"><value>Загрузить пресет</value></data>
+  <data name="MainVm_LoadPresetMismatchFormat" xml:space="preserve"><value>Пресет '{0}' создан для режима {1} (сейчас {2}). Загрузка переключит режим на {1} и заменит текущие правила {1}. Продолжить?</value></data>
+  <data name="MainVm_LoadPresetConfirmFormat" xml:space="preserve"><value>Загрузить пресет '{0}'? Текущие правила {1} будут заменены.</value></data>
+  <data name="MainVm_DeletePresetTitle" xml:space="preserve"><value>Удалить пресет</value></data>
+  <data name="MainVm_DeletePresetConfirmFormat" xml:space="preserve"><value>Вы уверены, что хотите удалить пресет '{0}'?</value></data>
+  <data name="MainVm_ApplyRestartTitle" xml:space="preserve"><value>Применить и перезапустить</value></data>
+  <data name="MainVm_PresetLabel" xml:space="preserve"><value>Свой</value></data>
+  <data name="MainVm_ProfileUnsaved" xml:space="preserve"><value>Несохранённый / Свой</value></data>
+  <data name="Modal_NewRuleTitle" xml:space="preserve"><value>✨ Новое правило</value></data>
+  <data name="Modal_EditRuleSubtitle" xml:space="preserve"><value>Изменение существующего правила трафика</value></data>
+  <data name="Modal_NewRuleSubtitle" xml:space="preserve"><value>Создание правила маршрутизации для приложения</value></data>
+  <data name="Fw_RuleAppliedStatusFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Fw_RuleDirectionUpdatedFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Fw_OneClickErrorFormat" xml:space="preserve"><value>Ошибка ({0}): {1}</value></data>
+  <data name="Loc_Val_AllowDirect" xml:space="preserve"><value>Разрешить напрямую</value></data>
+  <data name="Loc_Val_AllowProxy" xml:space="preserve"><value>Через прокси</value></data>
+  <data name="MainVm_NotChecked" xml:space="preserve"><value>Не проверялось</value></data>
+  <data name="MainVm_InvalidScheduleTimeFormat" xml:space="preserve"><value>Неверный формат времени расписания. Используйте HH:mm.</value></data>
+  <data name="MainVm_FirewallTitle" xml:space="preserve"><value>Фаервол</value></data>
+  <data name="MainVm_FirewallModeAppliedFormat" xml:space="preserve"><value>Режим применён: {0}</value></data>
+  <data name="MainVm_FirewallApplyFailed" xml:space="preserve"><value>Не удалось применить настройки</value></data>
+  <data name="MainVm_ExitCodeFormat" xml:space="preserve"><value>Код завершения {0}</value></data>
+  <data name="MainWin_MeasuringProxySpeed" xml:space="preserve"><value>Измерение скорости прокси</value></data>
+  <data name="MainWin_TrafficRoutingHeader" xml:space="preserve"><value>📡 МАРШРУТИЗАЦИЯ ТРАФИКА</value></data>
+  <data name="MainWin_ToggleAppRulesTooltip" xml:space="preserve"><value>Включить или выключить все правила этого приложения в текущей группе</value></data>
+  <data name="MainWin_TotalTrafficTooltip" xml:space="preserve"><value>Общий объём трафика (Загрузка + Отдача)</value></data>
+  <data name="Fw_Col_Direction" xml:space="preserve"><value>Направление</value></data>
+  <data name="Fw_DirectionFilterTooltip" xml:space="preserve"><value>Фильтр событий по направлению трафика (Все / Исходящий / Входящий)</value></data>
+  <data name="Filter_DirectionLabel" xml:space="preserve"><value>Направление</value></data>
+  <data name="RulesNext_SimulatorDirectionLabel" xml:space="preserve"><value>Направление трафика</value></data>
+  <data name="RulesNext_SimDirectionFormat" xml:space="preserve"><value>Направление: {0}</value></data>
+  <data name="PendingApplyStatus" xml:space="preserve"><value>Ожидает применения</value></data>
+  <data name="ProxyActiveStatus" xml:space="preserve"><value>Активен</value></data>
+  <data name="ProxyInactiveStatus" xml:space="preserve"><value>Выключен</value></data>
+  <data name="ProxyOffFirewallActiveStatus" xml:space="preserve"><value>Выкл (FireWall активен)</value></data>
+  <data name="TunActiveManagedStatus" xml:space="preserve"><value>Активен (управляется PolicyCoordinator)</value></data>
+  <data name="RulesNext_SimCheckpoint1Format" xml:space="preserve"><value>КПП 1 (FireWall): {0} — правило: {1} ({2})</value></data>
+  <data name="RulesNext_SimCheckpoint2Format" xml:space="preserve"><value>КПП 2 (Proxy): {0} — правило: {1} ({2})</value></data>
+  <data name="RulesNext_SimCheckpoint2Skipped" xml:space="preserve"><value>КПП 2 (Proxy): Пропущено (заблокировано на КПП 1)</value></data>
+  <data name="FirewallActionAllow" xml:space="preserve"><value>Разрешить</value></data>
+  <data name="FirewallActionAllowLanOnly" xml:space="preserve"><value>Разрешить (только LAN)</value></data>
+  <data name="FirewallActionBlock" xml:space="preserve"><value>Блокировать</value></data>
+  <data name="Fw_ImportProxyButton" xml:space="preserve"><value>⇄ Proxy → FireWall</value></data>
+  <data name="Fw_ImportProxyTooltip" xml:space="preserve"><value>Вручную скопировать разрешающие правила Proxy (Proxy/Direct, включая глобальные домены) в FireWall как Allow</value></data>
+  <data name="Fw_ImportProxyConfirmTitle" xml:space="preserve"><value>Перенос Proxy → FireWall</value></data>
+  <data name="Fw_ImportProxyConfirmFormat" xml:space="preserve"><value>Добавить {0} разрешающих правил Proxy (Proxy/Direct) в FireWall как Allow? Дубликатов будет пропущено: {1}. Правила Block не переносятся, правила Proxy останутся без изменений.</value></data>
+  <data name="Fw_ImportProxyCancelled" xml:space="preserve"><value>Перенос Proxy → FireWall отменён.</value></data>
+  <data name="Fw_ImportProxyNothingToAddFormat" xml:space="preserve"><value>Новых правил Proxy для переноса нет (дубликатов пропущено: {0}).</value></data>
+  <data name="Fw_ImportProxyDoneFormat" xml:space="preserve"><value>Перенесено правил из Proxy в FireWall: {0} (дубликатов пропущено: {1}).</value></data>
+  <data name="Fw_ImportProxyFailedFormat" xml:space="preserve"><value>Ошибка переноса Proxy → FireWall: {0}</value></data>
+  <data name="Fw_PresetModalTitle" xml:space="preserve"><value>🛡️ Пресет правила из Монитора</value></data>
+  <data name="Fw_PresetModalSubtitle" xml:space="preserve"><value>Проверьте и при необходимости измените правила для FireWall (КПП 1) и Proxy (КПП 2)</value></data>
+  <data name="Fw_PresetCreateKpp1Check" xml:space="preserve"><value>Создать в FireWall (КПП 1)</value></data>
+  <data name="Fw_PresetCreateKpp2Check" xml:space="preserve"><value>Создать в Proxy (КПП 2)</value></data>
+  <data name="Fw_PresetConfirmButton" xml:space="preserve"><value>Создать правила</value></data>
+  <data name="Fw_PresetModalSelectCheckpointError" xml:space="preserve"><value>Отметьте хотя бы один контур: FireWall (КПП 1) или Proxy (КПП 2).</value></data>
+  <data name="Fw_PresetModalSelectProfileError" xml:space="preserve"><value>Выберите профиль прокси для правила Proxy (КПП 2) или смените действие на Direct / Block.</value></data>
+  <data name="Fw_PresetAppliedBothFormat" xml:space="preserve"><value>Созданы правила FireWall ({0}) + Proxy ({1}) для {2}</value></data>
+  <data name="Fw_PresetAppliedFwOnlyFormat" xml:space="preserve"><value>Создано правило FireWall ({0}) для {1}</value></data>
+  <data name="Fw_PresetAppliedProxyOnlyFormat" xml:space="preserve"><value>Создано правило Proxy ({0}) для {1}</value></data>
+  <data name="Modal_BrowseExeFilter" xml:space="preserve"><value>Исполняемые файлы (*.exe)|*.exe</value></data>
+  <data name="Modal_BrowseExeTitle" xml:space="preserve"><value>Выбор приложения</value></data>
+  <data name="RestartProxyButton" xml:space="preserve"><value>🔄 Перезапустить прокси</value></data>
+  <data name="RestartProxyTooltip" xml:space="preserve"><value>Применить правила маршрутизации и перезапустить ядро прокси (КПП 2)</value></data>
+  <data name="Modal_DuplicateRuleErrorFormat" xml:space="preserve"><value>Дубликат: правило в {0} для {1} → {2} ({3}) уже существует.</value></data>
+  <data name="Modal_ConflictingRuleErrorFormat" xml:space="preserve"><value>Конфликт в {0}: для {1} → {2} уже задано действие {3}. Измените или удалите существующее правило.</value></data>
+  <data name="Modal_EmptyTargetError" xml:space="preserve"><value>Укажите приложение или домен/IP.</value></data>
+  <data name="Common_SavingButton" xml:space="preserve"><value>Сохранение...</value></data>
+  <data name="Ui_PathTooltipFormat" xml:space="preserve"><value>Полный путь: {0}</value></data>
+  <data name="Fw_DecisionExternalWfp" xml:space="preserve"><value>Внешний WFP</value></data>
+</root>

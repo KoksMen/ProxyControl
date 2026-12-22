@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Product>ProxyControl NEXT Network Service</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.0" />
+    <PackageReference Include="SQLitePCLRaw.config.e_sqlite3" Version="3.0.3" />
+    <PackageReference Include="SQLite" Version="3.54.1" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ProxyControl.Contracts\ProxyControl.Contracts.csproj" />
+    <ProjectReference Include="..\ProxyControl.Diagnostics\ProxyControl.Diagnostics.csproj" />
+    <ProjectReference Include="..\ProxyControl.Domain\ProxyControl.Domain.csproj" />
+    <ProjectReference Include="..\ProxyControl.Policy\ProxyControl.Policy.csproj" />
+    <ProjectReference Include="..\ProxyControl.Cores\ProxyControl.Cores.csproj" />
+    <ProjectReference Include="..\ProxyControl.Migrations\ProxyControl.Migrations.csproj" />
+  </ItemGroup>
+
+</Project>

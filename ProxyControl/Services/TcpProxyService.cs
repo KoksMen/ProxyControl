@@ -1,3 +1,4 @@
+using ProxyControl.Contracts;
 using ProxyControl.Helpers;
 using ProxyControl.Models;
 using System;
@@ -41,6 +42,9 @@ namespace ProxyControl.Services
         private FastRuleIndex _fastBlackIndex = FastRuleIndex.Empty;
         private FastRuleIndex _fastWhiteIndex = FastRuleIndex.Empty;
 
+        internal FastRuleIndex CurrentFastBlackIndex => _fastBlackIndex;
+        internal FastRuleIndex CurrentFastWhiteIndex => _fastWhiteIndex;
+
         private string? _blackListProxyId;
         private RuleMode _currentMode;
         private bool _isWebRtcBlockingEnabled = true;
@@ -48,8 +52,68 @@ namespace ProxyControl.Services
         private bool _isSystemProxyEnabled = true;
         private readonly ProcessMonitorService _processMonitor;
         private readonly TrafficMonitorService _trafficMonitor;
-        private const int LocalPort = 8000;
+        private int _localPort = 8000;
+        private INetworkCoordinator? _coordinator;
         private const int BufferSize = 81920; // 80KB for better throughput
+        private const int AssumedKnownPid = 1;
+
+        public int LocalPort
+        {
+            get => _localPort;
+            set => _localPort = value is >= 0 and <= 65535 ? value : 8000;
+        }
+
+        public int ListeningPort => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? _localPort;
+        public IPAddress BindAddress { get; set; } = IPAddress.Any;
+        public bool AllowHeaderAppOverride { get; set; } = false;
+        public Func<int, Task<int>>? PidLookupOverride { get; set; }
+        public Func<int, (string Name, string Path)>? ProcessIdentityOverride { get; set; }
+        public Func<string, CancellationToken, Task<IPAddress[]>>? DnsLookupOverride { get; set; }
+        public bool EnableSystemProxyManagement { get; set; } = true;
+        public bool UseImmediateRuleReapplyV350 { get; set; } = false;
+
+        public void AttachCoordinator(INetworkCoordinator? coordinator)
+        {
+            if (_coordinator != null)
+            {
+                _coordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
+            }
+
+            _coordinator = coordinator;
+            if (_coordinator != null)
+            {
+                if (_coordinator.LocalProxyPort is >= 1 and <= 65535 && _localPort == 8000)
+                {
+                    _localPort = _coordinator.LocalProxyPort;
+                }
+                _coordinator.PolicyChanged += OnCoordinatorPolicyChanged;
+            }
+        }
+
+        private bool IsImmediateReapplyMode =>
+            UseImmediateRuleReapplyV350 || _coordinator?.RuleApplicationMode == RuleApplicationMode.ImmediateV350;
+
+        private void OnCoordinatorPolicyChanged()
+        {
+            if (!_isRunning) return;
+            if (IsImmediateReapplyMode)
+            {
+                ObserveBackgroundEnforcement(EnforceActiveConnectionPoliciesAsync("immediate policy reapply"), "immediate policy reapply");
+            }
+            else
+            {
+                ObserveBackgroundEnforcement(EnforceBlockedActiveConnectionsOnlyAsync("immediate BlockOverlay"), "immediate BlockOverlay");
+            }
+        }
+
+        private void ObserveBackgroundEnforcement(Task task, string context)
+        {
+            _ = task.ContinueWith(
+                t => _logger.Warning("Schedule", $"Background policy enforcement failed ({context}): {t.Exception?.GetBaseException().Message}"),
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted,
+                TaskScheduler.Default);
+        }
         private const int MaxHeaderSize = 16 * 1024;
         private const int SpeedProbeMinBytes = 256 * 1024;
         private const int SpeedProbeMaxBytes = 10 * 1024 * 1024;
@@ -84,9 +148,6 @@ namespace ProxyControl.Services
         private readonly ConcurrentDictionary<Guid, ClientContext> _activeClients = new ConcurrentDictionary<Guid, ClientContext>();
         private readonly HttpClient _geoHttpClient;
         private readonly AppLoggerService _logger;
-        private readonly ConcurrentDictionary<string, (IPAddress Address, DateTime ExpiresUtc)> _pidLookupDnsCache
-            = new ConcurrentDictionary<string, (IPAddress Address, DateTime ExpiresUtc)>(StringComparer.OrdinalIgnoreCase);
-        private static readonly TimeSpan PidLookupDnsCacheTtl = TimeSpan.FromMinutes(2);
         private string _routingFingerprint = string.Empty;
 
         public event Action<ConnectionLog>? OnConnectionLog;
@@ -96,41 +157,38 @@ namespace ProxyControl.Services
             public TcpClient Client { get; set; }
             public TcpClient Remote { get; set; }
             public CancellationTokenSource Cts { get; set; }
+            public string AppId { get; set; } = string.Empty;
             public string AppName { get; set; }
             public string Host { get; set; }
+            public int TargetPort { get; set; }
+            public string Protocol { get; set; } = "TCP";
+            public IPAddress[]? ResolvedDirectAddresses { get; set; }
+            public int Pid { get; set; } = AssumedKnownPid;
             public RuleAction InitialAction { get; set; }
             public string? InitialProxyId { get; set; }
         }
 
-        public TcpProxyService(TrafficMonitorService trafficMonitor)
+        public TcpProxyService(TrafficMonitorService trafficMonitor, AppLoggerService? logger = null)
         {
             _trafficMonitor = trafficMonitor;
             _processMonitor = new ProcessMonitorService();
-            _logger = AppLoggerService.Instance;
-            _geoHttpClient = new HttpClient();
+            _logger = logger ?? AppLoggerService.Instance;
+            _geoHttpClient = new HttpClient(CreateGeoHttpClientHandler());
             _geoHttpClient.DefaultRequestHeaders.Add("User-Agent", "ProxyControl/1.0");
             _geoHttpClient.Timeout = TimeSpan.FromSeconds(5);
         }
+
+        internal static HttpClientHandler CreateGeoHttpClientHandler() => new()
+        {
+            UseProxy = false
+        };
 
         public void UpdateConfig(AppConfig config, List<ProxyItem> proxies)
         {
             bool hadActiveConnections = !_activeClients.IsEmpty;
             bool wasSystemProxyEnabled = _isSystemProxyEnabled;
 
-            var newProxies = proxies.Select(p => new ProxyItem
-            {
-                Id = p.Id,
-                Name = p.Name,
-                IpAddress = p.IpAddress,
-                Port = p.Port,
-                Username = p.Username,
-                Password = p.Password,
-                IsEnabled = p.IsEnabled,
-                CountryCode = p.CountryCode,
-                UseTls = p.UseTls,
-                UseSsl = p.UseSsl,
-                Type = p.Type // Add Type copy
-            }).ToList();
+            var newProxies = CloneAndFlattenProxies(proxies);
 
             var newBlackList = config.BlackListRules?.ToList() ?? new List<TrafficRule>();
             var newWhiteList = config.WhiteListRules?.ToList() ?? new List<TrafficRule>();
@@ -148,30 +206,117 @@ namespace ProxyControl.Services
             _fastBlackIndex = newFastBlackIndex;
             _fastWhiteIndex = newFastWhiteIndex;
 
-            _blackListProxyId = config.BlackListSelectedProxyId.ToString();
+            _blackListProxyId = !string.IsNullOrWhiteSpace(config.DefaultProxyProfileId)
+                ? config.DefaultProxyProfileId
+                : config.BlackListSelectedProxyId?.ToString();
             _currentMode = config.CurrentMode;
             _isWebRtcBlockingEnabled = config.IsWebRtcBlockingEnabled;
             _isTunMode = config.IsTunMode;
             _isSystemProxyEnabled = config.IsSystemProxyEnabled;
+            UseImmediateRuleReapplyV350 = config.UseImmediateRuleReapplyV350;
+            bool portChanged = false;
+            if (config.LocalProxyPort is >= 1 and <= 65535 && config.LocalProxyPort != _localPort)
+            {
+                _localPort = config.LocalProxyPort;
+                portChanged = true;
+            }
             _routingFingerprint = nextRoutingFingerprint;
 
             try
             {
-                if (_isRunning)
+                if (_isRunning && portChanged)
+                {
+                    _logger.Info("Proxy", $"Rebinding local proxy listener to port {_localPort}.");
+                    Stop();
+                    Start();
+                    return;
+                }
+
+                if (_isRunning && EnableSystemProxyManagement)
                 {
                     if (_isSystemProxyEnabled)
-                        SystemProxyHelper.EnforceSystemProxy("127.0.0.1", LocalPort);
+                        SystemProxyHelper.EnforceSystemProxy("127.0.0.1", ListeningPort);
                     else if (wasSystemProxyEnabled)
                         SystemProxyHelper.RestoreSystemProxy();
                 }
 
                 if (shouldHardDisconnect)
                 {
-                    _logger.Debug("Schedule", "Hard-disconnecting active sessions due to routing/rule change.");
-                    DisconnectAllClients();
+                    if (IsImmediateReapplyMode)
+                    {
+                        _logger.Debug("Schedule", "Hard-disconnecting active sessions due to ImmediateV350 routing/rule change.");
+                        DisconnectAllClients();
+                    }
+                    else
+                    {
+                        _logger.Debug("Schedule", "PendingRestart mode: preserving Direct/Proxy sessions, enforcing immediate Block rules only.");
+                        ObserveBackgroundEnforcement(EnforceBlockedActiveConnectionsOnlyAsync("immediate block change"), "immediate block change");
+                    }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.Error("Proxy", $"Failed to apply proxy configuration or bind port {_localPort}: {ex.Message}");
+            }
+        }
+
+        public void SyncProxies(List<ProxyItem> proxies)
+        {
+            _localProxies = CloneAndFlattenProxies(proxies);
+        }
+
+        private static List<ProxyItem> CloneAndFlattenProxies(IEnumerable<ProxyItem> proxies)
+        {
+            var result = new List<ProxyItem>();
+            foreach (var p in proxies)
+            {
+                if (p.IsSubscription)
+                {
+                    foreach (var srv in p.SubscriptionServers)
+                    {
+                        result.Add(CloneProxyItem(srv));
+                    }
+                    continue;
+                }
+                result.Add(CloneProxyItem(p));
+            }
+            return result;
+        }
+
+        private static ProxyItem CloneProxyItem(ProxyItem p) => new()
+        {
+            Id = p.Id,
+            Name = p.Name,
+            IpAddress = p.IpAddress,
+            Port = p.Port,
+            Username = p.Username,
+            Password = p.Password,
+            IsEnabled = p.IsEnabled,
+            CountryCode = p.CountryCode,
+            UseTls = p.UseTls,
+            UseSsl = p.UseSsl,
+            Type = p.Type,
+            SubscriptionId = p.SubscriptionId,
+            IsPinned = p.IsPinned
+        };
+
+        public void UpdatePortOnly(int newPort)
+        {
+            if (newPort is < 1 or > 65535 || newPort == _localPort) return;
+            _localPort = newPort;
+            if (_isRunning)
+            {
+                _logger.Info("Proxy", $"Rebinding local proxy listener to port {_localPort}.");
+                Stop();
+                Start();
+            }
+        }
+
+        public void RestartActiveConnections()
+        {
+            if (!_isRunning) return;
+            _logger.Info("Proxy", "Restarting active proxy connections after Apply & Restart.");
+            DisconnectAllClients();
         }
 
         private void DisconnectAllClients()
@@ -184,7 +329,7 @@ namespace ProxyControl.Services
                     ForceClose(kvp.Value.Client);
                     ForceClose(kvp.Value.Remote);
                 }
-                catch { }
+                catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Client teardown warning: {ex.Message}")); }
             }
             _activeClients.Clear();
         }
@@ -201,12 +346,13 @@ namespace ProxyControl.Services
             {
                 if (client.Connected && client.Client != null)
                 {
-                    try { client.Client.Shutdown(SocketShutdown.Both); } catch { }
+                    try { client.Client.Shutdown(SocketShutdown.Both); }
+                    catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[Proxy] Socket shutdown skipped: {ex.Message}"); }
                 }
                 client.Close();
                 client.Dispose();
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[Proxy] SafeClose skipped: {ex.Message}"); }
         }
 
         private void ConfigureTcpClient(TcpClient client)
@@ -247,13 +393,13 @@ namespace ProxyControl.Services
             _isRunning = true;
             try
             {
-                _listener = new TcpListener(IPAddress.Any, LocalPort);
+                _listener = new TcpListener(BindAddress, _localPort);
                 _listener.Start();
-                _logger.Info("Proxy", $"Proxy started on port {LocalPort}");
+                _logger.Info("Proxy", $"Proxy started on port {ListeningPort}");
 
-                if (_isSystemProxyEnabled)
+                if (_isSystemProxyEnabled && EnableSystemProxyManagement)
                 {
-                    SystemProxyHelper.SetSystemProxy(true, "127.0.0.1", LocalPort);
+                    SystemProxyHelper.SetSystemProxy(true, "127.0.0.1", ListeningPort);
                 }
 
                 Task.Run(() => AcceptClientsLoop());
@@ -283,34 +429,61 @@ namespace ProxyControl.Services
 
                         if (!_isRunning || token.IsCancellationRequested) break;
 
-                        if (_isSystemProxyEnabled)
+                        if (_isSystemProxyEnabled && EnableSystemProxyManagement)
                         {
-                            SystemProxyHelper.EnforceSystemProxy("127.0.0.1", LocalPort);
+                            SystemProxyHelper.EnforceSystemProxy("127.0.0.1", ListeningPort);
                         }
 
-                        EnforceActiveConnectionPolicies("schedule/rule change");
+                        if (IsImmediateReapplyMode)
+                        {
+                            await EnforceActiveConnectionPoliciesAsync("schedule/rule change", token).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await EnforceBlockedActiveConnectionsOnlyAsync("schedule/BlockOverlay check", token).ConfigureAwait(false);
+                        }
                     }
                     catch (OperationCanceledException) { break; }
-                    catch { }
+                    catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"ScheduleEnforcer iteration warning: {ex.Message}")); }
                 }
             }, token);
         }
 
-        private void EnforceActiveConnectionPolicies(string reason)
+        private readonly record struct ProcessIdentity(int Pid, string Name, string Path, ImageSource? Icon = null, string? FailureReason = null);
+
+        private Task EnforceActiveConnectionPoliciesAsync(string reason, CancellationToken token = default) =>
+            EnforceActiveConnectionsAsync(reason, blockOnly: false, token);
+
+        private Task EnforceBlockedActiveConnectionsOnlyAsync(string reason, CancellationToken token = default) =>
+            EnforceActiveConnectionsAsync(reason, blockOnly: true, token);
+
+        private async Task EnforceActiveConnectionsAsync(string reason, bool blockOnly, CancellationToken token)
         {
             foreach (var kvp in _activeClients)
             {
                 var ctx = kvp.Value;
-                if (string.IsNullOrEmpty(ctx.AppName) || string.IsNullOrEmpty(ctx.Host)) continue;
+                if (!TryGetActiveConnectionPolicyTarget(ctx, out string appForPolicy, out string host)) continue;
 
-                var decision = ResolveAction(ctx.AppName, ctx.Host);
-                if (!ShouldTerminateConnection(ctx, decision)) continue;
+                var decision = await ResolveActionWithReasonAsync(
+                    appForPolicy, host, ctx.TargetPort, ctx.Protocol, ctx.Pid, token, ctx.ResolvedDirectAddresses).ConfigureAwait(false);
+                bool shouldTerminate = blockOnly
+                    ? decision.Action == RuleAction.Block
+                    : ShouldTerminateConnection(ctx, (decision.Action, decision.Proxy, decision.BlockDir));
+                if (!shouldTerminate) continue;
 
-                _logger.Debug("Schedule", $"Terminating active connection {ctx.AppName} -> {ctx.Host} due to {reason}.");
+                string prefix = blockOnly ? "Terminating blocked active connection" : "Terminating active connection";
+                _logger.Debug("Schedule", $"{prefix} {ctx.AppName} -> {host} due to {reason}.");
                 ctx.Cts?.Cancel();
                 ForceClose(ctx.Client);
                 ForceClose(ctx.Remote);
             }
+        }
+
+        private static bool TryGetActiveConnectionPolicyTarget(ClientContext ctx, out string appForPolicy, out string host)
+        {
+            appForPolicy = !string.IsNullOrWhiteSpace(ctx.AppId) ? ctx.AppId : ctx.AppName;
+            host = ctx.Host;
+            return !string.IsNullOrEmpty(appForPolicy) && !string.IsNullOrEmpty(host);
         }
 
         private static bool ShouldTerminateConnection(ClientContext ctx, (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir) decision)
@@ -325,7 +498,7 @@ namespace ProxyControl.Services
         {
             var sb = new StringBuilder(8192);
             sb.Append("mode=").Append(config.CurrentMode).Append('|');
-            sb.Append("main=").Append(config.BlackListSelectedProxyId?.ToString() ?? "").Append('|');
+            sb.Append("main=").Append(config.DefaultProxyProfileId ?? config.BlackListSelectedProxyId?.ToString() ?? "").Append('|');
             sb.Append("webrtc=").Append(config.IsWebRtcBlockingEnabled).Append('|');
             sb.Append("tun=").Append(config.IsTunMode).Append('|');
             sb.Append("proxies=").Append(proxies.Count).Append('|');
@@ -401,22 +574,26 @@ namespace ProxyControl.Services
             _scheduleEnforcerCts?.Cancel();
             _processMonitor.Stop();
             DisconnectAllClients();
-            try { _listener?.Stop(); } catch { }
+            try { _listener?.Stop(); }
+            catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Listener stop warning: {ex.Message}")); }
 
-            // Restoration is ownership-aware, so it is always safe and also cleans
-            // up a proxy left behind while switching between normal and TUN modes.
-            SystemProxyHelper.RestoreSystemProxy();
+            if (EnableSystemProxyManagement)
+            {
+                // Restoration is ownership-aware, so it is always safe and also cleans
+                // up a proxy left behind while switching between normal and TUN modes.
+                SystemProxyHelper.RestoreSystemProxy();
+            }
 
             _logger.Info("Proxy", "Proxy stopped");
         }
 
         public void EnforceSystemProxy()
         {
-            if (!_isRunning) return;
+            if (!_isRunning || !EnableSystemProxyManagement) return;
 
             if (_isSystemProxyEnabled)
             {
-                SystemProxyHelper.EnforceSystemProxy("127.0.0.1", LocalPort);
+                SystemProxyHelper.EnforceSystemProxy("127.0.0.1", ListeningPort);
             }
         }
 
@@ -424,16 +601,25 @@ namespace ProxyControl.Services
         {
             while (_isRunning)
             {
+                bool limiterAcquired = false;
                 try
                 {
                     await _connectionLimiter.WaitAsync();
+                    limiterAcquired = true;
 
                     var client = await _listener.AcceptTcpClientAsync();
+                    limiterAcquired = false; // Ownership transferred to worker task
+                    var earlyRemoteEp = client.Client.RemoteEndPoint as IPEndPoint;
+                    var earlyLocalEp = client.Client.LocalEndPoint as IPEndPoint;
+                    // Start only the socket-table PID lookup on accept; process/icon inspection runs inside the worker task.
+                    Task<SystemProxyHelper.PidLookupResult>? earlyPidTask = PidLookupOverride == null
+                        ? SystemProxyHelper.ResolvePidByEndpointAsync(earlyRemoteEp, earlyLocalEp).AsTask()
+                        : null;
                     _ = Task.Run(async () =>
                     {
                         try
                         {
-                            await HandleClientAsync(client);
+                            await HandleClientAsync(client, earlyPidTask);
                         }
                         finally
                         {
@@ -441,9 +627,14 @@ namespace ProxyControl.Services
                         }
                     });
                 }
-                catch
+                catch (Exception ex)
                 {
+                    if (limiterAcquired)
+                    {
+                        _connectionLimiter.Release();
+                    }
                     if (!_isRunning) break;
+                    _logger.Warning("Proxy", $"AcceptClientsLoop error: {ex.Message}");
                     await Task.Delay(100);
                 }
             }
@@ -510,13 +701,202 @@ namespace ProxyControl.Services
             return -1;
         }
 
-        private async Task<TcpClient> CreateAndConnectTcpAsync(string host, int port, CancellationToken token)
+        private readonly ConcurrentDictionary<string, (DateTimeOffset ExpiresUtc, IPAddress[] Addresses)> _directDnsFallbackCache =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private async Task<TcpClient> CreateAndConnectTcpAsync(string host, int port, CancellationToken token, IPAddress[]? resolvedAddresses = null)
+        {
+            if (resolvedAddresses is { Length: > 0 })
+            {
+                IPAddress[] ordered = OrderAddressesPreferIPv4(resolvedAddresses);
+                return await CreateAndConnectTcpCoreAsync(client => client.ConnectAsync(ordered, port, token), token).ConfigureAwait(false);
+            }
+
+            if (IPAddress.TryParse(host, out IPAddress? literalIp))
+            {
+                return await CreateAndConnectTcpCoreAsync(client => client.ConnectAsync(literalIp, port, token), token).ConfigureAwait(false);
+            }
+
+            IPAddress[]? resolved = null;
+            try
+            {
+                resolved = DnsLookupOverride != null
+                    ? await DnsLookupOverride(host, token).ConfigureAwait(false)
+                    : await Dns.GetHostAddressesAsync(host, token).ConfigureAwait(false);
+            }
+            catch (SocketException)
+            {
+                // System dnscache failed (for example Windows DoH AllowFallbackToUdp=False blocked at WFP);
+                // fall back to direct UDP:53 DNS query from ProxyControl.exe (permitted in Normal mode).
+                resolved = await ResolveViaDirectUdpDnsAsync(host, token).ConfigureAwait(false);
+            }
+
+            if (resolved is { Length: > 0 })
+            {
+                DnsDomainCorrelationService.RecordHostnameAddresses(host, resolved, isExactForward: true);
+                IPAddress[] ordered = OrderAddressesPreferIPv4(resolved);
+                return await CreateAndConnectTcpCoreAsync(client => client.ConnectAsync(ordered, port, token), token).ConfigureAwait(false);
+            }
+
+            return await CreateAndConnectTcpCoreAsync(client => client.ConnectAsync(host, port, token), token).ConfigureAwait(false);
+        }
+
+        private async Task<IPAddress[]> ResolveViaDirectUdpDnsAsync(string host, CancellationToken token)
+        {
+            string key = host.Trim();
+            if (string.IsNullOrEmpty(key)) return Array.Empty<IPAddress>();
+
+            if (_directDnsFallbackCache.TryGetValue(key, out var cached) && DateTimeOffset.UtcNow < cached.ExpiresUtc)
+            {
+                return cached.Addresses;
+            }
+
+            var servers = new List<IPAddress>();
+            try
+            {
+                foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback
+                        || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Tunnel) continue;
+                    foreach (IPAddress dnsAddr in ni.GetIPProperties().DnsAddresses)
+                    {
+                        if (dnsAddr.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(dnsAddr) && !servers.Contains(dnsAddr))
+                        {
+                            servers.Add(dnsAddr);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Debug("DNS", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"NIC DNS enumeration skipped: {ex.Message}"));
+            }
+
+            foreach (string fallbackDns in new[] { "1.1.1.1", "8.8.8.8" })
+            {
+                if (IPAddress.TryParse(fallbackDns, out IPAddress? ip) && !servers.Contains(ip))
+                {
+                    servers.Add(ip);
+                }
+            }
+
+            foreach (IPAddress dnsServer in servers.Take(3))
+            {
+                try
+                {
+                    IPAddress[] found = await QueryDnsUdpAsync(dnsServer, key, qType: 1, token).ConfigureAwait(false);
+                    if (found.Length > 0)
+                    {
+                        _directDnsFallbackCache[key] = (DateTimeOffset.UtcNow.AddSeconds(20), found);
+                        return found;
+                    }
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug("DNS", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Direct UDP DNS query via {dnsServer} failed for '{key}': {ex.Message}"));
+                }
+            }
+
+            return Array.Empty<IPAddress>();
+        }
+
+        private static async Task<IPAddress[]> QueryDnsUdpAsync(IPAddress dnsServer, string hostname, ushort qType, CancellationToken token)
+        {
+            byte[] query = BuildDnsUdpQuery(hostname, qType);
+            using var udp = new UdpClient(dnsServer.AddressFamily);
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
+
+            await udp.SendAsync(query, new IPEndPoint(dnsServer, 53), timeoutCts.Token).ConfigureAwait(false);
+            UdpReceiveResult response = await udp.ReceiveAsync(timeoutCts.Token).ConfigureAwait(false);
+            return ParseDnsUdpAddresses(response.Buffer);
+        }
+
+        private static byte[] BuildDnsUdpQuery(string hostname, ushort qType)
+        {
+            var ms = new MemoryStream(128);
+            ushort txId = (ushort)Random.Shared.Next(1, 65535);
+            ms.WriteByte((byte)(txId >> 8));
+            ms.WriteByte((byte)(txId & 0xFF));
+            ms.Write(new byte[] { 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+
+            foreach (string label in hostname.TrimEnd('.').Split('.', StringSplitOptions.RemoveEmptyEntries))
+            {
+                byte[] labelBytes = Encoding.ASCII.GetBytes(label);
+                ms.WriteByte((byte)Math.Min(63, labelBytes.Length));
+                ms.Write(labelBytes, 0, Math.Min(63, labelBytes.Length));
+            }
+            ms.WriteByte(0);
+            ms.WriteByte((byte)(qType >> 8));
+            ms.WriteByte((byte)(qType & 0xFF));
+            ms.WriteByte(0x00);
+            ms.WriteByte(0x01); // IN
+            return ms.ToArray();
+        }
+
+        private static IPAddress[] ParseDnsUdpAddresses(byte[] packet)
+        {
+            if (packet == null || packet.Length < 12) return Array.Empty<IPAddress>();
+            int qdCount = (packet[4] << 8) | packet[5];
+            int anCount = (packet[6] << 8) | packet[7];
+            int offset = 12;
+
+            static int SkipName(byte[] buf, int pos)
+            {
+                while (pos < buf.Length)
+                {
+                    byte len = buf[pos];
+                    if (len == 0) return pos + 1;
+                    if ((len & 0xC0) == 0xC0) return pos + 2;
+                    pos += 1 + len;
+                }
+                return buf.Length;
+            }
+
+            for (int i = 0; i < qdCount && offset < packet.Length; i++)
+            {
+                offset = SkipName(packet, offset) + 4;
+            }
+
+            var results = new List<IPAddress>();
+            for (int i = 0; i < anCount && offset + 10 <= packet.Length; i++)
+            {
+                offset = SkipName(packet, offset);
+                if (offset + 10 > packet.Length) break;
+                ushort rrType = (ushort)((packet[offset] << 8) | packet[offset + 1]);
+                ushort rdLen = (ushort)((packet[offset + 8] << 8) | packet[offset + 9]);
+                offset += 10;
+                if (offset + rdLen > packet.Length) break;
+
+                if (rrType == 1 && rdLen == 4)
+                {
+                    results.Add(new IPAddress(packet.AsSpan(offset, 4)));
+                }
+                else if (rrType == 28 && rdLen == 16)
+                {
+                    results.Add(new IPAddress(packet.AsSpan(offset, 16)));
+                }
+                offset += rdLen;
+            }
+
+            return results.ToArray();
+        }
+
+        private static IPAddress[] OrderAddressesPreferIPv4(IPAddress[] addresses) =>
+            addresses.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToArray();
+
+        private async Task<TcpClient> CreateAndConnectTcpCoreAsync(Func<TcpClient, ValueTask> connectAction, CancellationToken token)
         {
             TcpClient client = new TcpClient();
             ConfigureTcpClient(client);
             try
             {
-                await client.ConnectAsync(host, port, token);
+                await connectAction(client);
                 return client;
             }
             catch (Exception ex) when (ex is SocketException || ex is IOException)
@@ -527,8 +907,16 @@ namespace ProxyControl.Services
                 await Task.Delay(250, token);
                 TcpClient retryClient = new TcpClient();
                 ConfigureTcpClient(retryClient);
-                await retryClient.ConnectAsync(host, port, token);
-                return retryClient;
+                try
+                {
+                    await connectAction(retryClient);
+                    return retryClient;
+                }
+                catch
+                {
+                    SafeClose(retryClient);
+                    throw;
+                }
             }
             catch
             {
@@ -554,8 +942,16 @@ namespace ProxyControl.Services
                 await Task.Delay(250, token);
                 TcpClient retryClient = new TcpClient();
                 ConfigureTcpClient(retryClient);
-                await Socks5Client.ConnectAsync(retryClient, proxy, targetHost, targetPort, token);
-                return retryClient;
+                try
+                {
+                    await Socks5Client.ConnectAsync(retryClient, proxy, targetHost, targetPort, token);
+                    return retryClient;
+                }
+                catch
+                {
+                    SafeClose(retryClient);
+                    throw;
+                }
             }
             catch
             {
@@ -578,10 +974,12 @@ namespace ProxyControl.Services
                 await clientStream.WriteAsync(body, 0, body.Length, token);
                 await clientStream.FlushAsync(token);
             }
-            catch { }
+            catch (Exception ex) { AppLoggerService.Instance.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"WriteErrorResponse skipped: {ex.Message}")); }
         }
 
-        private async Task HandleClientAsync(TcpClient client)
+        private async Task HandleClientAsync(
+            TcpClient client,
+            Task<SystemProxyHelper.PidLookupResult>? preStartedPidTask = null)
         {
             Guid connectionId = Guid.NewGuid();
             var ctx = new ClientContext { Client = client, Cts = new CancellationTokenSource(), AppName = "", Host = "" };
@@ -592,29 +990,41 @@ namespace ProxyControl.Services
             string targetHost = string.Empty;
             int targetPort = 0;
             bool isConnectMethod = false;
+            bool tunnelEstablished = false;
+            bool tunnelErrorLogged = false;
+            string processName = string.Empty;
+            string processPath = string.Empty;
+            ImageSource? icon = null;
+            string? flagUrl = null;
+            string? resolvedDomain = null;
+            bool isExactForward = false;
 
             try
             {
                 ConfigureTcpClient(client);
                 clientStream = client.GetStream();
 
-                int clientPort = ((IPEndPoint)client.Client.RemoteEndPoint).Port;
-                // PID table lookup and icon extraction run concurrently with header I/O without blocking threads.
-                var identityTask = GetProcessIdentityAsync(clientPort);
+                var remoteEp = client.Client.RemoteEndPoint as IPEndPoint;
+                var localEp = client.Client.LocalEndPoint as IPEndPoint;
+                // PID table lookup and icon extraction run concurrently with header I/O without blocking accept loop.
+                var identityTask = GetProcessIdentityAsync(remoteEp, localEp, preStartedPidTask);
                 var headerData = await ReadHeaderAsync(clientStream, ctx.Cts.Token);
                 byte[] buffer = headerData.Buffer;
                 int bytesRead = headerData.Length;
                 string headerStr = headerData.HeaderStr;
-                var identity = await identityTask;
-                string processName = identity.Name;
-                ImageSource? icon = identity.Icon;
+                ProcessIdentity identity = await identityTask;
+                int pid = identity.Pid;
+                processName = identity.Name;
+                processPath = identity.Path;
+                icon = identity.Icon;
+                string? identityFailureReason = identity.FailureReason;
 
                 if (bytesRead == 0) return;
 
                 if (bytesRead > 0 && buffer[0] == 0x05)
                 {
-                    // SOCKS5 detected (from TUN/sing-box)
-                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, processName, ctx, ctx.Cts.Token);
+                    // SOCKS5 detected (from TUN/sing-box or local SOCKS5 client)
+                    await HandleSocks5ServerAsync(clientStream, buffer, bytesRead, client, identity, ctx, ctx.Cts.Token);
                     return;
                 }
 
@@ -623,18 +1033,40 @@ namespace ProxyControl.Services
                     return;
                 }
 
-                /* STUN BLOCKED
-                // Block WebRTC STUN/TURN servers to prevent IP leaks
-                if (_isWebRtcBlockingEnabled && StunServers.Contains(targetHost))
+                string appIdForPolicy = GetEffectivePolicyAppId(processName, processPath);
+                if (AllowHeaderAppOverride && TryExtractHeaderAppOverride(headerStr, out string headerApp))
                 {
-                    _logger.Warning("WebRTC", $"Blocked connection to STUN/TURN server: {targetHost}");
-                    return;
+                    appIdForPolicy = headerApp;
+                    processName = Path.IsPathRooted(headerApp) ? Path.GetFileName(headerApp) : headerApp;
+                    if (pid <= 0 && !string.Equals(headerApp, "Unknown", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // In test harnesses where native socket PID lookup is unavailable (returns 0),
+                        // an explicit non-Unknown X-ProxyControl-App header supplies the test process identity.
+                        pid = AssumedKnownPid;
+                        identityFailureReason = null;
+                    }
+                    else if (!string.Equals(headerApp, "Unknown", StringComparison.OrdinalIgnoreCase))
+                    {
+                        identityFailureReason = null;
+                    }
                 }
-                */
 
-                var decision = ResolveAction(processName, targetHost);
+                string protocolName = isConnectMethod ? "HTTPS" : "HTTP";
+                var decision = await ResolveActionWithReasonAsync(
+                    appIdForPolicy,
+                    targetHost,
+                    targetPort,
+                    protocolName,
+                    pid,
+                    ctx.Cts.Token,
+                    identityFailureReason: identityFailureReason);
+                ctx.AppId = appIdForPolicy;
                 ctx.AppName = processName;
                 ctx.Host = targetHost;
+                ctx.TargetPort = targetPort;
+                ctx.Protocol = protocolName;
+                ctx.ResolvedDirectAddresses = decision.ResolvedDirectAddresses;
+                ctx.Pid = pid;
                 ctx.InitialAction = decision.Action;
                 ctx.InitialProxyId = decision.Proxy?.Id;
 
@@ -645,7 +1077,7 @@ namespace ProxyControl.Services
                 {
                     if (decision.BlockDir == BlockDirection.Both)
                     {
-                        logResult = "BLOCKED";
+                        logResult = string.IsNullOrEmpty(decision.ReasonCode) ? "BLOCKED" : $"BLOCKED ({decision.ReasonCode})";
                         logColor = "#FF5555";
                     }
                     else
@@ -660,170 +1092,259 @@ namespace ProxyControl.Services
                     logColor = "#55FF55";
                 }
 
-                string? flagUrl = null;
                 if (decision.Proxy != null && !string.IsNullOrEmpty(decision.Proxy.CountryCode))
                 {
                     flagUrl = $"https://flagcdn.com/w40/{decision.Proxy.CountryCode.ToLower()}.png";
                 }
+                if (IPAddress.TryParse(targetHost, out _))
+                {
+                    resolvedDomain = DnsDomainCorrelationService.ResolveDomainOrQueueLookup(targetHost, out isExactForward);
+                }
+                else
+                {
+                    if (decision.ResolvedDirectAddresses is { Length: > 0 })
+                    {
+                        DnsDomainCorrelationService.RecordHostnameAddresses(targetHost, decision.ResolvedDirectAddresses, isExactForward: true);
+                    }
+                    else
+                    {
+                        DnsDomainCorrelationService.WarmHostnameInBackground(targetHost);
+                    }
+                }
 
                 string details = decision.Proxy != null ? $"{decision.Proxy.Name} ({decision.Proxy.Endpoint})" : "";
                 historyItem = _trafficMonitor.CreateConnectionItem(processName, icon, targetHost, logResult, details, flagUrl, logColor);
-
-                OnConnectionLog?.Invoke(new ConnectionLog
+                if (historyItem != null && !string.IsNullOrWhiteSpace(resolvedDomain))
                 {
-                    ProcessName = processName,
-                    Host = targetHost,
-                    Result = logResult,
-                    Color = logColor,
-                    AppIcon = icon,
-                    CountryFlagUrl = flagUrl,
-                    Type = isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP
-                });
+                    historyItem.ResolvedDomain = resolvedDomain;
+                }
+
+                void EmitConnectionLog(string resultText, string colorHex, string? blockReasonText)
+                {
+                    OnConnectionLog?.Invoke(new ConnectionLog
+                    {
+                        ProcessName = processName,
+                        ProcessPath = processPath,
+                        Host = targetHost,
+                        ResolvedDomain = resolvedDomain,
+                        IsExactForwardDomain = isExactForward,
+                        Result = resultText,
+                        Color = colorHex,
+                        AppIcon = icon,
+                        CountryFlagUrl = flagUrl,
+                        Type = isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP,
+                        BlockReason = blockReasonText
+                    });
+                }
 
                 // Enhanced logging
                 _logger.Debug("Proxy", $"[{processName}] → {targetHost}:{targetPort} ({(isConnectMethod ? "HTTPS" : "HTTP")}) = {logResult}");
                 if (decision.Proxy != null)
                     _logger.Debug("Proxy", $"  ↳ Routing via {decision.Proxy.Name} [{decision.Proxy.Type}]: {decision.Proxy.Endpoint} ({decision.Proxy.CountryCode ?? "?"})");
 
-                if (decision.Action == RuleAction.Block && decision.BlockDir == BlockDirection.Both) return;
+                if (decision.Action == RuleAction.Block && decision.BlockDir == BlockDirection.Both)
+                {
+                    EmitConnectionLog(logResult, logColor, decision.Explanation);
+                    string reasonText = !string.IsNullOrWhiteSpace(decision.ReasonCode)
+                        ? $"Blocked by policy ({decision.ReasonCode}): {decision.Explanation}"
+                        : $"Blocked by policy for {targetHost}:{targetPort}.";
+                    await SendHttpErrorResponseAsync(clientStream, 403, "Forbidden", reasonText, ctx.Cts.Token).ConfigureAwait(false);
+                    return;
+                }
+
+                TunnelLogContext? tunnelLogCtx = historyItem != null || !string.IsNullOrEmpty(targetHost)
+                    ? new TunnelLogContext(
+                        historyItem,
+                        processName,
+                        processPath,
+                        targetHost,
+                        targetPort,
+                        resolvedDomain,
+                        isExactForward,
+                        icon,
+                        flagUrl,
+                        isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP,
+                        "Proxy")
+                    : null;
 
                 ProxyItem? targetProxy = decision.Proxy;
                 TcpClient? remoteServer = null;
+                long initialBytesDown = 0;
 
-                if (targetProxy != null)
+                try
                 {
-                    if (targetProxy.Type == ProxyType.Socks5)
+                    if (targetProxy != null)
                     {
-                        remoteServer = await CreateAndConnectSocks5Async(targetProxy, targetHost, targetPort, ctx.Cts.Token);
-                        ctx.Remote = remoteServer;
-                        Stream remoteStream = remoteServer.GetStream();
+                        if (targetProxy.Type == ProxyType.Socks5)
+                        {
+                            remoteServer = await CreateAndConnectSocks5Async(targetProxy, targetHost, targetPort, ctx.Cts.Token);
+                            ctx.Remote = remoteServer;
+                            Stream remoteStream = remoteServer.GetStream();
 
-                        if (isConnectMethod)
-                        {
-                            byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
-                            await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
-                        }
-                        else
-                        {
-                            if (decision.BlockDir != BlockDirection.Outbound)
+                            if (isConnectMethod)
                             {
-                                await remoteStream.WriteAsync(buffer, 0, bytesRead, ctx.Cts.Token);
+                                byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
+                                await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
+                                tunnelEstablished = true;
+                            }
+                            else
+                            {
+                                if (decision.BlockDir != BlockDirection.Outbound)
+                                {
+                                    await remoteStream.WriteAsync(buffer, 0, bytesRead, ctx.Cts.Token);
+                                    if (historyItem != null)
+                                    {
+                                        historyItem.BytesUp += bytesRead;
+                                        _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
+                                    }
+                                }
+                                tunnelEstablished = true;
+                            }
+                            EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
+                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(clientStream, remoteStream, tunnelLogCtx, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
+                        }
+                        else // HTTP Proxy
+                        {
+                            remoteServer = await CreateAndConnectTcpAsync(targetProxy.IpAddress, targetProxy.Port, ctx.Cts.Token);
+                            ctx.Remote = remoteServer;
+                            Stream remoteStream = remoteServer.GetStream();
+
+                            if (targetProxy.UseTls || targetProxy.UseSsl)
+                            {
+                                var sslStream = new SslStream(remoteStream, false, ProxyTlsValidator.Validate);
+                                await sslStream.AuthenticateAsClientAsync(targetProxy.IpAddress, null, SslProtocols.None, false);
+                                remoteStream = sslStream;
+                            }
+
+                            byte[]? leftover = await EstablishHttpConnectTunnelAsync(
+                                remoteStream,
+                                targetHost,
+                                targetPort,
+                                targetProxy.Username,
+                                targetProxy.Password,
+                                ctx.Cts.Token);
+
+                            if (isConnectMethod)
+                            {
+                                byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
+                                await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
+                                tunnelEstablished = true;
+                            }
+                            else
+                            {
+                                if (decision.BlockDir != BlockDirection.Outbound)
+                                {
+                                    await remoteStream.WriteAsync(buffer, 0, bytesRead, ctx.Cts.Token);
+                                    if (historyItem != null)
+                                    {
+                                        historyItem.BytesUp += bytesRead;
+                                        _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
+                                    }
+                                }
+                                tunnelEstablished = true;
+                            }
+
+                            if (leftover is { Length: > 0 } && decision.BlockDir != BlockDirection.Inbound)
+                            {
+                                await clientStream.WriteAsync(leftover, 0, leftover.Length, ctx.Cts.Token);
+                                initialBytesDown += leftover.Length;
+                                _trafficMonitor.AddLiveTraffic(processName, leftover.Length, true);
                                 if (historyItem != null)
                                 {
-                                    historyItem.BytesUp += bytesRead;
-                                    _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
+                                    historyItem.BytesDown += leftover.Length;
                                 }
                             }
+
+                            EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
+                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(clientStream, remoteStream, tunnelLogCtx, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
                         }
-                        await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token);
-                    }
-                    else // HTTP Proxy
-                    {
-                        remoteServer = await CreateAndConnectTcpAsync(targetProxy.IpAddress, targetProxy.Port, ctx.Cts.Token);
-                        ctx.Remote = remoteServer;
-                        Stream remoteStream = remoteServer.GetStream();
-
-                        if (targetProxy.UseTls || targetProxy.UseSsl)
-                        {
-                            var sslStream = new SslStream(remoteStream, false, ProxyTlsValidator.Validate);
-                            await sslStream.AuthenticateAsClientAsync(targetProxy.IpAddress, null, SslProtocols.None, false);
-                            remoteStream = sslStream;
-                        }
-
-                        string auth = "";
-                        if (!string.IsNullOrEmpty(targetProxy.Username))
-                        {
-                            string creds = Convert.ToBase64String(Encoding.ASCII.GetBytes($"{targetProxy.Username}:{targetProxy.Password}"));
-                            auth = $"Proxy-Authorization: Basic {creds}\r\n";
-                        }
-
-                        string connectReq = $"CONNECT {targetHost}:{targetPort} HTTP/1.1\r\nHost: {targetHost}:{targetPort}\r\n{auth}\r\n";
-                        byte[] reqBytes = Encoding.ASCII.GetBytes(connectReq);
-
-                        await remoteStream.WriteAsync(reqBytes, 0, reqBytes.Length, ctx.Cts.Token);
-                        await remoteStream.FlushAsync(ctx.Cts.Token);
-
-                        byte[] proxyRespBuffer = ArrayPool<byte>.Shared.Rent(4096);
-                        try
-                        {
-                            int respLen = await remoteStream.ReadAsync(proxyRespBuffer, 0, proxyRespBuffer.Length, ctx.Cts.Token);
-                            string proxyResp = Encoding.ASCII.GetString(proxyRespBuffer, 0, respLen);
-
-                            if (!proxyResp.Contains("200"))
-                            {
-                                throw new Exception($"Upstream HTTP proxy returned non-200: {proxyResp.Split('\r')[0]}");
-                            }
-                        }
-                        finally
-                        {
-                            ArrayPool<byte>.Shared.Return(proxyRespBuffer);
-                        }
-
-                        if (isConnectMethod)
-                        {
-                            byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
-                            await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
-                        }
-                        else
-                        {
-                            if (decision.BlockDir != BlockDirection.Outbound)
-                            {
-                                await remoteStream.WriteAsync(buffer, 0, bytesRead, ctx.Cts.Token);
-                                if (historyItem != null)
-                                {
-                                    historyItem.BytesUp += bytesRead;
-                                    _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
-                                }
-                            }
-                        }
-                        await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token);
-                    }
-                }
-                else
-                {
-                    remoteServer = await CreateAndConnectTcpAsync(targetHost, targetPort, ctx.Cts.Token);
-                    ctx.Remote = remoteServer;
-                    var remoteStream = remoteServer.GetStream();
-
-                    if (isConnectMethod)
-                    {
-                        byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
-                        await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
                     }
                     else
                     {
-                        if (decision.BlockDir != BlockDirection.Outbound)
+                        remoteServer = await CreateAndConnectTcpAsync(targetHost, targetPort, ctx.Cts.Token, decision.ResolvedDirectAddresses);
+                        ctx.Remote = remoteServer;
+                        var remoteStream = remoteServer.GetStream();
+
+                        if (isConnectMethod)
                         {
-                            await remoteStream.WriteAsync(buffer, 0, bytesRead, ctx.Cts.Token);
-                            if (historyItem != null)
+                            byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
+                            await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
+                            tunnelEstablished = true;
+                        }
+                        else
+                        {
+                            if (decision.BlockDir != BlockDirection.Outbound)
                             {
-                                historyItem.BytesUp += bytesRead;
-                                _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
+                                await remoteStream.WriteAsync(buffer, 0, bytesRead, ctx.Cts.Token);
+                                if (historyItem != null)
+                                {
+                                    historyItem.BytesUp += bytesRead;
+                                    _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
+                                }
                             }
+                            tunnelEstablished = true;
+                        }
+                        EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
+                        if (clientStream != null)
+                        {
+                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(clientStream, remoteStream, tunnelLogCtx, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
                         }
                     }
-                    if (clientStream != null)
+                }
+                catch (Exception connectEx) when (!tunnelEstablished)
+                {
+                    int statusCode = (connectEx is TimeoutException || (connectEx is OperationCanceledException && ctx.Cts.IsCancellationRequested))
+                        ? 504
+                        : 502;
+                    string failedResult = $"Failed ({statusCode}): {connectEx.Message}";
+                    if (historyItem != null)
                     {
-                        await BridgeStreams(clientStream, remoteStream, processName, historyItem, decision.BlockDir, ctx.Cts.Token);
+                        historyItem.Status = $"Failed ({statusCode})";
+                        historyItem.Color = "#FF5555";
+                        historyItem.Details = connectEx.Message;
                     }
+                    EmitConnectionLog(failedResult, "#FF5555", connectEx.Message);
+                    throw;
                 }
             }
             catch (Exception ex)
             {
-                if (!string.IsNullOrEmpty(targetHost))
+                if (tunnelEstablished)
                 {
-                    _logger.Warning("Proxy", $"Connection to {targetHost}:{targetPort} failed: {ex.Message}");
-                }
-                if (clientStream != null)
-                {
-                    // 2.1 Send HTTP 504 / 502 Bad Gateway response to client
-                    if (ex is TimeoutException || (ex is OperationCanceledException && ctx.Cts.IsCancellationRequested))
+                    if (!tunnelErrorLogged)
                     {
-                        await SendHttpErrorResponseAsync(clientStream, 504, "Gateway Timeout", $"ProxyControl: Gateway Timeout while connecting to {targetHost}:{targetPort}.", CancellationToken.None);
+                        var ctxForLog = new TunnelLogContext(
+                            historyItem,
+                            processName,
+                            processPath,
+                            targetHost,
+                            targetPort,
+                            resolvedDomain,
+                            isExactForward,
+                            icon,
+                            flagUrl,
+                            isConnectMethod ? TrafficType.HTTPS : TrafficType.TCP,
+                            "Proxy");
+                        RecordTunnelFailure(ctxForLog, new TunnelFailure("Failed (Tunnel Error)", ex.Message));
                     }
-                    else
+                }
+                else
+                {
+                    if (!string.IsNullOrEmpty(targetHost))
                     {
-                        await SendHttpErrorResponseAsync(clientStream, 502, "Bad Gateway", $"ProxyControl: Bad Gateway ({ex.Message}) while connecting to {targetHost}:{targetPort}.", CancellationToken.None);
+                        _logger.Warning("Proxy", $"Connection to {targetHost}:{targetPort} failed: {ex.Message}");
+                    }
+                    if (clientStream != null)
+                    {
+                        // 2.1 Send HTTP 504 / 502 Bad Gateway response to client
+                        if (ex is TimeoutException || (ex is OperationCanceledException && ctx.Cts.IsCancellationRequested))
+                        {
+                            await SendHttpErrorResponseAsync(clientStream, 504, "Gateway Timeout", $"ProxyControl: Gateway Timeout while connecting to {targetHost}:{targetPort}.", CancellationToken.None);
+                        }
+                        else
+                        {
+                            await SendHttpErrorResponseAsync(clientStream, 502, "Bad Gateway", $"ProxyControl: Bad Gateway ({ex.Message}) while connecting to {targetHost}:{targetPort}.", CancellationToken.None);
+                        }
                     }
                 }
             }
@@ -837,24 +1358,138 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task<(string Name, string Path, ImageSource? Icon)> GetProcessIdentityAsync(int clientPort)
+        private ProxyControl.Domain.ProcessIdentityResult ResolveProcessIdentityDetailed(int pid)
         {
-            int pid = await SystemProxyHelper.GetPidByPortAsync(clientPort).ConfigureAwait(false);
-            string processName = _processMonitor.GetProcessName(pid);
-            string processPath = string.Empty;
-            try
+            if (pid <= 0)
             {
-                if (pid > 0) processPath = Process.GetProcessById(pid).MainModule?.FileName ?? string.Empty;
+                return new ProxyControl.Domain.ProcessIdentityResult("Unknown", string.Empty, $"InvalidOrZeroPid(pid={pid})");
             }
-            catch { }
 
-            ImageSource? icon = !string.IsNullOrEmpty(processPath)
-                ? IconHelper.GetIconByPath(processPath, processName)
-                : IconHelper.GetIconByProcessName(processName);
-            return (processName, processPath, icon);
+            if (ProcessIdentityOverride != null)
+            {
+                var overridden = ProcessIdentityOverride(pid);
+                string name = string.IsNullOrWhiteSpace(overridden.Name) ? "Unknown" : overridden.Name.Trim();
+                string path = string.IsNullOrWhiteSpace(overridden.Path) ? string.Empty : overridden.Path.Trim();
+                string? reason = string.Equals(name, "Unknown", StringComparison.OrdinalIgnoreCase)
+                    ? $"ProcessIdentityOverrideReturnedUnknown(pid={pid})"
+                    : null;
+                return new ProxyControl.Domain.ProcessIdentityResult(name, path, reason);
+            }
+
+            return _processMonitor.ResolveProcessIdentityDetailed(pid);
         }
 
-        private async Task BridgeStreams(NetworkStream clientStream, Stream remoteStream, string processName, ConnectionHistoryItem? historyItem, BlockDirection blockDir, CancellationToken token)
+        private static string GetEffectivePolicyAppId(string processName, string processPath) =>
+            !string.IsNullOrWhiteSpace(processPath) ? processPath : processName;
+
+        private async Task<ProcessIdentity> GetProcessIdentityAsync(
+            IPEndPoint? clientRemoteEndPoint,
+            IPEndPoint? proxyLocalEndPoint,
+            Task<SystemProxyHelper.PidLookupResult>? preStartedPidTask = null)
+        {
+            int clientPort = clientRemoteEndPoint?.Port ?? 0;
+            int pid;
+            string? pidFailureReason = null;
+            if (PidLookupOverride != null)
+            {
+                pid = await PidLookupOverride(clientPort).ConfigureAwait(false);
+                if (pid <= 0)
+                {
+                    pidFailureReason = $"PidLookupOverrideReturnedZero(port={clientPort})";
+                }
+            }
+            else
+            {
+                SystemProxyHelper.PidLookupResult pidRes = preStartedPidTask != null
+                    ? await preStartedPidTask.ConfigureAwait(false)
+                    : await SystemProxyHelper.ResolvePidByEndpointAsync(clientRemoteEndPoint, proxyLocalEndPoint).ConfigureAwait(false);
+                pid = pidRes.Pid;
+                pidFailureReason = pidRes.FailureReason;
+            }
+
+            ProxyControl.Domain.ProcessIdentityResult procIdentity = ResolveProcessIdentityDetailed(pid);
+            string? failureReason = pid <= 0 ? (pidFailureReason ?? procIdentity.FailureReason) : procIdentity.FailureReason;
+
+            ImageSource? icon = null;
+            try
+            {
+                icon = !string.IsNullOrEmpty(procIdentity.FullPath)
+                    ? IconHelper.GetIconByPath(procIdentity.FullPath, procIdentity.Name)
+                    : IconHelper.GetIconByProcessName(procIdentity.Name);
+            }
+            catch (Exception ex) { _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Icon lookup skipped for '{procIdentity.Name}': {ex.Message}")); }
+            return new ProcessIdentity(pid, procIdentity.Name, procIdentity.FullPath, icon, failureReason);
+        }
+
+        private readonly record struct CopyOutcome(long BytesCopied, Exception? Error, bool IsDestinationError, bool WasCanceled);
+        private readonly record struct TunnelFailure(string Status, string Reason);
+        private readonly record struct TunnelLogContext(
+            ConnectionHistoryItem? HistoryItem,
+            string ProcessName,
+            string ProcessPath,
+            string TargetHost,
+            int TargetPort,
+            string? ResolvedDomain,
+            bool IsExactForward,
+            ImageSource? Icon,
+            string? FlagUrl,
+            TrafficType TrafficType,
+            string LogSource);
+
+        private async Task<bool> BridgeAndRecordFailureAsync(
+            NetworkStream clientStream,
+            Stream remoteStream,
+            TunnelLogContext? tunnelLogCtx,
+            BlockDirection blockDir,
+            CancellationToken token,
+            long initialBytesDown = 0)
+        {
+            string processName = tunnelLogCtx?.ProcessName ?? string.Empty;
+            ConnectionHistoryItem? historyItem = tunnelLogCtx?.HistoryItem;
+            TunnelFailure? failure = await BridgeStreams(clientStream, remoteStream, processName, historyItem, blockDir, token, initialBytesDown);
+            if (failure is { } f && tunnelLogCtx is { } ctx)
+            {
+                RecordTunnelFailure(ctx, f);
+                return true;
+            }
+            return false;
+        }
+
+        private void RecordTunnelFailure(TunnelLogContext ctx, TunnelFailure failure)
+        {
+            if (ctx.HistoryItem != null)
+            {
+                ctx.HistoryItem.Status = failure.Status;
+                ctx.HistoryItem.Color = "#FF5555";
+                ctx.HistoryItem.Details = failure.Reason;
+            }
+            _logger.Warning(ctx.LogSource, ProxyControl.Diagnostics.SecretSanitizer.Sanitize(
+                $"Tunnel to {ctx.TargetHost}:{ctx.TargetPort} failed after establishment ({failure.Status}): {failure.Reason}"));
+            OnConnectionLog?.Invoke(new ConnectionLog
+            {
+                Time = DateTime.Now.ToString("HH:mm:ss"),
+                ProcessName = ctx.ProcessName,
+                ProcessPath = ctx.ProcessPath,
+                Host = ctx.TargetHost,
+                ResolvedDomain = ctx.ResolvedDomain,
+                IsExactForwardDomain = ctx.IsExactForward,
+                Result = $"Failed: {failure.Reason}",
+                Color = "#FF5555",
+                AppIcon = ctx.Icon,
+                CountryFlagUrl = ctx.FlagUrl,
+                Type = ctx.TrafficType,
+                BlockReason = failure.Reason
+            });
+        }
+
+        private async Task<TunnelFailure?> BridgeStreams(
+            NetworkStream clientStream,
+            Stream remoteStream,
+            string processName,
+            ConnectionHistoryItem? historyItem,
+            BlockDirection blockDir,
+            CancellationToken token,
+            long initialBytesDown = 0)
         {
             var uploadTask = (blockDir == BlockDirection.Outbound)
                 ? DiscardAsync(clientStream, token)
@@ -864,24 +1499,58 @@ namespace ProxyControl.Services
                 ? DiscardAsync(remoteStream, token)
                 : CopyAndTrackAsync(remoteStream, clientStream, processName, isDownload: true, historyItem, token);
 
-            await Task.WhenAny(uploadTask, downloadTask);
+            Task<CopyOutcome> completed = await Task.WhenAny(uploadTask, downloadTask);
+            CopyOutcome outcome = await completed;
+
+            if (token.IsCancellationRequested || outcome.WasCanceled)
+            {
+                return null;
+            }
+
+            if (ReferenceEquals(completed, downloadTask) && blockDir != BlockDirection.Inbound)
+            {
+                if (outcome.Error != null && !outcome.IsDestinationError)
+                {
+                    return new TunnelFailure("Failed (Upstream Error)", $"Upstream read error: {outcome.Error.Message}");
+                }
+                if (outcome.Error == null && outcome.BytesCopied == 0 && initialBytesDown == 0)
+                {
+                    return new TunnelFailure("Failed (Empty Response)", "Upstream closed connection with 0 bytes received after tunnel was established.");
+                }
+            }
+            else if (ReferenceEquals(completed, uploadTask) && blockDir != BlockDirection.Outbound)
+            {
+                if (outcome.Error != null && outcome.IsDestinationError)
+                {
+                    return new TunnelFailure("Failed (Upstream Error)", $"Upstream write error: {outcome.Error.Message}");
+                }
+            }
+
+            return null;
         }
 
-        private async Task DiscardAsync(Stream source, CancellationToken token)
+        private async Task<CopyOutcome> DiscardAsync(Stream source, CancellationToken token)
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(1024);
             try
             {
                 while (await source.ReadAsync(buffer.AsMemory(), token) > 0) { }
+                return new CopyOutcome(0, Error: null, IsDestinationError: false, WasCanceled: false);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.Debug("Proxy", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"DiscardAsync stream read ended: {ex.Message}"));
+                return new CopyOutcome(0, Error: ex, IsDestinationError: false, WasCanceled: token.IsCancellationRequested);
+            }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
         }
 
-        private async Task CopyAndTrackAsync(Stream source, Stream destination, string processName, bool isDownload, ConnectionHistoryItem? historyItem, CancellationToken token)
+        private async Task<CopyOutcome> CopyAndTrackAsync(Stream source, Stream destination, string processName, bool isDownload, ConnectionHistoryItem? historyItem, CancellationToken token)
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
             long bytesAccumulated = 0;
+            long totalBytesCopied = 0;
+            bool writingDestination = false;
             // Traffic accounting must not contend on a concurrent dictionary for
             // every network buffer at high throughput.
             const long BatchSize = 1024 * 1024;
@@ -889,11 +1558,17 @@ namespace ProxyControl.Services
             try
             {
                 int bytesRead;
-                while ((bytesRead = await source.ReadAsync(buffer.AsMemory(0, BufferSize), token)) > 0)
+                while (true)
                 {
+                    writingDestination = false;
+                    bytesRead = await source.ReadAsync(buffer.AsMemory(0, BufferSize), token);
+                    if (bytesRead <= 0) break;
+
+                    writingDestination = true;
                     await destination.WriteAsync(buffer.AsMemory(0, bytesRead), token);
 
                     bytesAccumulated += bytesRead;
+                    totalBytesCopied += bytesRead;
 
                     if (bytesAccumulated >= BatchSize)
                     {
@@ -907,7 +1582,14 @@ namespace ProxyControl.Services
                     }
                 }
 
-                // Flush remaining
+                return new CopyOutcome(totalBytesCopied, Error: null, IsDestinationError: false, WasCanceled: false);
+            }
+            catch (Exception ex)
+            {
+                return new CopyOutcome(totalBytesCopied, Error: ex, IsDestinationError: writingDestination, WasCanceled: token.IsCancellationRequested);
+            }
+            finally
+            {
                 if (bytesAccumulated > 0)
                 {
                     _trafficMonitor.AddLiveTraffic(processName, bytesAccumulated, isDownload);
@@ -917,13 +1599,6 @@ namespace ProxyControl.Services
                         else historyItem.BytesUp += bytesAccumulated;
                     }
                 }
-            }
-            catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
-            {
-                // Normal termination
-            }
-            finally
-            {
                 ArrayPool<byte>.Shared.Return(buffer);
             }
         }
@@ -946,15 +1621,13 @@ namespace ProxyControl.Services
                     if (method.Equals("CONNECT", StringComparison.OrdinalIgnoreCase))
                     {
                         isConnect = true;
-                        var hp = url.Split(':');
-                        host = hp[0];
-                        port = hp.Length > 1 ? int.Parse(hp[1]) : 443;
+                        return TryParseHostAndPort(url, 443, out host, out port);
                     }
                     else
                     {
-                        if (Uri.TryCreate(url, UriKind.Absolute, out Uri uri))
+                        if (Uri.TryCreate(url, UriKind.Absolute, out Uri uri) && !string.IsNullOrWhiteSpace(uri.DnsSafeHost))
                         {
-                            host = uri.Host;
+                            host = uri.DnsSafeHost;
                             port = uri.Port;
                         }
                         else
@@ -965,10 +1638,7 @@ namespace ProxyControl.Services
                                 if (headerLine.StartsWith("Host:", StringComparison.OrdinalIgnoreCase))
                                 {
                                     var val = headerLine.Substring(5).Trim();
-                                    var hp = val.Split(':');
-                                    host = hp[0];
-                                    port = hp.Length > 1 ? int.Parse(hp[1]) : 80;
-                                    break;
+                                    return TryParseHostAndPort(val, 80, out host, out port);
                                 }
                                 if (string.IsNullOrEmpty(headerLine)) break;
                             }
@@ -983,69 +1653,472 @@ namespace ProxyControl.Services
             }
         }
 
-        private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir) ResolveAction(string app, string host)
+        private static bool TryParseHostAndPort(string authority, int defaultPort, out string host, out int port)
         {
-            // WebRTC Protection: Spoof/Block STUN/TURN servers to prevent IP leaks
-            if (_isWebRtcBlockingEnabled && IsStunServer(host))
-            {
-                var webRtcProxy = GetMainProxy();
+            host = string.Empty;
+            port = defaultPort;
+            if (string.IsNullOrWhiteSpace(authority)) return false;
 
-                if (webRtcProxy != null)
+            string trimmed = authority.Trim();
+            if (trimmed.StartsWith("[", StringComparison.Ordinal))
+            {
+                int close = trimmed.IndexOf(']');
+                if (close <= 1) return false;
+
+                string inner = trimmed.Substring(1, close - 1);
+                if (!IPAddress.TryParse(inner, out _)) return false;
+
+                if (close + 1 == trimmed.Length)
                 {
-                    // Spoof: Route STUN/TURN through Proxy
-                    // _logger.Debug("WebRTC", $"Spoofing STUN/TURN server: {host} via {webRtcProxy.IpAddress}");
-                    return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both);
+                    host = inner;
+                    port = defaultPort;
+                    return true;
                 }
 
-                _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
-                return (RuleAction.Block, null, BlockDirection.Both);
+                if (trimmed[close + 1] != ':') return false;
+                if (!int.TryParse(trimmed.Substring(close + 2), out int parsedV6Port) || parsedV6Port < 1 || parsedV6Port > 65535)
+                {
+                    return false;
+                }
+
+                host = inner;
+                port = parsedV6Port;
+                return true;
+            }
+
+            if (IPAddress.TryParse(trimmed, out IPAddress? bareIp) && bareIp.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                host = trimmed;
+                port = defaultPort;
+                return true;
+            }
+
+            int colon = trimmed.IndexOf(':');
+            if (colon >= 0)
+            {
+                if (colon == 0 || trimmed.IndexOf(':', colon + 1) >= 0) return false;
+                if (!int.TryParse(trimmed.Substring(colon + 1), out int parsedPort) || parsedPort < 1 || parsedPort > 65535)
+                {
+                    return false;
+                }
+
+                host = trimmed.Substring(0, colon);
+                port = parsedPort;
+                return !string.IsNullOrWhiteSpace(host);
+            }
+
+            host = trimmed;
+            port = defaultPort;
+            return true;
+        }
+
+        private (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir, string? ReasonCode, string? Explanation)? TryResolveWebRtcAction(string host)
+        {
+            if (!_isWebRtcBlockingEnabled || !IsStunServer(host))
+            {
+                return null;
+            }
+
+            var webRtcProxy = GetMainProxy();
+            if (webRtcProxy != null)
+            {
+                return (RuleAction.Proxy, webRtcProxy, BlockDirection.Both, "WebRtcSpoof", "Routed STUN/TURN via proxy.");
+            }
+
+            _logger.Warning("WebRTC", $"Blocked STUN/TURN server: {host} (No Active Proxy)");
+            return (RuleAction.Block, null, BlockDirection.Both, "WebRtcBlocked", "Blocked STUN/TURN server without active proxy.");
+        }
+
+        private async Task<(RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir, string? ReasonCode, string? Explanation, IPAddress[]? ResolvedDirectAddresses)> ResolveActionWithReasonAsync(
+            string app,
+            string host,
+            int port,
+            string protocol,
+            int pid = AssumedKnownPid,
+            CancellationToken token = default,
+            IPAddress[]? cachedLanAddresses = null,
+            string? identityFailureReason = null)
+        {
+            // Coordinator-driven policy evaluation MUST run BEFORE WebRTC STUN/TURN handling so that
+            // blocked or unknown-PID apps cannot bypass Default Deny / UnknownPidFailClosed via STUN/TURN.
+            if (_coordinator != null && _coordinator.HasActivePolicy)
+            {
+                if (_coordinator.ActiveProtectionMode is FirewallMode.Normal or FirewallMode.BlockAll
+                    && (pid <= 0 || string.IsNullOrWhiteSpace(app) || string.Equals(app, "Unknown", StringComparison.OrdinalIgnoreCase)))
+                {
+                    const string reasonCode = "UnknownPidFailClosed";
+                    string cause = !string.IsNullOrWhiteSpace(identityFailureReason)
+                        ? identityFailureReason!
+                        : $"UnknownAppIdentity(pid={pid},app={(string.IsNullOrWhiteSpace(app) ? "<empty>" : app)})";
+                    string explanation = $"Connection blocked in Default Deny mode because process PID or name could not be determined (fail-closed). Cause: {cause}.";
+                    _logger.Warning("Firewall", $"UnknownPidFailClosed for {host}:{port} ({protocol}): {cause}");
+                    _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
+                    {
+                        TimestampUtc = DateTimeOffset.UtcNow,
+                        AppId = string.IsNullOrWhiteSpace(app) ? "Unknown" : app,
+                        Destination = host,
+                        Port = port,
+                        Protocol = protocol,
+                        Transport = "Proxy",
+                        ReasonCode = reasonCode,
+                        Explanation = explanation
+                    });
+                    return (RuleAction.Block, null, BlockDirection.Both, reasonCode, explanation, null);
+                }
+
+                string zone = ClassifyNetworkZone(host);
+                CoordinatorSimulationResultDto sim = _coordinator.EvaluateConnection(new PolicySimulateRequestDto
+                {
+                    AppId = app,
+                    Destination = host,
+                    Zone = zone,
+                    ViaLocalProxyEndpoint = true
+                });
+
+                IPAddress[]? resolvedLanAddresses = null;
+                string? lanDnsFailureDetail = null;
+                if (sim.IsLanOnly
+                    && string.Equals(sim.ReasonCode, "LanOnlyInternetBlocked", StringComparison.Ordinal)
+                    && !string.IsNullOrWhiteSpace(host)
+                    && !string.Equals(host.Trim(), "*", StringComparison.Ordinal)
+                    && !IPAddress.TryParse(host.Trim(), out _))
+                {
+                    IPAddress[] resolved = cachedLanAddresses
+                        ?? await ResolveHostAddressesForLanOnlyAsync(host.Trim(), token).ConfigureAwait(false);
+                    if (resolved.Length > 0 && resolved.All(IsAllowedLanOrLoopbackAddress))
+                    {
+                        resolvedLanAddresses = resolved;
+                        string resolvedZone = resolved.All(IsLoopbackAddress) ? "Loopback" : "Lan";
+                        sim = _coordinator.EvaluateConnection(new PolicySimulateRequestDto
+                        {
+                            AppId = app,
+                            Destination = host,
+                            Zone = resolvedZone,
+                            ViaLocalProxyEndpoint = true
+                        });
+
+                        if (!string.Equals(sim.Action, "Block", StringComparison.OrdinalIgnoreCase))
+                        {
+                            foreach (IPAddress resolvedIp in resolved)
+                            {
+                                IPAddress normalizedIp = resolvedIp.IsIPv4MappedToIPv6 ? resolvedIp.MapToIPv4() : resolvedIp;
+                                string ipZone = IsLoopbackAddress(normalizedIp) ? "Loopback" : "Lan";
+                                string ipStr = normalizedIp.ToString();
+                                CoordinatorSimulationResultDto ipSim = _coordinator.EvaluateConnection(new PolicySimulateRequestDto
+                                {
+                                    AppId = app,
+                                    Destination = ipStr,
+                                    Zone = ipZone,
+                                    ViaLocalProxyEndpoint = true
+                                });
+
+                                if (string.Equals(ipSim.Action, "Block", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    sim = ipSim;
+                                    lanDnsFailureDetail = $"Resolved LAN IP '{ipStr}' for '{host}' is blocked by policy ({ipSim.ReasonCode}): {ipSim.Explanation}";
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        lanDnsFailureDetail = resolved.Length == 0
+                            ? $"DNS resolution for '{host}' returned no addresses (fail-closed)."
+                            : $"DNS resolution for '{host}' returned non-LAN address '{resolved.First(ip => !IsAllowedLanOrLoopbackAddress(ip))}' (fail-closed).";
+                    }
+                }
+
+                if (string.Equals(sim.Action, "Block", StringComparison.OrdinalIgnoreCase))
+                {
+                    string explanation = lanDnsFailureDetail ?? sim.Explanation;
+                    _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
+                    {
+                        TimestampUtc = DateTimeOffset.UtcNow,
+                        AppId = app,
+                        Destination = host,
+                        Port = port,
+                        Protocol = protocol,
+                        Transport = sim.EffectiveTransport,
+                        ReasonCode = sim.ReasonCode,
+                        Explanation = explanation
+                    });
+                    return (RuleAction.Block, null, BlockDirection.Both, sim.ReasonCode, explanation, null);
+                }
+
+                if (string.Equals(sim.Action, "Proxy", StringComparison.OrdinalIgnoreCase) && !sim.IsLanOnly)
+                {
+                    int? coreSocksPort = _coordinator.GetActiveCoreSocksPort();
+                    ProxyItem? targetProxy = null;
+                    if (coreSocksPort is >= 1 and <= 65535)
+                    {
+                        string? corePassword = _coordinator.GetActiveCoreAuthPassword();
+                        targetProxy = new ProxyItem
+                        {
+                            Id = sim.ProfileId ?? "active-core",
+                            Name = "Active Core",
+                            IpAddress = "127.0.0.1",
+                            Port = coreSocksPort.Value,
+                            Type = ProxyType.Socks5,
+                            Username = !string.IsNullOrWhiteSpace(sim.ProfileId) ? sim.ProfileId : null,
+                            Password = !string.IsNullOrWhiteSpace(sim.ProfileId) ? corePassword : null,
+                            IsEnabled = true
+                        };
+                    }
+                    else if (!string.IsNullOrWhiteSpace(sim.ProfileId))
+                    {
+                        targetProxy = _localProxies.FirstOrDefault(p =>
+                            p.IsEnabled && !p.IsSubscription && string.Equals(p.Id, sim.ProfileId, StringComparison.OrdinalIgnoreCase));
+                    }
+
+                    // Fail-closed: NEVER fall back to Direct if active core is not running or profile is missing!
+                    if (targetProxy == null)
+                    {
+                        _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
+                        {
+                            TimestampUtc = DateTimeOffset.UtcNow,
+                            AppId = app,
+                            Destination = host,
+                            Port = port,
+                            Protocol = protocol,
+                            Transport = sim.EffectiveTransport,
+                            ReasonCode = "MissingOrDisabledProxyProfile",
+                            Explanation = $"Active core is not running or proxy profile '{sim.ProfileId}' is unavailable; hidden Direct fallback is forbidden."
+                        });
+                        return (RuleAction.Block, null, BlockDirection.Both, "MissingOrDisabledProxyProfile", "Active core not running or proxy profile unavailable (fail-closed).", null);
+                    }
+
+                    return (RuleAction.Proxy, targetProxy, BlockDirection.Both, sim.ReasonCode, sim.Explanation, null);
+                }
+
+                if (IsInternalProxyLoopbackPortTarget(host, port, resolvedLanAddresses))
+                {
+                    const string reasonCode = "LoopbackInternalPortBlocked";
+                    const string explanation = "Blocked Direct connection to ProxyControl/core internal loopback port.";
+                    _ = _coordinator.RecordBlockedEventAsync(new BlockedConnectionEventDto
+                    {
+                        TimestampUtc = DateTimeOffset.UtcNow,
+                        AppId = app,
+                        Destination = host,
+                        Port = port,
+                        Protocol = protocol,
+                        Transport = sim.EffectiveTransport,
+                        ReasonCode = reasonCode,
+                        Explanation = explanation
+                    });
+                    return (RuleAction.Block, null, BlockDirection.Both, reasonCode, explanation, null);
+                }
+
+                // For allowed Direct connections, still protect against WebRTC STUN/TURN IP leaks (unless LAN-only Direct).
+                if (!sim.IsLanOnly && TryResolveWebRtcAction(host) is { } directWebRtcDecision)
+                {
+                    if (directWebRtcDecision.Action == RuleAction.Block)
+                    {
+                        RecordTcpProxyFirewallBlock(app, host, port, protocol, sim.EffectiveTransport, directWebRtcDecision.ReasonCode, directWebRtcDecision.Explanation);
+                    }
+                    return (directWebRtcDecision.Action, directWebRtcDecision.Proxy, directWebRtcDecision.BlockDir, directWebRtcDecision.ReasonCode, directWebRtcDecision.Explanation, null);
+                }
+
+                return (RuleAction.Direct, null, BlockDirection.Both, sim.ReasonCode, sim.Explanation, resolvedLanAddresses);
+            }
+
+            // WebRTC Protection (legacy mode without coordinator): Spoof/Block STUN/TURN servers to prevent IP leaks
+            if (TryResolveWebRtcAction(host) is { } legacyWebRtcDecision)
+            {
+                if (legacyWebRtcDecision.Action == RuleAction.Block)
+                {
+                    RecordTcpProxyFirewallBlock(app, host, port, protocol, "Proxy", legacyWebRtcDecision.ReasonCode, legacyWebRtcDecision.Explanation);
+                }
+                return (legacyWebRtcDecision.Action, legacyWebRtcDecision.Proxy, legacyWebRtcDecision.BlockDir, legacyWebRtcDecision.ReasonCode, legacyWebRtcDecision.Explanation, null);
             }
 
             var mainProxy = GetMainProxy();
 
             if (_currentMode == RuleMode.BlackList)
             {
-                // Fix for Scenario A (sing-box routing):
-                // If the incoming connection is from sing-box (TUN), it means sing-box already decided to proxy this traffic.
-                // We should trust it and not re-evaluate rules that might block it (e.g. if we can't identify the original process).
                 if (app.Contains("sing-box", StringComparison.OrdinalIgnoreCase) || app.Contains("System/TUN", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
+                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both, null, null, null);
                 }
 
                 if (_fastBlackIndex.Match(app, host, DateTime.Now, out var matchedRule))
                 {
-                    return GetRuleDecision(matchedRule!, mainProxy);
+                    var d = GetRuleDecision(matchedRule!, mainProxy);
+                    if (d.Item1 == RuleAction.Block)
+                    {
+                        RecordTcpProxyFirewallBlock(app, host, port, protocol, "Proxy", "RuleBlock", $"Blocked by BlackList rule '{matchedRule!.Id}'.");
+                    }
+                    return (d.Item1, d.Item2, d.Item3, null, null, null);
                 }
 
-                if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
-                return (RuleAction.Direct, null, BlockDirection.Both);
+                if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both, null, null, null);
+                RecordTcpProxyFirewallBlock(app, host, port, protocol, "Proxy", "MissingOrDisabledProxyProfile", "BlackList mode has no enabled proxy; Direct fallback is forbidden (fail-closed).");
+                return (RuleAction.Block, null, BlockDirection.Both, "MissingOrDisabledProxyProfile", "BlackList mode has no enabled proxy; Direct fallback is forbidden (fail-closed).", null);
             }
             else
             {
-                // Fix for Scenario A (sing-box routing):
-                // In Whitelist mode, if sing-box routed traffic here, it matched a whitelist rule in sing-box.
-                // We MUST proxy it upstream. If we default to Direct here (because we see "sing-box" instead of "Chrome"),
-                // we bypass the upstream proxy, breaking the user's intent.
                 if (app.Contains("sing-box", StringComparison.OrdinalIgnoreCase) || app.Contains("System/TUN", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
+                    if (mainProxy != null) return (RuleAction.Proxy, mainProxy, BlockDirection.Both, null, null, null);
                 }
 
                 if (_fastWhiteIndex.Match(app, host, DateTime.Now, out var matchedRule))
                 {
-                    return GetRuleDecision(matchedRule!, mainProxy);
+                    var d = GetRuleDecision(matchedRule!, mainProxy);
+                    if (d.Item1 == RuleAction.Block)
+                    {
+                        RecordTcpProxyFirewallBlock(app, host, port, protocol, "Proxy", "RuleBlock", $"Blocked by WhiteList rule '{matchedRule!.Id}'.");
+                    }
+                    return (d.Item1, d.Item2, d.Item3, null, null, null);
                 }
 
-                return (RuleAction.Direct, null, BlockDirection.Both);
+                return (RuleAction.Direct, null, BlockDirection.Both, null, null, null);
             }
         }
 
+        private void RecordTcpProxyFirewallBlock(
+            string app,
+            string host,
+            int port,
+            string protocol,
+            string transport,
+            string? reasonCode,
+            string? explanation)
+        {
+            if (_coordinator == null || !_coordinator.HasActivePolicy || _coordinator.ActiveProtectionMode == FirewallMode.Disabled)
+            {
+                return;
+            }
+
+            _logger.RecordFirewallBlockedEvent(new BlockedConnectionEventDto
+            {
+                TimestampUtc = DateTimeOffset.UtcNow,
+                AppId = string.IsNullOrWhiteSpace(app) ? "Unknown" : app,
+                Destination = host,
+                Port = port,
+                Protocol = protocol,
+                Transport = string.IsNullOrWhiteSpace(transport) ? "Proxy" : transport,
+                Direction = "Outbound",
+                ReasonCode = reasonCode ?? "Blocked",
+                Explanation = explanation ?? string.Empty
+            });
+        }
+
+        private async Task<IPAddress[]> ResolveHostAddressesForLanOnlyAsync(string host, CancellationToken token)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                return Array.Empty<IPAddress>();
+            }
+
+            try
+            {
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(2500));
+
+                IPAddress[]? addresses = DnsLookupOverride != null
+                    ? await DnsLookupOverride(host, timeoutCts.Token).ConfigureAwait(false)
+                    : await Dns.GetHostAddressesAsync(host, timeoutCts.Token).ConfigureAwait(false);
+
+                return addresses ?? Array.Empty<IPAddress>();
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                _logger.Warning("Proxy", $"DNS resolution timed out for LAN-only host '{host}' (fail-closed).");
+                return Array.Empty<IPAddress>();
+            }
+            catch (OperationCanceledException)
+            {
+                return Array.Empty<IPAddress>();
+            }
+            catch (Exception ex)
+            {
+                _logger.Warning("Proxy", $"DNS resolution failed for LAN-only host '{host}': {ex.Message} (fail-closed).");
+                return Array.Empty<IPAddress>();
+            }
+        }
+
+        private bool IsInternalProxyLoopbackPortTarget(string host, int port, IPAddress[]? resolvedAddresses)
+        {
+            if (port <= 0) return false;
+
+            int? corePort = _coordinator?.GetActiveCoreSocksPort();
+            bool isInternalPort = port == ListeningPort || (corePort is >= 1 and <= 65535 && port == corePort.Value);
+            if (!isInternalPort) return false;
+
+            if (string.Equals(host?.Trim(), "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (IPAddress.TryParse(host?.Trim(), out IPAddress? literalIp) && IsLoopbackAddress(literalIp))
+            {
+                return true;
+            }
+
+            return resolvedAddresses is { Length: > 0 } && resolvedAddresses.Any(IsLoopbackAddress);
+        }
+
+        private static bool IsLoopbackAddress(IPAddress ip)
+        {
+            IPAddress normalized = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+            return IPAddress.IsLoopback(normalized);
+        }
+
+        private static bool IsAllowedLanOrLoopbackAddress(IPAddress ip) =>
+            IsLoopbackAddress(ip) || WfpFilterPlanCompiler.IsLanAddress(ip);
+
+        private static bool TryExtractHeaderAppOverride(string headerStr, out string appName)
+        {
+            appName = string.Empty;
+            using var reader = new StringReader(headerStr);
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                if (line.StartsWith("X-ProxyControl-App:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string val = line.Substring("X-ProxyControl-App:".Length).Trim();
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        appName = val;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        public static string ClassifyNetworkZone(string host)
+        {
+            if (string.IsNullOrWhiteSpace(host)) return "Internet";
+            if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)) return "Loopback";
+
+            if (IPAddress.TryParse(host, out IPAddress? ip))
+            {
+                IPAddress normalized = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+                if (IPAddress.IsLoopback(normalized)) return "Loopback";
+                if (WfpFilterPlanCompiler.IsLanAddress(ip))
+                {
+                    return "Lan";
+                }
+            }
+
+            return "Internet";
+        }
+
+        private static bool IsSelectableRuleProxy(ProxyItem p) =>
+            !p.IsSubscription && p.IsEnabled && (string.IsNullOrEmpty(p.SubscriptionId) || p.IsPinned);
+
         private ProxyItem? GetMainProxy()
         {
-            return _localProxies.FirstOrDefault(p => p.IsEnabled &&
-                       string.Equals(p.Id, _blackListProxyId, StringComparison.OrdinalIgnoreCase))
-                   ?? _localProxies.FirstOrDefault(p => p.IsEnabled);
+            if (string.IsNullOrWhiteSpace(_blackListProxyId))
+            {
+                return null;
+            }
+
+            return _localProxies.FirstOrDefault(p =>
+                IsSelectableRuleProxy(p)
+                && string.Equals(p.Id, _blackListProxyId, StringComparison.OrdinalIgnoreCase));
         }
 
 
@@ -1059,16 +2132,17 @@ namespace ProxyControl.Services
             if (rule.ProxyId != null)
             {
                 var p = _localProxies.FirstOrDefault(x => x.Id.Equals(rule.ProxyId, StringComparison.OrdinalIgnoreCase));
-                if (p != null && p.IsEnabled)
+                if (p != null && IsSelectableRuleProxy(p))
                     return (RuleAction.Proxy, p, BlockDirection.Both);
 
-                // Fallback if specific proxy is missing or disabled
-                if (_currentMode == RuleMode.WhiteList && mainProxy != null)
-                    return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
-
-                return (RuleAction.Direct, null, BlockDirection.Both);
+                // Fail-closed: specific proxy is missing, disabled, or unpinned (never fall back to Direct or another proxy)
+                return (RuleAction.Block, null, BlockDirection.Both);
             }
-            return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
+
+            if (mainProxy != null)
+                return (RuleAction.Proxy, mainProxy, BlockDirection.Both);
+
+            return (RuleAction.Block, null, BlockDirection.Both);
         }
 
         private bool IsWebRtcServer(string host)
@@ -1180,7 +2254,7 @@ namespace ProxyControl.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("GeoIP", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"GeoIP lookup failed for proxy '{proxy.IpAddress}': {ex.Message}")); }
 
             return (connectionSuccess, country, ping, speedMBps, sslError);
         }
@@ -1532,7 +2606,7 @@ namespace ProxyControl.Services
 
         // --- SOCKS5 Server Logic ---
 
-        private async Task HandleSocks5ServerAsync(NetworkStream stream, byte[] initialBuffer, int initialLength, TcpClient client, string processName, ClientContext ctx, CancellationToken token)
+        private async Task HandleSocks5ServerAsync(NetworkStream stream, byte[] initialBuffer, int initialLength, TcpClient client, ProcessIdentity processIdentity, ClientContext ctx, CancellationToken token)
         {
             if (initialLength <= 0) return;
 
@@ -1662,11 +2736,11 @@ namespace ProxyControl.Services
 
             if (cmd == 0x01) // CONNECT
             {
-                await HandleSocks5Connect(stream, targetHost, targetPort, processName, client, ctx, token);
+                await HandleSocks5Connect(stream, targetHost, targetPort, processIdentity, client, ctx, token);
             }
             else if (cmd == 0x03) // UDP ASSOCIATE
             {
-                await HandleSocks5UdpAssociate(stream, processName, token);
+                await HandleSocks5UdpAssociate(stream, processIdentity, token);
             }
             else
             {
@@ -1697,75 +2771,85 @@ namespace ProxyControl.Services
             return (total, bufferedOffset);
         }
 
-        private async Task<IPAddress?> ResolveTargetIpForPidLookupAsync(string targetHost, CancellationToken token)
+        private static IPAddress? TryParseTargetIpForPidLookup(string targetHost) =>
+            IPAddress.TryParse(targetHost, out var parsedIp) ? parsedIp : null;
+
+        private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, ProcessIdentity processIdentity, TcpClient client, ClientContext ctx, CancellationToken token)
         {
-            if (IPAddress.TryParse(targetHost, out var parsedIp))
-                return parsedIp;
+            int pid = processIdentity.Pid;
+            string processName = processIdentity.Name;
+            string processPath = processIdentity.Path;
+            string? identityFailureReason = processIdentity.FailureReason;
+            bool isStrictDefaultDeny = _coordinator != null
+                && _coordinator.HasActivePolicy
+                && _coordinator.ActiveProtectionMode is FirewallMode.Normal or FirewallMode.BlockAll;
+            bool isUnknownProcess = pid <= 0
+                || string.IsNullOrWhiteSpace(processName)
+                || string.Equals(processName, "Unknown", StringComparison.OrdinalIgnoreCase);
 
-            if (_pidLookupDnsCache.TryGetValue(targetHost, out var cached) && cached.ExpiresUtc > DateTime.UtcNow)
-                return cached.Address;
-
-            try
-            {
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(200));
-
-                var addresses = await Dns.GetHostAddressesAsync(targetHost, timeoutCts.Token);
-                var resolved = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
-                              ?? addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetworkV6);
-
-                if (resolved != null)
-                {
-                    _pidLookupDnsCache[targetHost] = (resolved, DateTime.UtcNow.Add(PidLookupDnsCacheTtl));
-                }
-
-                return resolved;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        private async Task HandleSocks5Connect(NetworkStream stream, string targetHost, int targetPort, string processName, TcpClient client, ClientContext ctx, CancellationToken token)
-        {
             // For active TUN traffic, processName might be "sing-box" or unknown
-            if (string.IsNullOrEmpty(processName) || processName == "Unknown" || processName.Contains("sing-box", StringComparison.OrdinalIgnoreCase))
+            if (isUnknownProcess || processName.Contains("sing-box", StringComparison.OrdinalIgnoreCase))
             {
+                bool resolvedFromTable = false;
                 // Try to resolve the real process by looking at the destination in the TCP table
                 if (!string.IsNullOrEmpty(targetHost) && targetPort > 0)
                 {
-                    IPAddress? ip = await ResolveTargetIpForPidLookupAsync(targetHost, token);
+                    IPAddress? ip = TryParseTargetIpForPidLookup(targetHost);
 
                     if (ip != null)
                     {
-                        int realPid = SystemProxyHelper.GetPidByDestAddress(ip, targetPort);
-                        if (realPid > 0)
+                        SystemProxyHelper.PidLookupResult destRes = SystemProxyHelper.ResolvePidByDestAddress(ip, targetPort);
+                        if (destRes.Pid > 0)
                         {
-                            processName = _processMonitor.GetProcessName(realPid);
-                            // Log success debug
-                            System.Diagnostics.Debug.WriteLine($"TUN Resolved: {targetHost}:{targetPort} -> PID {realPid} ({processName})");
+                            pid = destRes.Pid;
+                            ProxyControl.Domain.ProcessIdentityResult destProc = ResolveProcessIdentityDetailed(destRes.Pid);
+                            processName = destProc.Name;
+                            processPath = destProc.FullPath;
+                            identityFailureReason = destProc.FailureReason;
+                            resolvedFromTable = true;
+                            System.Diagnostics.Debug.WriteLine($"TUN Resolved: {targetHost}:{targetPort} -> PID {destRes.Pid} ({processName})");
                         }
-                        else
+                        else if (isUnknownProcess && !string.IsNullOrWhiteSpace(destRes.FailureReason))
                         {
-                            processName = "System/TUN";
+                            identityFailureReason = string.IsNullOrWhiteSpace(identityFailureReason)
+                                ? destRes.FailureReason
+                                : $"{identityFailureReason};{destRes.FailureReason}";
                         }
                     }
-                    else
+                    else if (isUnknownProcess)
                     {
-                        processName = "System/TUN";
+                        string nonIpReason = $"TunDestHostNotIp({targetHost}:{targetPort})";
+                        identityFailureReason = string.IsNullOrWhiteSpace(identityFailureReason)
+                            ? nonIpReason
+                            : $"{identityFailureReason};{nonIpReason}";
                     }
                 }
-                else
+
+                // Never mask an unknown process as "System/TUN" in Normal/BlockAll modes (must trigger UnknownPidFailClosed).
+                if (!resolvedFromTable && !(isStrictDefaultDeny && isUnknownProcess))
                 {
                     processName = "System/TUN";
+                    processPath = string.Empty;
                 }
             }
 
-            var decision = ResolveAction(processName, targetHost);
+            string appIdForPolicy = GetEffectivePolicyAppId(processName, processPath);
+            var decision = await ResolveActionWithReasonAsync(
+                appIdForPolicy,
+                targetHost,
+                targetPort,
+                "SOCKS5",
+                pid,
+                token,
+                identityFailureReason: identityFailureReason);
             ConnectionHistoryItem? historyItem = null;
+            ctx.AppId = appIdForPolicy;
             ctx.AppName = processName;
             ctx.Host = targetHost;
+            ctx.TargetPort = targetPort;
+            ctx.Protocol = "SOCKS5";
+            ctx.ResolvedDirectAddresses = decision.ResolvedDirectAddresses;
+            ctx.Pid = pid;
             ctx.InitialAction = decision.Action;
             ctx.InitialProxyId = decision.Proxy?.Id;
 
@@ -1774,7 +2858,8 @@ namespace ProxyControl.Services
 
             if (decision.Action == RuleAction.Block)
             {
-                logResult = "BLOCKED"; logColor = "#FF5555";
+                logResult = string.IsNullOrEmpty(decision.ReasonCode) ? "BLOCKED" : $"BLOCKED ({decision.ReasonCode})";
+                logColor = "#FF5555";
             }
             else if (decision.Proxy != null)
             {
@@ -1785,18 +2870,44 @@ namespace ProxyControl.Services
             if (decision.Proxy != null && !string.IsNullOrEmpty(decision.Proxy.CountryCode))
                 flagUrl = $"https://flagcdn.com/w40/{decision.Proxy.CountryCode.ToLower()}.png";
 
+            string? socksResolvedDomain = null;
+            bool socksExactForward = false;
+            if (IPAddress.TryParse(targetHost, out _))
+            {
+                socksResolvedDomain = DnsDomainCorrelationService.ResolveDomainOrQueueLookup(targetHost, out socksExactForward);
+            }
+            else
+            {
+                if (decision.ResolvedDirectAddresses is { Length: > 0 })
+                {
+                    DnsDomainCorrelationService.RecordHostnameAddresses(targetHost, decision.ResolvedDirectAddresses, isExactForward: true);
+                }
+                else
+                {
+                    DnsDomainCorrelationService.WarmHostnameInBackground(targetHost);
+                }
+            }
+
             string details = decision.Proxy != null ? $"{decision.Proxy.Name} ({decision.Proxy.Endpoint})" : "";
             historyItem = _trafficMonitor.CreateConnectionItem(processName, null, targetHost, decision.Action == RuleAction.Block ? logResult : decision.Action.ToString(), details, flagUrl, logColor);
+            if (historyItem != null && !string.IsNullOrWhiteSpace(socksResolvedDomain))
+            {
+                historyItem.ResolvedDomain = socksResolvedDomain;
+            }
 
             OnConnectionLog?.Invoke(new ConnectionLog
             {
                 Time = DateTime.Now.ToString("HH:mm:ss"),
                 ProcessName = processName,
+                ProcessPath = processPath,
                 Host = targetHost,
+                ResolvedDomain = socksResolvedDomain,
+                IsExactForwardDomain = socksExactForward,
                 Result = decision.Action == RuleAction.Block ? logResult : decision.Action.ToString(),
                 Color = logColor,
                 CountryFlagUrl = flagUrl,
-                Type = TrafficType.TCP
+                Type = TrafficType.TCP,
+                BlockReason = decision.Action == RuleAction.Block ? decision.Explanation : null
             });
 
             if (decision.Action == RuleAction.Block && decision.BlockDir == BlockDirection.Both)
@@ -1809,6 +2920,21 @@ namespace ProxyControl.Services
             // Establish Upstream Connection FIRST
             TcpClient? remote = null;
             Stream? remoteStream = null;
+            bool tunnelEstablished = false;
+            bool tunnelErrorLogged = false;
+            long initialBytesDown = 0;
+            var tunnelLogCtx = new TunnelLogContext(
+                historyItem,
+                processName,
+                processPath,
+                targetHost,
+                targetPort,
+                socksResolvedDomain,
+                socksExactForward,
+                Icon: null,
+                flagUrl,
+                TrafficType.TCP,
+                "Socks5");
 
             try
             {
@@ -1823,8 +2949,9 @@ namespace ProxyControl.Services
                         // Upstream ready -> Send success to SOCKS5 client
                         byte[] successRep = { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
                         await stream.WriteAsync(successRep, 0, successRep.Length, token);
+                        tunnelEstablished = true;
 
-                        await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token);
+                        tunnelErrorLogged = await BridgeAndRecordFailureAsync(stream, remoteStream, tunnelLogCtx, decision.BlockDir, token, initialBytesDown);
                     }
                     else
                     {
@@ -1846,50 +2973,81 @@ namespace ProxyControl.Services
                         // If we reached here, upstream is ready. Send Success to Client.
                         byte[] successRep = { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
                         await stream.WriteAsync(successRep, 0, successRep.Length, token);
+                        tunnelEstablished = true;
 
                         if (leftover != null && leftover.Length > 0)
                         {
                             await stream.WriteAsync(leftover, 0, leftover.Length, token);
+                            initialBytesDown += leftover.Length;
                         }
 
                         if (remoteStream != null)
                         {
-                            await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token);
+                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(stream, remoteStream, tunnelLogCtx, decision.BlockDir, token, initialBytesDown);
                         }
                     }
                 }
                 else
                 {
                     // Direct Connection
-                    remote = await CreateAndConnectTcpAsync(targetHost, targetPort, token);
+                    remote = await CreateAndConnectTcpAsync(targetHost, targetPort, token, decision.ResolvedDirectAddresses);
                     ctx.Remote = remote;
                     remoteStream = remote.GetStream();
 
                     // If we reached here, upstream is ready. Send Success to Client.
                     byte[] successRep = { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
                     await stream.WriteAsync(successRep, 0, successRep.Length, token);
+                    tunnelEstablished = true;
 
                     if (remoteStream != null)
                     {
-                        await BridgeStreams(stream, remoteStream, processName, historyItem, decision.BlockDir, token);
+                        tunnelErrorLogged = await BridgeAndRecordFailureAsync(stream, remoteStream, tunnelLogCtx, decision.BlockDir, token, initialBytesDown);
                     }
                 }
             }
             catch (Exception ex)
             {
-                _logger.Error("Socks5", $"Upstream failed: {ex.Message}");
-                // Send specific SOCKS5 error code
-                try
+                if (tunnelEstablished)
                 {
-                    byte repCode = (ex is TimeoutException || (ex is OperationCanceledException && token.IsCancellationRequested))
-                        ? (byte)0x04 // Host unreachable / timeout
-                        : (ex is SocketException se && se.SocketErrorCode == SocketError.ConnectionRefused)
-                            ? (byte)0x05 // Connection refused
-                            : (byte)0x01; // General SOCKS failure
-                    byte[] failRep = { 0x05, repCode, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
-                    await stream.WriteAsync(failRep, 0, failRep.Length, token);
+                    if (!tunnelErrorLogged)
+                    {
+                        RecordTunnelFailure(tunnelLogCtx, new TunnelFailure("Failed (Tunnel Error)", ex.Message));
+                    }
                 }
-                catch { }
+                else
+                {
+                    _logger.Error("Socks5", $"Upstream failed: {ex.Message}");
+                    if (historyItem != null)
+                    {
+                        historyItem.Status = "Failed";
+                        historyItem.Color = "#FF5555";
+                        historyItem.Details = ex.Message;
+                    }
+                    OnConnectionLog?.Invoke(new ConnectionLog
+                    {
+                        Time = DateTime.Now.ToString("HH:mm:ss"),
+                        ProcessName = processName,
+                        ProcessPath = processPath,
+                        Host = targetHost,
+                        Result = $"Failed: {ex.Message}",
+                        Color = "#FF5555",
+                        CountryFlagUrl = flagUrl,
+                        Type = TrafficType.TCP,
+                        BlockReason = ex.Message
+                    });
+                    // Send specific SOCKS5 error code
+                    try
+                    {
+                        byte repCode = (ex is TimeoutException || (ex is OperationCanceledException && token.IsCancellationRequested))
+                            ? (byte)0x04 // Host unreachable / timeout
+                            : (ex is SocketException se && se.SocketErrorCode == SocketError.ConnectionRefused)
+                                ? (byte)0x05 // Connection refused
+                                : (byte)0x01; // General SOCKS failure
+                        byte[] failRep = { 0x05, repCode, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
+                        await stream.WriteAsync(failRep, 0, failRep.Length, token);
+                    }
+                    catch (Exception repEx) { _logger.Debug("Socks5", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"SOCKS5 error reply write skipped: {repEx.Message}")); }
+                }
 
                 SafeClose(remote);
             }
@@ -1900,18 +3058,65 @@ namespace ProxyControl.Services
             }
         }
 
-        private async Task HandleSocks5UdpAssociate(NetworkStream stream, string processName, CancellationToken token)
+        private sealed class Socks5UdpRelaySession : IDisposable
         {
-            TcpClient? proxyControlClient = null;
-            UdpClient? proxyUdpClient = null;
-            IPEndPoint? proxyUdpEndpoint = null;
+            private readonly AppLoggerService _logger;
+            public TcpClient ControlClient { get; }
+            public UdpClient UdpClient { get; }
+            public IPEndPoint RelayEndpoint { get; }
+            public Task ReceiveTask { get; }
+
+            public Socks5UdpRelaySession(TcpClient controlClient, UdpClient udpClient, IPEndPoint relayEndpoint, Task receiveTask, AppLoggerService logger)
+            {
+                ControlClient = controlClient;
+                UdpClient = udpClient;
+                RelayEndpoint = relayEndpoint;
+                ReceiveTask = receiveTask;
+                _logger = logger;
+            }
+
+            public void Dispose()
+            {
+                SafeClose(ControlClient);
+                try
+                {
+                    UdpClient.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug("Socks5", $"Proxy UDP relay socket dispose failed: {ex.Message}");
+                }
+            }
+        }
+
+        private async Task HandleSocks5UdpAssociate(NetworkStream stream, ProcessIdentity processIdentity, CancellationToken token)
+        {
+            int pid = processIdentity.Pid;
+            string processName = processIdentity.Name;
+            string processPath = processIdentity.Path;
             IPEndPoint? latestClientEndpoint = null;
+            string appIdForPolicy = GetEffectivePolicyAppId(processName, processPath);
 
             // Map: Destination (Host:Port) -> Direct UdpClient
             var directUdpClients = new ConcurrentDictionary<string, UdpClient>();
+            // Map: Proxy relay key -> upstream SOCKS5 UDP relay session (supports per-host Proxy rules & subscription/core profiles)
+            var proxyRelays = new ConcurrentDictionary<string, Socks5UdpRelaySession>(StringComparer.Ordinal);
+            using var relayInitGate = new SemaphoreSlim(1, 1);
 
             try
             {
+                // Evaluate global UDP rule before opening relay socket or returning 0x00
+                var decision = await ResolveActionWithReasonAsync(appIdForPolicy, "*", 0, "UDP", pid, token, identityFailureReason: processIdentity.FailureReason);
+                if (decision.Action == RuleAction.Block && !string.Equals(decision.ReasonCode, "LanOnlyInternetBlocked", StringComparison.Ordinal))
+                {
+                    byte[] blockRep = { 0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0 }; // 0x02 = Not allowed by ruleset
+                    await stream.WriteAsync(blockRep, 0, blockRep.Length, token);
+                    return;
+                }
+
+                using var udpSessionCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                CancellationToken sessionToken = udpSessionCts.Token;
+
                 using (var localUdp = new UdpClient(new IPEndPoint(IPAddress.Any, 0)))
                 {
                     int assignedPort = ((IPEndPoint)localUdp.Client.LocalEndPoint!).Port;
@@ -1923,36 +3128,62 @@ namespace ProxyControl.Services
                     byte[] portBytes = BitConverter.GetBytes((ushort)assignedPort);
                     if (BitConverter.IsLittleEndian) Array.Reverse(portBytes);
 
-                    // Determine if we need to use a proxy for UDP
-                    var decision = ResolveAction(processName, "*"); // Check global UDP rule
-                    ProxyItem? udpProxy = decision.Proxy;
-
-                    // Fix: In BlackList mode, even if default is Direct, we might need Proxy for specific sites.
-                    if (udpProxy == null && _currentMode == RuleMode.BlackList && !string.IsNullOrEmpty(_blackListProxyId))
+                    async Task<Socks5UdpRelaySession> GetOrCreateRelayAsync(ProxyItem targetProxy)
                     {
-                        udpProxy = GetMainProxy();
+                        string relayKey = Socks5Client.BuildRelaySessionKey(targetProxy);
+                        if (proxyRelays.TryGetValue(relayKey, out var existing))
+                        {
+                            return existing;
+                        }
+
+                        await relayInitGate.WaitAsync(sessionToken).ConfigureAwait(false);
+                        try
+                        {
+                            if (proxyRelays.TryGetValue(relayKey, out existing))
+                            {
+                                return existing;
+                            }
+
+                            var udpAssocResult = await Socks5Client.UdpAssociateAsync(targetProxy, sessionToken).ConfigureAwait(false);
+                            TcpClient controlClient = udpAssocResult.ControlClient;
+                            IPEndPoint relayEp = udpAssocResult.UdpRelay;
+
+                            var relayUdp = new UdpClient();
+                            try
+                            {
+                                relayUdp.Connect(relayEp);
+                                Task recvTask = ReceiveFromProxyLoop(relayUdp, localUdp, () => latestClientEndpoint, processName, sessionToken);
+                                var created = new Socks5UdpRelaySession(controlClient, relayUdp, relayEp, recvTask, _logger);
+                                proxyRelays[relayKey] = created;
+
+                                _trafficMonitor.CreateConnectionItem(processName, null, "UDP Relay", "Proxied",
+                                    $"via {targetProxy.Name} ({targetProxy.IpAddress}:{relayEp.Port})", null, "#55FF55");
+                                return created;
+                            }
+                            catch
+                            {
+                                relayUdp.Dispose();
+                                SafeClose(controlClient);
+                                throw;
+                            }
+                        }
+                        finally
+                        {
+                            relayInitGate.Release();
+                        }
                     }
 
-                    Task? proxyLoopTask = null;
+                    ProxyItem? initialProxy = decision.Proxy;
+                    if (initialProxy == null && _coordinator == null && _currentMode == RuleMode.BlackList && !string.IsNullOrEmpty(_blackListProxyId))
+                    {
+                        initialProxy = GetMainProxy();
+                    }
 
-                    if (udpProxy != null && udpProxy.Type == ProxyType.Socks5)
+                    if (initialProxy != null && initialProxy.Type == ProxyType.Socks5)
                     {
                         try
                         {
-                            var udpAssocResult = await Socks5Client.UdpAssociateAsync(udpProxy, token);
-                            proxyControlClient = udpAssocResult.ControlClient;
-                            proxyUdpEndpoint = udpAssocResult.UdpRelay;
-
-                            if (proxyUdpEndpoint.Address.Equals(IPAddress.Any) || proxyUdpEndpoint.Address.Equals(IPAddress.IPv6Any))
-                            {
-                                proxyUdpEndpoint = new IPEndPoint(IPAddress.Parse(udpProxy.IpAddress), proxyUdpEndpoint.Port);
-                            }
-
-                            proxyUdpClient = new UdpClient();
-                            proxyUdpClient.Connect(proxyUdpEndpoint);
-
-                            _trafficMonitor.CreateConnectionItem(processName, null, "UDP Relay", "Proxied",
-                                $"via {udpProxy.Name} ({udpProxy.IpAddress}:{proxyUdpEndpoint.Port})", null, "#55FF55");
+                            await GetOrCreateRelayAsync(initialProxy).ConfigureAwait(false);
                         }
                         catch (Exception ex)
                         {
@@ -1960,7 +3191,7 @@ namespace ProxyControl.Services
                             _trafficMonitor.CreateConnectionItem(processName, null, "UDP Relay", "Failed",
                                $"Proxy Error: {ex.Message}", null, "#FF5555");
                             byte[] fail = { 0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
-                            await stream.WriteAsync(fail, 0, fail.Length, token);
+                            await stream.WriteAsync(fail, 0, fail.Length, sessionToken);
                             return;
                         }
                     }
@@ -1973,16 +3204,16 @@ namespace ProxyControl.Services
                     rep[3] = 0x01; // ATYP = IPv4
                     Buffer.BlockCopy(ipBytes, 0, rep, 4, 4);
                     Buffer.BlockCopy(portBytes, 0, rep, 8, 2);
-                    await stream.WriteAsync(rep, 0, rep.Length, token);
+                    await stream.WriteAsync(rep, 0, rep.Length, sessionToken);
 
                     // Background Task: Handle UDP Packets from Client
                     var udpLoopTask = Task.Run(async () =>
                     {
                         try
                         {
-                            while (!token.IsCancellationRequested)
+                            while (!sessionToken.IsCancellationRequested)
                             {
-                                var result = await localUdp.ReceiveAsync(token);
+                                var result = await localUdp.ReceiveAsync(sessionToken);
                                 latestClientEndpoint = result.RemoteEndPoint;
 
                                 // Parse SOCKS5 UDP header
@@ -1992,18 +3223,32 @@ namespace ProxyControl.Services
                                 _trafficMonitor.AddLiveTraffic(processName, payload.Length, false);
 
                                 // Check specific rule for this target
-                                var specificDecision = ResolveAction(processName, targetHost);
+                                var specificDecision = await ResolveActionWithReasonAsync(appIdForPolicy, targetHost, targetPort, "UDP", pid, sessionToken, identityFailureReason: processIdentity.FailureReason);
                                 if (specificDecision.Action == RuleAction.Block) continue;
 
-                                if (proxyUdpClient != null && proxyUdpEndpoint != null && specificDecision.Proxy != null)
+                                if (specificDecision.Action == RuleAction.Proxy)
                                 {
-                                    // Forward to Proxy (SOCKS5 UDP Encapsulated)
-                                    await proxyUdpClient.SendAsync(result.Buffer, result.Buffer.Length);
-
-                                    // Ensure we start the loop to receive FROM proxy (once)
-                                    if (proxyLoopTask == null)
+                                    if (specificDecision.Proxy != null && specificDecision.Proxy.Type == ProxyType.Socks5)
                                     {
-                                        proxyLoopTask = ReceiveFromProxyLoop(proxyUdpClient, localUdp, () => latestClientEndpoint, processName, token);
+                                        try
+                                        {
+                                            var relay = await GetOrCreateRelayAsync(specificDecision.Proxy).ConfigureAwait(false);
+                                            await relay.UdpClient.SendAsync(result.Buffer, result.Buffer.Length);
+                                        }
+                                        catch (OperationCanceledException) when (sessionToken.IsCancellationRequested)
+                                        {
+                                            break;
+                                        }
+                                        catch (Exception ex)
+                                        {
+                                            _logger.Warning("Socks5", $"Dropped UDP packet for {targetHost}:{targetPort} ({processName}): SOCKS5 UDP relay error ({ex.Message}) (fail-closed).");
+                                        }
+                                    }
+                                    else
+                                    {
+                                        // Fail-closed: drop packet when Proxy is required but SOCKS5 UDP relay is unavailable
+                                        _logger.Warning("Socks5", $"Dropped UDP packet for {targetHost}:{targetPort} ({processName}): Proxy required but SOCKS5 UDP relay is unavailable (fail-closed).");
+                                        continue;
                                     }
                                 }
                                 else
@@ -2015,17 +3260,34 @@ namespace ProxyControl.Services
                                         directClient = new UdpClient();
                                         try
                                         {
-                                            IPAddress targetIp;
-                                            if (!IPAddress.TryParse(targetHost, out targetIp!))
+                                            IPAddress? targetIp = specificDecision.ResolvedDirectAddresses is { Length: > 0 }
+                                                ? OrderAddressesPreferIPv4(specificDecision.ResolvedDirectAddresses)[0]
+                                                : null;
+                                            if (targetIp == null && !IPAddress.TryParse(targetHost, out targetIp))
                                             {
-                                                var addresses = await Dns.GetHostAddressesAsync(targetHost, token);
-                                                targetIp = addresses.FirstOrDefault() ?? IPAddress.Loopback;
+                                                IPAddress[]? addresses = DnsLookupOverride != null
+                                                    ? await DnsLookupOverride(targetHost, sessionToken).ConfigureAwait(false)
+                                                    : await Dns.GetHostAddressesAsync(targetHost, sessionToken).ConfigureAwait(false);
+                                                if (addresses == null || addresses.Length == 0)
+                                                {
+                                                    _logger.Warning("Socks5", $"Dropped UDP packet for {targetHost}:{targetPort} ({processName}): DNS resolution returned no addresses (fail-closed).");
+                                                    directClient.Dispose();
+                                                    continue;
+                                                }
+                                                targetIp = OrderAddressesPreferIPv4(addresses)[0];
                                             }
+                                            if (targetIp == null || IsInternalProxyLoopbackPortTarget(targetHost, targetPort, new[] { targetIp }))
+                                            {
+                                                _logger.Warning("Socks5", $"Dropped UDP packet for {targetHost}:{targetPort} ({processName}): invalid or internal target (fail-closed).");
+                                                directClient.Dispose();
+                                                continue;
+                                            }
+
                                             directClient.Connect(targetIp, targetPort);
                                             directUdpClients[key] = directClient;
 
                                             // Response Loop for Direct
-                                            _ = ReceiveDirectUdpLoop(directClient, localUdp, () => latestClientEndpoint, targetHost, targetPort, processName, token);
+                                            _ = ReceiveDirectUdpLoop(directClient, localUdp, () => latestClientEndpoint, targetHost, targetPort, processName, sessionToken);
                                         }
                                         catch
                                         {
@@ -2037,18 +3299,43 @@ namespace ProxyControl.Services
                                 }
                             }
                         }
-                        catch { }
-                    }, token);
+                        catch (OperationCanceledException) { }
+                        catch (ObjectDisposedException) { }
+                        catch (Exception ex)
+                        {
+                            _logger.Debug("Socks5", $"UDP relay loop ended: {ex.Message}");
+                        }
+                    }, sessionToken);
 
-                    // TCP Keep-Alive Loop
-                    byte[] buf = new byte[1024];
-                    while (true)
+                    // TCP Keep-Alive Loop: closing the TCP control connection terminates the UDP relay
+                    try
                     {
-                        int read = await stream.ReadAsync(buf, 0, buf.Length, token);
-                        if (read == 0) break;
+                        byte[] buf = new byte[1024];
+                        while (true)
+                        {
+                            int read = await stream.ReadAsync(buf, 0, buf.Length, sessionToken);
+                            if (read == 0) break;
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
+                    {
+                        // Normal TCP control stream closure
+                    }
+                    finally
+                    {
+                        udpSessionCts.Cancel();
                     }
 
-                    try { await udpLoopTask; } catch { }
+                    try { await udpLoopTask; }
+                    catch (OperationCanceledException) { /* Expected on control stream close */ }
+                    catch (Exception ex) { _logger.Debug("Socks5", $"UDP loop teardown: {ex.Message}"); }
+
+                    foreach (var relay in proxyRelays.Values)
+                    {
+                        try { await relay.ReceiveTask; }
+                        catch (OperationCanceledException) { /* Expected on control stream close */ }
+                        catch (Exception ex) { _logger.Debug("Socks5", $"Proxy UDP loop teardown: {ex.Message}"); }
+                    }
                 }
             }
             catch (Exception ex)
@@ -2057,9 +3344,17 @@ namespace ProxyControl.Services
             }
             finally
             {
-                proxyControlClient?.Close();
-                proxyUdpClient?.Close();
-                foreach (var c in directUdpClients.Values) try { c.Dispose(); } catch { }
+                foreach (var relay in proxyRelays.Values)
+                {
+                    try { relay.Dispose(); }
+                    catch (Exception ex) { _logger.Debug("Socks5", $"Proxy UDP relay dispose failed: {ex.Message}"); }
+                }
+
+                foreach (var c in directUdpClients.Values)
+                {
+                    try { c.Dispose(); }
+                    catch (Exception ex) { _logger.Debug("Socks5", $"Direct UDP client dispose failed: {ex.Message}"); }
+                }
             }
         }
 
@@ -2105,7 +3400,7 @@ namespace ProxyControl.Services
                     _trafficMonitor.AddLiveTraffic(processName, payload.Length, true);
                 }
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("Socks5", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"ReceiveProxyUdpLoop ended: {ex.Message}")); }
         }
 
         private async Task ReceiveDirectUdpLoop(UdpClient directClient, UdpClient localUdp, Func<IPEndPoint?> getClientEndpoint,
@@ -2126,14 +3421,15 @@ namespace ProxyControl.Services
                     _trafficMonitor.AddLiveTraffic(processName, result.Buffer.Length, true);
                 }
             }
-            catch { }
+            catch (Exception ex) { _logger.Debug("Socks5", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"ReceiveDirectUdpLoop ended: {ex.Message}")); }
         }
 
         private async Task<byte[]?> EstablishHttpConnectTunnelAsync(Stream stream, string targetHost, int targetPort, string? user, string? pass, CancellationToken token)
         {
+            string formattedEndpoint = WfpPathAndEndpointHelper.FormatEndpoint(targetHost, targetPort);
             var sb = new StringBuilder();
-            sb.Append($"CONNECT {targetHost}:{targetPort} HTTP/1.1\r\n");
-            sb.Append($"Host: {targetHost}:{targetPort}\r\n");
+            sb.Append($"CONNECT {formattedEndpoint} HTTP/1.1\r\n");
+            sb.Append($"Host: {formattedEndpoint}\r\n");
 
             if (!string.IsNullOrEmpty(user))
             {
@@ -2196,10 +3492,9 @@ namespace ProxyControl.Services
                         string headerText = Encoding.ASCII.GetString(buffer, 0, headerEnd);
                         string statusLine = headerText.Split('\n')[0].Trim();
 
-                        if (!statusLine.Contains(" 200 ") && !statusLine.Contains(" 200\r") && !statusLine.EndsWith(" 200"))
+                        if (!IsHttp200StatusLine(statusLine))
                         {
-                            if (!statusLine.Contains("200"))
-                                throw new IOException($"Proxy handshake failed: {statusLine}");
+                            throw new IOException($"Proxy handshake failed: {statusLine}");
                         }
 
                         int leftoverCount = totalRead - headerEnd;
@@ -2221,6 +3516,17 @@ namespace ProxyControl.Services
             {
                 ArrayPool<byte>.Shared.Return(buffer);
             }
+        }
+
+        private static bool IsHttp200StatusLine(string statusLine)
+        {
+            if (string.IsNullOrWhiteSpace(statusLine) || !statusLine.StartsWith("HTTP/", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            string[] parts = statusLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2 && string.Equals(parts[1], "200", StringComparison.Ordinal);
         }
     }
 }

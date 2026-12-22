@@ -1,0 +1,775 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppTitle" xml:space="preserve"><value>ProxyControl NEXT</value></data>
+  <data name="NavProxies" xml:space="preserve"><value>Proxies</value></data>
+  <data name="NavSubscriptions" xml:space="preserve"><value>Subscriptions</value></data>
+  <data name="NavRules" xml:space="preserve"><value>Rules</value></data>
+  <data name="NavGroups" xml:space="preserve"><value>Policy Groups</value></data>
+  <data name="NavFirewall" xml:space="preserve"><value>Firewall</value></data>
+  <data name="NavBlockedLog" xml:space="preserve"><value>Blocked Log</value></data>
+  <data name="NavHosts" xml:space="preserve"><value>Hosts Protection</value></data>
+  <data name="NavLogs" xml:space="preserve"><value>Connection Logs</value></data>
+  <data name="NavSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="NavSimulator" xml:space="preserve"><value>Why This Decision?</value></data>
+  <data name="FirewallModeNormal" xml:space="preserve"><value>Normal (Default Deny)</value></data>
+  <data name="FirewallModeAllowOutgoing" xml:space="preserve"><value>Allow Outgoing</value></data>
+  <data name="FirewallModeBlockAll" xml:space="preserve"><value>Block All</value></data>
+  <data name="FirewallModeDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="RouteActionDirect" xml:space="preserve"><value>Direct</value></data>
+  <data name="RouteActionProxy" xml:space="preserve"><value>Proxy</value></data>
+  <data name="RouteActionBlock" xml:space="preserve"><value>Block</value></data>
+  <data name="TransportProxyOnly" xml:space="preserve"><value>Proxy Only</value></data>
+  <data name="TransportTunOnly" xml:space="preserve"><value>TUN Only</value></data>
+  <data name="TransportMixed" xml:space="preserve"><value>Mixed</value></data>
+  <data name="ModeBlackList" xml:space="preserve"><value>BlackList (Default Deny -> Proxy)</value></data>
+  <data name="ModeWhiteList" xml:space="preserve"><value>WhiteList (Default Deny -> Direct)</value></data>
+  <data name="CoreSelectionLabel" xml:space="preserve"><value>Active Core Engine</value></data>
+  <data name="CoreSingBox" xml:space="preserve"><value>sing-box</value></data>
+  <data name="CoreXray" xml:space="preserve"><value>Xray</value></data>
+  <data name="LanOnlyLabel" xml:space="preserve"><value>LAN Only</value></data>
+  <data name="PendingRestartBanner" xml:space="preserve"><value>Pending tunnel restart to apply routing changes</value></data>
+  <data name="BlockOverlayActive" xml:space="preserve"><value>Block overlay active immediately</value></data>
+  <data name="ApplyAndRestart" xml:space="preserve"><value>Apply &amp; Restart Tunnel</value></data>
+  <data name="ImmediateReapplyOption" xml:space="preserve"><value>Immediate reapply (v3.5.0 mode, drops active connections)</value></data>
+  <data name="SubscriptionAddUrl" xml:space="preserve"><value>Add Subscription URL</value></data>
+  <data name="SubscriptionUpdateAll" xml:space="preserve"><value>Update All Subscriptions</value></data>
+  <data name="HostsPolicyNotifyOnly" xml:space="preserve"><value>Notify Only</value></data>
+  <data name="HostsPolicyRestoreBaseline" xml:space="preserve"><value>Restore Baseline</value></data>
+  <data name="HostsApproveBaseline" xml:space="preserve"><value>Approve Current Baseline</value></data>
+  <data name="HostsRestoreNow" xml:space="preserve"><value>Restore Baseline Now</value></data>
+  <data name="AllowDirectAction" xml:space="preserve"><value>Allow Direct</value></data>
+  <data name="AllowProxyAction" xml:space="preserve"><value>Allow via Proxy</value></data>
+  <data name="BlockAppAction" xml:space="preserve"><value>Block Application</value></data>
+  <data name="TrayHideToTray" xml:space="preserve"><value>Minimize to Tray</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
+  <data name="ExitKeepWfp" xml:space="preserve"><value>Keep Firewall WFP Protection Active</value></data>
+  <data name="ExitRemoveWfp" xml:space="preserve"><value>Disable Firewall WFP Rules on Exit</value></data>
+  <data name="LanguageLabel" xml:space="preserve"><value>Interface Language</value></data>
+  <data name="LocalProxyPortLabel" xml:space="preserve"><value>Local Proxy Port</value></data>
+  <data name="LocalProxyPortTooltip" xml:space="preserve"><value>Local HTTP/SOCKS5 proxy listening port (default 8000)</value></data>
+  <data name="ImmediateReapplyTooltip" xml:space="preserve"><value>Unchecked (default): Direct/Proxy changes wait for PendingRestart while BlockOverlay applies immediately. Checked: immediately reapply and disconnect active sessions like v3.5.0.</value></data>
+  <data name="Loc_Logs_BlockedWfp" xml:space="preserve"><value>Blocked (WFP)</value></data>
+  <data name="Loc_Logs_RefreshWfp" xml:space="preserve"><value>Refresh WFP</value></data>
+  <data name="Loc_Logs_AllowDirect" xml:space="preserve"><value>Allow Direct</value></data>
+  <data name="Loc_Logs_AllowProxy" xml:space="preserve"><value>Allow via Proxy</value></data>
+  <data name="Loc_Settings_FirewallHosts" xml:space="preserve"><value>Firewall &amp; Hosts</value></data>
+  <data name="Loc_Settings_FirewallHostsDesc" xml:space="preserve"><value>Configure WFP firewall mode, service registration, system exceptions, hosts protection, and cleanup</value></data>
+  <data name="Loc_Settings_FirewallMode" xml:space="preserve"><value>Firewall Mode</value></data>
+  <data name="Loc_Settings_FirewallService" xml:space="preserve"><value>Firewall.Service</value></data>
+  <data name="Loc_Settings_RegisterService" xml:space="preserve"><value>Register</value></data>
+  <data name="Loc_Settings_UnregisterService" xml:space="preserve"><value>Unregister</value></data>
+  <data name="Loc_Settings_SystemExceptions" xml:space="preserve"><value>System Exceptions (Explicit)</value></data>
+  <data name="Loc_Settings_AllowDhcp" xml:space="preserve"><value>Allow DHCP</value></data>
+  <data name="Loc_Settings_AllowDns" xml:space="preserve"><value>Allow DNS</value></data>
+  <data name="Loc_Settings_ApplyExceptions" xml:space="preserve"><value>Apply</value></data>
+  <data name="Loc_Settings_HostsProtection" xml:space="preserve"><value>Hosts Protection</value></data>
+  <data name="Loc_Settings_HostsRefresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Loc_Settings_HostsApprove" xml:space="preserve"><value>Approve Baseline</value></data>
+  <data name="Loc_Settings_HostsRestore" xml:space="preserve"><value>Restore</value></data>
+  <data name="Loc_Settings_AskWfpOnExit" xml:space="preserve"><value>Ask WFP behavior on Exit</value></data>
+  <data name="Loc_Settings_KeepWfpOnExit" xml:space="preserve"><value>Keep WFP rules on Exit</value></data>
+  <data name="Loc_Settings_FullCleanup" xml:space="preserve"><value>Full Cleanup</value></data>
+  <data name="Loc_Cleanup_ConfirmTitle" xml:space="preserve"><value>Full Cleanup</value></data>
+  <data name="Loc_Cleanup_ConfirmMessage" xml:space="preserve"><value>Stop proxy/DNS/TUN, remove all WFP firewall rules and TUN adapters, restore WinINet, DNS, and hosts baseline, and remove ProxyControl.Firewall.Service?</value></data>
+  <data name="Loc_Cleanup_DoneTitle" xml:space="preserve"><value>Firewall</value></data>
+  <data name="Loc_Cleanup_DoneMessage" xml:space="preserve"><value>Full cleanup completed</value></data>
+  <data name="Loc_Cleanup_ErrorTitle" xml:space="preserve"><value>Cleanup Error</value></data>
+  <data name="Loc_Cleanup_RemovedStatus" xml:space="preserve"><value>Removed</value></data>
+  <data name="Loc_Exit_PromptTitle" xml:space="preserve"><value>ProxyControl Exit</value></data>
+  <data name="Loc_Exit_ModalSubtitle" xml:space="preserve"><value>Firewall &amp; protection on exit</value></data>
+  <data name="Loc_Exit_ModalDescription" xml:space="preserve"><value>Choose whether Windows Filtering Platform (WFP) rules should remain active after ProxyControl closes. Keeping WFP protection active prevents traffic leaks while the app is closed.</value></data>
+  <data name="Loc_Exit_DontAskAgain" xml:space="preserve"><value>Don't ask again (remember my choice)</value></data>
+  <data name="Loc_Exit_KeepWfpButton" xml:space="preserve"><value>Keep WFP Protection Active</value></data>
+  <data name="Loc_Exit_KeepWfpHint" xml:space="preserve"><value>Close ProxyControl and keep firewall rules enforced</value></data>
+  <data name="Loc_Exit_DisableWfpButton" xml:space="preserve"><value>Disable Firewall Rules &amp; Exit</value></data>
+  <data name="Loc_Exit_DisableWfpHint" xml:space="preserve"><value>Remove WFP rules, restore normal network access, and exit</value></data>
+  <data name="RulesNext_ApplySuccess" xml:space="preserve"><value>Policy rules applied.</value></data>
+  <data name="RulesNext_ApplyFailed" xml:space="preserve"><value>Failed to apply policy rules.</value></data>
+  <data name="RulesNext_PendingDefaultSummary" xml:space="preserve"><value>Pending Direct/Proxy rule changes require restart.</value></data>
+  <data name="RulesNext_OperationFailedPrefix" xml:space="preserve"><value>Rules operation failed</value></data>
+  <data name="Sub_DialogTitle" xml:space="preserve"><value>Subscription</value></data>
+  <data name="Sub_HappCryptUnsupported" xml:space="preserve"><value>Encrypted happ://crypt5/ links cannot be decrypted without Happ's proprietary key. Please paste the https:// subscription URL.</value></data>
+  <data name="Sub_InvalidUrl" xml:space="preserve"><value>Subscription URL must be a valid http:// or https:// address.</value></data>
+  <data name="Sub_Fetching" xml:space="preserve"><value>Fetching subscription...</value></data>
+  <data name="Sub_FetchFailed" xml:space="preserve"><value>Failed to fetch subscription.</value></data>
+  <data name="Sub_UpdatedFormat" xml:space="preserve"><value>Subscription '{0}' updated.</value></data>
+  <data name="Sub_ErrorFormat" xml:space="preserve"><value>Subscription error: {0}</value></data>
+  <data name="Sub_RefreshingFormat" xml:space="preserve"><value>Refreshing '{0}'...</value></data>
+  <data name="Sub_RefreshFailedPreserve" xml:space="preserve"><value>Refresh failed; existing servers preserved.</value></data>
+  <data name="Sub_RefreshedFormat" xml:space="preserve"><value>Refreshed '{0}'.</value></data>
+  <data name="Sub_RefreshErrorFormat" xml:space="preserve"><value>Refresh error: {0}</value></data>
+  <data name="Sub_RemovedFormat" xml:space="preserve"><value>Removed subscription '{0}'.</value></data>
+  <data name="Sub_ConflictRemovedFormat" xml:space="preserve"><value>Conflict (Block): {0} rule(s) reference removed subscription server(s). Traffic is blocked until reassigned.</value></data>
+  <data name="Sub_ConflictUnpinnedFormat" xml:space="preserve"><value>Rule(s) transitioned to Conflict (Block): {0} rule(s) referenced an unpinned or removed subscription server.</value></data>
+  <data name="Sub_RefreshFailedSummaryFormat" xml:space="preserve"><value>Subscription '{0}' refresh failed</value></data>
+  <data name="Sub_ServerCountFormat" xml:space="preserve"><value>{0} servers</value></data>
+  <data name="Sub_RefreshAllFailed" xml:space="preserve"><value>Some subscriptions failed to refresh.</value></data>
+  <data name="Sub_RemoveErrorFormat" xml:space="preserve"><value>Remove error: {0}</value></data>
+  <data name="Fw_AllowEssentialsButton" xml:space="preserve"><value>⚡ Allow Essentials (DNS, DHCP, ICMP, NCSI, Cores, ProxyControl)</value></data>
+  <data name="Fw_AllowEssentialsTooltip" xml:space="preserve"><value>Allow essential system exceptions (narrow DNS/DoT/DoH 53/853/443 for dnscache and cores, DHCP v4/v6, ICMP Echo for ping.exe, NCSI/nlasvc), ProxyControl.exe, sing-box.exe, and xray.exe</value></data>
+  <data name="Fw_AllowedEssentialsFormat" xml:space="preserve"><value>Allowed essentials: DNS (53/853/443), DHCP (v4/v6), ICMP (ping), NCSI, {0}. System stack and ProxyControl/cores are permitted; browsers and other apps require an explicit rule or AllowOutgoing mode.</value></data>
+  <data name="Fw_ActiveCoreFallbackLabel" xml:space="preserve"><value>active core</value></data>
+  <data name="Fw_AllowEssentialsFailedFormat" xml:space="preserve"><value>Failed to allow essentials: {0}</value></data>
+  <data name="Fw_NoCoreBinariesLabel" xml:space="preserve"><value>no essential binaries found</value></data>
+  <data name="Fw_MissingBinariesSuffixFormat" xml:space="preserve"><value> (missing: {0})</value></data>
+  <data name="Fw_ServiceOfflineError" xml:space="preserve"><value>Firewall.Service is unavailable or administrator privileges are required. Start the service via UAC to apply WFP rules.</value></data>
+  <data name="Fw_UacPromptTitle" xml:space="preserve"><value>Firewall.Service / UAC Elevation Required</value></data>
+  <data name="Fw_UacPromptMessage" xml:space="preserve"><value>ProxyControl.Firewall.Service is offline or requires Administrator privileges to apply WFP rules. Start the service / restart as Administrator via UAC now?</value></data>
+  <data name="Fw_ServiceOfflineStatus" xml:space="preserve"><value>Offline (Firewall.Service unavailable)</value></data>
+  <data name="Fw_ServiceRunningStatus" xml:space="preserve"><value>Running</value></data>
+  <data name="Fw_AdminRequiredStatus" xml:space="preserve"><value>WFP disabled (Administrator required)</value></data>
+  <data name="Fw_EssentialsSavedModeInactiveFormat" xml:space="preserve"><value>Essential rules saved, but Firewall mode is '{0}' — switch to Normal or AllowOutgoing to permit essential traffic in WFP.</value></data>
+  <data name="RulesNext_TabHeader" xml:space="preserve"><value>🩺 Diagnostics &amp; Simulator</value></data>
+  <data name="RulesNext_ApplyChangesButton" xml:space="preserve"><value>Apply changes</value></data>
+  <data name="RulesNext_PendingBannerTitle" xml:space="preserve"><value>Pending rule changes (PendingRestart)</value></data>
+  <data name="RulesNext_ImmediateReapply" xml:space="preserve"><value>Immediate reapply (v3.5.0)</value></data>
+  <data name="RulesNext_GroupsHeader" xml:space="preserve"><value>Groups and applications (single policy parent)</value></data>
+  <data name="RulesNext_NewGroupLabel" xml:space="preserve"><value>New group or subgroup name (created inside selected group):</value></data>
+  <data name="RulesNext_CreateGroupButton" xml:space="preserve"><value>+ Create group</value></data>
+  <data name="RulesNext_NewGroupTooltip" xml:space="preserve"><value>Enter the name of the new group or subgroup</value></data>
+  <data name="RulesNext_LanOnly" xml:space="preserve"><value>LAN-only</value></data>
+  <data name="RulesNext_EmptyGroups" xml:space="preserve"><value>No groups yet — enter a name above and click "+ Create group".</value></data>
+  <data name="RulesNext_AssignToGroupButton" xml:space="preserve"><value>Assign to selected group</value></data>
+  <data name="RulesNext_UnassignedAppsHeader" xml:space="preserve"><value>Unassigned applications</value></data>
+  <data name="RulesNext_ConflictsHeader" xml:space="preserve"><value>Policy conflicts (Conflict / Block)</value></data>
+  <data name="RulesNext_SelectWinnerButton" xml:space="preserve"><value>Select winner</value></data>
+  <data name="RulesNext_NoConflicts" xml:space="preserve"><value>No policy conflicts detected.</value></data>
+  <data name="RulesNext_SimulatorHeader" xml:space="preserve"><value>Simulator: Why this decision?</value></data>
+  <data name="RulesNext_SimulatorAppLabel" xml:space="preserve"><value>Application (AppId, e.g. chrome.exe)</value></data>
+  <data name="RulesNext_SimulatorDestinationLabel" xml:space="preserve"><value>Domain or IP (e.g. 1.1.1.1)</value></data>
+  <data name="RulesNext_ZoneInternet" xml:space="preserve"><value>Internet</value></data>
+  <data name="RulesNext_ZoneLan" xml:space="preserve"><value>LAN</value></data>
+  <data name="RulesNext_SimulatorViaLocalProxy" xml:space="preserve"><value>Via local proxy endpoint</value></data>
+  <data name="RulesNext_SimulatorCheckButton" xml:space="preserve"><value>Check</value></data>
+  <data name="RulesNext_SimPrompt" xml:space="preserve"><value>Enter AppId and address, then click "Check".</value></data>
+  <data name="RulesNext_SimRouteFormat" xml:space="preserve"><value>Route: {0}</value></data>
+  <data name="RulesNext_SimLevelFormat" xml:space="preserve"><value>Priority level: {0}</value></data>
+  <data name="RulesNext_SimRuleFormat" xml:space="preserve"><value>Rule/group: {0}</value></data>
+  <data name="RulesNext_SimRuleNone" xml:space="preserve"><value>none</value></data>
+  <data name="RulesNext_SimReason_DefaultDeny" xml:space="preserve"><value>No matching allow rule; blocked by Default Deny.</value></data>
+  <data name="RulesNext_SimReason_BlockAll" xml:space="preserve"><value>Global firewall protection mode is set to BlockAll.</value></data>
+  <data name="RulesNext_SimReason_AllowOutgoing" xml:space="preserve"><value>Firewall mode (AllowOutgoing) permits unmatched outgoing connections Direct.</value></data>
+  <data name="RulesNext_SimReason_Disabled" xml:space="preserve"><value>Firewall protection is disabled; unmatched outgoing connections are permitted Direct.</value></data>
+  <data name="RulesNext_SimReason_LanOnlyBlocked" xml:space="preserve"><value>Application is marked LAN-only and cannot access Internet.</value></data>
+  <data name="RulesNext_SimReason_MultipleParents" xml:space="preserve"><value>Application has multiple active political parent groups and is blocked until resolved.</value></data>
+  <data name="RulesNext_SimReason_IncompatibleProxyOnly" xml:space="preserve"><value>Application does not support proxy protocol in strict ProxyOnly mode; hidden fallback is forbidden.</value></data>
+  <data name="RulesNext_SimReason_MissingOrDisabledProfile" xml:space="preserve"><value>Referenced proxy profile is missing or disabled; hidden Direct fallback is forbidden.</value></data>
+  <data name="RulesNext_SimReason_UnpinnedProfile" xml:space="preserve"><value>Referenced subscription proxy profile is not pinned; route is blocked until pinned or reassigned.</value></data>
+  <data name="RulesNext_SimReason_ProxyUnavailable" xml:space="preserve"><value>Proxy profile is unhealthy under AutoProtect; route is blocked without Direct fallback.</value></data>
+  <data name="RulesNext_SimReason_ConflictBlocked" xml:space="preserve"><value>Blocked due to an unresolved policy conflict ({0}).</value></data>
+  <data name="RulesNext_ConflictCode_MultipleParents" xml:space="preserve"><value>Multiple policy parents</value></data>
+  <data name="RulesNext_ConflictCode_DuplicateRule" xml:space="preserve"><value>Conflicting rules on same level</value></data>
+  <data name="RulesNext_ConflictCode_MissingProfile" xml:space="preserve"><value>Missing proxy profile</value></data>
+  <data name="RulesNext_ConflictCode_DisabledProfile" xml:space="preserve"><value>Disabled proxy profile</value></data>
+  <data name="RulesNext_ConflictCode_UnpinnedProfile" xml:space="preserve"><value>Unpinned subscription profile</value></data>
+  <data name="RulesNext_ConflictDesc_MultipleParents" xml:space="preserve"><value>App '{0}' belongs to multiple political groups.</value></data>
+  <data name="RulesNext_ConflictDesc_DuplicateRule" xml:space="preserve"><value>Multiple rules assign conflicting decisions for '{0}'.</value></data>
+  <data name="RulesNext_ConflictDesc_MissingProfile" xml:space="preserve"><value>Rule or default route for '{0}' references a missing proxy profile.</value></data>
+  <data name="RulesNext_ConflictDesc_DisabledProfile" xml:space="preserve"><value>Rule or default route for '{0}' references a disabled proxy profile.</value></data>
+  <data name="RulesNext_ConflictDesc_UnpinnedProfile" xml:space="preserve"><value>Rule or default route for '{0}' references an unpinned subscription proxy profile.</value></data>
+  <data name="RulesNext_Pending_ProtectionModeChanged" xml:space="preserve"><value>Firewall protection mode changed</value></data>
+  <data name="RulesNext_Pending_TransportModeChanged" xml:space="preserve"><value>Global transport mode changed</value></data>
+  <data name="RulesNext_Pending_GlobalDefaultChanged" xml:space="preserve"><value>Global default route changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_Pending_ListModeChanged" xml:space="preserve"><value>Routing list mode changed</value></data>
+  <data name="RulesNext_Pending_DefaultProxyChanged" xml:space="preserve"><value>Default proxy profile changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_Pending_LocalPortChanged" xml:space="preserve"><value>Local proxy port changed</value></data>
+  <data name="RulesNext_Pending_ActiveCoreChanged" xml:space="preserve"><value>Active network core changed</value></data>
+  <data name="RulesNext_Pending_ProfilesChanged" xml:space="preserve"><value>Proxy profiles changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_Pending_GroupsChanged" xml:space="preserve"><value>Policy groups changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_Pending_RuleOrAppChanged" xml:space="preserve"><value>Rules or app policies changed (requires tunnel restart)</value></data>
+  <data name="RulesNext_SimReason_ImmediateBlockOverlay" xml:space="preserve"><value>Blocked immediately by persistent Block overlay ({0}).</value></data>
+  <data name="RulesNext_SimReason_MatchedFormat" xml:space="preserve"><value>Matched priority level {0} ({1}) → {2}</value></data>
+  <data name="MainVm_ErrorTitle" xml:space="preserve"><value>Error</value></data>
+  <data name="MainVm_ConfigApplyFailedFormat" xml:space="preserve"><value>Failed to apply configuration: {0}</value></data>
+  <data name="MainVm_SettingsSaveFailedFormat" xml:space="preserve"><value>Failed to save settings: {0}</value></data>
+  <data name="MainVm_SettingsSaveFailedGeneric" xml:space="preserve"><value>Settings could not be written to disk.</value></data>
+  <data name="MainVm_CoordinatorSyncFailedFormat" xml:space="preserve"><value>Failed to synchronize policy with coordinator: {0}</value></data>
+  <data name="MainVm_ImportFailedFormat" xml:space="preserve"><value>Failed to import settings: {0}</value></data>
+  <data name="MainVm_ExportFailedFormat" xml:space="preserve"><value>Failed to export settings: {0}</value></data>
+  <data name="MainVm_ProxySaveFailedFormat" xml:space="preserve"><value>Failed to save proxy settings: {0}</value></data>
+  <data name="MainVm_PasteProxyFailedFormat" xml:space="preserve"><value>Failed to paste proxy from clipboard: {0}</value></data>
+  <data name="MainVm_DuplicateProxyTitle" xml:space="preserve"><value>Duplicate Proxy Name</value></data>
+  <data name="MainVm_DuplicateProxyMessage" xml:space="preserve"><value>Proxy names must be unique.</value></data>
+  <data name="MainVm_DeleteSubscriptionTitle" xml:space="preserve"><value>Delete Subscription?</value></data>
+  <data name="MainVm_DeleteSubscriptionConfirmFormat" xml:space="preserve"><value>Are you sure you want to delete subscription '{0}'?</value></data>
+  <data name="MainVm_ProxyCheckFailedSummaryFormat" xml:space="preserve"><value>{0} could not be checked</value></data>
+  <data name="MainVm_ProxyServiceStartFailedFormat" xml:space="preserve"><value>Failed to start proxy service: {0}</value></data>
+  <data name="MainVm_DnsServiceUpdateFailedFormat" xml:space="preserve"><value>Failed to update DNS service state: {0}</value></data>
+  <data name="MainVm_ImportedMessage" xml:space="preserve"><value>Imported!</value></data>
+  <data name="MainVm_ExportedMessage" xml:space="preserve"><value>Exported!</value></data>
+  <data name="Modal_TrafficDirection" xml:space="preserve"><value>TRAFFIC DIRECTION</value></data>
+  <data name="Modal_TrafficDirectionTooltip" xml:space="preserve"><value>Traffic direction: Both, Outbound, or Inbound</value></data>
+  <data name="Fw_ActiveRulesDirectionHeader" xml:space="preserve"><value>Direction</value></data>
+  <data name="Fw_RuleDirectionUpdateFailedFormat" xml:space="preserve"><value>Failed to update rule direction: {0}</value></data>
+  <data name="MainVm_FirewallRuleErrorTitle" xml:space="preserve"><value>Firewall Rule Error</value></data>
+  <data name="Modal_LanOnlyInvalidHostMessage" xml:space="preserve"><value>LAN-only rule cannot target a public IP or overly broad subnet. Enter '*', a local IP/CIDR, or a local domain.</value></data>
+  <data name="Loc_Settings_HostsUnlock" xml:space="preserve"><value>Temp Unlock</value></data>
+  <data name="Loc_Settings_HostsRelock" xml:space="preserve"><value>Relock</value></data>
+  <data name="Loc_Settings_HostsHistory" xml:space="preserve"><value>Hosts Protection History</value></data>
+  <data name="Loc_Settings_HostsConflictWarning" xml:space="preserve"><value>External hosts conflict detected — check history or restore baseline.</value></data>
+  <data name="Hosts_StateLocked" xml:space="preserve"><value>Locked</value></data>
+  <data name="Hosts_StateTempUnlocked" xml:space="preserve"><value>Temporarily Unlocked</value></data>
+  <data name="Hosts_StateUnlocked" xml:space="preserve"><value>Unlocked</value></data>
+  <data name="Hosts_StateUnavailable" xml:space="preserve"><value>Unavailable (Firewall.Service stopped)</value></data>
+  <data name="Hosts_BaselineMatches" xml:space="preserve"><value>Matches baseline</value></data>
+  <data name="Hosts_BaselineModified" xml:space="preserve"><value>Modified</value></data>
+  <data name="Hosts_BaselineMissing" xml:space="preserve"><value>No baseline</value></data>
+  <data name="Hosts_ConflictTag" xml:space="preserve"><value>Conflict</value></data>
+  <data name="Hosts_ToastTitle" xml:space="preserve"><value>Hosts Protection</value></data>
+  <data name="Hosts_ToastApproved" xml:space="preserve"><value>Baseline approved and hosts locked.</value></data>
+  <data name="Hosts_ToastApprovedNotifyOnly" xml:space="preserve"><value>Baseline approved (Notify Only mode).</value></data>
+  <data name="Hosts_ToastRestored" xml:space="preserve"><value>Hosts file restored from baseline.</value></data>
+  <data name="Hosts_ToastUnlocked" xml:space="preserve"><value>Hosts temporarily unlocked for editing.</value></data>
+  <data name="Hosts_ToastRelocked" xml:space="preserve"><value>Hosts protection re-locked.</value></data>
+  <data name="Hosts_ToastPolicyFormat" xml:space="preserve"><value>Hosts protection policy: {0}</value></data>
+  <data name="Hosts_ToastExternalDetected" xml:space="preserve"><value>External modification of hosts file detected.</value></data>
+  <data name="Hosts_ToastConflict" xml:space="preserve"><value>External hosts conflict detected!</value></data>
+  <data name="Hosts_ToastAutoRestored" xml:space="preserve"><value>Unauthorized hosts change was automatically restored.</value></data>
+  <data name="Hosts_ToastErrorFormat" xml:space="preserve"><value>Hosts operation failed: {0}</value></data>
+  <data name="Loc_Logs_HideDuplicates" xml:space="preserve"><value>Hide Duplicates</value></data>
+  <data name="Loc_Logs_HideDuplicatesTooltip" xml:space="preserve"><value>Collapse duplicate events (Process, Destination/Port, Transport, Decision) into one row with ×N counter</value></data>
+  <data name="Loc_Logs_HideProcess" xml:space="preserve"><value>Hide Process</value></data>
+  <data name="Loc_Logs_HideProcessTooltip" xml:space="preserve"><value>Hide this process from the feed without changing firewall or routing rules</value></data>
+  <data name="Loc_Logs_HiddenProcessesFormat" xml:space="preserve"><value>Hidden ({0})</value></data>
+  <data name="Loc_Logs_HiddenProcessesTitle" xml:space="preserve"><value>Hidden from feed (rules unaffected)</value></data>
+  <data name="Loc_Logs_ShowProcess" xml:space="preserve"><value>Show</value></data>
+  <data name="Loc_Logs_ResetHiddenProcesses" xml:space="preserve"><value>Show All</value></data>
+  <data name="Fw_HideDuplicates" xml:space="preserve"><value>Hide Duplicates</value></data>
+  <data name="Fw_HideDuplicatesTooltip" xml:space="preserve"><value>Collapse duplicate events (Process, Destination/Port, Transport, Decision) into a single row with ×N counter</value></data>
+  <data name="Fw_HideProcessButton" xml:space="preserve"><value>Hide Process</value></data>
+  <data name="Fw_HideProcessTooltip" xml:space="preserve"><value>Hide selected process from the feed without affecting firewall or routing rules</value></data>
+  <data name="Fw_HideProcessShort" xml:space="preserve"><value>Hide</value></data>
+  <data name="Fw_HiddenProcessesFormat" xml:space="preserve"><value>Hidden ({0})</value></data>
+  <data name="Fw_HiddenProcessesTitle" xml:space="preserve"><value>Hidden from feed (rules unaffected)</value></data>
+  <data name="Fw_ShowProcessButton" xml:space="preserve"><value>Show</value></data>
+  <data name="Fw_ResetHiddenButton" xml:space="preserve"><value>Show All</value></data>
+  <data name="Fw_CountColumnHeader" xml:space="preserve"><value>Count</value></data>
+  <data name="Fw_ServiceNotCheckedStatus" xml:space="preserve"><value>Not checked</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedTitle" xml:space="preserve"><value>WFP Cleanup Warning</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedSubtitle" xml:space="preserve"><value>Firewall.Service could not remove WFP rules</value></data>
+  <data name="Loc_Exit_WfpCleanupFailedDescription" xml:space="preserve"><value>WFP firewall rules could not be removed before exiting. If you exit now, WFP protection will stay active in the system.</value></data>
+  <data name="Loc_Exit_StayRunningButton" xml:space="preserve"><value>Stay Running</value></data>
+  <data name="Loc_Exit_ForceExitButton" xml:space="preserve"><value>Exit Anyway</value></data>
+  <data name="MainVm_FirewallErrorTitle" xml:space="preserve"><value>Firewall Error</value></data>
+  <data name="MainVm_FirewallApplyWarningTitle" xml:space="preserve"><value>Firewall Apply Warning</value></data>
+  <data name="MainVm_FirewallApplyUnsuccessful" xml:space="preserve"><value>Policy apply returned unsuccessful status.</value></data>
+  <data name="Loc_Settings_DohTitle" xml:space="preserve"><value>DNS over HTTPS (DoH)</value></data>
+  <data name="Loc_Settings_DohDesc" xml:space="preserve"><value>Encrypt DNS requests through HTTPS when DNS Protection is active</value></data>
+  <data name="Loc_Settings_PrimaryDoh" xml:space="preserve"><value>Primary DoH</value></data>
+  <data name="Loc_Settings_AlternativeDoh" xml:space="preserve"><value>Alternative DoH</value></data>
+  <data name="Loc_Settings_DohAuto" xml:space="preserve"><value>Auto</value></data>
+  <data name="Loc_Settings_DohUse" xml:space="preserve"><value>Use</value></data>
+  <data name="Loc_Settings_DohEndpointTooltip" xml:space="preserve"><value>DoH endpoint, e.g. https://cloudflare-dns.com/dns-query</value></data>
+  <data name="Loc_Settings_DohFallbackTooltip" xml:space="preserve"><value>Fallback DoH endpoint, e.g. https://dns.google/dns-query</value></data>
+  <data name="MainProxyTitle" xml:space="preserve"><value>Main Proxy</value></data>
+  <data name="TunProxyTitle" xml:space="preserve"><value>TUN Proxy</value></data>
+  <data name="MainVm_PinServerFirstMessage" xml:space="preserve"><value>Pin this subscription server first before setting it as the default proxy.</value></data>
+  <data name="MainVm_RuleAddedTitle" xml:space="preserve"><value>Rule Added</value></data>
+  <data name="MainVm_MainProxySetFormat" xml:space="preserve"><value>'{0}' ({1}) is now the default BlackList proxy.</value></data>
+  <data name="MainVm_TunProxySetFormat" xml:space="preserve"><value>'{0}' ({1}) is now the default &amp; TUN proxy.</value></data>
+
+  <!-- Localized Enum/Status Display Values -->
+  <data name="Loc_Val_All" xml:space="preserve"><value>All</value></data>
+  <data name="Loc_Val_Allow" xml:space="preserve"><value>Allow</value></data>
+  <data name="Loc_Val_Block" xml:space="preserve"><value>Block</value></data>
+  <data name="Loc_Val_Direct" xml:space="preserve"><value>Direct</value></data>
+  <data name="Loc_Val_Proxy" xml:space="preserve"><value>Proxy</value></data>
+  <data name="Loc_Val_LanOnly" xml:space="preserve"><value>LAN Only</value></data>
+  <data name="Loc_Val_Both" xml:space="preserve"><value>Both</value></data>
+  <data name="Loc_Val_Inbound" xml:space="preserve"><value>Inbound</value></data>
+  <data name="Loc_Val_Outbound" xml:space="preserve"><value>Outbound</value></data>
+  <data name="Loc_Val_Firewall" xml:space="preserve"><value>Firewall</value></data>
+  <data name="Loc_Val_Normal" xml:space="preserve"><value>Normal</value></data>
+  <data name="Loc_Val_BlockAll" xml:space="preserve"><value>Block All</value></data>
+  <data name="Loc_Val_AllowOutgoing" xml:space="preserve"><value>Allow Outgoing</value></data>
+  <data name="Loc_Val_Disabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Loc_Val_Allowed_Proxy" xml:space="preserve"><value>Allowed Proxy</value></data>
+  <data name="Loc_Val_Allowed_Direct" xml:space="preserve"><value>Allowed Direct</value></data>
+  <data name="Loc_Val_Blocked_DefaultDeny" xml:space="preserve"><value>Blocked DefaultDeny</value></data>
+  <data name="Loc_Val_Blocked_Rule" xml:space="preserve"><value>Blocked Rule</value></data>
+  <data name="Loc_Val_Blocked_WFP" xml:space="preserve"><value>Blocked WFP</value></data>
+  <data name="Loc_Val_Blocked" xml:space="preserve"><value>Blocked</value></data>
+  <data name="Loc_Val_Proxied" xml:space="preserve"><value>Proxied</value></data>
+  <data name="Loc_Val_Online" xml:space="preserve"><value>Online</value></data>
+  <data name="Loc_Val_Offline" xml:space="preserve"><value>Offline</value></data>
+  <data name="Loc_Val_Checking" xml:space="preserve"><value>Checking...</value></data>
+  <data name="Loc_Val_Unknown" xml:space="preserve"><value>Unknown</value></data>
+  <data name="Loc_Val_New" xml:space="preserve"><value>New</value></data>
+  <data name="Loc_Val_Updated" xml:space="preserve"><value>Updated</value></data>
+  <data name="Loc_Val_BlackList" xml:space="preserve"><value>BlackList</value></data>
+  <data name="Loc_Val_WhiteList" xml:space="preserve"><value>WhiteList</value></data>
+  <data name="Loc_Val_LiveSession" xml:space="preserve"><value>Current session</value></data>
+  <data name="Loc_Val_Today" xml:space="preserve"><value>Today</value></data>
+  <data name="Loc_Val_Yesterday" xml:space="preserve"><value>Yesterday</value></data>
+  <data name="Loc_Val_CustomRange" xml:space="preserve"><value>Custom range</value></data>
+  <data name="Loc_Val_Подписка" xml:space="preserve"><value>Subscription</value></data>
+
+  <!-- FirewallMonitorView & ViewModel -->
+  <data name="Fw_EnableFirewallButton" xml:space="preserve"><value>Enable / Allow Firewall</value></data>
+  <data name="Fw_ServiceWarningBanner" xml:space="preserve"><value>⚠ Firewall.Service (WFP) is not running or disabled — Proxy/TUN bypass is possible!</value></data>
+  <data name="Fw_LiveMonitorTabHeader" xml:space="preserve"><value>📡 Connection &amp; Block Monitor</value></data>
+  <data name="Fw_ModeLabel" xml:space="preserve"><value>Mode:</value></data>
+  <data name="Fw_BlockedOnlyToggle" xml:space="preserve"><value>Blocked Only</value></data>
+  <data name="Fw_ActiveOnlyToggle" xml:space="preserve"><value>🟢 Active Only</value></data>
+  <data name="Fw_ProxyToggle" xml:space="preserve"><value>Proxy</value></data>
+  <data name="Fw_TunToggle" xml:space="preserve"><value>TUN</value></data>
+  <data name="Fw_WfpToggle" xml:space="preserve"><value>WFP</value></data>
+  <data name="Fw_SearchTooltip" xml:space="preserve"><value>Filter by process, domain/IP, or rule ID</value></data>
+  <data name="Fw_RefreshButton" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Fw_ClearButton" xml:space="preserve"><value>Clear</value></data>
+  <data name="Fw_Ctx_ConfigureRule" xml:space="preserve"><value>⚙ Configure Rule...</value></data>
+  <data name="Fw_Ctx_AllowDomainProxy" xml:space="preserve"><value>Allow Domain (Proxy)</value></data>
+  <data name="Fw_Ctx_AllowDomainDirect" xml:space="preserve"><value>Allow Domain (Direct)</value></data>
+  <data name="Fw_Ctx_AllowWildcardProxy" xml:space="preserve"><value>Allow *.domain (Proxy)</value></data>
+  <data name="Fw_Ctx_AllowWildcardDirect" xml:space="preserve"><value>Allow *.domain (Direct)</value></data>
+  <data name="Fw_Ctx_AllowAppProxy" xml:space="preserve"><value>Allow Application (Proxy)</value></data>
+  <data name="Fw_Ctx_AllowAppDirect" xml:space="preserve"><value>Allow Application (Direct)</value></data>
+  <data name="Fw_Ctx_AllowLanOnly" xml:space="preserve"><value>Allow LAN Only (LanOnly)</value></data>
+  <data name="Fw_Ctx_BlockForever" xml:space="preserve"><value>Block Forever (BlockOverlay)</value></data>
+  <data name="Fw_Col_Time" xml:space="preserve"><value>Time</value></data>
+  <data name="Fw_Col_Process" xml:space="preserve"><value>Process</value></data>
+  <data name="Fw_Col_Destination" xml:space="preserve"><value>Destination</value></data>
+  <data name="Fw_Col_Transport" xml:space="preserve"><value>Transport</value></data>
+  <data name="Fw_Col_Decision" xml:space="preserve"><value>Decision</value></data>
+  <data name="Fw_Col_QuickActions" xml:space="preserve"><value>Quick Actions</value></data>
+  <data name="Fw_QuickRuleButton" xml:space="preserve"><value>⚙ Rule</value></data>
+  <data name="Fw_QuickRuleTooltip" xml:space="preserve"><value>Open full rule configuration modal</value></data>
+  <data name="Fw_QuickProxyButton" xml:space="preserve"><value>Proxy</value></data>
+  <data name="Fw_QuickDirectButton" xml:space="preserve"><value>Direct</value></data>
+  <data name="Fw_QuickBlockButton" xml:space="preserve"><value>Block</value></data>
+  <data name="Fw_Col_RuleReason" xml:space="preserve"><value>Rule / Reason</value></data>
+  <data name="Fw_ActiveRulesTabHeader" xml:space="preserve"><value>🛡️ Firewall Rules</value></data>
+  <data name="Fw_RulesSearchTooltip" xml:space="preserve"><value>Search Firewall rules by process, pattern, or action</value></data>
+  <data name="Fw_ShowProxyRulesCheck" xml:space="preserve"><value>Show Proxy rules (ui-*)</value></data>
+  <data name="Fw_RefreshRulesButton" xml:space="preserve"><value>↻ Refresh</value></data>
+  <data name="Fw_Col_Source" xml:space="preserve"><value>Source</value></data>
+  <data name="Fw_Col_Scope" xml:space="preserve"><value>Process / Scope</value></data>
+  <data name="Fw_Col_Pattern" xml:space="preserve"><value>Destination Pattern</value></data>
+  <data name="Fw_Col_Action" xml:space="preserve"><value>Action</value></data>
+  <data name="Fw_Col_Actions" xml:space="preserve"><value>Actions</value></data>
+  <data name="Fw_EditButton" xml:space="preserve"><value>Edit</value></data>
+  <data name="Fw_DeleteButton" xml:space="preserve"><value>Delete</value></data>
+  <data name="Fw_RulesFooterNote" xml:space="preserve"><value>FireWall rules (КПП 1) are independent from Proxy rules (КПП 2). Use Proxy → FireWall to copy allowing rules manually.</value></data>
+  <data name="Fw_AddRuleButton" xml:space="preserve"><value>+ Add Firewall Rule</value></data>
+  <data name="Fw_DeleteAllButton" xml:space="preserve"><value>🗑 Delete All Firewall Rules</value></data>
+  <data name="Fw_DeletingAllRules" xml:space="preserve"><value>Deleting all Firewall rules...</value></data>
+  <data name="Fw_DeletedAllRules" xml:space="preserve"><value>Deleted all Firewall rules (Proxy rules preserved)</value></data>
+  <data name="Fw_ErrorDeletingRulesFormat" xml:space="preserve"><value>Error deleting firewall rules: {0}</value></data>
+  <data name="Fw_DeletingRuleFormat" xml:space="preserve"><value>Deleting rule {0}...</value></data>
+  <data name="Fw_DeletedRuleFormat" xml:space="preserve"><value>Deleted rule: {0} ({1})</value></data>
+  <data name="Fw_ErrorDeletingRuleFormat" xml:space="preserve"><value>Error deleting rule: {0}</value></data>
+  <data name="Fw_ApplyingActionFormat" xml:space="preserve"><value>Applying {0}...</value></data>
+  <data name="Fw_ModeChangedFormat" xml:space="preserve"><value>Firewall mode: {0}</value></data>
+  <data name="Fw_ModeAppliedFormat" xml:space="preserve"><value>Firewall mode applied: {0}</value></data>
+  <data name="Fw_ModeApplyErrorFormat" xml:space="preserve"><value>Error applying mode {0}: {1}</value></data>
+  <data name="Fw_OpenLogsFolderButton" xml:space="preserve"><value>📂 Logs Folder</value></data>
+  <data name="Fw_OpenLogsFolderTooltip" xml:space="preserve"><value>Open the folder containing Firewall and application log files</value></data>
+  <data name="Fw_ExportHistoryButton" xml:space="preserve"><value>💾 Export History</value></data>
+  <data name="Fw_ExportHistoryTooltip" xml:space="preserve"><value>Export persisted Firewall block and audit history to a sanitized log file</value></data>
+  <data name="Fw_ExportHistoryDialogTitle" xml:space="preserve"><value>Export Firewall History</value></data>
+  <data name="Fw_ExportHistoryFilter" xml:space="preserve"><value>Log files (*.log)|*.log|Text files (*.txt)|*.txt|All files (*.*)|*.*</value></data>
+  <data name="Fw_LogsFolderOpenedFormat" xml:space="preserve"><value>Opened firewall logs folder.</value></data>
+  <data name="Fw_OpenLogsFolderErrorFormat" xml:space="preserve"><value>Failed to open logs folder: {0}</value></data>
+  <data name="Fw_HistoryExportedFormat" xml:space="preserve"><value>Firewall history exported: {0}</value></data>
+  <data name="Fw_ExportHistoryErrorFormat" xml:space="preserve"><value>Failed to export firewall history: {0}</value></data>
+
+  <!-- UpdateToast & Subscription ViewModel -->
+  <data name="Update_ToastAvailableTitle" xml:space="preserve"><value>Update Available</value></data>
+  <data name="Update_ToastUpdateButton" xml:space="preserve"><value>Update</value></data>
+  <data name="Update_ToastVersionFormat" xml:space="preserve"><value>Version {0} is ready</value></data>
+  <data name="Sub_DefaultName" xml:space="preserve"><value>Subscription</value></data>
+  <data name="Sub_LastUpdatedFormat" xml:space="preserve"><value>Updated {0}</value></data>
+  <data name="Sub_NotYetUpdated" xml:space="preserve"><value>Not yet updated</value></data>
+  <data name="Sub_RefreshingAll" xml:space="preserve"><value>Refreshing all subscriptions...</value></data>
+  <data name="Sub_AllRefreshed" xml:space="preserve"><value>All subscriptions refreshed.</value></data>
+  <data name="Sub_ErrorLabel" xml:space="preserve"><value>Error</value></data>
+
+  <!-- MainWindow & MainViewModel -->
+  <data name="Ui_PinTooltip" xml:space="preserve"><value>Keep window always on top</value></data>
+  <data name="Ui_PinLabel" xml:space="preserve"><value>Pin</value></data>
+  <data name="Ui_QuickPingTooltip" xml:space="preserve"><value>Test speed and ping for all proxies</value></data>
+  <data name="Ui_ToTrayTooltip" xml:space="preserve"><value>Hide to system tray</value></data>
+  <data name="Ui_ToTrayLabel" xml:space="preserve"><value>To Tray</value></data>
+  <data name="Ui_MinimizeTooltip" xml:space="preserve"><value>Minimize</value></data>
+  <data name="Ui_MaximizeTooltip" xml:space="preserve"><value>Maximize</value></data>
+  <data name="Ui_CloseTooltip" xml:space="preserve"><value>Close</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Tray_RoutingMode" xml:space="preserve"><value>Routing Mode</value></data>
+  <data name="Tray_BlackListMode" xml:space="preserve"><value>BlackList Mode</value></data>
+  <data name="Tray_WhiteListMode" xml:space="preserve"><value>WhiteList Mode</value></data>
+  <data name="Tray_SelectMainProxy" xml:space="preserve"><value>Select Main Proxy</value></data>
+  <data name="Tray_TurnProxyOff" xml:space="preserve"><value>Turn Proxy OFF</value></data>
+  <data name="Tray_TurnProxyOn" xml:space="preserve"><value>Turn Proxy ON</value></data>
+  <data name="Proxies_Header" xml:space="preserve"><value>PROXIES</value></data>
+  <data name="Proxies_ToggleSidebarTooltip" xml:space="preserve"><value>Expand or collapse the proxy panel</value></data>
+  <data name="Proxies_CtxCheckPing" xml:space="preserve"><value>⚡ Check / Ping Proxy</value></data>
+  <data name="Proxies_CtxEdit" xml:space="preserve"><value>✏️ Edit Proxy</value></data>
+  <data name="Proxies_CtxSetMain" xml:space="preserve"><value>🛡️ Set as BlackList Default Proxy</value></data>
+  <data name="Proxies_CtxSetTun" xml:space="preserve"><value>🚀 Set as TUN Mode Proxy</value></data>
+  <data name="Proxies_CtxCopyEndpoint" xml:space="preserve"><value>📋 Copy IP:Port</value></data>
+  <data name="Proxies_CtxCopyIp" xml:space="preserve"><value>📋 Copy IP Address</value></data>
+  <data name="Proxies_CtxCopyUrl" xml:space="preserve"><value>📋 Copy Full URL / Credentials</value></data>
+  <data name="Proxies_CtxToggle" xml:space="preserve"><value>🔄 Enable / Disable</value></data>
+  <data name="Proxies_CtxDelete" xml:space="preserve"><value>🗑️ Delete Proxy</value></data>
+  <data name="Proxies_MeasuringSpeedTooltip" xml:space="preserve"><value>Measuring proxy speed</value></data>
+  <data name="Proxies_PinServerTooltip" xml:space="preserve"><value>Pin / unpin server</value></data>
+  <data name="Proxies_AddButton" xml:space="preserve"><value>➕ Add</value></data>
+  <data name="Proxies_AddTooltip" xml:space="preserve"><value>Add New Proxy</value></data>
+  <data name="Proxies_PasteButton" xml:space="preserve"><value>📋 Paste</value></data>
+  <data name="Proxies_PasteTooltip" xml:space="preserve"><value>Paste Proxy from Clipboard</value></data>
+  <data name="Proxies_EditSelectedButton" xml:space="preserve"><value>✏ Edit Selected</value></data>
+  <data name="Proxies_EditSelectedTooltip" xml:space="preserve"><value>Edit the selected proxy</value></data>
+  <data name="Proxies_CheckSelectedTooltip" xml:space="preserve"><value>Check Selected Proxy Connectivity</value></data>
+  <data name="Proxies_PingAllButton" xml:space="preserve"><value>⚡ Ping All</value></data>
+  <data name="Proxies_CheckingButton" xml:space="preserve"><value>Checking...</value></data>
+  <data name="Proxies_PingAllAction" xml:space="preserve"><value>Ping All</value></data>
+  <data name="Proxies_NoProxiesFound" xml:space="preserve"><value>No proxies found in the list. Please add proxies first.</value></data>
+  <data name="Proxies_RemoveSelectedButton" xml:space="preserve"><value>🗑 Remove Selected</value></data>
+  <data name="Tab_Rules" xml:space="preserve"><value>📋 Rules</value></data>
+  <data name="Tab_Monitor" xml:space="preserve"><value>📈 Monitor</value></data>
+  <data name="Tab_Logs" xml:space="preserve"><value>📜 Logs</value></data>
+  <data name="Tab_Firewall" xml:space="preserve"><value>🛡️ Firewall</value></data>
+  <data name="Tab_Settings" xml:space="preserve"><value>⚙️ Settings</value></data>
+  <data name="Rules_Header" xml:space="preserve"><value>RULES</value></data>
+  <data name="Rules_RoutingModeHeader" xml:space="preserve"><value>🧭 ROUTING MODE</value></data>
+  <data name="Rules_TrafficRoutingHeader" xml:space="preserve"><value>📡 TRAFFIC ROUTING</value></data>
+  <data name="Rules_TransportProxyTooltip" xml:space="preserve"><value>Use Windows HTTP(S) proxy settings (browsers and apps).</value></data>
+  <data name="Rules_TransportProxyLabel" xml:space="preserve"><value>System proxy</value></data>
+  <data name="Rules_TransportTunTooltip" xml:space="preserve"><value>Route all network traffic through the virtual TUN adapter.</value></data>
+  <data name="Rules_TransportTunLabel" xml:space="preserve"><value>TUN</value></data>
+  <data name="Rules_TransportMixedTooltip" xml:space="preserve"><value>Keep Windows HTTP(S) proxy and TUN active together.</value></data>
+  <data name="Rules_TransportMixedLabel" xml:space="preserve"><value>Mixed</value></data>
+  <data name="Rules_ProxyServiceTooltip" xml:space="preserve"><value>Master toggle for local proxy and routing service</value></data>
+  <data name="Rules_ProxyServiceHeader" xml:space="preserve"><value>⚡ PROXY SERVICE</value></data>
+  <data name="Rules_LiveNetworkTooltip" xml:space="preserve"><value>Real-time aggregate network speed and active connections</value></data>
+  <data name="Rules_LiveNetworkHeader" xml:space="preserve"><value>📊 LIVE NETWORK</value></data>
+  <data name="Rules_DefaultProxyHeader" xml:space="preserve"><value>🛡️ DEFAULT PROXY</value></data>
+  <data name="Rules_RoutingBehaviorHeader" xml:space="preserve"><value>🛡️ ROUTING BEHAVIOR</value></data>
+  <data name="Rules_RulesOnlyTitle" xml:space="preserve"><value>Rules-Only Routing</value></data>
+  <data name="Rules_RulesOnlyDesc" xml:space="preserve"><value>Unmatched is Direct</value></data>
+  <data name="Rules_SearchTooltip" xml:space="preserve"><value>Search rules by application name or host/domain (Esc to clear)</value></data>
+  <data name="Rules_PresetsLabel" xml:space="preserve"><value>⚡ Presets</value></data>
+  <data name="Rules_LoadPresetButton" xml:space="preserve"><value>Load</value></data>
+  <data name="Rules_LoadPresetTooltip" xml:space="preserve"><value>Load Selected Preset</value></data>
+  <data name="Rules_DeletePresetTooltip" xml:space="preserve"><value>Delete Preset</value></data>
+  <data name="Rules_NewPresetTooltip" xml:space="preserve"><value>Name for New Preset</value></data>
+  <data name="Rules_SavePresetButton" xml:space="preserve"><value>💾 Save</value></data>
+  <data name="Rules_RulesAndSchedulesTab" xml:space="preserve"><value>📋 Rules &amp; Schedules (v3.5.0)</value></data>
+  <data name="Rules_GroupsTitle" xml:space="preserve"><value>📁 Groups</value></data>
+  <data name="Rules_CtxAddRuleGroup" xml:space="preserve"><value>➕ Add rule to group</value></data>
+  <data name="Rules_CtxToggleAllRules" xml:space="preserve"><value>⚡ Toggle all rules</value></data>
+  <data name="Rules_CtxCopyGroupName" xml:space="preserve"><value>📋 Copy group name</value></data>
+  <data name="Rules_CtxRenameGroup" xml:space="preserve"><value>✏️ Rename group</value></data>
+  <data name="Rules_CtxDeleteGroup" xml:space="preserve"><value>🗑️ Delete group</value></data>
+  <data name="Rules_ToggleGroupTooltip" xml:space="preserve"><value>Toggle all rules in this group</value></data>
+  <data name="Rules_EditShort" xml:space="preserve"><value>✏ Edit</value></data>
+  <data name="Rules_RenameGroupTooltip" xml:space="preserve"><value>Rename the selected group</value></data>
+  <data name="Rules_DeleteShort" xml:space="preserve"><value>🗑 Delete</value></data>
+  <data name="Rules_AppsTitle" xml:space="preserve"><value>💻 Apps</value></data>
+  <data name="Rules_CtxAddRuleApp" xml:space="preserve"><value>➕ Add rule to app</value></data>
+  <data name="Rules_CtxToggleAppRules" xml:space="preserve"><value>⚡ Toggle rules for app</value></data>
+  <data name="Rules_CtxCopyAppName" xml:space="preserve"><value>📋 Copy app name</value></data>
+  <data name="Rules_CtxBatchEditApp" xml:space="preserve"><value>✏️ Batch edit app</value></data>
+  <data name="Rules_CtxDeleteAppRules" xml:space="preserve"><value>🗑️ Delete all app rules</value></data>
+  <data name="Rules_ToggleAppTooltip" xml:space="preserve"><value>Enable or disable all rules for this app in current group</value></data>
+  <data name="Rules_NoAppsTitle" xml:space="preserve"><value>No applications found</value></data>
+  <data name="Rules_NoAppsSubtitle" xml:space="preserve"><value>Select a group or add a rule</value></data>
+  <data name="Rules_BatchEditAppTooltip" xml:space="preserve"><value>Edit all rules for the selected app</value></data>
+  <data name="Rules_RulesListTitle" xml:space="preserve"><value>📋 Rules</value></data>
+  <data name="Rules_CtxEditRule" xml:space="preserve"><value>✏️ Edit Rule</value></data>
+  <data name="Rules_CtxDuplicateRule" xml:space="preserve"><value>📋 Duplicate Rule</value></data>
+  <data name="Rules_CtxToggleRule" xml:space="preserve"><value>🔄 Enable / Disable</value></data>
+  <data name="Rules_CtxSetProxy" xml:space="preserve"><value>🛡️ Set Action: Proxy</value></data>
+  <data name="Rules_CtxSetDirect" xml:space="preserve"><value>⚡ Set Action: Direct</value></data>
+  <data name="Rules_CtxSetBlock" xml:space="preserve"><value>🚫 Set Action: Block</value></data>
+  <data name="Rules_CtxCopyHosts" xml:space="preserve"><value>📋 Copy Target Hosts</value></data>
+  <data name="Rules_CtxCopyApps" xml:space="preserve"><value>📋 Copy Target Apps</value></data>
+  <data name="Rules_CtxDeleteRule" xml:space="preserve"><value>🗑️ Delete Rule</value></data>
+  <data name="Rules_ChangeActionTooltip" xml:space="preserve"><value>Change rule action</value></data>
+  <data name="Rules_ChangeProxyTooltip" xml:space="preserve"><value>Change proxy for this rule</value></data>
+  <data name="Rules_NoRulesTitle" xml:space="preserve"><value>No rules match your view</value></data>
+  <data name="Rules_NoRulesSubtitle" xml:space="preserve"><value>Click '+ Add Rule' below to create one</value></data>
+  <data name="Rules_EditSelectedButton" xml:space="preserve"><value>✏ Edit Selected</value></data>
+  <data name="Rules_MgmtTitle" xml:space="preserve"><value>Rule management</value></data>
+  <data name="Rules_MgmtDesc" xml:space="preserve"><value>Create a rule or remove several existing rules</value></data>
+  <data name="Rules_AddRuleLabel" xml:space="preserve"><value>Add Rule</value></data>
+  <data name="Rules_DeleteAllButton" xml:space="preserve"><value>🗑 Delete All...</value></data>
+  <data name="Settings_PageHeader" xml:space="preserve"><value>SETTINGS</value></data>
+  <data name="Settings_PageSubtitle" xml:space="preserve"><value>Configure application profiles, system preferences, DNS protection, and updates</value></data>
+  <data name="Settings_ActiveCoreTitle" xml:space="preserve"><value>Active Network Core</value></data>
+  <data name="Settings_ActiveCoreDesc" xml:space="preserve"><value>Explicitly switch between sing-box and Xray (only the selected core runs, including TUN)</value></data>
+  <data name="Settings_XrayLabel" xml:space="preserve"><value>Xray (Proxy + TUN + XHTTP / mKCP)</value></data>
+  <data name="Settings_ProfilesTitle" xml:space="preserve"><value>Profile Management</value></data>
+  <data name="Settings_ProfilesDesc" xml:space="preserve"><value>Save and switch between isolated collections of proxies and rules</value></data>
+  <data name="Settings_SelectProfileLabel" xml:space="preserve"><value>SELECT &amp; ACTIVATE PROFILE</value></data>
+  <data name="Settings_ProfileComboTooltip" xml:space="preserve"><value>Choose a saved profile to activate or delete</value></data>
+  <data name="Settings_ActivateProfileButton" xml:space="preserve"><value>⚡ Activate</value></data>
+  <data name="Settings_ActivateProfileTooltip" xml:space="preserve"><value>Apply this profile's proxies and rules</value></data>
+  <data name="Settings_DeleteProfileTooltip" xml:space="preserve"><value>Delete the selected profile</value></data>
+  <data name="Settings_SaveProfileLabel" xml:space="preserve"><value>SAVE CURRENT SETUP AS PROFILE</value></data>
+  <data name="Settings_SaveProfileNameTooltip" xml:space="preserve"><value>Enter name to save current setup as a profile</value></data>
+  <data name="Settings_SaveCurrentButton" xml:space="preserve"><value>💾 Save Current</value></data>
+  <data name="Settings_SaveCurrentTooltip" xml:space="preserve"><value>Save current proxies and rules under this profile name</value></data>
+  <data name="Settings_NewBlankButton" xml:space="preserve"><value>＋ New Blank</value></data>
+  <data name="Settings_NewBlankTooltip" xml:space="preserve"><value>Create and activate a fresh blank profile</value></data>
+  <data name="Settings_GeneralSection" xml:space="preserve"><value>GENERAL &amp; SYSTEM</value></data>
+  <data name="Settings_AutostartTitle" xml:space="preserve"><value>Autostart with Windows</value></data>
+  <data name="Settings_AutostartDesc" xml:space="preserve"><value>Launch Proxy Control automatically in background when Windows starts</value></data>
+  <data name="Settings_AutoUpdateTitle" xml:space="preserve"><value>Check for Updates on Startup</value></data>
+  <data name="Settings_AutoUpdateDesc" xml:space="preserve"><value>Automatically query GitHub releases when application starts</value></data>
+  <data name="Settings_LocalProxySection" xml:space="preserve"><value>LOCAL PROXY &amp; RULE APPLICATION</value></data>
+  <data name="Settings_BenchmarkSection" xml:space="preserve"><value>PROXY CONNECTIVITY &amp; SPEED BENCHMARK</value></data>
+  <data name="Settings_BenchmarkTitle" xml:space="preserve"><value>Benchmark &amp; Health-Check Targets</value></data>
+  <data name="Settings_BenchmarkDesc" xml:space="preserve"><value>Configure target endpoints used for proxy health check, latency (ping), and speed test</value></data>
+  <data name="Settings_PingUrlLabel" xml:space="preserve"><value>Availability &amp; Ping Check URL</value></data>
+  <data name="Settings_PresetsLabel" xml:space="preserve"><value>Presets:</value></data>
+  <data name="Settings_PingUrlTooltip" xml:space="preserve"><value>URL queried through proxy to measure ping and check status</value></data>
+  <data name="Settings_SpeedUrlLabel" xml:space="preserve"><value>Speed Benchmark URL</value></data>
+  <data name="Settings_SpeedUrlTooltip" xml:space="preserve"><value>Direct file URL downloaded through proxy to measure speed in MB/s</value></data>
+  <data name="Settings_DnsTitle" xml:space="preserve"><value>DNS Protection</value></data>
+  <data name="Settings_DnsDesc" xml:space="preserve"><value>When off, Windows system DNS is used. When on, choose ProxyControl or the active core engine</value></data>
+  <data name="Settings_DnsManagerTitle" xml:space="preserve"><value>DNS Manager</value></data>
+  <data name="Settings_DnsManagerProxyControl" xml:space="preserve"><value>ProxyControl</value></data>
+  <data name="Settings_DnsManagerProxyControlTooltip" xml:space="preserve"><value>ProxyControl intercepts DNS locally and applies your DNS/DoH settings (Requires Administrator)</value></data>
+  <data name="Settings_DnsManagerActiveEngineFormat" xml:space="preserve"><value>Active engine ({0})</value></data>
+  <data name="Settings_DnsManagerActiveEngineTooltip" xml:space="preserve"><value>The selected core engine (sing-box or Xray) handles DNS using the settings below</value></data>
+  <data name="Settings_DnsManagerSystemHint" xml:space="preserve"><value>Managed by System (neither ProxyControl nor the core intercepts DNS)</value></data>
+  <data name="MainVm_DnsAdminRequiredMessage" xml:space="preserve"><value>DNS Leak Protection with ProxyControl requires Administrator privileges to modify system DNS settings.
+
+Restart application as Administrator?</value></data>
+  <data name="MainVm_DnsAdminRequiredTitle" xml:space="preserve"><value>Admin Rights Required</value></data>
+  <data name="Settings_DnsProviderLabel" xml:space="preserve"><value>DNS Provider</value></data>
+  <data name="Settings_PrimaryDnsLabel" xml:space="preserve"><value>Primary DNS Server</value></data>
+  <data name="Settings_PrimaryDnsTooltip" xml:space="preserve"><value>e.g. 8.8.8.8, 1.1.1.1, or dns.google</value></data>
+  <data name="Settings_AltDnsLabel" xml:space="preserve"><value>Alternative DNS Server</value></data>
+  <data name="Settings_AltDnsTooltip" xml:space="preserve"><value>e.g. 1.0.0.1 or 8.8.4.4</value></data>
+  <data name="Settings_PreferPrimaryDns" xml:space="preserve"><value>Use alternative DNS only when primary server fails or times out</value></data>
+  <data name="Settings_DisableIpv6Dns" xml:space="preserve"><value>Disable IPv6 in DNS (IPv4-Only / Fast AAAA Drop to eliminate timeouts)</value></data>
+  <data name="Settings_CheckDnsButton" xml:space="preserve"><value>Check DNS</value></data>
+  <data name="Settings_SaveDnsButton" xml:space="preserve"><value>Save DNS</value></data>
+  <data name="Settings_BackupTitle" xml:space="preserve"><value>Configuration Backup</value></data>
+  <data name="Settings_BackupDesc" xml:space="preserve"><value>Import or export rules, proxies, and profile configurations to JSON file</value></data>
+  <data name="Settings_ImportButton" xml:space="preserve"><value>📥 Import Settings</value></data>
+  <data name="Settings_ExportButton" xml:space="preserve"><value>📤 Export Settings</value></data>
+  <data name="Settings_AppSubtitle" xml:space="preserve"><value>Smart application-level proxy and traffic router</value></data>
+  <data name="Settings_WhatsNewButton" xml:space="preserve"><value>📋 What's New</value></data>
+  <data name="Settings_WhatsNewTooltip" xml:space="preserve"><value>View release notes and newly added features</value></data>
+  <data name="Settings_CheckUpdatesButton" xml:space="preserve"><value>🔄 Check Updates</value></data>
+  <data name="Settings_ExitAppButton" xml:space="preserve"><value>🚪 EXIT APPLICATION</value></data>
+  <data name="Monitor_PageHeader" xml:space="preserve"><value>MONITOR</value></data>
+  <data name="Monitor_Title" xml:space="preserve"><value>Traffic Monitor</value></data>
+  <data name="Monitor_Subtitle" xml:space="preserve"><value>Live activity grouped by application</value></data>
+  <data name="Monitor_ApplyButton" xml:space="preserve"><value>Apply</value></data>
+  <data name="Monitor_AppsHeader" xml:space="preserve"><value>APPLICATIONS</value></data>
+  <data name="Monitor_TotalTrafficTooltip" xml:space="preserve"><value>Total transferred traffic (Download + Upload)</value></data>
+  <data name="Monitor_ConnectionsTitle" xml:space="preserve"><value>Connections</value></data>
+  <data name="Monitor_ConnectionsSubtitle" xml:space="preserve"><value>Inspect destinations and create routing rules</value></data>
+  <data name="Monitor_FiltersHeader" xml:space="preserve"><value>CONNECTION FILTERS</value></data>
+  <data name="Filter_AdvancedCheck" xml:space="preserve"><value>Advanced filters</value></data>
+  <data name="Filter_ResetButton" xml:space="preserve"><value>Reset</value></data>
+  <data name="Filter_SearchLabel" xml:space="preserve"><value>Search</value></data>
+  <data name="Monitor_SearchTooltip" xml:space="preserve"><value>Search process, host, status, details</value></data>
+  <data name="Filter_TypeLabel" xml:space="preserve"><value>Type</value></data>
+  <data name="Filter_ResultLabel" xml:space="preserve"><value>Result</value></data>
+  <data name="Filter_ProcessLabel" xml:space="preserve"><value>Process</value></data>
+  <data name="Filter_HostLabel" xml:space="preserve"><value>Host</value></data>
+  <data name="Filter_StatusLabel" xml:space="preserve"><value>Status</value></data>
+  <data name="Filter_DetailsLabel" xml:space="preserve"><value>Details</value></data>
+  <data name="Filter_CountryLabel" xml:space="preserve"><value>Country</value></data>
+  <data name="Filter_ResultTextLabel" xml:space="preserve"><value>Result text</value></data>
+  <data name="Monitor_AddRuleButton" xml:space="preserve"><value>+ Add rule</value></data>
+  <data name="Monitor_CreateRuleTooltip" xml:space="preserve"><value>Create Rule</value></data>
+  <data name="Monitor_LoadingConnections" xml:space="preserve"><value>Loading connections...</value></data>
+  <data name="Monitor_NoAppTitle" xml:space="preserve"><value>No application selected</value></data>
+  <data name="Monitor_NoAppSubtitle" xml:space="preserve"><value>Choose an application on the left to inspect its connections</value></data>
+  <data name="Monitor_LoadingMonitor" xml:space="preserve"><value>Loading monitor...</value></data>
+  <data name="Logs_PageHeader" xml:space="preserve"><value>CONNECTION LOGS</value></data>
+  <data name="Logs_Title" xml:space="preserve"><value>Connection history</value></data>
+  <data name="Logs_Subtitle" xml:space="preserve"><value>Review routing decisions and create rules from traffic</value></data>
+  <data name="Logs_ClearAllButton" xml:space="preserve"><value>Clear all</value></data>
+  <data name="Logs_FiltersHeader" xml:space="preserve"><value>LOG FILTERS</value></data>
+  <data name="Logs_SearchTooltip" xml:space="preserve"><value>Search process, host, result, type</value></data>
+  <data name="Logs_RouteLabel" xml:space="preserve"><value>ROUTE</value></data>
+  <data name="Logs_CreateRuleTooltip" xml:space="preserve"><value>Create Traffic Rule</value></data>
+  <data name="Logs_LoadingHistory" xml:space="preserve"><value>Loading connection history...</value></data>
+  <data name="Fw_PageHeader" xml:space="preserve"><value>FIREWALL MONITOR</value></data>
+  <data name="AppLogs_Tooltip" xml:space="preserve"><value>Application Logs</value></data>
+  <data name="AppLogs_Header" xml:space="preserve"><value>APP LOGS</value></data>
+  <data name="AppLogs_ClearButton" xml:space="preserve"><value>Clear Logs</value></data>
+  <data name="Modal_RuleModeProxy" xml:space="preserve"><value>🌐 Proxy Rule (+ Firewall)</value></data>
+  <data name="Modal_RuleModeFirewall" xml:space="preserve"><value>🛡️ Firewall Rule (Allow/Block/LAN)</value></data>
+  <data name="Modal_ProcessNameLabel" xml:space="preserve"><value>PROCESS NAME</value></data>
+  <data name="Modal_BrowseButton" xml:space="preserve"><value>📁 Browse</value></data>
+  <data name="Modal_BrowseTooltip" xml:space="preserve"><value>Browse .exe or .lnk file</value></data>
+  <data name="Modal_AllWildcardButton" xml:space="preserve"><value>🌐 All (*)</value></data>
+  <data name="Modal_AllAppsTooltip" xml:space="preserve"><value>Apply to all applications (*)</value></data>
+  <data name="Modal_RunningProcessesLabel" xml:space="preserve"><value>RUNNING PROCESSES</value></data>
+  <data name="Modal_ProcessSearchTooltip" xml:space="preserve"><value>Search by process name or executable path</value></data>
+  <data name="Modal_HostPatternLabel" xml:space="preserve"><value>HOST PATTERN</value></data>
+  <data name="Modal_AllHostsTooltip" xml:space="preserve"><value>Apply to all domains and IPs (*)</value></data>
+  <data name="Modal_GroupLabel" xml:space="preserve"><value>GROUP</value></data>
+  <data name="Modal_FirewallActionLabel" xml:space="preserve"><value>FIREWALL ACTION</value></data>
+  <data name="Modal_ActionLabel" xml:space="preserve"><value>ACTION</value></data>
+  <data name="Modal_TargetListLabel" xml:space="preserve"><value>TARGET LIST</value></data>
+  <data name="Modal_EnableSchedule" xml:space="preserve"><value>Enable Schedule</value></data>
+  <data name="Modal_ScheduleStartLabel" xml:space="preserve"><value>Start (HH:mm)</value></data>
+  <data name="Modal_ScheduleStartTooltip" xml:space="preserve"><value>Start Time (e.g. 09:00)</value></data>
+  <data name="Modal_ScheduleEndLabel" xml:space="preserve"><value>End (HH:mm)</value></data>
+  <data name="Modal_ScheduleEndTooltip" xml:space="preserve"><value>End Time (e.g. 17:00)</value></data>
+  <data name="Modal_TempRuleCheck" xml:space="preserve"><value>Temporary rule (removed when ProxyControl exits)</value></data>
+  <data name="Modal_TempRuleTooltip" xml:space="preserve"><value>Temporary rules are kept only in memory and are never written to the configuration file</value></data>
+  <data name="Modal_SelectProxyLabel" xml:space="preserve"><value>SELECT PROXY</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Common_Ok" xml:space="preserve"><value>OK</value></data>
+  <data name="Common_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Modal_SaveRuleButton" xml:space="preserve"><value>💾 Save Rule</value></data>
+  <data name="ProxyModal_TypeLabel" xml:space="preserve"><value>Proxy Type</value></data>
+  <data name="ProxyModal_UrlLabel" xml:space="preserve"><value>URL</value></data>
+  <data name="ProxyModal_UrlTooltip" xml:space="preserve"><value>https://... or happ://crypt5/...</value></data>
+  <data name="ProxyModal_NameLabel" xml:space="preserve"><value>Name (optional)</value></data>
+  <data name="ProxyModal_NameTooltip" xml:space="preserve"><value>Defaults to Profile-Title or domain (for subscription) / proxy ID</value></data>
+  <data name="ProxyModal_IpLabel" xml:space="preserve"><value>IP Address</value></data>
+  <data name="ProxyModal_PortLabel" xml:space="preserve"><value>Port</value></data>
+  <data name="ProxyModal_UsernameLabel" xml:space="preserve"><value>Username (Optional)</value></data>
+  <data name="ProxyModal_PasswordLabel" xml:space="preserve"><value>Password (Optional)</value></data>
+  <data name="ProxyModal_UseTlsCheck" xml:space="preserve"><value>Use TLS (Modern Secure Proxy)</value></data>
+  <data name="ProxyModal_UseSslCheck" xml:space="preserve"><value>Use SSL (Legacy/Compat Mode)</value></data>
+  <data name="ProxyModal_SaveButton" xml:space="preserve"><value>Save Proxy</value></data>
+  <data name="DeleteModal_Title" xml:space="preserve"><value>🗑️ Delete Rules</value></data>
+  <data name="DeleteModal_Subtitle" xml:space="preserve"><value>Choose what you want to delete.</value></data>
+  <data name="DeleteModal_AppRules" xml:space="preserve"><value>Delete App Rules</value></data>
+  <data name="DeleteModal_GroupRules" xml:space="preserve"><value>Delete Group Rules</value></data>
+  <data name="UpdateModal_ProgressTitle" xml:space="preserve"><value>Updating Application</value></data>
+  <data name="UpdateModal_AvailableTitle" xml:space="preserve"><value>Update Available!</value></data>
+  <data name="UpdateModal_RemindLater" xml:space="preserve"><value>Remind Later</value></data>
+  <data name="UpdateModal_DownloadAndUpdate" xml:space="preserve"><value>🚀 Download &amp; Update</value></data>
+  <data name="WhatsNewModal_Title" xml:space="preserve"><value>What's New in Proxy Control</value></data>
+  <data name="WhatsNewModal_Subtitle" xml:space="preserve"><value>Review the newly added features and improvements in this release:</value></data>
+  <data name="WhatsNewModal_GotItButton" xml:space="preserve"><value>Got it! 👍</value></data>
+  <data name="MainVm_ActiveConnectionsFormat" xml:space="preserve"><value>⚡ {0} active</value></data>
+  <data name="MainVm_TunRequiresProxyTitle" xml:space="preserve"><value>TUN requires a proxy</value></data>
+  <data name="MainVm_TunRequiresProxyMsg" xml:space="preserve"><value>Add and enable at least one proxy before selecting TUN or Mixed routing.</value></data>
+  <data name="MainVm_DohUnsaved" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="MainVm_DohSaving" xml:space="preserve"><value>Saving DNS...</value></data>
+  <data name="MainVm_DohApplying" xml:space="preserve"><value>Applying...</value></data>
+  <data name="MainVm_DohSavedCleared" xml:space="preserve"><value>Saved · DNS cache cleared</value></data>
+  <data name="MainVm_DohSaveFailed" xml:space="preserve"><value>Save failed</value></data>
+  <data name="MainVm_DohSaved" xml:space="preserve"><value>Saved</value></data>
+  <data name="MainVm_DnsSending" xml:space="preserve"><value>Sending DNS request...</value></data>
+  <data name="MainVm_MonitorLiveTraffic" xml:space="preserve"><value>Live traffic</value></data>
+  <data name="MainVm_MonitorTodayHistory" xml:space="preserve"><value>Today's history</value></data>
+  <data name="MainVm_MonitorYesterdayHistory" xml:space="preserve"><value>Yesterday's history</value></data>
+  <data name="MainVm_MonitorConnectionHistory" xml:space="preserve"><value>Connection history</value></data>
+  <data name="MainVm_MonitorHistoryFailed" xml:space="preserve"><value>History loading failed</value></data>
+  <data name="MainVm_UpdateInitializing" xml:space="preserve"><value>Initializing...</value></data>
+  <data name="MainVm_UpdateComplete" xml:space="preserve"><value>Update complete!</value></data>
+  <data name="MainVm_UpdateRestarting" xml:space="preserve"><value>Restarting...</value></data>
+  <data name="MainVm_AddProxyTitle" xml:space="preserve"><value>Add Proxy</value></data>
+  <data name="MainVm_EditProxyTitle" xml:space="preserve"><value>Edit Proxy</value></data>
+  <data name="MainVm_EditSubscriptionTitle" xml:space="preserve"><value>Edit Subscription</value></data>
+  <data name="MainVm_DeleteProxyTitle" xml:space="preserve"><value>Delete Proxy?</value></data>
+  <data name="MainVm_DeleteProxyConfirmFormat" xml:space="preserve"><value>Are you sure you want to delete proxy '{0}' ({1})?</value></data>
+  <data name="MainVm_RuleDuplicatedTitle" xml:space="preserve"><value>Rule Duplicated</value></data>
+  <data name="MainVm_RuleDuplicatedFormat" xml:space="preserve"><value>Rule for '{0}' has been duplicated.</value></data>
+  <data name="MainVm_LocalProxyStartErrorFormat" xml:space="preserve"><value>Failed to start local proxy service: {0}</value></data>
+  <data name="MainVm_RenameGroupTitle" xml:space="preserve"><value>Rename Group</value></data>
+  <data name="MainVm_RenameGroupSubtitleFormat" xml:space="preserve"><value>Enter a new name for '{0}'</value></data>
+  <data name="MainVm_BatchEditTitleFormat" xml:space="preserve"><value>Batch Edit {0}: {1}</value></data>
+  <data name="MainVm_BatchEditSubtitle" xml:space="preserve"><value>Apply changes to all rules in this group/app</value></data>
+  <data name="MainVm_DeleteRulesTitle" xml:space="preserve"><value>Delete Rules</value></data>
+  <data name="MainVm_DeleteRulesConfirmFormat" xml:space="preserve"><value>Are you sure you want to delete all rules for {0} '{1}'?</value></data>
+  <data name="MainVm_ProfileNameRequiredTitle" xml:space="preserve"><value>Profile Name Required</value></data>
+  <data name="MainVm_ProfileNameRequiredMsg" xml:space="preserve"><value>Enter a name for the profile.</value></data>
+  <data name="MainVm_ProfileSavedTitle" xml:space="preserve"><value>Profile Saved</value></data>
+  <data name="MainVm_ProfileSavedFormat" xml:space="preserve"><value>Profile '{0}' now contains {1} proxies, {2} rules and {3} presets.</value></data>
+  <data name="MainVm_ActivateProfileTitle" xml:space="preserve"><value>Activate Profile</value></data>
+  <data name="MainVm_ActivateProfileConfirmFormat" xml:space="preserve"><value>Activate profile '{0}'? Current proxies, rules and presets will be replaced.</value></data>
+  <data name="MainVm_ProfileActivatedTitle" xml:space="preserve"><value>Profile Activated</value></data>
+  <data name="MainVm_ProfileActivatedFormat" xml:space="preserve"><value>Profile '{0}' is active.</value></data>
+  <data name="MainVm_DeleteProfileTitle" xml:space="preserve"><value>Delete Profile</value></data>
+  <data name="MainVm_DeleteProfileConfirmFormat" xml:space="preserve"><value>Delete profile '{0}'?</value></data>
+  <data name="MainVm_PresetSavedTitle" xml:space="preserve"><value>Preset Saved</value></data>
+  <data name="MainVm_PresetSavedFormat" xml:space="preserve"><value>Rules saved to preset '{0}'</value></data>
+  <data name="MainVm_LoadPresetTitle" xml:space="preserve"><value>Load Preset</value></data>
+  <data name="MainVm_LoadPresetMismatchFormat" xml:space="preserve"><value>Preset '{0}' is for {1} mode (currently {2}). Loading it will switch mode to {1} and replace current {1} rules. Continue?</value></data>
+  <data name="MainVm_LoadPresetConfirmFormat" xml:space="preserve"><value>Load preset '{0}'? This will replace current {1} rules.</value></data>
+  <data name="MainVm_DeletePresetTitle" xml:space="preserve"><value>Delete Preset</value></data>
+  <data name="MainVm_DeletePresetConfirmFormat" xml:space="preserve"><value>Are you sure you want to delete preset '{0}'?</value></data>
+  <data name="MainVm_ApplyRestartTitle" xml:space="preserve"><value>Apply &amp; Restart</value></data>
+  <data name="MainVm_PresetLabel" xml:space="preserve"><value>Custom</value></data>
+  <data name="MainVm_ProfileUnsaved" xml:space="preserve"><value>Unsaved / Custom</value></data>
+  <data name="Modal_NewRuleTitle" xml:space="preserve"><value>✨ New Rule</value></data>
+  <data name="Modal_EditRuleSubtitle" xml:space="preserve"><value>Modify an existing traffic rule</value></data>
+  <data name="Modal_NewRuleSubtitle" xml:space="preserve"><value>Create a routing rule for an application</value></data>
+  <data name="Fw_RuleAppliedStatusFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Fw_RuleDirectionUpdatedFormat" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Fw_OneClickErrorFormat" xml:space="preserve"><value>Error ({0}): {1}</value></data>
+  <data name="Loc_Val_AllowDirect" xml:space="preserve"><value>Allow Direct</value></data>
+  <data name="Loc_Val_AllowProxy" xml:space="preserve"><value>Allow Proxy</value></data>
+  <data name="MainVm_NotChecked" xml:space="preserve"><value>Not checked</value></data>
+  <data name="MainVm_InvalidScheduleTimeFormat" xml:space="preserve"><value>Invalid schedule time format. Please use HH:mm.</value></data>
+  <data name="MainVm_FirewallTitle" xml:space="preserve"><value>Firewall</value></data>
+  <data name="MainVm_FirewallModeAppliedFormat" xml:space="preserve"><value>Mode applied: {0}</value></data>
+  <data name="MainVm_FirewallApplyFailed" xml:space="preserve"><value>Apply failed</value></data>
+  <data name="MainVm_ExitCodeFormat" xml:space="preserve"><value>Exit code {0}</value></data>
+  <data name="MainWin_MeasuringProxySpeed" xml:space="preserve"><value>Measuring proxy speed</value></data>
+  <data name="MainWin_TrafficRoutingHeader" xml:space="preserve"><value>📡 TRAFFIC ROUTING</value></data>
+  <data name="MainWin_ToggleAppRulesTooltip" xml:space="preserve"><value>Enable or disable all rules for this app in current group</value></data>
+  <data name="MainWin_TotalTrafficTooltip" xml:space="preserve"><value>Total transferred traffic (Download + Upload)</value></data>
+  <data name="Fw_Col_Direction" xml:space="preserve"><value>Direction</value></data>
+  <data name="Fw_DirectionFilterTooltip" xml:space="preserve"><value>Filter events by traffic direction (All / Outbound / Inbound)</value></data>
+  <data name="Filter_DirectionLabel" xml:space="preserve"><value>Direction</value></data>
+  <data name="RulesNext_SimulatorDirectionLabel" xml:space="preserve"><value>Traffic direction</value></data>
+  <data name="RulesNext_SimDirectionFormat" xml:space="preserve"><value>Direction: {0}</value></data>
+  <data name="PendingApplyStatus" xml:space="preserve"><value>Pending apply</value></data>
+  <data name="ProxyActiveStatus" xml:space="preserve"><value>Active</value></data>
+  <data name="ProxyInactiveStatus" xml:space="preserve"><value>Inactive</value></data>
+  <data name="ProxyOffFirewallActiveStatus" xml:space="preserve"><value>Off (FireWall active)</value></data>
+  <data name="TunActiveManagedStatus" xml:space="preserve"><value>Active (Managed by PolicyCoordinator)</value></data>
+  <data name="RulesNext_SimCheckpoint1Format" xml:space="preserve"><value>Checkpoint 1 (FireWall): {0} — rule: {1} ({2})</value></data>
+  <data name="RulesNext_SimCheckpoint2Format" xml:space="preserve"><value>Checkpoint 2 (Proxy): {0} — rule: {1} ({2})</value></data>
+  <data name="RulesNext_SimCheckpoint2Skipped" xml:space="preserve"><value>Checkpoint 2 (Proxy): Skipped (blocked at Checkpoint 1)</value></data>
+  <data name="FirewallActionAllow" xml:space="preserve"><value>Allow</value></data>
+  <data name="FirewallActionAllowLanOnly" xml:space="preserve"><value>Allow (LAN-only)</value></data>
+  <data name="FirewallActionBlock" xml:space="preserve"><value>Block</value></data>
+  <data name="Fw_ImportProxyButton" xml:space="preserve"><value>⇄ Proxy → FireWall</value></data>
+  <data name="Fw_ImportProxyTooltip" xml:space="preserve"><value>Manually copy allowing Proxy rules (Proxy/Direct, including global domains) into FireWall as Allow</value></data>
+  <data name="Fw_ImportProxyConfirmTitle" xml:space="preserve"><value>Import Proxy → FireWall</value></data>
+  <data name="Fw_ImportProxyConfirmFormat" xml:space="preserve"><value>Add {0} allowing Proxy rule(s) (Proxy/Direct) into FireWall as Allow? Duplicates skipped: {1}. Block rules are not copied and Proxy rules stay unchanged.</value></data>
+  <data name="Fw_ImportProxyCancelled" xml:space="preserve"><value>Proxy → FireWall import cancelled.</value></data>
+  <data name="Fw_ImportProxyNothingToAddFormat" xml:space="preserve"><value>No new Proxy rules to import (duplicates skipped: {0}).</value></data>
+  <data name="Fw_ImportProxyDoneFormat" xml:space="preserve"><value>Imported {0} rule(s) from Proxy to FireWall ({1} duplicate(s) skipped).</value></data>
+  <data name="Fw_ImportProxyFailedFormat" xml:space="preserve"><value>Proxy → FireWall import failed: {0}</value></data>
+  <data name="Fw_PresetModalTitle" xml:space="preserve"><value>🛡️ Monitor Rule Preset</value></data>
+  <data name="Fw_PresetModalSubtitle" xml:space="preserve"><value>Review and edit rules before creating them in FireWall (КПП 1) and Proxy (КПП 2)</value></data>
+  <data name="Fw_PresetCreateKpp1Check" xml:space="preserve"><value>Create in FireWall (КПП 1)</value></data>
+  <data name="Fw_PresetCreateKpp2Check" xml:space="preserve"><value>Create in Proxy (КПП 2)</value></data>
+  <data name="Fw_PresetConfirmButton" xml:space="preserve"><value>Apply Preset</value></data>
+  <data name="Fw_PresetModalSelectCheckpointError" xml:space="preserve"><value>Select at least one checkpoint: FireWall (КПП 1) or Proxy (КПП 2).</value></data>
+  <data name="Fw_PresetModalSelectProfileError" xml:space="preserve"><value>Select a proxy profile for the Proxy (КПП 2) rule, or switch its action to Direct / Block.</value></data>
+  <data name="Fw_PresetAppliedBothFormat" xml:space="preserve"><value>Created FireWall ({0}) + Proxy ({1}) rules for {2}</value></data>
+  <data name="Fw_PresetAppliedFwOnlyFormat" xml:space="preserve"><value>Created FireWall ({0}) rule for {1}</value></data>
+  <data name="Fw_PresetAppliedProxyOnlyFormat" xml:space="preserve"><value>Created Proxy ({0}) rule for {1}</value></data>
+  <data name="Modal_BrowseExeFilter" xml:space="preserve"><value>Executable Files (*.exe)|*.exe</value></data>
+  <data name="Modal_BrowseExeTitle" xml:space="preserve"><value>Select Application</value></data>
+  <data name="RestartProxyButton" xml:space="preserve"><value>🔄 Restart Proxy</value></data>
+  <data name="RestartProxyTooltip" xml:space="preserve"><value>Apply routing changes and restart the proxy core (КПП 2)</value></data>
+  <data name="Modal_DuplicateRuleErrorFormat" xml:space="preserve"><value>Duplicate: rule in {0} for {1} → {2} ({3}) already exists.</value></data>
+  <data name="Modal_ConflictingRuleErrorFormat" xml:space="preserve"><value>Conflict in {0}: {1} → {2} already has action {3}. Edit or remove the existing rule instead.</value></data>
+  <data name="Modal_EmptyTargetError" xml:space="preserve"><value>Specify an application or host/IP pattern.</value></data>
+  <data name="Common_SavingButton" xml:space="preserve"><value>Saving...</value></data>
+  <data name="Ui_PathTooltipFormat" xml:space="preserve"><value>Full path: {0}</value></data>
+  <data name="Fw_DecisionExternalWfp" xml:space="preserve"><value>External WFP</value></data>
+</root>

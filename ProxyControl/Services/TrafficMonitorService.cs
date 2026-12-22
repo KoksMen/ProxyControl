@@ -31,11 +31,12 @@ namespace ProxyControl.Services
             = new ConcurrentDictionary<string, ProcessTrafficData>();
 
         public ObservableCollection<ProcessTrafficData> DisplayedProcessList { get; private set; }
-            = new ObservableCollection<ProcessTrafficData>();
+            = new BatchObservableCollection<ProcessTrafficData>();
 
         private readonly string _logsPath;
         private readonly string _dbPath;
         private readonly string _connectionString;
+        private readonly Task _dbInitTask;
 
         private readonly Channel<ConnectionHistoryItem> _logChannel;
         private readonly CancellationTokenSource _servicesCts;
@@ -44,10 +45,17 @@ namespace ProxyControl.Services
         private int _pendingConnectionCount;
         private const int MaxPendingConnections = 5000;
         private readonly ConcurrentDictionary<string, TrafficDelta> _pendingTraffic = new ConcurrentDictionary<string, TrafficDelta>();
+        private readonly Dictionary<string, Queue<ConnectionHistoryItem>> _pausedConnectionsByProcess = new();
+        private readonly Dictionary<string, (long Down, long Up)> _pausedTrafficByProcess = new();
+        private volatile bool _isUiRedrawPaused;
+        private bool _hasPendingUiFlush;
 
         private readonly DispatcherTimer _uiBatchTimer;
         private const int UiRefreshRateMs = 250;
         private DateTime _lastSpeedUpdateUtc = DateTime.UtcNow;
+
+        public bool IsUiRedrawPaused => _isUiRedrawPaused;
+        public bool IsUiBatchTimerRunning => _uiBatchTimer.IsEnabled;
 
         private class TrafficDelta
         {
@@ -57,21 +65,28 @@ namespace ProxyControl.Services
 
         public bool IsLiveMode { get; set; } = true;
 
-        public TrafficMonitorService()
+        public TrafficMonitorService(string? dataDirectory = null)
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _logsPath = Path.Combine(appData, "ProxyManagerApp", "TrafficLogs");
-            if (!Directory.Exists(_logsPath)) Directory.CreateDirectory(_logsPath);
+            if (!string.IsNullOrWhiteSpace(dataDirectory))
+            {
+                _logsPath = dataDirectory;
+                if (!Directory.Exists(_logsPath)) Directory.CreateDirectory(_logsPath);
+            }
+            else
+            {
+                var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                _logsPath = Path.Combine(appData, "ProxyManagerApp", "TrafficLogs");
+                if (!Directory.Exists(_logsPath)) Directory.CreateDirectory(_logsPath);
 
-            var oldLogsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TrafficLogs");
-            MigrateLegacyLogs(oldLogsPath, _logsPath);
+                var oldLogsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TrafficLogs");
+                MigrateLegacyLogs(oldLogsPath, _logsPath);
+            }
 
             _dbPath = Path.Combine(_logsPath, "traffic.db");
             _connectionString = $"Data Source={_dbPath}";
-            InitializeDatabase();
-
-            Task.Run(() =>
+            _dbInitTask = Task.Run(() =>
             {
+                InitializeDatabase();
                 MigrateJsonlToSqlite();
                 CleanupOldLogs(30);
             });
@@ -105,11 +120,18 @@ namespace ProxyControl.Services
 
                 if (IsLiveMode)
                 {
-                    Application.Current.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                    if (_isUiRedrawPaused)
                     {
-                        if (!DisplayedProcessList.Any(p => p.ProcessName == name))
-                            DisplayedProcessList.Add(newData);
-                    });
+                        _hasPendingUiFlush = true;
+                    }
+                    else
+                    {
+                        Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                        {
+                            if (!DisplayedProcessList.Any(p => p.ProcessName == name))
+                                DisplayedProcessList.Add(newData);
+                        });
+                    }
                 }
                 return newData;
             });
@@ -182,20 +204,123 @@ namespace ProxyControl.Services
             _logChannel.Writer.TryWrite(item);
         }
 
+        public void SetUiRedrawPaused(bool paused)
+        {
+            if (_isUiRedrawPaused == paused)
+                return;
+
+            _isUiRedrawPaused = paused;
+            if (paused)
+            {
+                _uiBatchTimer.Stop();
+            }
+            else
+            {
+                _lastSpeedUpdateUtc = DateTime.UtcNow;
+                foreach (var stats in _liveProcessStats.Values)
+                {
+                    Interlocked.Exchange(ref stats.BytesDownLastSecond, 0);
+                    Interlocked.Exchange(ref stats.BytesUpLastSecond, 0);
+                }
+
+                if (IsLiveMode)
+                {
+                    _uiBatchTimer.Start();
+                }
+                SyncDisplayedProcessListIfLive();
+                if (_hasPendingUiFlush || !_pendingConnections.IsEmpty || !_pendingTraffic.IsEmpty)
+                {
+                    FlushUiBatch();
+                }
+            }
+        }
+
+        private void SyncDisplayedProcessListIfLive()
+        {
+            if (!IsLiveMode)
+                return;
+
+            var existing = new HashSet<string>(DisplayedProcessList.Select(p => p.ProcessName), StringComparer.Ordinal);
+            var missing = _liveProcessStats.Values.Where(p => !existing.Contains(p.ProcessName)).ToList();
+            if (missing.Count == 0)
+                return;
+
+            if (DisplayedProcessList is BatchObservableCollection<ProcessTrafficData> batchList)
+            {
+                var combined = DisplayedProcessList.Concat(missing).ToList();
+                batchList.ReplaceAll(combined);
+            }
+            else
+            {
+                foreach (var proc in missing)
+                    DisplayedProcessList.Add(proc);
+            }
+        }
+
         private void OnUiBatchTick(object? sender, EventArgs e)
+        {
+            FlushUiBatch();
+        }
+
+        internal void FlushUiBatch()
         {
             if (!IsLiveMode) return;
 
-            bool hasNewConnections = !_pendingConnections.IsEmpty;
+            if (_isUiRedrawPaused)
+            {
+                BufferPendingUpdatesWhilePaused();
+                return;
+            }
+
+            _hasPendingUiFlush = false;
+
+            var groupedConnections = new Dictionary<string, List<ConnectionHistoryItem>>(StringComparer.Ordinal);
+            foreach (var kvp in _pausedConnectionsByProcess)
+            {
+                if (kvp.Value.Count > 0)
+                {
+                    groupedConnections[kvp.Key] = new List<ConnectionHistoryItem>(kvp.Value);
+                }
+            }
+            _pausedConnectionsByProcess.Clear();
+
             while (_pendingConnections.TryDequeue(out var item))
             {
                 Interlocked.Decrement(ref _pendingConnectionCount);
-                if (_liveProcessStats.TryGetValue(item.ProcessName, out var stats))
+                if (!groupedConnections.TryGetValue(item.ProcessName, out var list))
                 {
-                    stats.Connections.Insert(0, item);
-                    if (stats.Connections.Count > 1000) stats.Connections.RemoveAt(stats.Connections.Count - 1);
+                    list = new List<ConnectionHistoryItem>();
+                    groupedConnections[item.ProcessName] = list;
+                }
+                list.Add(item);
+            }
+
+            foreach (var kvp in groupedConnections)
+            {
+                if (!_liveProcessStats.TryGetValue(kvp.Key, out var stats))
+                    continue;
+
+                // Keep only latest 1000 and reverse so newest items are first
+                var items = kvp.Value;
+                if (items.Count > 1000)
+                {
+                    items = items.GetRange(items.Count - 1000, 1000);
+                }
+                items.Reverse();
+
+                var batchConn = (BatchObservableCollection<ConnectionHistoryItem>)stats.Connections;
+                batchConn.PrependBatchAndTrim(items, 1000);
+            }
+
+            foreach (var kvp in _pausedTrafficByProcess)
+            {
+                if (_liveProcessStats.TryGetValue(kvp.Key, out var stats))
+                {
+                    stats.TotalDownload += kvp.Value.Down;
+                    stats.TotalUpload += kvp.Value.Up;
                 }
             }
+            _pausedTrafficByProcess.Clear();
 
             foreach (var kvp in _liveProcessStats)
             {
@@ -215,6 +340,35 @@ namespace ProxyControl.Services
             {
                 _lastSpeedUpdateUtc = now;
                 UpdateSpeeds(elapsed);
+            }
+        }
+
+        private void BufferPendingUpdatesWhilePaused()
+        {
+            while (_pendingConnections.TryDequeue(out var item))
+            {
+                Interlocked.Decrement(ref _pendingConnectionCount);
+                if (!_pausedConnectionsByProcess.TryGetValue(item.ProcessName, out var queue))
+                {
+                    queue = new Queue<ConnectionHistoryItem>();
+                    _pausedConnectionsByProcess[item.ProcessName] = queue;
+                }
+                queue.Enqueue(item);
+                while (queue.Count > 1000)
+                {
+                    queue.Dequeue();
+                }
+                _hasPendingUiFlush = true;
+            }
+
+            foreach (var kvp in _liveProcessStats)
+            {
+                if (_pendingTraffic.TryRemove(kvp.Key, out var delta))
+                {
+                    _pausedTrafficByProcess.TryGetValue(kvp.Key, out var existing);
+                    _pausedTrafficByProcess[kvp.Key] = (existing.Down + delta.Down, existing.Up + delta.Up);
+                    _hasPendingUiFlush = true;
+                }
             }
         }
 
@@ -304,6 +458,7 @@ namespace ProxyControl.Services
         {
             try
             {
+                await _dbInitTask.ConfigureAwait(false);
                 while (await _logChannel.Reader.WaitToReadAsync(token))
                 {
                     var batch = new List<ConnectionHistoryItem>();
@@ -389,6 +544,7 @@ namespace ProxyControl.Services
         {
             IsLiveMode = false;
             _uiBatchTimer.Stop();
+            await _dbInitTask.ConfigureAwait(false);
 
             var resultDict = new Dictionary<string, ProcessTrafficData>();
 
@@ -495,8 +651,11 @@ namespace ProxyControl.Services
         public void SwitchToLiveMode()
         {
             IsLiveMode = true;
-            _uiBatchTimer.Start();
-            Application.Current.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            if (!_isUiRedrawPaused)
+            {
+                _uiBatchTimer.Start();
+            }
+            Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
             {
                 DisplayedProcessList.Clear();
                 foreach (var p in _liveProcessStats.Values)
@@ -517,18 +676,20 @@ namespace ProxyControl.Services
                         var destFile = Path.Combine(newDir, Path.GetFileName(file));
                         if (!File.Exists(destFile))
                         {
-                            try { File.Move(file, destFile); } catch { }
+                            try { File.Move(file, destFile); }
+                            catch (Exception moveEx) { AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Legacy traffic move skipped: {moveEx.Message}")); }
                         }
                     }
                     if (Directory.GetFiles(oldDir).Length == 0 && Directory.GetDirectories(oldDir).Length == 0)
                     {
-                        try { Directory.Delete(oldDir); } catch { }
+                        try { Directory.Delete(oldDir); }
+                        catch (Exception delEx) { AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Legacy traffic dir cleanup skipped: {delEx.Message}")); }
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore migration errors (e.g. read-only legacy directory)
+                AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Legacy traffic migration skipped: {ex.Message}"));
             }
         }
 
@@ -563,7 +724,10 @@ namespace ProxyControl.Services
                                 File.Delete(file);
                             }
                         }
-                        catch { }
+                        catch (Exception fileEx)
+                        {
+                            AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Old JSONL cleanup skipped '{file}': {fileEx.Message}"));
+                        }
                     }
                 }
             }
@@ -599,7 +763,10 @@ namespace ProxyControl.Services
                                 var item = JsonSerializer.Deserialize<ConnectionHistoryItem>(line);
                                 if (item != null) items.Add(item);
                             }
-                            catch { }
+                            catch (Exception lineEx)
+                            {
+                                AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Corrupt legacy traffic JSONL line skipped: {lineEx.Message}"));
+                            }
                         }
 
                         if (items.Count > 0)
@@ -646,11 +813,12 @@ namespace ProxyControl.Services
                             tx.Commit();
                         }
 
-                        try { File.Delete(file); } catch { }
+                        try { File.Delete(file); }
+                        catch (Exception delEx) { AppLoggerService.Instance.Debug("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Migrated JSONL delete skipped '{file}': {delEx.Message}")); }
                     }
                     catch (Exception ex)
                     {
-                        AppLoggerService.Instance.Warning("TrafficMonitor", $"Migration of {file} failed: {ex.Message}");
+                        AppLoggerService.Instance.Warning("TrafficMonitor", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Migration of {file} failed: {ex.Message}"));
                     }
                 }
 

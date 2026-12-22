@@ -23,14 +23,33 @@ namespace ProxyControl.Services
         private const string ScheduledTaskName = "ProxyControl Autostart";
         private readonly SemaphoreSlim _saveLock = new(1, 1);
 
-        public SettingsService()
+        internal string? LastSaveError { get; private set; }
+
+        public SettingsService(string? filePath = null)
         {
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyManagerApp");
-            if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
-            _filePath = Path.Combine(folder, "settings.json");
+            if (!string.IsNullOrWhiteSpace(filePath))
+            {
+                string? dir = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                _filePath = filePath;
+            }
+            else
+            {
+                string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyManagerApp");
+                if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
+                _filePath = Path.Combine(folder, "settings.json");
+            }
         }
 
         public void Save(AppSettings settings, string? path = null)
+        {
+            TrySave(settings, path, out _);
+        }
+
+        internal virtual bool TrySave(AppSettings settings, string? path, out string? errorMessage)
         {
             try
             {
@@ -41,16 +60,36 @@ namespace ProxyControl.Services
                 var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(tempPath, json);
 
-                if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)
-                {
-                    try { File.Copy(targetPath, backupPath, overwrite: true); } catch { }
-                }
+                TryBackupFile(targetPath, backupPath);
 
                 File.Move(tempPath, targetPath, overwrite: true);
+                errorMessage = null;
+                LastSaveError = null;
+                return true;
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Error("Settings", $"Failed to save settings: {ex.Message}");
+                errorMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+                LastSaveError = errorMessage;
+                AppLoggerService.Instance.Error("Settings", $"Failed to save settings: {errorMessage}");
+                return false;
+            }
+        }
+
+        private static void TryBackupFile(string targetPath, string backupPath)
+        {
+            if (!File.Exists(targetPath) || new FileInfo(targetPath).Length <= 0)
+                return;
+
+            try
+            {
+                File.Copy(targetPath, backupPath, overwrite: true);
+            }
+            catch (Exception backupEx)
+            {
+                AppLoggerService.Instance.Warning(
+                    "Settings",
+                    $"Failed to create settings backup: {ProxyControl.Diagnostics.SecretSanitizer.Sanitize(backupEx.Message)}");
             }
         }
 
@@ -89,7 +128,8 @@ namespace ProxyControl.Services
                         if (backupSettings != null)
                         {
                             AppLoggerService.Instance.Info("Settings", "Successfully recovered configuration from settings.json.bak");
-                            try { File.Copy(backupPath, targetPath, overwrite: true); } catch { }
+                            try { File.Copy(backupPath, targetPath, overwrite: true); }
+                            catch (Exception copyEx) { AppLoggerService.Instance.Debug("Settings", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Backup restore copy skipped: {copyEx.Message}")); }
                             return backupSettings;
                         }
                     }
@@ -122,7 +162,10 @@ namespace ProxyControl.Services
                     RunSchtasks(BuildAutoStartTaskDeleteArguments());
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Warning("Settings", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"SetAutoStart({enable}) failed: {ex.Message}"));
+            }
         }
 
         public bool IsAutoStartEnabled()
@@ -145,7 +188,7 @@ namespace ProxyControl.Services
             return $"/Create /F /SC ONLOGON /RL HIGHEST /TN \"{ScheduledTaskName}\" /TR \"{taskRun}\"";
         }
 
-        public async Task<bool> SaveAsync(AppSettings settings, CancellationToken token = default, string? path = null)
+        public virtual async Task<bool> SaveAsync(AppSettings settings, CancellationToken token = default, string? path = null)
         {
             string targetPath = path ?? _filePath;
             string tempPath = targetPath + ".tmp";
@@ -158,12 +201,10 @@ namespace ProxyControl.Services
                     token);
                 await File.WriteAllTextAsync(tempPath, json, token);
 
-                if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)
-                {
-                    try { File.Copy(targetPath, backupPath, overwrite: true); } catch { }
-                }
+                TryBackupFile(targetPath, backupPath);
 
                 File.Move(tempPath, targetPath, overwrite: true);
+                LastSaveError = null;
                 return true;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -172,7 +213,8 @@ namespace ProxyControl.Services
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Error("Settings", $"SaveAsync failed: {ex.Message}");
+                LastSaveError = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Error("Settings", $"SaveAsync failed: {LastSaveError}");
                 return false;
             }
             finally
@@ -205,12 +247,10 @@ namespace ProxyControl.Services
                 var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
                 await File.WriteAllTextAsync(tempPath, json, token);
 
-                if (File.Exists(_filePath) && new FileInfo(_filePath).Length > 0)
-                {
-                    try { File.Copy(_filePath, backupPath, overwrite: true); } catch { }
-                }
+                TryBackupFile(_filePath, backupPath);
 
                 File.Move(tempPath, _filePath, overwrite: true);
+                LastSaveError = null;
                 return true;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -219,7 +259,8 @@ namespace ProxyControl.Services
             }
             catch (Exception ex)
             {
-                AppLoggerService.Instance.Error("Settings", $"SaveDnsAsync failed: {ex.Message}");
+                LastSaveError = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Error("Settings", $"SaveDnsAsync failed: {LastSaveError}");
                 return false;
             }
             finally
@@ -231,6 +272,7 @@ namespace ProxyControl.Services
         private static void CopyDnsSettings(AppConfig source, AppConfig destination)
         {
             destination.EnableDnsProtection = source.EnableDnsProtection;
+            destination.DnsManager = source.DnsManager;
             destination.DnsProvider = source.DnsProvider;
             destination.DnsHost = source.DnsHost;
             destination.DnsFallbackHost = source.DnsFallbackHost;
@@ -307,7 +349,10 @@ namespace ProxyControl.Services
                     key.DeleteValue(AppName, false);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLoggerService.Instance.Debug("Settings", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"RemoveLegacyRunEntry skipped: {ex.Message}"));
+            }
         }
 
         private static bool HasEnabledRunEntry()

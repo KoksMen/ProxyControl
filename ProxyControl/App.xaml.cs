@@ -19,6 +19,7 @@ namespace ProxyControl
     {
         private const string MutexName = "Global\\ProxyManagerApp_Unique_Mutex_ID_v1";
         private Mutex _mutex;
+        internal static System.Threading.Tasks.Task StartupPreCleanTask { get; private set; } = System.Threading.Tasks.Task.CompletedTask;
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -47,32 +48,58 @@ namespace ProxyControl
                 return;
             }
 
-            // Only the owning instance may recover settings left by a crashed run.
-            // A second launch must never reset the active instance's proxy.
-            SystemProxyHelper.RestoreSystemProxy();
-            TunService.StopOrphanedManagedProcesses();
             base.OnStartup(e);
 
-            // Reset DNS only if a previous ProxyControl-managed loopback DNS is still active.
-            if (SystemProxyHelper.IsAdministrator())
+            // Offload heavy pre-startup cleanup (orphaned processes, WinINet/DNS recovery, SafetyNet)
+            // so the main window displays immediately without waiting for external tools/interfaces.
+            StartupPreCleanTask = System.Threading.Tasks.Task.Run(() =>
             {
-                SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
-            }
+                try
+                {
+                    // Only the owning instance may recover settings left by a crashed run.
+                    // A second launch must never reset the active instance's proxy.
+                    SystemProxyHelper.RestoreSystemProxy();
+                    TunService.StopOrphanedManagedProcesses();
 
-            SystemProxyHelper.EnableSafetyNet();
+                    // Reset DNS only if a previous ProxyControl-managed loopback DNS is still active.
+                    if (SystemProxyHelper.IsAdministrator())
+                    {
+                        SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+                    }
+
+                    SystemProxyHelper.EnableSafetyNet();
+                }
+                catch (Exception ex)
+                {
+                    var sanitized = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+                    ProxyControl.Services.AppLoggerService.Instance.Warning("Startup", $"Background startup pre-clean warning: {sanitized}");
+                }
+            });
 
             this.DispatcherUnhandledException += (s, args) =>
             {
-                SystemProxyHelper.RestoreSystemProxy();
-                // Также пытаемся сбросить DNS при краше
-                if (SystemProxyHelper.IsAdministrator()) SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+                args.Handled = HandleDispatcherUnhandledException(
+                    args.Exception,
+                    message => MessageBox.Show(
+                        $"An unexpected error occurred:\n\n{message}",
+                        "ProxyControl Error",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error));
             };
 
             System.AppDomain.CurrentDomain.UnhandledException += (s, args) =>
             {
                 SystemProxyHelper.RestoreSystemProxy();
                 if (SystemProxyHelper.IsAdministrator()) SystemProxyHelper.RestoreSystemDnsIfManagedByProxyControl();
+
+                if (args.ExceptionObject is Exception ex)
+                {
+                    var sanitized = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.ToString());
+                    ProxyControl.Services.AppLoggerService.Instance.Error("AppDomain", $"Unhandled domain exception: {sanitized}");
+                }
             };
+
+            LoadLocalizationResources();
 
             var mainWindow = new MainWindow();
             bool isAutostart = e.Args.Contains("--autostart");
@@ -80,6 +107,44 @@ namespace ProxyControl
             if (!isAutostart)
             {
                 mainWindow.Show();
+            }
+        }
+
+        internal static bool HandleDispatcherUnhandledException(Exception exception, Action<string>? showError = null)
+        {
+            // Application continues running (Handled = true), so WinINet and DNS must NOT be reset here.
+            // Fatal AppDomain crashes and explicit OnExit handle WinINet/DNS restoration.
+            var sanitizedFull = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(exception.ToString());
+            ProxyControl.Services.AppLoggerService.Instance.Error("UI", $"Unhandled UI exception: {sanitizedFull}");
+            var sanitizedMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(exception.Message);
+            showError?.Invoke(sanitizedMessage);
+            return true;
+        }
+
+        public static event Action? LocalizationReloaded;
+
+        public static void LoadLocalizationResources()
+        {
+            try
+            {
+                var rm = new System.Resources.ResourceManager("ProxyControl.Resources.Strings", typeof(App).Assembly);
+                var rs = rm.GetResourceSet(System.Globalization.CultureInfo.CurrentUICulture, true, true);
+                if (rs == null) return;
+                if (Current != null)
+                {
+                    foreach (System.Collections.DictionaryEntry entry in rs)
+                    {
+                        if (entry.Key is string key && entry.Value is string val)
+                        {
+                            Current.Resources[key] = val;
+                        }
+                    }
+                }
+                LocalizationReloaded?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning("L10n", $"Failed to load localization resources: {ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message)}");
             }
         }
 
@@ -105,7 +170,8 @@ namespace ProxyControl
         {
             if (_mutex != null)
             {
-                try { _mutex.ReleaseMutex(); } catch { }
+                try { _mutex.ReleaseMutex(); }
+                catch (Exception ex) { ProxyControl.Services.AppLoggerService.Instance.Debug("App", $"Mutex release skipped: {ex.Message}"); }
                 _mutex.Dispose();
             }
             // --- TUN Cleanup ---

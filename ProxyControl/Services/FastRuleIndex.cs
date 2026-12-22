@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using ProxyControl.Domain;
 using ProxyControl.Models;
 
 namespace ProxyControl.Services
@@ -149,6 +150,9 @@ namespace ProxyControl.Services
             bool isTunApp = app.Contains("sing-box", StringComparison.OrdinalIgnoreCase) ||
                             app.Contains("System/TUN", StringComparison.OrdinalIgnoreCase);
 
+            string? normalizedFullPath = !isTunApp && AppPathMatcher.IsRootedPath(app)
+                ? AppPathMatcher.NormalizeFullPath(app)
+                : null;
             string normalizedAppName = isTunApp ? string.Empty : ExtractNormalizedAppName(app);
 
             int bestOrder = int.MaxValue;
@@ -164,7 +168,7 @@ namespace ProxyControl.Services
                         var candidate = ipCandidates[i];
                         if (candidate.Order >= bestOrder) break;
 
-                        if (candidate.MatchesApp(isTunApp, normalizedAppName) && candidate.IsInSchedule(now))
+                        if (candidate.MatchesApp(isTunApp, normalizedFullPath, normalizedAppName) && candidate.IsInSchedule(now))
                         {
                             bestOrder = candidate.Order;
                             bestMatch = candidate;
@@ -176,7 +180,7 @@ namespace ProxyControl.Services
             else
             {
                 // Match domain trie
-                MatchDomainTrie(cleanHost, isTunApp, normalizedAppName, now, ref bestOrder, ref bestMatch);
+                MatchDomainTrie(cleanHost, isTunApp, normalizedFullPath, normalizedAppName, now, ref bestOrder, ref bestMatch);
             }
 
             // Check global host rules (rules that match any host)
@@ -185,7 +189,7 @@ namespace ProxyControl.Services
                 var candidate = _globalHostRules[i];
                 if (candidate.Order >= bestOrder) break; // Sorted by Order, cannot beat bestOrder
 
-                if (candidate.MatchesApp(isTunApp, normalizedAppName) && candidate.IsInSchedule(now))
+                if (candidate.MatchesApp(isTunApp, normalizedFullPath, normalizedAppName) && candidate.IsInSchedule(now))
                 {
                     bestOrder = candidate.Order;
                     bestMatch = candidate;
@@ -262,7 +266,7 @@ namespace ProxyControl.Services
             return false;
         }
 
-        private void MatchDomainTrie(string host, bool isTunApp, string normalizedAppName, DateTime now, ref int bestOrder, ref CompiledRule? bestMatch)
+        private void MatchDomainTrie(string host, bool isTunApp, string? normalizedFullPath, string normalizedAppName, DateTime now, ref int bestOrder, ref CompiledRule? bestMatch)
         {
             DomainTrieNode current = _domainTrieRoot;
 
@@ -284,7 +288,7 @@ namespace ProxyControl.Services
                             var candidate = current.Rules[r];
                             if (candidate.Order >= bestOrder) break;
 
-                            if (candidate.MatchesApp(isTunApp, normalizedAppName) && candidate.IsInSchedule(now))
+                            if (candidate.MatchesApp(isTunApp, normalizedFullPath, normalizedAppName) && candidate.IsInSchedule(now))
                             {
                                 bestOrder = candidate.Order;
                                 bestMatch = candidate;
@@ -331,12 +335,8 @@ namespace ProxyControl.Services
             }
         }
 
-        private static string ExtractNormalizedAppName(string app)
-        {
-            if (string.IsNullOrWhiteSpace(app)) return string.Empty;
-            string trimmed = app.Trim();
-            return Path.GetFileNameWithoutExtension(trimmed).ToLowerInvariant();
-        }
+        private static string ExtractNormalizedAppName(string app) =>
+            AppPathMatcher.NormalizeLegacyName(app);
 
         private static string CleanHost(string host)
         {
@@ -367,7 +367,8 @@ namespace ProxyControl.Services
             public int Order { get; }
             public bool IsAppGlobal { get; }
             public bool AllowsTun { get; }
-            private readonly HashSet<string>? _targetApps;
+            private readonly HashSet<string>? _rootedTargetApps;
+            private readonly HashSet<string>? _legacyTargetApps;
             private readonly bool _isScheduleEnabled;
             private readonly DayOfWeek[]? _scheduleDays;
             private readonly TimeSpan? _scheduleStart;
@@ -387,7 +388,8 @@ namespace ProxyControl.Services
                 {
                     bool hasGlobalWildcard = false;
                     bool hasTun = false;
-                    var appSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    HashSet<string>? rootedSet = null;
+                    HashSet<string>? legacySet = null;
 
                     foreach (var rawApp in rule.TargetApps)
                     {
@@ -400,16 +402,27 @@ namespace ProxyControl.Services
                         {
                             hasTun = true;
                         }
-                        string norm = Path.GetFileNameWithoutExtension(appName).ToLowerInvariant();
-                        if (!string.IsNullOrEmpty(norm))
+
+                        if (AppPathMatcher.IsRootedPath(appName))
                         {
-                            appSet.Add(norm);
+                            rootedSet ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            rootedSet.Add(AppPathMatcher.NormalizeFullPath(appName));
+                        }
+                        else
+                        {
+                            string norm = AppPathMatcher.NormalizeLegacyName(appName);
+                            if (!string.IsNullOrEmpty(norm))
+                            {
+                                legacySet ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                legacySet.Add(norm);
+                            }
                         }
                     }
 
                     IsAppGlobal = hasGlobalWildcard;
                     AllowsTun = hasTun || hasGlobalWildcard;
-                    _targetApps = appSet;
+                    _rootedTargetApps = rootedSet;
+                    _legacyTargetApps = legacySet;
                 }
 
                 _isScheduleEnabled = rule.IsScheduleEnabled;
@@ -418,11 +431,13 @@ namespace ProxyControl.Services
                 _scheduleEnd = rule.ScheduleEnd;
             }
 
-            public bool MatchesApp(bool isTunApp, string normalizedAppName)
+            public bool MatchesApp(bool isTunApp, string? normalizedFullPath, string normalizedAppName)
             {
                 if (isTunApp) return AllowsTun;
                 if (IsAppGlobal) return true;
-                return _targetApps != null && _targetApps.Contains(normalizedAppName);
+                if (normalizedFullPath != null && _rootedTargetApps != null && _rootedTargetApps.Contains(normalizedFullPath))
+                    return true;
+                return _legacyTargetApps != null && _legacyTargetApps.Contains(normalizedAppName);
             }
 
             public bool IsInSchedule(DateTime now)

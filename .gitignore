@@ -365,3 +365,6 @@ FodyWeavers.xsd
 # IDE / CLI tools
 .codex/
 .dotnet-cli/
+
+# Upstream research copies
+.upstream/

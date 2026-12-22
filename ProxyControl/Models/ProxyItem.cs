@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace ProxyControl.Models
@@ -193,6 +196,76 @@ namespace ProxyControl.Models
 
         public string PingFormatted => PingMs > 0 ? $"{PingMs} ms" : "-";
         public string SpeedFormatted => SpeedMBps > 0 ? $"{SpeedMBps:0.##} MB/s" : "-";
+
+        // --- Subscription & Pinning ---
+        private bool _isSubscription;
+        private string? _subscriptionId;
+        private string? _subscriptionUrl;
+        private bool _isExpanded;
+        private bool _isPinned;
+        private string _protocolBadge = string.Empty;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool IsSubscription
+        {
+            get => _isSubscription;
+            set { _isSubscription = value; OnPropertyChanged(); }
+        }
+
+        public string? SubscriptionId
+        {
+            get => _subscriptionId;
+            set { _subscriptionId = value; OnPropertyChanged(); }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? SubscriptionUrl
+        {
+            get => _subscriptionUrl;
+            set { _subscriptionUrl = value; OnPropertyChanged(); }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool IsExpanded
+        {
+            get => _isExpanded;
+            set
+            {
+                if (_isExpanded == value) return;
+                _isExpanded = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ExpandGlyph));
+                OnPropertyChanged(nameof(VisibleSubscriptionServers));
+            }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string ExpandGlyph => IsExpanded ? "▼" : "▶";
+
+        public bool IsPinned
+        {
+            get => _isPinned;
+            set { _isPinned = value; OnPropertyChanged(); }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string ProtocolBadge
+        {
+            get => string.IsNullOrEmpty(_protocolBadge) ? (IsSubscription ? "SUB" : Type.ToString().ToUpperInvariant()) : _protocolBadge;
+            set { _protocolBadge = value; OnPropertyChanged(); }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public ObservableCollection<ProxyItem> SubscriptionServers { get; } = new();
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public IEnumerable<ProxyItem> VisibleSubscriptionServers =>
+            IsExpanded ? SubscriptionServers : SubscriptionServers.Where(s => s.IsPinned);
+
+        public void RefreshVisibleSubscriptionServers()
+        {
+            OnPropertyChanged(nameof(VisibleSubscriptionServers));
+        }
 
         public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string? name = null)

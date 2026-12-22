@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Net;
+using ProxyControl.Domain;
 
 namespace ProxyControl.Services
 {
@@ -33,10 +34,7 @@ namespace ProxyControl.Services
         {
             if (string.IsNullOrWhiteSpace(app) || string.IsNullOrWhiteSpace(pattern)) return false;
             if (pattern.Trim() == "*") return true;
-
-            string appName = Path.GetFileNameWithoutExtension(app.Trim());
-            string patternName = Path.GetFileNameWithoutExtension(pattern.Trim());
-            return string.Equals(appName, patternName, StringComparison.OrdinalIgnoreCase);
+            return AppPathMatcher.Matches(pattern, app);
         }
 
         private static string NormalizeHost(string value)

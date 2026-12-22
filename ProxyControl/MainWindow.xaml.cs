@@ -73,12 +73,41 @@ namespace ProxyControl
                 {
                     Dispatcher.Invoke(() =>
                     {
-                        vm.LatestVersion = tag;
-                        var toast = new Views.UpdateToast();
-                        toast.DataContext = vm;
-                        TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 8000);
+                        bool isAppUpdate = size > 0 ||
+                            (!string.IsNullOrWhiteSpace(url) &&
+                             (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                              url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)));
+
+                        if (isAppUpdate)
+                        {
+                            vm.LatestVersion = tag;
+                            var toast = new Views.UpdateToast();
+                            toast.DataContext = vm;
+                            TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 8000);
+                        }
+                        else
+                        {
+                            var toast = new Views.StatusToast(tag, url);
+                            TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 5000);
+                        }
                     });
                 };
+            }
+
+            IsVisibleChanged += (_, _) => UpdateUiPauseState();
+            if (DataContext is MainViewModel initialVm)
+            {
+                initialVm.SetHiddenTabUiPauseEnabled(true);
+            }
+            UpdateUiPauseState();
+        }
+
+        private void UpdateUiPauseState()
+        {
+            if (DataContext is MainViewModel vm)
+            {
+                bool shouldPause = !IsVisible || WindowState == WindowState.Minimized;
+                vm.SetUiUpdatesPaused(shouldPause);
             }
         }
 
@@ -170,8 +199,9 @@ namespace ProxyControl
                     Left = Math.Max(workArea.Left, workArea.Left + (workArea.Width - Width) / 2);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ProxyControl.Services.AppLoggerService.Instance.Debug("UI", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Window bounds restore fallback: {ex.Message}"));
                 var workArea = SystemParameters.WorkArea;
                 if (Height > workArea.Height) Height = Math.Max(MinHeight, workArea.Height * 0.95);
                 if (Width > workArea.Width) Width = Math.Max(MinWidth, workArea.Width * 0.95);
@@ -184,6 +214,10 @@ namespace ProxyControl
         {
             if (!AllowClose)
             {
+                if (DataContext is MainViewModel vm && vm.IsExitPromptModalVisible)
+                {
+                    vm.ExitPromptCancelCommand?.Execute(null);
+                }
                 e.Cancel = true;
                 Hide();
             }
@@ -221,6 +255,7 @@ namespace ProxyControl
             }
 
             base.OnStateChanged(e);
+            UpdateUiPauseState();
         }
 
         private void PinButton_Click(object sender, RoutedEventArgs e)
@@ -316,54 +351,120 @@ namespace ProxyControl
             _preserveMonitorScrollOnInsert = scrollViewer.VerticalOffset > LogAutoFollowThreshold;
         }
 
+        internal static bool TryHandleModalPreviewKey(MainViewModel vm, Key key, ModifierKeys modifiers)
+        {
+            ArgumentNullException.ThrowIfNull(vm);
+
+            bool isEscape = key == Key.Escape;
+            bool isPlainEnter = key == Key.Enter && modifiers == ModifierKeys.None;
+            if (!isEscape && !isPlainEnter)
+            {
+                return false;
+            }
+
+            // Priority strictly follows modal Panel.ZIndex (highest overlay handles Esc/Enter first).
+            if (vm.IsConfirmModalVisible)
+            {
+                ICommand? command = isEscape ? vm.CloseConfirmModalCommand : vm.ConfirmActionCommand;
+                command?.Execute(null);
+                return true;
+            }
+
+            if (vm.IsExitPromptModalVisible)
+            {
+                ICommand? command = isEscape || vm.IsExitWfpCleanupWarningMode
+                    ? vm.ExitPromptCancelCommand
+                    : vm.ExitKeepWfpCommand;
+                command?.Execute(null);
+                return true;
+            }
+
+            if (vm.IsUpdateModalVisible)
+            {
+                return true;
+            }
+
+            if (vm.IsUpdateFoundModalVisible)
+            {
+                ICommand? command = isEscape ? vm.DismissUpdateFoundModalCommand : vm.ConfirmUpdateCommand;
+                command?.Execute(null);
+                return true;
+            }
+
+            if (vm.IsWhatsNewModalVisible)
+            {
+                vm.CloseWhatsNewModalCommand?.Execute(null);
+                return true;
+            }
+
+            if (vm.IsDeleteModalVisible)
+            {
+                if (isEscape)
+                {
+                    vm.CloseDeleteModalCommand?.Execute(null);
+                }
+                else if (vm.IsDeleteAppEnabled)
+                {
+                    vm.DeleteAppRulesCommand?.Execute(null);
+                }
+                else if (vm.IsDeleteGroupEnabled)
+                {
+                    vm.DeleteGroupRulesCommand?.Execute(null);
+                }
+
+                return true;
+            }
+
+            if (vm.FirewallMonitorVm.IsPresetModalVisible)
+            {
+                ICommand? command = isEscape ? vm.FirewallMonitorVm.CancelPresetModalCommand : vm.FirewallMonitorVm.ConfirmPresetModalCommand;
+                if (command != null && command.CanExecute(null)) command.Execute(null);
+                return true;
+            }
+
+            if (vm.IsProxyModalVisible)
+            {
+                ICommand? command = isEscape ? vm.CloseProxyModalCommand : vm.SaveProxyModalCommand;
+                if (command != null && command.CanExecute(null)) command.Execute(null);
+                return true;
+            }
+
+            if (vm.IsModalVisible)
+            {
+                ICommand? command = isEscape ? vm.CloseModalCommand : vm.SaveModalRuleCommand;
+                if (command != null && command.CanExecute(null)) command.Execute(null);
+                return true;
+            }
+
+            return false;
+        }
+
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
             base.OnPreviewKeyDown(e);
 
             if (DataContext is not MainViewModel vm) return;
 
+            if (!vm.IsConfirmModalVisible
+                && vm.IsExitPromptModalVisible
+                && e.Key == Key.Enter
+                && Keyboard.Modifiers == ModifierKeys.None
+                && (Keyboard.FocusedElement is Button || Keyboard.FocusedElement is CheckBox))
+            {
+                return;
+            }
+
+            if (TryHandleModalPreviewKey(vm, e.Key, Keyboard.Modifiers))
+            {
+                e.Handled = true;
+                return;
+            }
+
             bool isTypingInTextBox = Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is TextBoxBase;
 
-            // 1. Esc: Cancel modal / dismiss drill-down / clear search / blur text input
+            // 1. Esc: Dismiss drill-down / clear search / blur text input
             if (e.Key == Key.Escape)
             {
-                if (vm.IsUpdateFoundModalVisible)
-                {
-                    vm.DismissUpdateFoundModalCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsWhatsNewModalVisible)
-                {
-                    vm.CloseWhatsNewModalCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsConfirmModalVisible)
-                {
-                    vm.CloseConfirmModalCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsModalVisible)
-                {
-                    vm.CloseModalCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsProxyModalVisible)
-                {
-                    vm.CloseProxyModalCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsDeleteModalVisible)
-                {
-                    vm.CloseDeleteModalCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-
                 // If drill-down inside an app is active
                 if (!string.IsNullOrEmpty(vm.SelectedAppName))
                 {
@@ -394,56 +495,6 @@ namespace ProxyControl
                     Keyboard.ClearFocus();
                     e.Handled = true;
                     return;
-                }
-            }
-
-            // 2. Enter: Confirm or save modal
-            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
-            {
-                if (vm.IsUpdateFoundModalVisible)
-                {
-                    vm.ConfirmUpdateCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsWhatsNewModalVisible)
-                {
-                    vm.CloseWhatsNewModalCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsConfirmModalVisible)
-                {
-                    vm.ConfirmActionCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsModalVisible)
-                {
-                    vm.SaveModalRuleCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsProxyModalVisible)
-                {
-                    vm.SaveProxyModalCommand?.Execute(null);
-                    e.Handled = true;
-                    return;
-                }
-                if (vm.IsDeleteModalVisible)
-                {
-                    if (vm.IsDeleteAppEnabled)
-                    {
-                        vm.DeleteAppRulesCommand?.Execute(null);
-                        e.Handled = true;
-                        return;
-                    }
-                    if (vm.IsDeleteGroupEnabled)
-                    {
-                        vm.DeleteGroupRulesCommand?.Execute(null);
-                        e.Handled = true;
-                        return;
-                    }
                 }
             }
 
