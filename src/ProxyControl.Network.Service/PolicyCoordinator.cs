@@ -47,6 +47,10 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     private List<string> _pendingRestartReasons = new();
     private string? _lastError;
     private bool _disposed;
+    private readonly object _evaluatorCacheSync = new();
+    private PolicyDocument? _cachedEvaluatorPolicy;
+    private PolicyEvaluator? _cachedEvaluator;
+    internal int EvaluatorBuildCountForTest { get; private set; }
 
     public event Action? PolicyChanged;
 
@@ -318,10 +322,26 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         };
     }
 
+    private PolicyEvaluator GetOrCreateActiveEvaluator()
+    {
+        PolicyDocument active = Volatile.Read(ref _activePolicy);
+        lock (_evaluatorCacheSync)
+        {
+            if (_cachedEvaluator != null && ReferenceEquals(_cachedEvaluatorPolicy, active))
+            {
+                return _cachedEvaluator;
+            }
+
+            _cachedEvaluator = new PolicyEvaluator(active);
+            _cachedEvaluatorPolicy = active;
+            EvaluatorBuildCountForTest++;
+            return _cachedEvaluator;
+        }
+    }
+
     public PolicyEvaluationResult Simulate(ConnectionQuery query)
     {
-        var evaluator = new PolicyEvaluator(_activePolicy);
-        return evaluator.Evaluate(query, _hasPendingRestart);
+        return GetOrCreateActiveEvaluator().Evaluate(query, _hasPendingRestart);
     }
 
     public async Task<PolicyStateEnvelopeDto> SaveDraftAsync(PolicyDocument proposed, string correlationId, CancellationToken cancellationToken)

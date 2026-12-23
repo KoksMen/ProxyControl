@@ -818,6 +818,39 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="SHA-256 / Статус" Width="Auto" MinWidth="120">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0">
+                                            <Border CornerRadius="4"
+                                                    BorderThickness="1"
+                                                    Padding="7,2"
+                                                    Margin="0,0,4,0"
+                                                    Background="#450A0A"
+                                                    BorderBrush="#EF4444"
+                                                    ToolTip="{Binding HashTooltipText}"
+                                                    Visibility="{Binding IsHashInvalid, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding HashStatusText}"
+                                                           Foreground="#FECACA"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+                                            <Border CornerRadius="4"
+                                                    BorderThickness="1"
+                                                    Padding="7,2"
+                                                    Background="#451A03"
+                                                    BorderBrush="#F59E0B"
+                                                    ToolTip="{Binding ProblematicReasonText}"
+                                                    Visibility="{Binding IsProblematicRule, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding ProblematicBadgeText}"
+                                                           Foreground="#FDE68A"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTemplateColumn Header="{DynamicResource Fw_ActiveRulesDirectionHeader}" Width="120">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
@@ -844,6 +877,20 @@
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0">
+                                            <Button Content="{Binding AcceptNewHashButtonText}"
+                                                    ToolTip="{Binding HashTooltipText}"
+                                                    Visibility="{Binding IsHashInvalid, Converter={StaticResource BoolToVis}}"
+                                                    Command="{Binding DataContext.AcceptNewHashCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}"
+                                                    Background="#1E3A8A"
+                                                    Foreground="#DBEAFE"
+                                                    BorderBrush="#3B82F6"
+                                                    BorderThickness="1"
+                                                    Padding="8,3"
+                                                    Margin="0,0,6,0"
+                                                    Cursor="Hand"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold" />
                                             <Button Content="{DynamicResource Fw_EditButton}"
                                                     Command="{Binding DataContext.EditRuleCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                     CommandParameter="{Binding}"

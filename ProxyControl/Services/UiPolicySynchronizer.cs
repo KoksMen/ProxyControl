@@ -210,6 +210,91 @@ public sealed class UiPolicySynchronizer
         _ => BlockDirection.Both
     };
 
+    public static bool EnsureMissingFirewallRuleHashes(
+        AppConfig config,
+        Func<string, string?>? computeSha256 = null)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        if (config.FirewallRules == null || config.FirewallRules.Count == 0)
+        {
+            return false;
+        }
+
+        Func<string, string?> hashFn = computeSha256 ?? ExecutableHashHelper.ComputeSha256Safe;
+        bool changed = false;
+
+        foreach (SavedFirewallRule rule in config.FirewallRules)
+        {
+            if (rule == null
+                || !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256)
+                || !string.Equals(rule.ScopeKind, "App", StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrWhiteSpace(rule.ScopeId))
+            {
+                continue;
+            }
+
+            string scopePath = rule.ScopeId.Trim();
+            if (!AppPathMatcher.IsRootedPath(scopePath))
+            {
+                continue;
+            }
+
+            string? computed = hashFn(scopePath);
+            if (!string.IsNullOrWhiteSpace(computed))
+            {
+                rule.ExpectedFileHashSha256 = ExecutableHashHelper.NormalizeSha256(computed) ?? computed;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    public static bool EnsureMissingFirewallRuleHashes(
+        PolicyDocument doc,
+        out PolicyDocument updatedDoc,
+        Func<string, string?>? computeSha256 = null)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        IReadOnlyList<PolicyRule> firewallRules = doc.FirewallRules ?? Array.Empty<PolicyRule>();
+        if (firewallRules.Count == 0)
+        {
+            updatedDoc = doc;
+            return false;
+        }
+
+        Func<string, string?> hashFn = computeSha256 ?? ExecutableHashHelper.ComputeSha256Safe;
+        bool changed = false;
+        var nextRules = new List<PolicyRule>(firewallRules.Count);
+
+        foreach (PolicyRule rule in firewallRules)
+        {
+            if (string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256)
+                && rule.ScopeKind == RuleScopeKind.App
+                && !string.IsNullOrWhiteSpace(rule.ScopeId)
+                && AppPathMatcher.IsRootedPath(rule.ScopeId.Trim()))
+            {
+                string? computed = hashFn(rule.ScopeId.Trim());
+                if (!string.IsNullOrWhiteSpace(computed))
+                {
+                    nextRules.Add(rule with
+                    {
+                        ExpectedFileHashSha256 = ExecutableHashHelper.NormalizeSha256(computed) ?? computed
+                    });
+                    changed = true;
+                    continue;
+                }
+            }
+
+            nextRules.Add(rule);
+        }
+
+        updatedDoc = changed
+            ? doc with { FirewallRules = nextRules }
+            : doc;
+        return changed;
+    }
+
     public PolicyDocument BuildPolicyDocumentFromUi(
         PolicyDocument baseDoc,
         AppConfig config,

@@ -49,6 +49,7 @@ namespace ProxyControl.Services
         private readonly Dictionary<string, (long Down, long Up)> _pausedTrafficByProcess = new();
         private volatile bool _isUiRedrawPaused;
         private bool _hasPendingUiFlush;
+        private int _pendingProcessListSync;
 
         private readonly DispatcherTimer _uiBatchTimer;
         private const int UiRefreshRateMs = 250;
@@ -109,32 +110,25 @@ namespace ProxyControl.Services
 
         public ProcessTrafficData GetOrAddLiveProcess(string processName, string processPath, ImageSource? icon)
         {
-            var process = _liveProcessStats.GetOrAdd(processName, name =>
+            if (!_liveProcessStats.TryGetValue(processName, out var process))
             {
                 var newData = new ProcessTrafficData
                 {
-                    ProcessName = name,
+                    ProcessName = processName,
                     ProcessPath = processPath,
                     Icon = icon
                 };
 
-                if (IsLiveMode)
+                process = _liveProcessStats.GetOrAdd(processName, newData);
+                if (ReferenceEquals(process, newData) && IsLiveMode)
                 {
+                    Interlocked.Exchange(ref _pendingProcessListSync, 1);
                     if (_isUiRedrawPaused)
                     {
                         _hasPendingUiFlush = true;
                     }
-                    else
-                    {
-                        Application.Current?.Dispatcher?.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
-                        {
-                            if (!DisplayedProcessList.Any(p => p.ProcessName == name))
-                                DisplayedProcessList.Add(newData);
-                        });
-                    }
                 }
-                return newData;
-            });
+            }
 
             if (string.IsNullOrWhiteSpace(process.ProcessPath) && !string.IsNullOrWhiteSpace(processPath))
                 process.ProcessPath = processPath;
@@ -240,6 +234,7 @@ namespace ProxyControl.Services
             if (!IsLiveMode)
                 return;
 
+            Interlocked.Exchange(ref _pendingProcessListSync, 0);
             var existing = new HashSet<string>(DisplayedProcessList.Select(p => p.ProcessName), StringComparer.Ordinal);
             var missing = _liveProcessStats.Values.Where(p => !existing.Contains(p.ProcessName)).ToList();
             if (missing.Count == 0)
@@ -273,6 +268,10 @@ namespace ProxyControl.Services
             }
 
             _hasPendingUiFlush = false;
+            if (Interlocked.Exchange(ref _pendingProcessListSync, 0) == 1)
+            {
+                SyncDisplayedProcessListIfLive();
+            }
 
             var groupedConnections = new Dictionary<string, List<ConnectionHistoryItem>>(StringComparer.Ordinal);
             foreach (var kvp in _pausedConnectionsByProcess)

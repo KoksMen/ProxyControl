@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using ProxyControl.Contracts;
 using ProxyControl.Diagnostics;
+using ProxyControl.Helpers;
 
 namespace ProxyControl.Services
 {
@@ -53,8 +56,16 @@ namespace ProxyControl.Services
         private readonly object _deltaStateSync = new object();
         private readonly object _uiLock = new object();
         private readonly Task _writerTask;
+        private readonly ConcurrentQueue<LogEntry> _pendingUiEntries = new();
+        private int _pendingUiEntryCount;
+        private int _uiDispatchPending;
+        private readonly Timer _uiFlushTimer;
+        private const int UiBatchIntervalMs = 250;
+        private const int MaxPendingUiEntries = 5000;
+        private readonly BatchObservableCollection<LogEntry> _logEntries = new();
 
-        public ObservableCollection<LogEntry> LogEntries { get; } = new ObservableCollection<LogEntry>();
+        public ObservableCollection<LogEntry> LogEntries => _logEntries;
+        internal int UiDispatchCount { get; private set; }
 
         internal event Action<LogEntry>? EntryLogged;
 
@@ -98,6 +109,7 @@ namespace ProxyControl.Services
                 FullMode = BoundedChannelFullMode.DropOldest
             });
             _writerTask = Task.Run(ProcessLogQueue);
+            _uiFlushTimer = new Timer(_ => ScheduleUiBatchFlush(), null, UiBatchIntervalMs, UiBatchIntervalMs);
 
             if (emitStartupEntry)
             {
@@ -214,14 +226,17 @@ namespace ProxyControl.Services
 
         internal async Task StopAndFlushAsync()
         {
+            _uiFlushTimer.Change(Timeout.Infinite, Timeout.Infinite);
             _logChannel.Writer.TryComplete();
             await _writerTask.ConfigureAwait(false);
+            FlushPendingUiEntries();
             _firewallFileLogger.Flush();
             _firewallFileLogger.Dispose();
         }
 
         public void Dispose()
         {
+            _uiFlushTimer.Dispose();
             _logChannel.Writer.TryComplete();
             _firewallFileLogger.Dispose();
         }
@@ -236,20 +251,9 @@ namespace ProxyControl.Services
                     bool wroteAny = false;
                     while (_logChannel.Reader.TryRead(out var entry))
                     {
-                        // Write to file
                         await writer.WriteLineAsync($"[{entry.Timestamp:yyyy-MM-dd HH:mm:ss.fff}] [{entry.LevelStr}] [{entry.Source}] {entry.Message}");
                         wroteAny = true;
-
-                        // Update UI (throttled)
-                        var dispatcher = Application.Current?.Dispatcher;
-                        if (dispatcher != null)
-                        {
-                            _ = dispatcher.BeginInvoke(DispatcherPriority.Background, () => AddEntryToUiCollection(entry));
-                        }
-                        else
-                        {
-                            AddEntryToUiCollection(entry);
-                        }
+                        EnqueuePendingUiEntry(entry);
                     }
 
                     if (wroteAny)
@@ -264,27 +268,126 @@ namespace ProxyControl.Services
             }
         }
 
-        private void AddEntryToUiCollection(LogEntry entry)
+        private void EnqueuePendingUiEntry(LogEntry entry)
         {
+            _pendingUiEntries.Enqueue(entry);
+            int count = Interlocked.Increment(ref _pendingUiEntryCount);
+            while (count > MaxPendingUiEntries && _pendingUiEntries.TryDequeue(out _))
+            {
+                count = Interlocked.Decrement(ref _pendingUiEntryCount);
+            }
+        }
+
+        private void ScheduleUiBatchFlush()
+        {
+            if (_pendingUiEntries.IsEmpty)
+            {
+                return;
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null)
+            {
+                if (Interlocked.CompareExchange(ref _uiDispatchPending, 1, 0) != 0)
+                {
+                    return;
+                }
+
+                _ = dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                {
+                    Interlocked.Exchange(ref _uiDispatchPending, 0);
+                    FlushPendingUiEntries();
+                });
+            }
+            else
+            {
+                FlushPendingUiEntries();
+            }
+        }
+
+        internal void FlushPendingUiEntries()
+        {
+            if (_pendingUiEntries.IsEmpty)
+            {
+                return;
+            }
+
             lock (_uiLock)
             {
-                LogEntries.Add(entry);
-                while (LogEntries.Count > MaxLogEntries)
+                var batch = new List<LogEntry>();
+                while (_pendingUiEntries.TryDequeue(out var entry))
                 {
-                    LogEntries.RemoveAt(0);
+                    Interlocked.Decrement(ref _pendingUiEntryCount);
+                    batch.Add(entry);
                 }
+
+                if (batch.Count == 0)
+                {
+                    return;
+                }
+
+                int maxEntries = Math.Max(1, MaxLogEntries);
+                if (batch.Count >= maxEntries)
+                {
+                    _logEntries.ReplaceAll(batch.GetRange(batch.Count - maxEntries, maxEntries));
+                }
+                else
+                {
+                    int total = _logEntries.Count + batch.Count;
+                    if (total > maxEntries)
+                    {
+                        int keepFromExisting = Math.Max(0, maxEntries - batch.Count);
+                        var combined = new List<LogEntry>(maxEntries);
+                        int startIdx = _logEntries.Count - keepFromExisting;
+                        for (int i = startIdx; i < _logEntries.Count; i++)
+                        {
+                            combined.Add(_logEntries[i]);
+                        }
+                        combined.AddRange(batch);
+                        _logEntries.ReplaceAll(combined);
+                    }
+                    else if (batch.Count == 1)
+                    {
+                        _logEntries.Add(batch[0]);
+                    }
+                    else
+                    {
+                        var combined = new List<LogEntry>(total);
+                        combined.AddRange(_logEntries);
+                        combined.AddRange(batch);
+                        _logEntries.ReplaceAll(combined);
+                    }
+                }
+
+                UiDispatchCount++;
             }
         }
 
         public void Clear()
         {
-            Application.Current?.Dispatcher?.Invoke(() =>
+            while (_pendingUiEntries.TryDequeue(out _))
+            {
+                Interlocked.Decrement(ref _pendingUiEntryCount);
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                dispatcher.Invoke(() =>
+                {
+                    lock (_uiLock)
+                    {
+                        _logEntries.Clear();
+                    }
+                });
+            }
+            else
             {
                 lock (_uiLock)
                 {
-                    LogEntries.Clear();
+                    _logEntries.Clear();
                 }
-            });
+            }
         }
 
         private static void MigrateLegacyLogs(string oldDir, string newDir)
