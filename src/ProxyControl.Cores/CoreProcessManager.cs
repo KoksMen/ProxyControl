@@ -645,6 +645,14 @@ public sealed class CoreProcessManager : IDisposable
                 return Array.Empty<CoreConnectionLogEntry>();
             }
 
+            // If the client's cursor is ahead of this instance's sequence counter
+            // (e.g. after Network.Service / CoreProcessManager restart), reset it
+            // so new entries are not dropped until the sequence catches up.
+            if (afterSequence > _nextConnectionLogSequence)
+            {
+                afterSequence = 0;
+            }
+
             var result = new List<CoreConnectionLogEntry>();
             foreach (var node in _connectionLogs)
             {

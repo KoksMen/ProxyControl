@@ -6899,6 +6899,11 @@ namespace ProxyControl.ViewModels
                     return;
                 }
 
+                if (cursor > 0 && IsCoreLogSequenceRolledBack(logs, cursor))
+                {
+                    ResetCoreConnectionLogCursor();
+                }
+
                 bool isTun = RoutingMode is ProxyRoutingMode.Tun or ProxyRoutingMode.Mixed;
                 foreach (var dto in logs)
                 {
@@ -6972,6 +6977,35 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        public void ResetCoreConnectionLogCursor()
+        {
+            lock (_coreLogDedupSync)
+            {
+                Interlocked.Exchange(ref _lastCoreLogSequence, 0);
+                _seenCoreLogFallbackKeys.Clear();
+                _seenCoreLogFallbackOrder.Clear();
+            }
+        }
+
+        private static bool IsCoreLogSequenceRolledBack(IReadOnlyList<CoreConnectionLogDto> logs, long cursor)
+        {
+            if (cursor <= 0 || logs.Count == 0)
+            {
+                return false;
+            }
+
+            long maxPositiveSequence = 0;
+            foreach (var dto in logs)
+            {
+                if (dto != null && dto.Sequence > maxPositiveSequence)
+                {
+                    maxPositiveSequence = dto.Sequence;
+                }
+            }
+
+            return maxPositiveSequence > 0 && maxPositiveSequence < cursor;
+        }
+
         private bool TryRegisterCoreLogSeen(CoreConnectionLogDto dto)
         {
             if (dto == null) return false;
@@ -6980,11 +7014,12 @@ namespace ProxyControl.ViewModels
             {
                 if (dto.Sequence > 0)
                 {
-                    if (dto.Sequence <= _lastCoreLogSequence)
+                    long lastSeq = Interlocked.Read(ref _lastCoreLogSequence);
+                    if (dto.Sequence <= lastSeq)
                     {
                         return false;
                     }
-                    _lastCoreLogSequence = dto.Sequence;
+                    Interlocked.Exchange(ref _lastCoreLogSequence, dto.Sequence);
                     return true;
                 }
 
