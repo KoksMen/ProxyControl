@@ -303,12 +303,12 @@ namespace pylorak.Windows.WFP
             return new FilterSubscription(this, callback, context, providerKey, layerKey);
         }
 
-        public NetEventSubscription SubscribeNetEvent(NetEventCallback callback)
+        public NetEventSubscription SubscribeNetEvent(NetEventCallback callback, Action<Exception>? onError = null)
         {
             if (VersionInfo.Win8OrNewer)
-                return new NetEventSubscription1(this, callback);
+                return new NetEventSubscription1(this, callback, onError);
             else
-                return new NetEventSubscription0(this, callback);
+                return new NetEventSubscription0(this, callback, onError);
         }
 
         public Filter GetFilter(Guid guid, bool getConditions)

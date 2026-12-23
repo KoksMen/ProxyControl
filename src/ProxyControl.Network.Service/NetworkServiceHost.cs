@@ -141,6 +141,7 @@ public sealed class NetworkServiceHost : IDisposable
                 IpcCommands.TrafficGetStats => IpcResponse.Ok(corrId, JsonSerializer.Serialize(_trafficStore.GetSnapshot(), IpcFraming.JsonOptions)),
                 IpcCommands.ProfileTestLatency => await HandleProfileTestLatencyAsync(corrId, request.PayloadJson, cancellationToken).ConfigureAwait(false),
                 IpcCommands.SystemProxySet => HandleSystemProxySet(corrId, request.PayloadJson),
+                IpcCommands.NetworkGetCoreConnectionLogs => HandleGetCoreConnectionLogs(corrId, request.PayloadJson),
 
                 // Forwarded Firewall & Hosts queries (single coordinator pattern per ADR 0001)
                 IpcCommands.FirewallGetBlockedEvents or
@@ -438,6 +439,18 @@ public sealed class NetworkServiceHost : IDisposable
                 Error = SecretSanitizer.Sanitize(ex.Message)
             };
         }
+    }
+
+    private IpcResponse HandleGetCoreConnectionLogs(string correlationId, string? payloadJson)
+    {
+        CoreConnectionLogsRequestDto? req = string.IsNullOrWhiteSpace(payloadJson)
+            ? null
+            : JsonSerializer.Deserialize<CoreConnectionLogsRequestDto>(payloadJson!, IpcFraming.JsonOptions);
+
+        IReadOnlyList<CoreConnectionLogDto> logs = _coordinator.GetRecentCoreConnectionLogs(
+            req?.AfterSequence ?? 0,
+            req?.SinceUtc);
+        return IpcResponse.Ok(correlationId, JsonSerializer.Serialize(logs, IpcFraming.JsonOptions));
     }
 
     private IpcResponse HandleSystemProxySet(string correlationId, string? payloadJson)

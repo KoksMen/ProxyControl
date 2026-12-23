@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
 using ProxyControl.Diagnostics;
 using ProxyControl.Domain;
@@ -13,6 +14,16 @@ public sealed record CliConfigValidationResult(
     bool IsValid,
     int ExitCode,
     string SanitizedOutput);
+
+public sealed record CoreConnectionLogEntry(
+    long Sequence,
+    DateTimeOffset TimestampUtc,
+    string CoreName,
+    string Protocol,
+    string DestinationHost,
+    int DestinationPort,
+    string Action,
+    string RawLine);
 
 public interface ICoreLifecycleCleanup
 {
@@ -38,6 +49,40 @@ internal sealed class DefaultCoreLifecycleCleanup : ICoreLifecycleCleanup
 
 public sealed class CoreProcessManager : IDisposable
 {
+    public const int MaxConnectionLogEntries = 2000;
+
+    private static readonly Regex SingBoxConnIdRegex = new(
+        @"\[(?<cid>\d+)\s+[^\]]+\]",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex SingBoxOutboundRegex = new(
+        @"outbound/(?<kind>[^\[\]:\s]+)(?:\[(?<tag>[^\]]+)\])?:\s+outbound\s+(?<pkt>packet\s+)?connection\s+to\s+(?<dest>\S+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex SingBoxInboundRegex = new(
+        @"inbound/(?<kind>[^\[\]:\s]+)(?:\[(?<tag>[^\]]+)\])?:\s+inbound\s+(?<pkt>packet\s+)?connection(?:\s+from\s+\S+)?\s+to\s+(?<dest>\S+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex SingBoxRejectedRegex = new(
+        @"(?:rejected|blocked)(?:\s+(?<pkt>packet))?(?:\s+connection)?\s+to\s+(?<dest>\S+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex XrayAcceptedRegex = new(
+        @"accepted\s+(?<proto>tcp|udp):(?<dest>\S+)\s+\[(?<route>[^\]]+)\]",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex XrayDetourRegex = new(
+        @"taking\s+detour\s+\[(?<tag>[^\]]+)\]\s+for\s+\[(?<proto>tcp|udp):(?<dest>[^\]]+)\]",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex XrayDefaultRouteRegex = new(
+        @"default\s+route\s+for\s+(?<proto>tcp|udp):(?<dest>\S+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex XrayRejectedRegex = new(
+        @"rejected\s+(?<proto>tcp|udp):(?<dest>\S+)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly string[] DefaultTunAdapterNames =
     {
         "ProxyControlNextTUN",
@@ -56,6 +101,10 @@ public sealed class CoreProcessManager : IDisposable
     private readonly HashSet<string> _knownExecutablePaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _knownTunAdapterNames = new(DefaultTunAdapterNames, StringComparer.OrdinalIgnoreCase);
     private readonly object _sync = new();
+    private readonly object _connectionLogSync = new();
+    private readonly LinkedList<(CoreConnectionLogEntry Entry, string? ConnId)> _connectionLogs = new();
+    private readonly Dictionary<string, LinkedListNode<(CoreConnectionLogEntry Entry, string? ConnId)>> _pendingSingBoxInboundByConnId = new(StringComparer.Ordinal);
+    private long _nextConnectionLogSequence;
     private Process? _activeProcess;
     private int _activeProcessId;
     private bool _disposed;
@@ -481,6 +530,7 @@ public sealed class CoreProcessManager : IDisposable
             if (!string.IsNullOrWhiteSpace(e.Data))
             {
                 RecordStartupLine(startupErrors, e.Data);
+                RecordCoreOutputLine(core, e.Data);
                 _diagnostics.Record("Info", $"Core:{core}", correlationId, e.Data);
             }
         };
@@ -489,6 +539,7 @@ public sealed class CoreProcessManager : IDisposable
             if (!string.IsNullOrWhiteSpace(e.Data))
             {
                 RecordStartupLine(startupErrors, e.Data);
+                RecordCoreOutputLine(core, e.Data);
                 _diagnostics.Record("Warning", $"Core:{core}", correlationId, e.Data);
             }
         };
@@ -538,6 +589,281 @@ public sealed class CoreProcessManager : IDisposable
             proc.Dispose();
             throw new InvalidOperationException($"{core} failed during startup (exit {exitCode}): {detail}");
         }
+    }
+
+    public bool RecordCoreOutputLine(CoreEngineKind core, string? line, DateTimeOffset? timestampUtc = null)
+    {
+        if (!TryParseConnectionLogLineInternal(core, line, timestampUtc ?? DateTimeOffset.UtcNow, out CoreConnectionLogEntry? parsed, out string? connId, out bool isInbound)
+            || parsed == null)
+        {
+            return false;
+        }
+
+        lock (_connectionLogSync)
+        {
+            if (!isInbound && !string.IsNullOrEmpty(connId) && _pendingSingBoxInboundByConnId.TryGetValue(connId, out var inboundNode))
+            {
+                if (inboundNode.List == _connectionLogs)
+                {
+                    _connectionLogs.Remove(inboundNode);
+                }
+                _pendingSingBoxInboundByConnId.Remove(connId);
+            }
+
+            long sequence = ++_nextConnectionLogSequence;
+            CoreConnectionLogEntry entry = parsed with { Sequence = sequence };
+
+            while (_connectionLogs.Count >= MaxConnectionLogEntries && _connectionLogs.First != null)
+            {
+                var oldest = _connectionLogs.First;
+                string? oldConnId = oldest.Value.ConnId;
+                _connectionLogs.RemoveFirst();
+                if (!string.IsNullOrEmpty(oldConnId)
+                    && _pendingSingBoxInboundByConnId.TryGetValue(oldConnId, out var mapped)
+                    && ReferenceEquals(mapped, oldest))
+                {
+                    _pendingSingBoxInboundByConnId.Remove(oldConnId);
+                }
+            }
+
+            var added = _connectionLogs.AddLast((entry, isInbound ? connId : null));
+            if (isInbound && !string.IsNullOrEmpty(connId))
+            {
+                _pendingSingBoxInboundByConnId[connId] = added;
+            }
+        }
+
+        return true;
+    }
+
+    public IReadOnlyList<CoreConnectionLogEntry> GetRecentConnectionLogs(long afterSequence = 0, DateTimeOffset? sinceUtc = null)
+    {
+        lock (_connectionLogSync)
+        {
+            if (_connectionLogs.Count == 0)
+            {
+                return Array.Empty<CoreConnectionLogEntry>();
+            }
+
+            var result = new List<CoreConnectionLogEntry>();
+            foreach (var node in _connectionLogs)
+            {
+                CoreConnectionLogEntry entry = node.Entry;
+                if (entry.Sequence <= afterSequence)
+                {
+                    continue;
+                }
+                if (sinceUtc.HasValue && entry.TimestampUtc < sinceUtc.Value)
+                {
+                    continue;
+                }
+                result.Add(entry);
+            }
+            return result;
+        }
+    }
+
+    public static bool TryParseConnectionLogLine(
+        CoreEngineKind core,
+        string? line,
+        out CoreConnectionLogEntry? entry,
+        DateTimeOffset? timestampUtc = null) =>
+        TryParseConnectionLogLineInternal(core, line, timestampUtc ?? DateTimeOffset.UtcNow, out entry, out _, out _);
+
+    private static bool TryParseConnectionLogLineInternal(
+        CoreEngineKind core,
+        string? line,
+        DateTimeOffset timestampUtc,
+        out CoreConnectionLogEntry? entry,
+        out string? connectionId,
+        out bool isInbound)
+    {
+        entry = null;
+        connectionId = null;
+        isInbound = false;
+
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return false;
+        }
+
+        string trimmed = line!.Trim();
+        string safeRaw = SecretSanitizer.Sanitize(trimmed);
+
+        if (core == CoreEngineKind.SingBox)
+        {
+            Match cidMatch = SingBoxConnIdRegex.Match(trimmed);
+            if (cidMatch.Success)
+            {
+                connectionId = cidMatch.Groups["cid"].Value;
+            }
+
+            Match outMatch = SingBoxOutboundRegex.Match(trimmed);
+            if (outMatch.Success && TrySplitHostPort(outMatch.Groups["dest"].Value, out string outHost, out int outPort))
+            {
+                string protocol = outMatch.Groups["pkt"].Success ? "UDP" : "TCP";
+                string action = NormalizeCoreAction(outMatch.Groups["kind"].Value, outMatch.Groups["tag"].Value);
+                entry = new CoreConnectionLogEntry(0, timestampUtc, core.ToString(), protocol, outHost, outPort, action, safeRaw);
+                return true;
+            }
+
+            Match rejMatch = SingBoxRejectedRegex.Match(trimmed);
+            if (rejMatch.Success && TrySplitHostPort(rejMatch.Groups["dest"].Value, out string rejHost, out int rejPort))
+            {
+                string protocol = rejMatch.Groups["pkt"].Success
+                    || trimmed.Contains("packet", StringComparison.OrdinalIgnoreCase)
+                    ? "UDP"
+                    : "TCP";
+                entry = new CoreConnectionLogEntry(0, timestampUtc, core.ToString(), protocol, rejHost, rejPort, "Block", safeRaw);
+                return true;
+            }
+
+            Match inMatch = SingBoxInboundRegex.Match(trimmed);
+            if (inMatch.Success && TrySplitHostPort(inMatch.Groups["dest"].Value, out string inHost, out int inPort))
+            {
+                string protocol = inMatch.Groups["pkt"].Success ? "UDP" : "TCP";
+                isInbound = true;
+                entry = new CoreConnectionLogEntry(0, timestampUtc, core.ToString(), protocol, inHost, inPort, "Inbound", safeRaw);
+                return true;
+            }
+
+            return false;
+        }
+
+        if (core == CoreEngineKind.Xray)
+        {
+            Match accMatch = XrayAcceptedRegex.Match(trimmed);
+            if (accMatch.Success && TrySplitHostPort(accMatch.Groups["dest"].Value, out string accHost, out int accPort))
+            {
+                string protocol = accMatch.Groups["proto"].Value.ToUpperInvariant();
+                string route = accMatch.Groups["route"].Value;
+                string outboundTag = ExtractXrayRouteOutboundTag(route);
+                string action = NormalizeCoreAction(outboundTag, outboundTag);
+                entry = new CoreConnectionLogEntry(0, timestampUtc, core.ToString(), protocol, accHost, accPort, action, safeRaw);
+                return true;
+            }
+
+            Match detourMatch = XrayDetourRegex.Match(trimmed);
+            if (detourMatch.Success && TrySplitHostPort(detourMatch.Groups["dest"].Value, out string detHost, out int detPort))
+            {
+                string protocol = detourMatch.Groups["proto"].Value.ToUpperInvariant();
+                string tag = detourMatch.Groups["tag"].Value;
+                string action = NormalizeCoreAction(tag, tag);
+                entry = new CoreConnectionLogEntry(0, timestampUtc, core.ToString(), protocol, detHost, detPort, action, safeRaw);
+                return true;
+            }
+
+            Match defMatch = XrayDefaultRouteRegex.Match(trimmed);
+            if (defMatch.Success && TrySplitHostPort(defMatch.Groups["dest"].Value, out string defHost, out int defPort))
+            {
+                string protocol = defMatch.Groups["proto"].Value.ToUpperInvariant();
+                entry = new CoreConnectionLogEntry(0, timestampUtc, core.ToString(), protocol, defHost, defPort, "Direct", safeRaw);
+                return true;
+            }
+
+            Match rejMatch = XrayRejectedRegex.Match(trimmed);
+            if (rejMatch.Success && TrySplitHostPort(rejMatch.Groups["dest"].Value, out string rejHost, out int rejPort))
+            {
+                string protocol = rejMatch.Groups["proto"].Value.ToUpperInvariant();
+                entry = new CoreConnectionLogEntry(0, timestampUtc, core.ToString(), protocol, rejHost, rejPort, "Block", safeRaw);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string ExtractXrayRouteOutboundTag(string route)
+    {
+        if (string.IsNullOrWhiteSpace(route))
+        {
+            return string.Empty;
+        }
+
+        int arrow = route.LastIndexOf("->", StringComparison.Ordinal);
+        if (arrow < 0)
+        {
+            arrow = route.LastIndexOf(">>", StringComparison.Ordinal);
+        }
+
+        return arrow >= 0
+            ? route[(arrow + 2)..].Trim()
+            : route.Trim();
+    }
+
+    private static string NormalizeCoreAction(string? kind, string? tag)
+    {
+        string k = (kind ?? string.Empty).Trim();
+        string t = (tag ?? string.Empty).Trim();
+
+        if (k.Equals("block", StringComparison.OrdinalIgnoreCase)
+            || k.Equals("blackhole", StringComparison.OrdinalIgnoreCase)
+            || k.Equals("reject", StringComparison.OrdinalIgnoreCase)
+            || t.Equals("block", StringComparison.OrdinalIgnoreCase)
+            || t.Equals("blackhole", StringComparison.OrdinalIgnoreCase)
+            || t.Equals("reject", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Block";
+        }
+
+        if (k.Equals("direct", StringComparison.OrdinalIgnoreCase)
+            || k.Equals("freedom", StringComparison.OrdinalIgnoreCase)
+            || t.Equals("direct", StringComparison.OrdinalIgnoreCase)
+            || t.Equals("freedom", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Direct";
+        }
+
+        return "Proxy";
+    }
+
+    private static bool TrySplitHostPort(string endpoint, out string host, out int port)
+    {
+        host = string.Empty;
+        port = 0;
+
+        if (string.IsNullOrWhiteSpace(endpoint))
+        {
+            return false;
+        }
+
+        string cleaned = endpoint.Trim().TrimEnd(',', ';', '.');
+        if (cleaned.StartsWith("[", StringComparison.Ordinal))
+        {
+            int closeBracket = cleaned.IndexOf(']');
+            if (closeBracket <= 1 || closeBracket + 2 >= cleaned.Length || cleaned[closeBracket + 1] != ':')
+            {
+                return false;
+            }
+
+            string innerHost = cleaned[1..closeBracket].Trim();
+            string portPart = cleaned[(closeBracket + 2)..];
+            if (string.IsNullOrEmpty(innerHost) || !int.TryParse(portPart, out int parsedV6Port) || parsedV6Port is < 1 or > 65535)
+            {
+                return false;
+            }
+
+            host = innerHost;
+            port = parsedV6Port;
+            return true;
+        }
+
+        int colon = cleaned.LastIndexOf(':');
+        if (colon <= 0 || colon >= cleaned.Length - 1)
+        {
+            return false;
+        }
+
+        string hostPart = cleaned[..colon].Trim();
+        string portText = cleaned[(colon + 1)..];
+        if (string.IsNullOrEmpty(hostPart) || !int.TryParse(portText, out int parsedPort) || parsedPort is < 1 or > 65535)
+        {
+            return false;
+        }
+
+        host = hostPart;
+        port = parsedPort;
+        return true;
     }
 
     private static void RecordStartupLine(List<string> startupErrors, string line)

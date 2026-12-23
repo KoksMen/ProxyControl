@@ -313,7 +313,7 @@ public static class SingBoxConfigGenerator
 
         var root = new JsonObject
         {
-            ["log"] = new JsonObject { ["level"] = "warn" },
+            ["log"] = new JsonObject { ["level"] = "info" },
             ["dns"] = BuildDnsConfig(options, bootstrapServer, bootstrapIsIp, dnsMode),
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,

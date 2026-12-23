@@ -71,6 +71,11 @@ namespace ProxyControl.Services
         public Func<string, CancellationToken, Task<IPAddress[]>>? DnsLookupOverride { get; set; }
         public bool EnableSystemProxyManagement { get; set; } = true;
         public bool UseImmediateRuleReapplyV350 { get; set; } = false;
+        internal Func<DateTimeOffset> UtcNowProviderForTest { get; set; } = () => DateTimeOffset.UtcNow;
+
+        private readonly object _udpLogThrottleSync = new();
+        private readonly Dictionary<(int Pid, string Host, int Port), DateTimeOffset> _udpLogThrottle = new();
+        private static readonly TimeSpan UdpLogThrottleWindow = TimeSpan.FromSeconds(5);
 
         public void AttachCoordinator(INetworkCoordinator? coordinator)
         {
@@ -3089,6 +3094,144 @@ namespace ProxyControl.Services
             }
         }
 
+        private bool TryAcquireUdpLogSlot(int pid, string targetHost, int targetPort, DateTimeOffset now)
+        {
+            string normalizedHost = (targetHost ?? string.Empty).Trim().ToLowerInvariant();
+            var key = (pid, normalizedHost, targetPort);
+
+            lock (_udpLogThrottleSync)
+            {
+                if (_udpLogThrottle.TryGetValue(key, out DateTimeOffset lastLogged)
+                    && (now - lastLogged) < UdpLogThrottleWindow)
+                {
+                    return false;
+                }
+
+                _udpLogThrottle[key] = now;
+                if (_udpLogThrottle.Count > 2048)
+                {
+                    var expired = new List<(int Pid, string Host, int Port)>();
+                    foreach (var kvp in _udpLogThrottle)
+                    {
+                        if ((now - kvp.Value) >= UdpLogThrottleWindow)
+                        {
+                            expired.Add(kvp.Key);
+                        }
+                    }
+                    foreach (var k in expired)
+                    {
+                        _udpLogThrottle.Remove(k);
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        private void RecordUdpSessionEvent(
+            int pid,
+            string processName,
+            string processPath,
+            string targetHost,
+            int targetPort,
+            (RuleAction Action, ProxyItem? Proxy, BlockDirection BlockDir, string? ReasonCode, string? Explanation, IPAddress[]? ResolvedDirectAddresses) decision,
+            string? blockReasonOverride = null)
+        {
+            DateTimeOffset now = UtcNowProviderForTest();
+            if (!TryAcquireUdpLogSlot(pid, targetHost, targetPort, now))
+            {
+                return;
+            }
+
+            bool isBlocked = decision.Action == RuleAction.Block || !string.IsNullOrEmpty(blockReasonOverride);
+            string logResult;
+            string logColor;
+            string details = string.Empty;
+            string? flagUrl = null;
+            string blockReason = string.Empty;
+
+            if (isBlocked)
+            {
+                string reason = !string.IsNullOrEmpty(blockReasonOverride) ? blockReasonOverride! : (decision.ReasonCode ?? string.Empty);
+                logResult = string.IsNullOrEmpty(reason) ? "BLOCKED" : $"BLOCKED ({reason})";
+                logColor = "#FF5555";
+                blockReason = !string.IsNullOrEmpty(blockReasonOverride) ? blockReasonOverride! : (decision.Explanation ?? string.Empty);
+            }
+            else if (decision.Action == RuleAction.Proxy)
+            {
+                logResult = decision.Proxy != null ? $"Proxy: {decision.Proxy.Name}" : "Proxied";
+                logColor = "#55FF55";
+                details = decision.Proxy != null ? $"{decision.Proxy.Name} ({decision.Proxy.Endpoint})" : string.Empty;
+                if (decision.Proxy != null && !string.IsNullOrEmpty(decision.Proxy.CountryCode))
+                {
+                    flagUrl = $"https://flagcdn.com/w40/{decision.Proxy.CountryCode.ToLower()}.png";
+                }
+            }
+            else
+            {
+                logResult = "Direct";
+                logColor = "#AAAAAA";
+            }
+
+            string? resolvedDomain = null;
+            bool isExactForward = false;
+            if (!string.IsNullOrWhiteSpace(targetHost) && targetHost != "*")
+            {
+                if (IPAddress.TryParse(targetHost, out _))
+                {
+                    resolvedDomain = DnsDomainCorrelationService.ResolveDomainOrQueueLookup(targetHost, out isExactForward);
+                }
+                else if (decision.ResolvedDirectAddresses is { Length: > 0 })
+                {
+                    DnsDomainCorrelationService.RecordHostnameAddresses(targetHost, decision.ResolvedDirectAddresses, isExactForward: true);
+                }
+                else
+                {
+                    DnsDomainCorrelationService.WarmHostnameInBackground(targetHost);
+                }
+            }
+
+            string hostDisplay = targetPort > 0
+                ? WfpPathAndEndpointHelper.FormatEndpoint(targetHost, targetPort)
+                : targetHost;
+
+            var historyItem = _trafficMonitor.CreateConnectionItem(
+                processName,
+                null,
+                hostDisplay,
+                logResult,
+                details,
+                flagUrl,
+                logColor,
+                TrafficType.UDP,
+                processPath);
+            if (historyItem != null)
+            {
+                if (!string.IsNullOrWhiteSpace(resolvedDomain))
+                {
+                    historyItem.ResolvedDomain = resolvedDomain;
+                }
+                _trafficMonitor.CompleteConnection(historyItem);
+            }
+
+            OnConnectionLog?.Invoke(new ConnectionLog
+            {
+                TimestampUtc = now,
+                Time = now.ToLocalTime().ToString("HH:mm:ss"),
+                ProcessName = processName,
+                ProcessPath = processPath,
+                Host = hostDisplay,
+                ResolvedDomain = resolvedDomain,
+                IsExactForwardDomain = isExactForward,
+                Result = logResult,
+                Color = logColor,
+                CountryFlagUrl = flagUrl,
+                Type = TrafficType.UDP,
+                Direction = TrafficDirection.Outbound,
+                BlockReason = blockReason
+            });
+        }
+
         private async Task HandleSocks5UdpAssociate(NetworkStream stream, ProcessIdentity processIdentity, CancellationToken token)
         {
             int pid = processIdentity.Pid;
@@ -3109,6 +3252,7 @@ namespace ProxyControl.Services
                 var decision = await ResolveActionWithReasonAsync(appIdForPolicy, "*", 0, "UDP", pid, token, identityFailureReason: processIdentity.FailureReason);
                 if (decision.Action == RuleAction.Block && !string.Equals(decision.ReasonCode, "LanOnlyInternetBlocked", StringComparison.Ordinal))
                 {
+                    RecordUdpSessionEvent(pid, processName, processPath, "*", 0, decision);
                     byte[] blockRep = { 0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0 }; // 0x02 = Not allowed by ruleset
                     await stream.WriteAsync(blockRep, 0, blockRep.Length, token);
                     return;
@@ -3224,7 +3368,11 @@ namespace ProxyControl.Services
 
                                 // Check specific rule for this target
                                 var specificDecision = await ResolveActionWithReasonAsync(appIdForPolicy, targetHost, targetPort, "UDP", pid, sessionToken, identityFailureReason: processIdentity.FailureReason);
-                                if (specificDecision.Action == RuleAction.Block) continue;
+                                if (specificDecision.Action == RuleAction.Block)
+                                {
+                                    RecordUdpSessionEvent(pid, processName, processPath, targetHost, targetPort, specificDecision);
+                                    continue;
+                                }
 
                                 if (specificDecision.Action == RuleAction.Proxy)
                                 {
@@ -3234,6 +3382,7 @@ namespace ProxyControl.Services
                                         {
                                             var relay = await GetOrCreateRelayAsync(specificDecision.Proxy).ConfigureAwait(false);
                                             await relay.UdpClient.SendAsync(result.Buffer, result.Buffer.Length);
+                                            RecordUdpSessionEvent(pid, processName, processPath, targetHost, targetPort, specificDecision);
                                         }
                                         catch (OperationCanceledException) when (sessionToken.IsCancellationRequested)
                                         {
@@ -3248,6 +3397,7 @@ namespace ProxyControl.Services
                                     {
                                         // Fail-closed: drop packet when Proxy is required but SOCKS5 UDP relay is unavailable
                                         _logger.Warning("Socks5", $"Dropped UDP packet for {targetHost}:{targetPort} ({processName}): Proxy required but SOCKS5 UDP relay is unavailable (fail-closed).");
+                                        RecordUdpSessionEvent(pid, processName, processPath, targetHost, targetPort, specificDecision, blockReasonOverride: "UdpRelayUnavailable");
                                         continue;
                                     }
                                 }
@@ -3296,6 +3446,7 @@ namespace ProxyControl.Services
                                         }
                                     }
                                     await directClient.SendAsync(payload, payload.Length);
+                                    RecordUdpSessionEvent(pid, processName, processPath, targetHost, targetPort, specificDecision);
                                 }
                             }
                         }

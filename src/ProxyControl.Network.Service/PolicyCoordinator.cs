@@ -29,6 +29,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     private readonly DailyRotatingFileLogger? _firewallAuditLogger;
     private readonly Action<BlockedConnectionEventDto>? _onBlockedEventRecorded;
     private readonly CoreProcessManager _coreManager;
+    internal CoreProcessManager CoreManager => _coreManager;
     private readonly int _coreInternalMixedPort;
     private readonly string _coreInternalAuthPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -1608,6 +1609,41 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
         return JsonSerializer.Deserialize<List<BlockedConnectionEventDto>>(resp.PayloadJson!, IpcFraming.JsonOptions)
             ?? (IReadOnlyList<BlockedConnectionEventDto>)Array.Empty<BlockedConnectionEventDto>();
+    }
+
+    public IReadOnlyList<CoreConnectionLogDto> GetRecentCoreConnectionLogs(long afterSequence = 0, DateTimeOffset? sinceUtc = null)
+    {
+        IReadOnlyList<CoreConnectionLogEntry> entries = _coreManager.GetRecentConnectionLogs(afterSequence, sinceUtc);
+        if (entries.Count == 0)
+        {
+            return Array.Empty<CoreConnectionLogDto>();
+        }
+
+        var result = new List<CoreConnectionLogDto>(entries.Count);
+        foreach (CoreConnectionLogEntry entry in entries)
+        {
+            result.Add(new CoreConnectionLogDto
+            {
+                Sequence = entry.Sequence,
+                TimestampUtc = entry.TimestampUtc,
+                CoreName = entry.CoreName,
+                Protocol = entry.Protocol,
+                DestinationHost = entry.DestinationHost,
+                DestinationPort = entry.DestinationPort,
+                Action = entry.Action,
+                RawLine = entry.RawLine
+            });
+        }
+        return result;
+    }
+
+    Task<IReadOnlyList<CoreConnectionLogDto>> INetworkCoordinator.GetRecentCoreConnectionLogsAsync(
+        long afterSequence,
+        DateTimeOffset? sinceUtc,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(GetRecentCoreConnectionLogs(afterSequence, sinceUtc));
     }
 
     private void LogFirewallAudit(string level, string category, string message)

@@ -17,8 +17,9 @@ public sealed class FirewallRuleEngine : IDisposable
     private readonly Action<BlockedConnectionEventDto>? _onBlockedEventRecorded;
     private readonly List<FirewallRuleEntryDto> _activeRules = new List<FirewallRuleEntryDto>();
     private readonly List<FirewallRuleEntryDto> _blockOverlayRules = new List<FirewallRuleEntryDto>();
+    public const int MaxBlockedEventsCapacity = 2000;
     private readonly PerAppQuotaRingBuffer<BlockedConnectionEventDto> _blockedEvents =
-        new PerAppQuotaRingBuffer<BlockedConnectionEventDto>(500);
+        new PerAppQuotaRingBuffer<BlockedConnectionEventDto>(MaxBlockedEventsCapacity);
     private long _activeGeneration;
     private FirewallMode _protectionMode = FirewallMode.Normal;
 

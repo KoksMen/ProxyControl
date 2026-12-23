@@ -89,6 +89,11 @@ namespace ProxyControl.ViewModels
         private IReadOnlyList<ConnectionLog>? _pendingWfpLogsSnapshot;
         private IReadOnlyList<ConnectionLog>? _pendingPausedWfpLogs;
         private string _lastWfpSnapshotFingerprint = string.Empty;
+        private long _lastCoreLogSequence;
+        private readonly object _coreLogDedupSync = new();
+        private readonly HashSet<string> _seenCoreLogFallbackKeys = new(StringComparer.Ordinal);
+        private readonly Queue<string> _seenCoreLogFallbackOrder = new();
+        private const int MaxSeenCoreLogFallbackKeys = 4096;
         private readonly SemaphoreSlim _siteIconConcurrency = new(4, 4);
         private readonly CancellationTokenSource _connectionIconCts = new();
         private readonly Channel<ConnectionIconRequest> _connectionIconQueue =
@@ -6763,6 +6768,123 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        public async Task RefreshCoreConnectionLogsAsync()
+        {
+            try
+            {
+                long cursor = Interlocked.Read(ref _lastCoreLogSequence);
+                var logs = await _networkCoordinator.GetRecentCoreConnectionLogsAsync(cursor).ConfigureAwait(false);
+                if (logs == null || logs.Count == 0)
+                {
+                    return;
+                }
+
+                bool isTun = RoutingMode is ProxyRoutingMode.Tun or ProxyRoutingMode.Mixed;
+                foreach (var dto in logs)
+                {
+                    if (!TryRegisterCoreLogSeen(dto))
+                    {
+                        continue;
+                    }
+
+                    string host = WfpPathAndEndpointHelper.FormatEndpoint(dto.DestinationHost, dto.DestinationPort);
+                    bool isExactForward = false;
+                    string? resolvedDomain = System.Net.IPAddress.TryParse(dto.DestinationHost, out _)
+                        ? DnsDomainCorrelationService.ResolveDomainOrQueueLookup(dto.DestinationHost, out isExactForward)
+                        : null;
+
+                    string suffix = isTun
+                        ? "TUN"
+                        : (string.IsNullOrWhiteSpace(dto.CoreName) ? "Core" : dto.CoreName);
+
+                    string action = (dto.Action ?? string.Empty).Trim();
+                    string resultText;
+                    string colorHex;
+                    string blockReason = string.Empty;
+                    if (action.Equals("Block", StringComparison.OrdinalIgnoreCase))
+                    {
+                        resultText = $"Blocked ({suffix})";
+                        colorHex = "#EF4444";
+                        blockReason = dto.RawLine ?? string.Empty;
+                    }
+                    else if (action.Equals("Direct", StringComparison.OrdinalIgnoreCase))
+                    {
+                        resultText = $"Direct ({suffix})";
+                        colorHex = "#AAAAAA";
+                    }
+                    else if (action.Equals("Inbound", StringComparison.OrdinalIgnoreCase))
+                    {
+                        resultText = $"Routed ({suffix})";
+                        colorHex = "#AAAAAA";
+                    }
+                    else
+                    {
+                        resultText = $"Proxied ({suffix})";
+                        colorHex = "#55FF55";
+                    }
+
+                    TrafficType trafficType = string.Equals(dto.Protocol, "UDP", StringComparison.OrdinalIgnoreCase)
+                        ? TrafficType.UDP
+                        : TrafficType.TCP;
+
+                    OnLogReceived(new ConnectionLog
+                    {
+                        TimestampUtc = dto.TimestampUtc,
+                        Time = dto.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"),
+                        ProcessName = string.IsNullOrWhiteSpace(dto.CoreName) ? "Core" : dto.CoreName,
+                        ProcessPath = string.Empty,
+                        Host = host,
+                        ResolvedDomain = resolvedDomain,
+                        IsExactForwardDomain = isExactForward,
+                        Result = resultText,
+                        Color = colorHex,
+                        IsWfpBlocked = false,
+                        BlockReason = blockReason,
+                        Direction = TrafficDirection.Outbound,
+                        Type = trafficType
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                var sanitized = SecretSanitizer.Sanitize(ex.Message);
+                AppLoggerService.Instance.Debug("CoreLogs", $"Failed to fetch core connection logs: {sanitized}");
+            }
+        }
+
+        private bool TryRegisterCoreLogSeen(CoreConnectionLogDto dto)
+        {
+            if (dto == null) return false;
+
+            lock (_coreLogDedupSync)
+            {
+                if (dto.Sequence > 0)
+                {
+                    if (dto.Sequence <= _lastCoreLogSequence)
+                    {
+                        return false;
+                    }
+                    _lastCoreLogSequence = dto.Sequence;
+                    return true;
+                }
+
+                string fallbackKey = $"{dto.TimestampUtc.UtcTicks}|{dto.CoreName}|{dto.Protocol}|{dto.DestinationHost}|{dto.DestinationPort}|{dto.Action}";
+                if (!_seenCoreLogFallbackKeys.Add(fallbackKey))
+                {
+                    return false;
+                }
+
+                _seenCoreLogFallbackOrder.Enqueue(fallbackKey);
+                while (_seenCoreLogFallbackOrder.Count > MaxSeenCoreLogFallbackKeys)
+                {
+                    string oldest = _seenCoreLogFallbackOrder.Dequeue();
+                    _seenCoreLogFallbackKeys.Remove(oldest);
+                }
+
+                return true;
+            }
+        }
+
         private static string BuildWfpSnapshotFingerprint(IReadOnlyList<BlockedConnectionEventDto> ordered)
         {
             if (ordered.Count == 0) return "0";
@@ -7222,6 +7344,7 @@ namespace ProxyControl.ViewModels
                     while (!cts.Token.IsCancellationRequested)
                     {
                         await RefreshWfpBlockedEventsAsync().ConfigureAwait(false);
+                        await RefreshCoreConnectionLogsAsync().ConfigureAwait(false);
                         await PollLiveOsConnectionsAsync().ConfigureAwait(false);
                         await Task.Delay(TimeSpan.FromSeconds(3), cts.Token).ConfigureAwait(false);
                     }
@@ -7237,13 +7360,8 @@ namespace ProxyControl.ViewModels
             }, cts.Token);
         }
 
-        private async Task PollLiveOsConnectionsAsync()
+        internal async Task PollLiveOsConnectionsAsync()
         {
-            if (ShouldDeferViewUi("FirewallMonitor"))
-            {
-                return;
-            }
-
             try
             {
                 var conns = await Task.Run(() => LiveOsConnectionScanner.GetActiveTcpConnections()).ConfigureAwait(false);

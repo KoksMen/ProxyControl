@@ -132,12 +132,42 @@ namespace pylorak.Windows.WFP
     public abstract class NetEventSubscription : IDisposable
     {
         protected readonly NetEventCallback _callback;
+        protected readonly Action<Exception>? _onError;
 
         public bool IsDisposed { get; private set; }
 
-        protected NetEventSubscription(NetEventCallback callback)
+        protected NetEventSubscription(NetEventCallback callback, Action<Exception>? onError = null)
         {
             _callback = callback;
+            _onError = onError;
+        }
+
+        protected void InvokeCallbackSafely(Action callbackAction)
+        {
+            ExecuteCallbackSafely(callbackAction, _onError);
+        }
+
+        internal static void ExecuteCallbackSafely(Action callbackAction, Action<Exception>? onError = null)
+        {
+            try
+            {
+                callbackAction();
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError("[WFP NetEvent] Callback failed: {0}", ex);
+                if (onError != null)
+                {
+                    try
+                    {
+                        onError(ex);
+                    }
+                    catch (Exception handlerEx)
+                    {
+                        Trace.TraceError("[WFP NetEvent] Error callback failed: {0}", handlerEx);
+                    }
+                }
+            }
         }
 
         protected virtual void Dispose(bool disposing)
@@ -179,7 +209,8 @@ namespace pylorak.Windows.WFP
         private readonly FwpmNetEventSubscriptionSafeHandle _changeHandle;
         private readonly NativeMethods.FWPM_NET_EVENT_CALLBACK0 _nativeCallbackDelegate0;
 
-        internal NetEventSubscription0(Engine engine, NetEventCallback callback) : base(callback)
+        internal NetEventSubscription0(Engine engine, NetEventCallback callback, Action<Exception>? onError = null)
+            : base(callback, onError)
         {
             _nativeCallbackDelegate0 = new NativeMethods.FWPM_NET_EVENT_CALLBACK0(NativeCallbackHandler0);
 
@@ -198,9 +229,11 @@ namespace pylorak.Windows.WFP
 
         private void NativeCallbackHandler0(IntPtr context, IntPtr netEvent1)
         {
-            Interop.FWPM_NET_EVENT1 ev = PInvokeHelper.PtrToStructure<Interop.FWPM_NET_EVENT1>(netEvent1);
-            try { _callback(new NetEventData(ev)); }
-            catch { Debug.Assert(false); }
+            InvokeCallbackSafely(() =>
+            {
+                Interop.FWPM_NET_EVENT1 ev = PInvokeHelper.PtrToStructure<Interop.FWPM_NET_EVENT1>(netEvent1);
+                _callback(new NetEventData(ev));
+            });
         }
 
         protected override void Dispose(bool disposing)
@@ -238,7 +271,8 @@ namespace pylorak.Windows.WFP
         private readonly FwpmNetEventSubscriptionSafeHandle _changeHandle;
         private readonly NativeMethods.FWPM_NET_EVENT_CALLBACK1 _nativeCallbackDelegate1;
 
-        internal NetEventSubscription1(Engine engine, NetEventCallback callback) : base(callback)
+        internal NetEventSubscription1(Engine engine, NetEventCallback callback, Action<Exception>? onError = null)
+            : base(callback, onError)
         {
             _nativeCallbackDelegate1 = new NativeMethods.FWPM_NET_EVENT_CALLBACK1(NativeCallbackHandler1);
 
@@ -257,9 +291,11 @@ namespace pylorak.Windows.WFP
 
         private void NativeCallbackHandler1(IntPtr context, IntPtr netEvent1)
         {
-            var ev = PInvokeHelper.PtrToStructure<Interop.FWPM_NET_EVENT2>(netEvent1);
-            try { _callback(new NetEventData(ev)); }
-            catch { Debug.Assert(false); }
+            InvokeCallbackSafely(() =>
+            {
+                var ev = PInvokeHelper.PtrToStructure<Interop.FWPM_NET_EVENT2>(netEvent1);
+                _callback(new NetEventData(ev));
+            });
         }
 
         protected override void Dispose(bool disposing)

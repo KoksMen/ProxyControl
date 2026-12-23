@@ -362,7 +362,7 @@ public static class XrayConfigGenerator
 
         var root = new JsonObject
         {
-            ["log"] = new JsonObject { ["loglevel"] = "warning" },
+            ["log"] = new JsonObject { ["loglevel"] = "info" },
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,
             ["routing"] = new JsonObject

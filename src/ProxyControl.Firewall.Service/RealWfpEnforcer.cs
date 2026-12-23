@@ -106,7 +106,7 @@ public sealed class RealWfpEnforcer : IDisposable
             try
             {
                 _engine.CollectNetEvents = true;
-                _netEventSub = _engine.SubscribeNetEvent(OnWfpNetEvent);
+                _netEventSub = _engine.SubscribeNetEvent(OnWfpNetEvent, ex => LogWarning("NetEventCallback", ex));
             }
             catch (Exception ex)
             {

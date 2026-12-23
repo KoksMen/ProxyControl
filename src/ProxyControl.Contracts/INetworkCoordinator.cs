@@ -90,6 +90,10 @@ public interface INetworkCoordinator : IDisposable
     Task<NetworkServiceStatusDto> GetStatusAsync(string? correlationId = null, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BlockedConnectionEventDto>> GetBlockedEventsAsync(CancellationToken cancellationToken = default);
     Task RecordBlockedEventAsync(BlockedConnectionEventDto blockedEvent, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<CoreConnectionLogDto>> GetRecentCoreConnectionLogsAsync(
+        long afterSequence = 0,
+        DateTimeOffset? sinceUtc = null,
+        CancellationToken cancellationToken = default);
     Task<HostsStatusDto?> GetHostsStatusAsync(CancellationToken cancellationToken = default);
     Task<HostsStatusDto?> ApproveHostsBaselineAsync(CancellationToken cancellationToken = default);
     Task<HostsStatusDto?> SetHostsPolicyAsync(SetHostsPolicyRequestDto request, CancellationToken cancellationToken = default);

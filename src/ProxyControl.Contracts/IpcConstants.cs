@@ -52,6 +52,7 @@ public static class IpcCommands
     public const string TrafficGetStats = "traffic.getStats";
     public const string ProfileTestLatency = "profile.testLatency";
     public const string SystemProxySet = "system.proxySet";
+    public const string NetworkGetCoreConnectionLogs = "network.getCoreConnectionLogs";
 
     // Firewall & Hosts (Network.Service <-> Firewall.Service)
     public const string FirewallApplyPlan = "firewall.applyPlan";

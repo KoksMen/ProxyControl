@@ -205,3 +205,21 @@ public sealed class SystemProxyStatusDto
     public bool Enabled { get; set; }
     public string? Endpoint { get; set; }
 }
+
+public sealed class CoreConnectionLogDto
+{
+    public long Sequence { get; set; }
+    public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
+    public string CoreName { get; set; } = string.Empty;
+    public string Protocol { get; set; } = "TCP";
+    public string DestinationHost { get; set; } = string.Empty;
+    public int DestinationPort { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string RawLine { get; set; } = string.Empty;
+}
+
+public sealed class CoreConnectionLogsRequestDto
+{
+    public long AfterSequence { get; set; }
+    public DateTimeOffset? SinceUtc { get; set; }
+}
