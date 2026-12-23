@@ -10,16 +10,20 @@ namespace ProxyControl.Policy;
 /// </summary>
 public sealed class FirewallEvaluator
 {
+    public delegate FirewallRuleHashStatus FirewallHashVerifier(string? filePath, string? expectedHash, out string? actualHash);
+
     private readonly PolicyDocument _policy;
     private readonly IReadOnlyList<PolicyRule> _firewallRules;
     private readonly TimeProvider _timeProvider;
+    private readonly FirewallHashVerifier _hashVerifier;
     private readonly IReadOnlyList<PolicyConflict> _conflicts;
 
-    public FirewallEvaluator(PolicyDocument policy, TimeProvider? timeProvider = null)
+    public FirewallEvaluator(PolicyDocument policy, TimeProvider? timeProvider = null, FirewallHashVerifier? hashVerifier = null)
     {
         ArgumentNullException.ThrowIfNull(policy);
         _policy = PolicyDocumentSchemaMigrator.Normalize(policy);
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _hashVerifier = hashVerifier ?? ExecutableHashHelper.VerifyFileHash;
         _firewallRules = (_policy.FirewallRules ?? Array.Empty<PolicyRule>())
             .Select(PolicyDocumentSchemaMigrator.NormalizeFirewallRule)
             .ToArray();
@@ -308,6 +312,26 @@ public sealed class FirewallEvaluator
 
     private FirewallEvaluationResult FinalizeFirewallAllow(PolicyRule rule, PriorityLevel level, ConnectionQuery query)
     {
+        if (rule.ScopeKind == RuleScopeKind.App && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
+        {
+            string? targetPath = !string.IsNullOrWhiteSpace(rule.ScopeId) ? rule.ScopeId : query.AppId;
+            FirewallRuleHashStatus hashStatus = _hashVerifier(targetPath, rule.ExpectedFileHashSha256, out string? actualHash);
+            if (hashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile)
+            {
+                return new FirewallEvaluationResult(
+                    FirewallCheckpointDecision.Block,
+                    level,
+                    rule.RuleId,
+                    "ExecutableHashMismatch",
+                    hashStatus == FirewallRuleHashStatus.MissingFile
+                        ? $"Blocked at Checkpoint 1: executable '{targetPath}' for FireWall rule '{rule.RuleId}' is missing or unreadable."
+                        : $"Blocked at Checkpoint 1: executable '{targetPath}' SHA-256 mismatch for FireWall rule '{rule.RuleId}' (expected '{rule.ExpectedFileHashSha256}', actual '{actualHash}').",
+                    _policy.Generation,
+                    AppliedFromBlockOverlay: false,
+                    IsLanOnly: false);
+            }
+        }
+
         if (RuleEvaluationHelpers.IsLanOnlyBlockedForZone(rule.Decision.LanOnly, query.Zone))
         {
             return new FirewallEvaluationResult(

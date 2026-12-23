@@ -123,6 +123,7 @@ namespace ProxyControl.Models
         public bool LanOnly { get; set; }
         public bool IsEnabled { get; set; } = true;
         public string? Notes { get; set; }
+        public string? ExpectedFileHashSha256 { get; set; }
     }
 
     public class RulePreset

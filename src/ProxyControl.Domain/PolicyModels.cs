@@ -93,7 +93,8 @@ public sealed record PolicyRule(
     IReadOnlyList<DayOfWeek>? ScheduleDays = null,
     DateTimeOffset? ExpiresAtUtc = null,
     TrafficDirection Direction = TrafficDirection.Both,
-    PolicyRuleOrigin Origin = PolicyRuleOrigin.Unspecified);
+    PolicyRuleOrigin Origin = PolicyRuleOrigin.Unspecified,
+    string? ExpectedFileHashSha256 = null);
 
 public sealed record BlockOverlayEntry(
     string OverlayId,

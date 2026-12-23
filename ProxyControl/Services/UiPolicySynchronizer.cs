@@ -347,10 +347,10 @@ public sealed class UiPolicySynchronizer
 
         // Always recompute GlobalDefaultRoute from the current UI list mode and default proxy
         // so switching BlackList <-> WhiteList never sticks on a stale GlobalDefaultRoute when Apps is non-empty.
-        RouteDecision uiGlobalDefault = config.CurrentMode == RuleMode.BlackList
+        RouteDecision? uiGlobalDefault = config.CurrentMode == RuleMode.BlackList
             ? (!string.IsNullOrWhiteSpace(defaultProxyId)
                 ? new RouteDecision(RouteAction.Proxy, defaultProxyId)
-                : new RouteDecision(RouteAction.Block))
+                : null)
             : new RouteDecision(RouteAction.Direct);
 
         foreach (PolicyRule existingRule in normalizedBase.ProxyRules ?? Array.Empty<PolicyRule>())
@@ -395,7 +395,8 @@ public sealed class UiPolicySynchronizer
                     IsEnabled: saved.IsEnabled,
                     Notes: saved.Notes,
                     Direction: direction,
-                    Origin: PolicyRuleOrigin.Firewall)));
+                    Origin: PolicyRuleOrigin.Firewall,
+                    ExpectedFileHashSha256: saved.ExpectedFileHashSha256)));
             }
         }
 

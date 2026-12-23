@@ -378,7 +378,12 @@ public static class FirewallPlanBuilder
                 firewallRuleBlockedOutboundWildcardApps.Add(scopeAppPath!.Trim());
             }
 
-            if (r.ScopeKind == RuleScopeKind.App)
+            bool isHashInvalid = r.ScopeKind == RuleScopeKind.App
+                && r.Decision.Action != RouteAction.Block
+                && !string.IsNullOrWhiteSpace(r.ExpectedFileHashSha256)
+                && ExecutableHashHelper.VerifyFileHash(scopeAppPath, r.ExpectedFileHashSha256, out _) is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile;
+
+            if (r.ScopeKind == RuleScopeKind.App && !isHashInvalid)
             {
                 ConsiderAppForLoopbackAccess(scopeAppPath, r.Decision, isUnresolvedConflict, r.Direction, r.MatchKind);
             }
@@ -421,7 +426,8 @@ public static class FirewallPlanBuilder
                 DestinationPattern = r.DestinationPattern,
                 NetworkZone = r.Decision.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
                 IsProxyOnlyBypassBlock = ruleProxyOnlyBypassBlock,
-                Reason = $"User rule {r.RuleId} ({r.Decision.Action}, {r.Direction})"
+                Reason = $"User rule {r.RuleId} ({r.Decision.Action}, {r.Direction})",
+                ExpectedFileHashSha256 = r.ExpectedFileHashSha256
             });
 
             if (r.ScopeKind == RuleScopeKind.App

@@ -152,18 +152,23 @@ public sealed class CoordinatorAndListModeTests
     }
 
     [Fact]
-    public void AllowOutgoingMode_AllowsUnknownAppDirect_WhileNormalEnforcesDefaultDeny()
+    public void AllowOutgoingMode_BlackListWithoutProxyBlocks_WhileWhiteListAllowsDirect()
     {
-        var allowOutgoingPolicy = PolicyDocument.CreateEmpty() with
+        var allowOutgoingBlackList = PolicyDocument.CreateEmpty() with
         {
             Generation = 1,
             ProtectionMode = FirewallProtectionMode.AllowOutgoing,
             ListMode = PolicyListMode.BlackList
         };
 
-        PolicyEvaluationResult res = new PolicyEvaluator(allowOutgoingPolicy).Evaluate(new ConnectionQuery("unknown.exe", "example.com"));
-        Assert.Equal(RouteAction.Direct, res.Action);
-        Assert.Equal("ProtectionModeAllowOutgoing", res.ReasonCode);
+        PolicyEvaluationResult blackRes = new PolicyEvaluator(allowOutgoingBlackList).Evaluate(new ConnectionQuery("unknown.exe", "example.com"));
+        Assert.Equal(RouteAction.Block, blackRes.Action);
+        Assert.Equal("MissingOrDisabledProxyProfile", blackRes.ReasonCode);
+
+        var allowOutgoingWhiteList = allowOutgoingBlackList with { ListMode = PolicyListMode.WhiteList };
+        PolicyEvaluationResult whiteRes = new PolicyEvaluator(allowOutgoingWhiteList).Evaluate(new ConnectionQuery("unknown.exe", "example.com"));
+        Assert.Equal(RouteAction.Direct, whiteRes.Action);
+        Assert.Equal("WhiteListModeDefaultDirect", whiteRes.ReasonCode);
     }
 
     [Fact]

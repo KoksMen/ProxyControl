@@ -228,22 +228,6 @@ public sealed class ProxyEvaluator
                 IsLanOnly: forceLanOnly);
         }
 
-        if (_policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing
-            && query.Direction != TrafficDirection.Inbound
-            && _policy.ListMode == PolicyListMode.BlackList
-            && string.IsNullOrWhiteSpace(ResolveDefaultProxyProfileId()))
-        {
-            return new ProxyEvaluationResult(
-                RouteAction.Direct,
-                null,
-                PriorityLevel.GlobalDefault,
-                null,
-                "ProtectionModeAllowOutgoing",
-                "Firewall protection mode (AllowOutgoing) permits unmatched outgoing connections Direct.",
-                AppliedFromBlockOverlay: false,
-                IsLanOnly: forceLanOnly);
-        }
-
         ProxyEvaluationResult modeDefaultResult = EvaluateModeDefault(
             transport,
             PriorityLevel.GlobalDefault,

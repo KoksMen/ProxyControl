@@ -186,14 +186,18 @@ public static class WfpFilterPlanCompiler
         ("ff0e::", 16)
     };
 
+    public delegate FirewallRuleHashStatus ExecutableHashVerifier(string? filePath, string? expectedHash, out string? actualHash);
+
     public static WfpCompiledPlan Compile(
         FirewallPlanDto plan,
         IReadOnlyList<FirewallRuleEntryDto>? overlays = null,
-        Func<string, bool>? fileExists = null)
+        Func<string, bool>? fileExists = null,
+        ExecutableHashVerifier? hashVerifier = null)
     {
         if (plan == null) throw new ArgumentNullException(nameof(plan));
 
         Func<string, bool> existsCheck = fileExists ?? File.Exists;
+        ExecutableHashVerifier verifyHash = hashVerifier ?? ExecutableHashHelper.VerifyFileHash;
         var compiled = new WfpCompiledPlan();
 
         if (plan.ProtectionMode == FirewallMode.Normal || plan.ProtectionMode == FirewallMode.BlockAll)
@@ -285,7 +289,7 @@ public static class WfpFilterPlanCompiler
             var emittedLanOnlyNonLanBlocks = new HashSet<(string AppKey, WfpLayerKind Layer)>();
             foreach (FirewallRuleEntryDto rule in plan.Rules)
             {
-                CompileRuleEntry(rule, isOverlay: false, existsCheck, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks);
+                CompileRuleEntry(rule, isOverlay: false, existsCheck, verifyHash, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks);
             }
         }
 
@@ -296,7 +300,7 @@ public static class WfpFilterPlanCompiler
         {
             foreach (FirewallRuleEntryDto overlay in effectiveOverlays)
             {
-                CompileRuleEntry(overlay, isOverlay: true, existsCheck, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks: null);
+                CompileRuleEntry(overlay, isOverlay: true, existsCheck, verifyHash, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks: null);
             }
         }
 
@@ -313,7 +317,7 @@ public static class WfpFilterPlanCompiler
         {
             foreach (FirewallRuleEntryDto overlay in overlays)
             {
-                CompileRuleEntry(overlay, isOverlay: true, existsCheck, compiled, FirewallMode.Normal, emittedLanOnlyNonLanBlocks: null);
+                CompileRuleEntry(overlay, isOverlay: true, existsCheck, ExecutableHashHelper.VerifyFileHash, compiled, FirewallMode.Normal, emittedLanOnlyNonLanBlocks: null);
             }
         }
         return compiled;
@@ -850,6 +854,7 @@ public static class WfpFilterPlanCompiler
         FirewallRuleEntryDto rule,
         bool isOverlay,
         Func<string, bool> fileExists,
+        ExecutableHashVerifier hashVerifier,
         WfpCompiledPlan compiled,
         FirewallMode protectionMode,
         HashSet<(string AppKey, WfpLayerKind Layer)>? emittedLanOnlyNonLanBlocks)
@@ -897,6 +902,24 @@ public static class WfpFilterPlanCompiler
             }
 
             validatedAppPath = rule.AppPathOrId;
+
+            if (action == FirewallRuleAction.Allow && !isOverlay && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
+            {
+                FirewallRuleHashStatus hashStatus = hashVerifier(validatedAppPath, rule.ExpectedFileHashSha256, out string? actualHash);
+                if (hashStatus == FirewallRuleHashStatus.Mismatch || hashStatus == FirewallRuleHashStatus.MissingFile)
+                {
+                    compiled.Diagnostics.Add(new WfpRuleDiagnostic
+                    {
+                        RuleId = rule.RuleId,
+                        Code = "ExecutableHashMismatch",
+                        Message = hashStatus == FirewallRuleHashStatus.MissingFile
+                            ? $"App Allow rule '{rule.RuleId}' skipped in WFP because executable '{validatedAppPath}' is missing or unreadable for SHA-256 verification."
+                            : $"App Allow rule '{rule.RuleId}' skipped in WFP because SHA-256 mismatch for '{validatedAppPath}' (expected '{rule.ExpectedFileHashSha256}', actual '{actualHash}').",
+                        IsError = false
+                    });
+                    return;
+                }
+            }
         }
 
         string dest = (rule.DestinationPattern ?? "*").Trim();
