@@ -368,3 +368,4 @@ FodyWeavers.xsd
 
 # Upstream research copies
 .upstream/
+.autopilot/serve.*

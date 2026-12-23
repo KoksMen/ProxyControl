@@ -52,4 +52,22 @@
 4. **UI ViewModel seam:** `FirewallMonitorViewModel` (невалидный хэш, кнопка «Принять новый хэш», пометка проблемного `BlackList`-правила), `MainViewModel` (батчинг/пропуск пустых тиков).
 
 ## Что построили готовые таски
-*(заполняется по мере выполнения тасков)*
+- **T01 (`01-policy-and-hash-core`)**:
+  - `FirewallRuleHashStatus` (`NotApplicable`, `Valid`, `Mismatch`, `MissingFile`, `PendingCapture`)
+  - `ExecutableHashHelper.ComputeSha256Safe`, `NormalizeSha256`, `HashesEqual`, `VerifyFileHash`
+  - `SavedFirewallRule.ExpectedFileHashSha256`, `PolicyRule.ExpectedFileHashSha256`, `FirewallRuleEntryDto.ExpectedFileHashSha256`
+  - `FirewallEvaluator(policy, timeProvider?, hashVerifier?)`
+  - `WfpFilterPlanCompiler.Compile(plan, overlays?, fileExists?, hashVerifier?)`
+- **T02 (`02-core-udp-wfp-logs`)**:
+  - `CoreConnectionLogDto`, `CoreConnectionLogsRequestDto`
+  - `IpcCommands.NetworkGetCoreConnectionLogs`
+  - `INetworkCoordinator.GetRecentCoreConnectionLogsAsync(long, DateTimeOffset?, CancellationToken)`
+  - `PolicyCoordinator.GetRecentCoreConnectionLogs(long, DateTimeOffset?)`
+  - `CoreProcessManager.TryParseConnectionLogLine` / `RecordCoreOutputLine` / `GetRecentConnectionLogs`
+  - `Engine.SubscribeNetEvent(NetEventCallback, Action<Exception>?)`
+- **T03 (`03-ui-hash-badges-and-speed`)**:
+  - `UiPolicySynchronizer.EnsureMissingFirewallRuleHashes`
+  - `ActiveRuleItem` hash/problematic properties (`HashStatus`, `IsHashInvalid`, `HashStatusText`, `IsProblematicRule`, `ProblematicReasonText`, `ExpectedFileHashSha256`, `ActualFileHashSha256`)
+  - `IFirewallMonitorRuleApplier.AcceptNewHashAsync`
+  - `CoordinatorFirewallMonitorRuleApplier.BuildActiveRuleItems`
+  - `FirewallMonitorViewModel.AcceptNewHashCommand`

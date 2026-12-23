@@ -2,7 +2,7 @@ window.STATE =
 {
   "version": 2,
   "slug": "firewall-hash-ui-logs",
-  "dir": "2026-12-23-firewall-hash-ui-logs--wip",
+  "dir": "2026-12-23-firewall-hash-ui-logs",
   "title": "ProxyControl: обход прокси, хэш, UI и логи",
   "mode": "semi",
   "depth": "strict",
@@ -11,10 +11,10 @@ window.STATE =
   "memoryFile": "AGENTS.md",
   "memoryOwner": "user",
   "skillDir": "d:/Antigravity projects/ProxyControl NEXT/.agents/skills/autopilot",
-  "baseCommit": null,
+  "baseCommit": "c86d079",
   "startedAt": "2026-12-23T20:46:21+03:00",
-  "updatedAt": "2026-12-23T20:54:30+03:00",
-  "finishedAt": null,
+  "updatedAt": "2026-12-23T21:26:19+03:00",
+  "finishedAt": "2026-12-23T21:26:19+03:00",
   "stages": [
     {
       "id": "preflight",
@@ -42,26 +42,33 @@ window.STATE =
     },
     {
       "id": "plan",
-      "status": "active",
-      "startedAt": "2026-12-23T20:53:55+03:00"
+      "status": "done",
+      "startedAt": "2026-12-23T20:53:55+03:00",
+      "finishedAt": "2026-12-23T20:54:46+03:00"
     },
     {
       "id": "build",
-      "status": "pending"
+      "status": "done",
+      "startedAt": "2026-12-23T20:54:46+03:00",
+      "finishedAt": "2026-12-23T21:21:03+03:00"
     },
     {
       "id": "review",
-      "status": "pending"
+      "status": "done",
+      "startedAt": "2026-12-23T21:21:03+03:00",
+      "finishedAt": "2026-12-23T21:24:48+03:00"
     },
     {
       "id": "final",
-      "status": "pending"
+      "status": "done",
+      "startedAt": "2026-12-23T21:24:48+03:00",
+      "finishedAt": "2026-12-23T21:26:19+03:00"
     }
   ],
   "requirements": {
     "total": 8,
-    "done": 0,
-    "inTicket": 8,
+    "done": 8,
+    "inTicket": 0,
     "inSpec": 0,
     "placeholder": 0,
     "deferred": 0,
@@ -93,9 +100,16 @@ window.STATE =
       ],
       "review": "да — фундамент",
       "model": "сильная",
-      "status": "pending",
+      "status": "done",
+      "startedAt": "2026-12-23T20:54:52+03:00",
+      "finishedAt": "2026-12-23T21:06:16+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      },
+      "commit": "e9888d8"
     },
     {
       "id": "02",
@@ -119,9 +133,16 @@ window.STATE =
       ],
       "review": "нет",
       "model": "обычная",
-      "status": "pending",
+      "status": "done",
+      "startedAt": "2026-12-23T21:05:44+03:00",
+      "finishedAt": "2026-12-23T21:13:39+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      },
+      "commit": "d6b9adc"
     },
     {
       "id": "03",
@@ -149,12 +170,49 @@ window.STATE =
       ],
       "review": "нет",
       "model": "обычная",
-      "status": "pending",
+      "status": "done",
+      "startedAt": "2026-12-23T21:13:45+03:00",
+      "finishedAt": "2026-12-23T21:20:57+03:00",
       "retries": 0,
-      "repairs": 0
+      "repairs": 0,
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      },
+      "commit": "09edf83"
+    },
+    {
+      "id": "F1",
+      "title": "Сброс курсора логов ядра при перезапуске Network.Service / CoreProcessManager",
+      "requirements": [
+        "R06"
+      ],
+      "blockedBy": [],
+      "wave": 4,
+      "zone": [
+        "ProxyControl/ViewModels/MainViewModel.cs",
+        "src/ProxyControl.Cores/CoreProcessManager.cs",
+        "src/ProxyControl.Contracts/RealOperationsDtos.cs",
+        "tests/ProxyControl.Tests/"
+      ],
+      "review": "да — ремонт ветки",
+      "model": "сильная",
+      "status": "done",
+      "retries": 0,
+      "repairs": 0,
+      "startedAt": "2026-12-23T21:22:35+03:00",
+      "finishedAt": "2026-12-23T21:24:42+03:00",
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      },
+      "commit": "500b5c2"
     }
   ],
-  "tests": null,
+  "tests": {
+    "passed": 0,
+    "failed": 0
+  },
   "debt": {
     "placeholders": [],
     "assumptions": [],
@@ -167,8 +225,18 @@ window.STATE =
     "deferred": 0,
     "items": []
   },
-  "concerns": [],
-  "blind": null,
+  "concerns": [
+    "dotnet test заблокирован хостовым WFP/firewall (testhost.exe → 127.0.0.1 timeout/10013); сборки Debug/Release/net48 зелёные",
+    "T01 review: TcpProxyService/PolicyCoordinator при 0 профилей не проверены тестами",
+    "T01 review: WfpFilterPlanCompiler_SkipsAllowRuleOnHashMismatchOrMissing не покрывает ветку MissingFile",
+    "T01 review: WfpFilterPlanCompiler.cs:375 передаёт ExecutableHashHelper.VerifyFileHash вместо verifyHash",
+    "T01 review: ExecutableHashHelper.cs:183 делает полный HashCache.Clear() при >2048 записях"
+  ],
+  "blind": {
+    "checked": 7,
+    "matched": 7,
+    "mismatches": []
+  },
   "beats": [
     "2026-12-23T20:46:21+03:00",
     "2026-12-23T20:46:31+03:00",
@@ -180,9 +248,29 @@ window.STATE =
     "2026-12-23T20:53:55+03:00",
     "2026-12-23T20:54:18+03:00",
     "2026-12-23T20:54:24+03:00",
-    "2026-12-23T20:54:30+03:00"
+    "2026-12-23T20:54:30+03:00",
+    "2026-12-23T20:54:40+03:00",
+    "2026-12-23T20:54:46+03:00",
+    "2026-12-23T20:54:52+03:00",
+    "2026-12-23T21:05:26+03:00",
+    "2026-12-23T21:05:32+03:00",
+    "2026-12-23T21:05:38+03:00",
+    "2026-12-23T21:05:44+03:00",
+    "2026-12-23T21:06:16+03:00",
+    "2026-12-23T21:06:22+03:00",
+    "2026-12-23T21:13:39+03:00",
+    "2026-12-23T21:13:45+03:00",
+    "2026-12-23T21:20:57+03:00",
+    "2026-12-23T21:21:03+03:00",
+    "2026-12-23T21:22:23+03:00",
+    "2026-12-23T21:22:29+03:00",
+    "2026-12-23T21:22:35+03:00",
+    "2026-12-23T21:24:42+03:00",
+    "2026-12-23T21:24:48+03:00",
+    "2026-12-23T21:26:13+03:00",
+    "2026-12-23T21:26:19+03:00"
   ],
-  "rev": 12,
+  "rev": 32,
   "waiting": null,
   "waits": [
     {
@@ -264,48 +352,203 @@ window.STATE =
       "g": "G3",
       "ok": true,
       "problems": 0
+    },
+    {
+      "t": "2026-12-23T20:54:46+03:00",
+      "k": "stage",
+      "id": "build",
+      "act": "start"
+    },
+    {
+      "t": "2026-12-23T20:54:52+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-23T21:05:26+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-23T21:05:32+03:00",
+      "k": "add",
+      "key": "concerns",
+      "n": 1
+    },
+    {
+      "t": "2026-12-23T21:05:38+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "review"
+    },
+    {
+      "t": "2026-12-23T21:05:44+03:00",
+      "k": "ticket",
+      "ids": [
+        "02"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-23T21:06:16+03:00",
+      "k": "ticket",
+      "ids": [
+        "01"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-23T21:06:22+03:00",
+      "k": "add",
+      "key": "concerns",
+      "n": 4
+    },
+    {
+      "t": "2026-12-23T21:13:39+03:00",
+      "k": "ticket",
+      "ids": [
+        "02"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-23T21:13:45+03:00",
+      "k": "ticket",
+      "ids": [
+        "03"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-23T21:20:57+03:00",
+      "k": "ticket",
+      "ids": [
+        "03"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-23T21:21:03+03:00",
+      "k": "stage",
+      "id": "review",
+      "act": "start"
+    },
+    {
+      "t": "2026-12-23T21:22:23+03:00",
+      "k": "add",
+      "key": "report",
+      "n": 5
+    },
+    {
+      "t": "2026-12-23T21:22:29+03:00",
+      "k": "tickets",
+      "n": 4
+    },
+    {
+      "t": "2026-12-23T21:22:35+03:00",
+      "k": "ticket",
+      "ids": [
+        "F1"
+      ],
+      "act": "start"
+    },
+    {
+      "t": "2026-12-23T21:24:42+03:00",
+      "k": "ticket",
+      "ids": [
+        "F1"
+      ],
+      "act": "done",
+      "tests": {
+        "passed": 0,
+        "failed": 0
+      }
+    },
+    {
+      "t": "2026-12-23T21:24:48+03:00",
+      "k": "stage",
+      "id": "final",
+      "act": "start"
+    },
+    {
+      "t": "2026-12-23T21:26:13+03:00",
+      "k": "gate",
+      "g": "G4",
+      "ok": true,
+      "checked": 7,
+      "matched": 7
+    },
+    {
+      "t": "2026-12-23T21:26:19+03:00",
+      "k": "finish",
+      "result": "Маршрутизация по списку (WhiteList/BlackList), проверка SHA-256 с кнопкой Принять новый хэш, оптимизация UI и полнота логов готовы (4.0.0.19)",
+      "problems": 0
     }
   ],
   "reqList": [
     {
       "id": "R01",
       "text": "«исправил проблем с тем, что даже если я разблокировал какое либо приложения в правилах firewall, то там интернет не работает, пока не будет выключен режим прокси (но проблема в том что я не обязательно должен хотетть его включать)»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R02",
       "text": "«приложения проверялись по хэшу (по крайней мере в firewall)»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R03",
       "text": "«если хэш не совпадал, то интернет не разрешался»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R04",
       "text": "«и приложения помечалось как-то типо как не валидное правило»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R05",
       "text": "«в целом хотелось бы улучшить скорость и отзывчивость UI»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "R06",
       "text": "«исправить что кучи запросов и обращений к интернету просто нету в логах»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G01",
       "text": "«Должна быть рядом кнопка Принять новый хэш.»",
-      "status": "in-ticket"
+      "status": "done"
     },
     {
       "id": "G02",
       "text": "«Если в блэклисте нет никакого прокси, тогда пускай блокируется, и в целом тогда помечай как-то, возможно, что правило проблемное.»",
-      "status": "in-ticket"
+      "status": "done"
     }
   ],
   "gates": {
@@ -326,7 +569,21 @@ window.STATE =
       "ok": true,
       "at": "2026-12-23T20:54:30+03:00",
       "problems": 0
+    },
+    "G4": {
+      "ok": true,
+      "at": "2026-12-23T21:26:13+03:00",
+      "checked": 7,
+      "matched": 7
     }
   },
-  "result": null
+  "result": "Маршрутизация по списку (WhiteList/BlackList), проверка SHA-256 с кнопкой Принять новый хэш, оптимизация UI и полнота логов готовы (4.0.0.19)",
+  "report": [
+    "dotnet test заблокирован локальным firewall/WFP (testhost.exe → 127.0.0.1 timeout/10013); сборки Debug/Release/net48 зелёные",
+    "Ветка 0 активных прокси-профилей в WhiteList для TcpProxyService и PolicyCoordinator пока не покрыта отдельными автотестами",
+    "Тест WfpFilterPlanCompiler_SkipsAllowRuleOnHashMismatchOrMissing не проверяет ветку MissingFile",
+    "ExecutableHashHelper.cs:113-116 при превышении 2048 записей полностью очищает кэш вместо частичного вытеснения",
+    "Кнопка «Принять новый хэш» в FirewallMonitorView.xaml:882 видна и для MissingFile (клик вернёт сообщение об отсутствующем файле)"
+  ],
+  "blindRounds": 1
 }
