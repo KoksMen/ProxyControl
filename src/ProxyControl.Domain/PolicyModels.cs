@@ -94,7 +94,8 @@ public sealed record PolicyRule(
     DateTimeOffset? ExpiresAtUtc = null,
     TrafficDirection Direction = TrafficDirection.Both,
     PolicyRuleOrigin Origin = PolicyRuleOrigin.Unspecified,
-    string? ExpectedFileHashSha256 = null);
+    string? ExpectedFileHashSha256 = null,
+    bool InheritToChildren = false);
 
 public sealed record BlockOverlayEntry(
     string OverlayId,
@@ -154,7 +155,8 @@ public sealed record PolicyDocument(
     int LocalDnsPort = 53,
     IReadOnlyList<PolicyRule>? FirewallRules = null,
     IReadOnlyList<PolicyRule>? ProxyRules = null,
-    DnsManagementMode? DnsManagementMode = null)
+    DnsManagementMode? DnsManagementMode = null,
+    bool AllowLocalTraffic = false)
 {
     public static PolicyDocument CreateEmpty() => new(
         SchemaVersion: 1,

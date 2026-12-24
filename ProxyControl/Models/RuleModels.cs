@@ -63,7 +63,14 @@ namespace ProxyControl.Models
         private ImageSource? _siteIcon;
         private string? _iconBase64;
         private bool _isTemporary;
+        private bool _inheritToChildren;
         private RuleTrafficType _trafficType = RuleTrafficType.Any;
+
+        public bool InheritToChildren
+        {
+            get => _inheritToChildren;
+            set { _inheritToChildren = value; OnPropertyChanged(); }
+        }
 
         // Backing fields for lists
         private List<string> _targetApps = new List<string>();

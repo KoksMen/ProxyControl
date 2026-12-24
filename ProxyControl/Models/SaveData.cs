@@ -64,6 +64,7 @@ namespace ProxyControl.Models
         public bool UseImmediateRuleReapplyV350 { get; set; } = false;
         public bool KeepWfpOnExit { get; set; } = false;
         public bool AskWfpOnExit { get; set; } = true;
+        public bool AllowLocalTraffic { get; set; } = false;
         public bool HostsProtectionInitialized { get; set; } = false;
         // Null indicates a settings file created before explicit routing modes.
         public ProxyRoutingMode? RoutingMode { get; set; }
@@ -124,6 +125,7 @@ namespace ProxyControl.Models
         public bool IsEnabled { get; set; } = true;
         public string? Notes { get; set; }
         public string? ExpectedFileHashSha256 { get; set; }
+        public bool InheritToChildren { get; set; }
     }
 
     public class RulePreset

@@ -212,6 +212,53 @@ public static class WfpFilterPlanCompiler
             AddDefaultLayerFilters(compiled, OutboundCoreLayers, "PCN Allow Outgoing", "AllowOutgoing", FirewallRuleAction.Allow, WeightAllowRule);
             AddDefaultLayerFilters(compiled, OutboundIcmpErrorLayers, "PCN Allow Outgoing", "AllowOutgoing", FirewallRuleAction.Allow, WeightAllowRule);
         }
+        else if (plan.ProtectionMode == FirewallMode.Minimal)
+        {
+            // Minimal mode: allow all unmatched traffic; only explicit Block rules and BlockOverlayRules block.
+        }
+
+        if (plan.AllowLocalTraffic
+            && plan.ProtectionMode != FirewallMode.Disabled
+            && plan.ProtectionMode != FirewallMode.BlockAll)
+        {
+            foreach (WfpLayerKind layer in new[] { WfpLayerKind.AleAuthConnectV4, WfpLayerKind.AleAuthRecvAcceptV4 })
+            {
+                foreach ((string addr, byte prefix) in LanV4Subnets)
+                {
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = layer,
+                        Name = $"PCN Allow Local Traffic {addr}/{prefix} ({layer})",
+                        Reason = "AllowLocalTraffic",
+                        Action = FirewallRuleAction.Allow,
+                        Weight = WeightAllowRule,
+                        Persistent = true,
+                        BootTime = false,
+                        RemoteAddress = addr,
+                        RemotePrefixLength = prefix
+                    });
+                }
+            }
+
+            foreach (WfpLayerKind layer in new[] { WfpLayerKind.AleAuthConnectV6, WfpLayerKind.AleAuthRecvAcceptV6 })
+            {
+                foreach ((string addr, byte prefix) in LanV6Subnets)
+                {
+                    compiled.Filters.Add(new WfpFilterSpec
+                    {
+                        Layer = layer,
+                        Name = $"PCN Allow Local Traffic {addr}/{prefix} ({layer})",
+                        Reason = "AllowLocalTraffic",
+                        Action = FirewallRuleAction.Allow,
+                        Weight = WeightAllowRule,
+                        Persistent = true,
+                        BootTime = false,
+                        RemoteAddress = addr,
+                        RemotePrefixLength = prefix
+                    });
+                }
+            }
+        }
 
         if (plan.ProtectionMode != FirewallMode.Disabled)
         {

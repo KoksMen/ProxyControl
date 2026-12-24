@@ -205,7 +205,7 @@ public static class NativeProcessIdentityResolver
             // prepend the current drive letter (turning "\Device\..." into "D:\Device\...").
             return candidate;
         }
-        return AppPathMatcher.NormalizeFullPath(candidate);
+        return AppPathMatcher.NormalizeFullPathWithDiskCase(candidate);
     }
 
     private static string TryGetPathViaOpenProcess(int pid, out int openErr, out int queryErr)

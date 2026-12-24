@@ -5,7 +5,8 @@ public enum FirewallMode
     Normal = 0,
     BlockAll = 1,
     AllowOutgoing = 2,
-    Disabled = 3
+    Disabled = 3,
+    Minimal = 4
 }
 
 public enum HostsProtectionPolicy

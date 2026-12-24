@@ -19,6 +19,7 @@ public sealed class FirewallRuleEntryDto
     public bool IsBlockOverlay { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string? ExpectedFileHashSha256 { get; set; }
+    public bool InheritToChildren { get; set; }
 }
 
 public sealed class FirewallPlanDto
@@ -26,6 +27,7 @@ public sealed class FirewallPlanDto
     public long Generation { get; set; }
     public string PolicyId { get; set; } = string.Empty;
     public FirewallMode ProtectionMode { get; set; } = FirewallMode.Normal;
+    public bool AllowLocalTraffic { get; set; }
     public bool SimulateFailureForTest { get; set; }
     public List<SystemExceptionKind> EnabledSystemExceptions { get; set; } = new List<SystemExceptionKind>();
     public string? SvchostExePath { get; set; }

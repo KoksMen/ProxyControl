@@ -212,6 +212,34 @@ public sealed class FirewallEvaluator
             return systemExceptionResult;
         }
 
+        // AllowLocalTraffic permits LAN subnet connections (below explicit Block rules, above DefaultDeny)
+        if (_policy.AllowLocalTraffic && query.Zone == NetworkZone.Lan)
+        {
+            return new FirewallEvaluationResult(
+                FirewallCheckpointDecision.Allow,
+                PriorityLevel.GlobalDefault,
+                null,
+                "AllowLocalTraffic",
+                "Global AllowLocalTraffic setting permits LAN connection.",
+                _policy.Generation,
+                AppliedFromBlockOverlay: false,
+                IsLanOnly: true);
+        }
+
+        // Minimal mode permits all unmatched connections (explicit Block rules and overlays already evaluated above)
+        if (_policy.ProtectionMode == FirewallProtectionMode.Minimal)
+        {
+            return new FirewallEvaluationResult(
+                FirewallCheckpointDecision.Allow,
+                PriorityLevel.GlobalDefault,
+                null,
+                "ProtectionModeMinimal",
+                "Firewall protection mode 'Minimal' permits unmatched connection.",
+                _policy.Generation,
+                AppliedFromBlockOverlay: false,
+                IsLanOnly: false);
+        }
+
         // AllowOutgoing permits unmatched outbound connections (inbound still falls through to DefaultDeny)
         if (_policy.ProtectionMode == FirewallProtectionMode.AllowOutgoing && query.Direction != TrafficDirection.Inbound)
         {

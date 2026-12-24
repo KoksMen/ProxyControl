@@ -61,17 +61,42 @@ public static class WfpPathAndEndpointHelper
             string? customResolved = kernelDevicePathResolver(trimmed);
             if (!string.IsNullOrWhiteSpace(customResolved))
             {
-                return customResolved!.Trim();
+                return NormalizeDosPathSafe(customResolved!.Trim());
             }
         }
 
         string? kernelResolved = WindowsKernelPathResolver.ResolveKernelDevicePathToDosPath(trimmed);
         if (!string.IsNullOrWhiteSpace(kernelResolved))
         {
-            return kernelResolved!.Trim();
+            return NormalizeDosPathSafe(kernelResolved!.Trim());
         }
 
-        return trimmed;
+        return NormalizeDosPathSafe(trimmed);
+    }
+
+    private static string NormalizeDosPathSafe(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        string trimmed = value.Trim();
+        if (trimmed.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith(@"\SystemRoot", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed;
+        }
+
+        if (!Path.IsPathRooted(trimmed))
+        {
+            return trimmed;
+        }
+
+        try
+        {
+            return Path.GetFullPath(trimmed);
+        }
+        catch
+        {
+            return trimmed.Replace('/', '\\');
+        }
     }
 
     public static (string ProcessName, string ProcessPath) SplitProcessDisplayAndPath(string? appId)
@@ -100,8 +125,9 @@ public static class WfpPathAndEndpointHelper
             return (trimmed, string.Empty);
         }
 
-        string fileName = Path.GetFileName(trimmed);
-        return (string.IsNullOrWhiteSpace(fileName) ? trimmed : fileName, trimmed);
+        string normalized = NormalizeDosPathSafe(trimmed);
+        string fileName = Path.GetFileName(normalized);
+        return (string.IsNullOrWhiteSpace(fileName) ? normalized : fileName, normalized);
     }
 
     public static string FormatEndpoint(string? destination, int port)
