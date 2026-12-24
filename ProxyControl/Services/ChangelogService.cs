@@ -123,19 +123,63 @@ namespace ProxyControl.Services
             var entries = new List<ChangelogEntry>();
             if (string.IsNullOrWhiteSpace(markdown)) return entries;
 
+            string currentTag = "New";
+            string currentTagColor = "#3B82F6";
+            string currentIcon = "✨";
+
             var lines = markdown.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
             foreach (var rawLine in lines)
             {
                 string line = rawLine.Trim();
                 if (string.IsNullOrEmpty(line)) continue;
 
-                if (line.StartsWith("-") || line.StartsWith("*") || line.StartsWith("•"))
+                // Поддержка заголовков ## / ###
+                if (line.StartsWith("##"))
                 {
-                    line = line.TrimStart('-', '*', '•', ' ').Trim();
+                    string heading = CleanMarkdownFormatting(line.TrimStart('#', ' ').Trim());
+                    if (string.IsNullOrEmpty(heading)) continue;
 
-                    string tag = "New";
-                    string tagColor = "#3B82F6";
-                    string icon = "✨";
+                    if (heading.Contains("fix", StringComparison.OrdinalIgnoreCase) || heading.Contains("исправ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        currentTag = "Fixed";
+                        currentTagColor = "#F59E0B";
+                        currentIcon = "🛠️";
+                    }
+                    else if (heading.Contains("improv", StringComparison.OrdinalIgnoreCase) || heading.Contains("улучш", StringComparison.OrdinalIgnoreCase))
+                    {
+                        currentTag = "Improved";
+                        currentTagColor = "#06B6D4";
+                        currentIcon = "⚡";
+                    }
+                    else
+                    {
+                        currentTag = "New";
+                        currentTagColor = "#10B981";
+                        currentIcon = "✨";
+                    }
+
+                    entries.Add(new ChangelogEntry
+                    {
+                        Icon = currentIcon,
+                        Title = heading,
+                        Description = string.Empty,
+                        Tag = currentTag,
+                        TagColor = currentTagColor
+                    });
+                    continue;
+                }
+
+                var numberedMatch = Regex.Match(line, @"^\d+[\.\)]\s+(.*)$");
+                bool isBullet = line.StartsWith("-") || line.StartsWith("*") || line.StartsWith("•");
+                if (isBullet || numberedMatch.Success)
+                {
+                    line = isBullet
+                        ? line.TrimStart('-', '*', '•', ' ').Trim()
+                        : numberedMatch.Groups[1].Value.Trim();
+
+                    string tag = currentTag;
+                    string tagColor = currentTagColor;
+                    string icon = currentIcon;
 
                     if (line.StartsWith("[New]", StringComparison.OrdinalIgnoreCase) || line.StartsWith("New:", StringComparison.OrdinalIgnoreCase))
                     {
@@ -159,6 +203,8 @@ namespace ProxyControl.Services
                         line = Regex.Replace(line, @"^\[?Improved?\]?:?\s*", "", RegexOptions.IgnoreCase);
                     }
 
+                    line = CleanMarkdownFormatting(line);
+
                     string title = line;
                     string desc = string.Empty;
                     int colonIndex = line.IndexOf(':');
@@ -180,6 +226,14 @@ namespace ProxyControl.Services
             }
 
             return entries;
+        }
+
+        private static string CleanMarkdownFormatting(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            text = Regex.Replace(text, @"\*\*(.*?)\*\*", "$1");
+            text = Regex.Replace(text, @"`([^`]+)`", "$1");
+            return text.Trim();
         }
     }
 }

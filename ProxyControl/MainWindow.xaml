@@ -7792,6 +7792,7 @@
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
+                                FontFamily="Segoe UI Emoji"
                                 FontSize="22"
                                 Text="🚀" />
                         </Border>
@@ -7878,19 +7879,27 @@
                                                 <TextBlock
                                                     Margin="0,0,8,0"
                                                     VerticalAlignment="Top"
+                                                    FontFamily="Segoe UI Emoji"
                                                     FontSize="14"
                                                     Text="{Binding Icon}" />
                                                 <StackPanel Grid.Column="1">
-                                                    <StackPanel Orientation="Horizontal">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
                                                         <TextBlock
+                                                            Grid.Column="0"
                                                             FontSize="12"
                                                             FontWeight="SemiBold"
                                                             Foreground="{DynamicResource ForegroundBrush}"
-                                                            Text="{Binding Title}" />
+                                                            Text="{Binding Title}"
+                                                            TextWrapping="Wrap" />
                                                         <Border
+                                                            Grid.Column="1"
                                                             Margin="8,0,0,0"
                                                             Padding="5,1"
-                                                            VerticalAlignment="Center"
+                                                            VerticalAlignment="Top"
                                                             CornerRadius="3">
                                                             <Border.Style>
                                                                 <Style TargetType="Border">
@@ -7911,7 +7920,7 @@
                                                                 Foreground="White"
                                                                 Text="{Binding Tag}" />
                                                         </Border>
-                                                    </StackPanel>
+                                                    </Grid>
                                                     <TextBlock
                                                         Margin="0,2,0,0"
                                                         FontSize="11"
@@ -8004,6 +8013,7 @@
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
+                                FontFamily="Segoe UI Emoji"
                                 FontSize="22"
                                 Text="🎉" />
                         </Border>
@@ -8086,19 +8096,27 @@
                                                                 <TextBlock
                                                                     Margin="0,0,10,0"
                                                                     VerticalAlignment="Center"
+                                                                    FontFamily="Segoe UI Emoji"
                                                                     FontSize="16"
                                                                     Text="{Binding Icon}" />
                                                                 <StackPanel Grid.Column="1">
-                                                                    <StackPanel Orientation="Horizontal">
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*" />
+                                                                            <ColumnDefinition Width="Auto" />
+                                                                        </Grid.ColumnDefinitions>
                                                                         <TextBlock
+                                                                            Grid.Column="0"
                                                                             FontSize="12"
                                                                             FontWeight="SemiBold"
                                                                             Foreground="{DynamicResource ForegroundBrush}"
-                                                                            Text="{Binding Title}" />
+                                                                            Text="{Binding Title}"
+                                                                            TextWrapping="Wrap" />
                                                                         <Border
+                                                                            Grid.Column="1"
                                                                             Margin="8,0,0,0"
                                                                             Padding="5,1"
-                                                                            VerticalAlignment="Center"
+                                                                            VerticalAlignment="Top"
                                                                             CornerRadius="3">
                                                                             <Border.Style>
                                                                                 <Style TargetType="Border">
@@ -8125,7 +8143,7 @@
                                                                                 Foreground="White"
                                                                                 Text="{Binding Tag}" />
                                                                         </Border>
-                                                                    </StackPanel>
+                                                                    </Grid>
                                                                     <TextBlock
                                                                         Margin="0,3,0,0"
                                                                         FontSize="11"

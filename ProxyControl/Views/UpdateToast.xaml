@@ -90,6 +90,7 @@
                 <TextBlock
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
+                    FontFamily="Segoe UI Emoji"
                     FontSize="20"
                     Text="🚀" />
             </Border>
