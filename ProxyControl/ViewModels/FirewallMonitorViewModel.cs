@@ -155,7 +155,7 @@ public sealed class ActiveRuleItem
     public string? ExpectedFileHashSha256 { get; init; }
     public string? ActualFileHashSha256 { get; init; }
     public FirewallRuleHashStatus HashStatus { get; init; } = FirewallRuleHashStatus.NotApplicable;
-    public bool IsHashInvalid => HashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile;
+    public bool IsHashInvalid => HashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile or FirewallRuleHashStatus.PendingCapture;
     public string HashStatusText => HashStatus switch
     {
         FirewallRuleHashStatus.Mismatch => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_Mismatch", "Невалидное правило (хэш не совпадает)"),

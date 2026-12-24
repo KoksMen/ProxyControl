@@ -72,7 +72,7 @@ namespace ProxyControl.Services
         public string LogsDirectory => _logsDir;
         internal DailyRotatingFileLogger FirewallFileLogger => _firewallFileLogger;
 
-        public int MaxLogEntries { get; set; } = 1000;
+        public int MaxLogEntries { get; set; } = 10000;
         public LogLevel MinLevel { get; set; } = LogLevel.Debug;
 
         private AppLoggerService()

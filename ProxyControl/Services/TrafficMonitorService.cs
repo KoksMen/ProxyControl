@@ -43,7 +43,7 @@ namespace ProxyControl.Services
 
         private readonly ConcurrentQueue<ConnectionHistoryItem> _pendingConnections = new ConcurrentQueue<ConnectionHistoryItem>();
         private int _pendingConnectionCount;
-        private const int MaxPendingConnections = 5000;
+        private const int MaxPendingConnections = 20000;
         private readonly ConcurrentDictionary<string, TrafficDelta> _pendingTraffic = new ConcurrentDictionary<string, TrafficDelta>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Queue<ConnectionHistoryItem>> _pausedConnectionsByProcess = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, (long Down, long Up)> _pausedTrafficByProcess = new(StringComparer.OrdinalIgnoreCase);
@@ -308,7 +308,7 @@ namespace ProxyControl.Services
                 items.Reverse();
 
                 var batchConn = (BatchObservableCollection<ConnectionHistoryItem>)stats.Connections;
-                batchConn.PrependBatchAndTrim(items, 1000);
+                batchConn.PrependBatchAndTrim(items, 10000);
             }
 
             foreach (var kvp in _pausedTrafficByProcess)
