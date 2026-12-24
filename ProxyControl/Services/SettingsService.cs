@@ -149,12 +149,16 @@ namespace ProxyControl.Services
             {
                 if (enable)
                 {
-                    // HKCU Run works for standard users and does not depend on Task
-                    // Scheduler elevation, locale, or task-service policy.
-                    using var key = Registry.CurrentUser.CreateSubKey(RegistryKeyPath, true);
-                    key?.SetValue(AppName, BuildAutoStartCommand(GetExecutablePath()), RegistryValueKind.String);
-                    ClearStartupApprovalState();
-                    RunSchtasks(BuildAutoStartTaskDeleteArguments());
+                    string exePath = GetExecutablePath();
+                    var (exitCode, output) = RunSchtasks(BuildAutoStartTaskCreateArguments(exePath));
+                    if (exitCode == 0)
+                    {
+                        RemoveLegacyRunEntry();
+                    }
+                    else
+                    {
+                        AppLoggerService.Instance.Warning("Settings", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"schtasks /Create failed (exit {exitCode}): {output.Trim()}"));
+                    }
                 }
                 else
                 {
