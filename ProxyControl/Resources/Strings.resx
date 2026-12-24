@@ -250,6 +250,7 @@
   <data name="Fw_HideDuplicatesTooltip" xml:space="preserve"><value>Collapse duplicate events (Process, Destination/Port, Transport, Decision) into a single row with ×N counter</value></data>
   <data name="Fw_HideProcessButton" xml:space="preserve"><value>Hide Process</value></data>
   <data name="Fw_HideProcessTooltip" xml:space="preserve"><value>Hide selected process from the feed without affecting firewall or routing rules</value></data>
+  <data name="Fw_HiddenProcessesTooltip" xml:space="preserve"><value>Show hidden processes and restore them to the feed</value></data>
   <data name="Fw_HideProcessShort" xml:space="preserve"><value>Hide</value></data>
   <data name="Fw_HiddenProcessesFormat" xml:space="preserve"><value>Hidden ({0})</value></data>
   <data name="Fw_HiddenProcessesTitle" xml:space="preserve"><value>Hidden from feed (rules unaffected)</value></data>
@@ -327,6 +328,7 @@
   <data name="Fw_TunToggle" xml:space="preserve"><value>TUN</value></data>
   <data name="Fw_WfpToggle" xml:space="preserve"><value>WFP</value></data>
   <data name="Fw_SearchTooltip" xml:space="preserve"><value>Filter by process, domain/IP, or rule ID</value></data>
+  <data name="Fw_SearchPlaceholder" xml:space="preserve"><value>Search by process, address, or IP...</value></data>
   <data name="Fw_RefreshButton" xml:space="preserve"><value>Refresh</value></data>
   <data name="Fw_ClearButton" xml:space="preserve"><value>Clear</value></data>
   <data name="Fw_Ctx_ConfigureRule" xml:space="preserve"><value>⚙ Configure Rule...</value></data>
@@ -464,6 +466,7 @@
   <data name="Rules_LoadPresetButton" xml:space="preserve"><value>Load</value></data>
   <data name="Rules_LoadPresetTooltip" xml:space="preserve"><value>Load Selected Preset</value></data>
   <data name="Rules_DeletePresetTooltip" xml:space="preserve"><value>Delete Preset</value></data>
+  <data name="Rules_SavePresetTooltip" xml:space="preserve"><value>Save current rules as a preset</value></data>
   <data name="Rules_NewPresetTooltip" xml:space="preserve"><value>Name for New Preset</value></data>
   <data name="Rules_SavePresetButton" xml:space="preserve"><value>💾 Save</value></data>
   <data name="Rules_RulesAndSchedulesTab" xml:space="preserve"><value>📋 Rules &amp; Schedules (v3.5.0)</value></data>
@@ -601,6 +604,8 @@ Restart application as Administrator?</value></data>
   <data name="Logs_ClearAllButton" xml:space="preserve"><value>Clear all</value></data>
   <data name="Logs_FiltersHeader" xml:space="preserve"><value>LOG FILTERS</value></data>
   <data name="Logs_SearchTooltip" xml:space="preserve"><value>Search process, host, result, type</value></data>
+  <data name="Logs_TypeFilterTooltip" xml:space="preserve"><value>Filter logs by event type</value></data>
+  <data name="Logs_ResultFilterTooltip" xml:space="preserve"><value>Filter logs by result</value></data>
   <data name="Logs_RouteLabel" xml:space="preserve"><value>ROUTE</value></data>
   <data name="Logs_CreateRuleTooltip" xml:space="preserve"><value>Create Traffic Rule</value></data>
   <data name="Logs_LoadingHistory" xml:space="preserve"><value>Loading connection history...</value></data>

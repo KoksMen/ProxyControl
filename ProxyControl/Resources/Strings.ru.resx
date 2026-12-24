@@ -250,6 +250,7 @@
   <data name="Fw_HideDuplicatesTooltip" xml:space="preserve"><value>Сворачивать дубли событий (Процесс, Назначение/Порт, Транспорт, Решение) в одну строку со счётчиком ×N</value></data>
   <data name="Fw_HideProcessButton" xml:space="preserve"><value>Скрыть процесс</value></data>
   <data name="Fw_HideProcessTooltip" xml:space="preserve"><value>Скрыть выбранный процесс из ленты без изменения правил фаервола или маршрутизации</value></data>
+  <data name="Fw_HiddenProcessesTooltip" xml:space="preserve"><value>Показать скрытые процессы и вернуть их в ленту</value></data>
   <data name="Fw_HideProcessShort" xml:space="preserve"><value>Скрыть</value></data>
   <data name="Fw_HiddenProcessesFormat" xml:space="preserve"><value>Скрытые ({0})</value></data>
   <data name="Fw_HiddenProcessesTitle" xml:space="preserve"><value>Скрытые из ленты (правила не изменены)</value></data>
@@ -327,6 +328,7 @@
   <data name="Fw_TunToggle" xml:space="preserve"><value>TUN</value></data>
   <data name="Fw_WfpToggle" xml:space="preserve"><value>WFP</value></data>
   <data name="Fw_SearchTooltip" xml:space="preserve"><value>Фильтр по процессу, домену/IP или ID правила</value></data>
+  <data name="Fw_SearchPlaceholder" xml:space="preserve"><value>Поиск по процессу, адресу или IP...</value></data>
   <data name="Fw_RefreshButton" xml:space="preserve"><value>Обновить</value></data>
   <data name="Fw_ClearButton" xml:space="preserve"><value>Очистить</value></data>
   <data name="Fw_Ctx_ConfigureRule" xml:space="preserve"><value>⚙ Настроить правило...</value></data>
@@ -464,6 +466,7 @@
   <data name="Rules_LoadPresetButton" xml:space="preserve"><value>Загрузить</value></data>
   <data name="Rules_LoadPresetTooltip" xml:space="preserve"><value>Загрузить выбранный пресет</value></data>
   <data name="Rules_DeletePresetTooltip" xml:space="preserve"><value>Удалить пресет</value></data>
+  <data name="Rules_SavePresetTooltip" xml:space="preserve"><value>Сохранить текущие правила как пресет</value></data>
   <data name="Rules_NewPresetTooltip" xml:space="preserve"><value>Название нового пресета</value></data>
   <data name="Rules_SavePresetButton" xml:space="preserve"><value>💾 Сохранить</value></data>
   <data name="Rules_RulesAndSchedulesTab" xml:space="preserve"><value>📋 Правила и расписания (v3.5.0)</value></data>
@@ -601,6 +604,8 @@
   <data name="Logs_ClearAllButton" xml:space="preserve"><value>Очистить всё</value></data>
   <data name="Logs_FiltersHeader" xml:space="preserve"><value>ФИЛЬТРЫ ЖУРНАЛА</value></data>
   <data name="Logs_SearchTooltip" xml:space="preserve"><value>Поиск по процессу, хосту, результату или типу</value></data>
+  <data name="Logs_TypeFilterTooltip" xml:space="preserve"><value>Фильтр логов по типу события</value></data>
+  <data name="Logs_ResultFilterTooltip" xml:space="preserve"><value>Фильтр логов по результату</value></data>
   <data name="Logs_RouteLabel" xml:space="preserve"><value>МАРШРУТ</value></data>
   <data name="Logs_CreateRuleTooltip" xml:space="preserve"><value>Создать правило трафика</value></data>
   <data name="Logs_LoadingHistory" xml:space="preserve"><value>Загрузка истории соединений...</value></data>

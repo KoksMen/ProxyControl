@@ -294,6 +294,7 @@
                                          BorderBrush="#334155"
                                          BorderThickness="1"
                                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                         Tag="{DynamicResource Fw_SearchPlaceholder}"
                                          ToolTip="{DynamicResource Fw_SearchTooltip}" />
 
                                 <Button Content="{DynamicResource Fw_HideProcessButton}"
@@ -308,6 +309,7 @@
                                       Visibility="{Binding HasHiddenProcesses, Converter={StaticResource BoolToVis}}">
                                     <ToggleButton x:Name="FwHiddenProcessesToggle"
                                                   Content="{Binding HiddenProcessesButtonText}"
+                                                  ToolTip="{DynamicResource Fw_HiddenProcessesTooltip}"
                                                   Style="{StaticResource FilterToggleStyle}"
                                                   Margin="0"
                                                   IsChecked="{Binding IsHiddenProcessesPopupOpen, Mode=TwoWay}" />

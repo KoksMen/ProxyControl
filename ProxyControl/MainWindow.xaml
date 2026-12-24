@@ -2883,7 +2883,8 @@
                                         <TextBlock
                                             Margin="4,0,8,0"
                                             VerticalAlignment="Center"
-                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            FontFamily="Segoe UI Emoji"
+                                            Foreground="{DynamicResource ForegroundBrush}"
                                             Text="🔍" />
                                         <TextBox
                                             Grid.Column="1"
@@ -2922,6 +2923,7 @@
                                         Command="{Binding DeletePresetCommand}"
                                         CommandParameter="{Binding SelectedPreset}"
                                         Content="🗑️"
+                                        FontFamily="Segoe UI Emoji"
                                         FontSize="11"
                                         ToolTip="{DynamicResource Rules_DeletePresetTooltip}" />
                                     <TextBox
@@ -2939,7 +2941,8 @@
                                         Command="{Binding SavePresetCommand}"
                                         Content="{DynamicResource Rules_SavePresetButton}"
                                         FontSize="11"
-                                        Style="{StaticResource AccentBtn}" />
+                                        Style="{StaticResource AccentBtn}"
+                                        ToolTip="{DynamicResource Rules_SavePresetTooltip}" />
                                 </WrapPanel>
                             </Border>
 
@@ -6140,7 +6143,8 @@
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogTypeFilters}"
-                                                SelectedItem="{Binding LogTypeFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                SelectedItem="{Binding LogTypeFilter, UpdateSourceTrigger=PropertyChanged}"
+                                                ToolTip="{DynamicResource Logs_TypeFilterTooltip}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
                                                             <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
@@ -6157,7 +6161,8 @@
                                                 <ComboBox
                                                 Width="120"
                                                 ItemsSource="{Binding LogResultFilters}"
-                                                SelectedItem="{Binding LogResultFilter, UpdateSourceTrigger=PropertyChanged}">
+                                                SelectedItem="{Binding LogResultFilter, UpdateSourceTrigger=PropertyChanged}"
+                                                ToolTip="{DynamicResource Logs_ResultFilterTooltip}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
                                                             <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
