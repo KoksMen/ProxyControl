@@ -6997,6 +6997,13 @@
                             IsChecked="{Binding ModalIsTemporary}"
                             ToolTip="{DynamicResource Modal_TempRuleTooltip}"
                             Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}" />
+
+                        <CheckBox
+                            Margin="0,0,0,16"
+                            Content="{DynamicResource Rule_InheritToChildren}"
+                            Foreground="{DynamicResource ForegroundBrush}"
+                            IsChecked="{Binding ModalInheritToChildren}"
+                            Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}" />
                         </StackPanel>
 
                         <!--  Proxy Selection  -->

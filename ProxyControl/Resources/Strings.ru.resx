@@ -784,4 +784,5 @@
   <data name="Fw_BlockedAppsTitle" xml:space="preserve"><value>Заблокированные приложения</value></data>
   <data name="Fw_BlockedAppsAdd" xml:space="preserve"><value>Добавить ПО</value></data>
   <data name="Fw_BlockedAppsRemove" xml:space="preserve"><value>Удалить</value></data>
+  <data name="Rule_InheritToChildren" xml:space="preserve"><value>Распространять на дочерние процессы</value></data>
 </root>

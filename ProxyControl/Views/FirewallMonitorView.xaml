@@ -669,6 +669,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <!-- Firewall Rules Toolbar -->
@@ -921,8 +922,81 @@
                         </DataGrid.Columns>
                     </DataGrid>
 
-                    <!-- Bottom Action Bar matching Rules tab -->
+                    <!-- Blocked Applications Section (R07) -->
                     <Border Grid.Row="2"
+                            Margin="0,10,0,0"
+                            Padding="10,8"
+                            CornerRadius="6"
+                            Background="#1E293B"
+                            BorderBrush="#334155"
+                            BorderThickness="1">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="{DynamicResource Fw_BlockedAppsAdd}"
+                                            Command="{Binding AddBlockedAppCommand}"
+                                            Background="#7F1D1D"
+                                            Foreground="#FECACA"
+                                            BorderBrush="#EF4444"
+                                            BorderThickness="1"
+                                            Padding="12,4"
+                                            Margin="0,0,6,0"
+                                            Cursor="Hand"
+                                            FontSize="12"
+                                            FontWeight="SemiBold" />
+                                    <Button Content="{DynamicResource Fw_BlockedAppsRemove}"
+                                            Command="{Binding RemoveBlockedAppCommand}"
+                                            Background="#0F172A"
+                                            Foreground="#E2E8F0"
+                                            BorderBrush="#475569"
+                                            BorderThickness="1"
+                                            Padding="12,4"
+                                            Cursor="Hand"
+                                            FontSize="12"
+                                            FontWeight="SemiBold" />
+                                </StackPanel>
+                                <TextBlock Text="{DynamicResource Fw_BlockedAppsTitle}"
+                                           Foreground="#F8FAFC"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ListBox Grid.Row="1"
+                                     ItemsSource="{Binding BlockedApps}"
+                                     SelectedItem="{Binding SelectedBlockedApp, Mode=TwoWay}"
+                                     MaxHeight="130"
+                                     Background="#0F172A"
+                                     Foreground="#E2E8F0"
+                                     BorderBrush="#334155"
+                                     BorderThickness="1">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="4,2">
+                                            <TextBlock DockPanel.Dock="Right"
+                                                       Text="{Binding Pattern}"
+                                                       Foreground="#94A3B8"
+                                                       FontFamily="Consolas"
+                                                       FontSize="11"
+                                                       Margin="10,0,0,0"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding ScopeDisplay}"
+                                                       Foreground="#FECACA"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"
+                                                       ToolTip="{Binding Scope}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+
+                    <!-- Bottom Action Bar matching Rules tab -->
+                    <Border Grid.Row="3"
                             Margin="0,10,0,0"
                             Padding="10,8"
                             CornerRadius="6"

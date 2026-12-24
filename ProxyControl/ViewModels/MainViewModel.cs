@@ -1919,6 +1919,13 @@ namespace ProxyControl.ViewModels
             set { _modalIsTemporary = value; OnPropertyChanged(); }
         }
 
+        private bool _modalInheritToChildren;
+        public bool ModalInheritToChildren
+        {
+            get => _modalInheritToChildren;
+            set { _modalInheritToChildren = value; OnPropertyChanged(); }
+        }
+
         private string _modalHost;
         public string ModalHost
         {
@@ -4156,6 +4163,7 @@ namespace ProxyControl.ViewModels
                 _modalIcon = rule.AppIcon;
                 ModalTargetMode = GetRuleMode(rule);
                 ModalIsTemporary = rule.IsTemporary;
+                ModalInheritToChildren = rule.InheritToChildren;
                 ModalTrafficType = rule.TrafficType;
 
                 ModalIsScheduleEnabled = rule.IsScheduleEnabled;
@@ -4186,6 +4194,7 @@ namespace ProxyControl.ViewModels
                 ModalTimeStart = "";
                 ModalTimeEnd = "";
                 ModalIsTemporary = false;
+                ModalInheritToChildren = false;
             }
             else if (historyItem != null)
             {
@@ -4211,6 +4220,7 @@ namespace ProxyControl.ViewModels
                 ModalTimeStart = "";
                 ModalTimeEnd = "";
                 ModalIsTemporary = false;
+                ModalInheritToChildren = false;
             }
             else if (obj is RuleGroupInfo rgi)
             {
@@ -4253,6 +4263,7 @@ namespace ProxyControl.ViewModels
                 ModalTimeStart = "";
                 ModalTimeEnd = "";
                 ModalIsTemporary = false;
+                ModalInheritToChildren = false;
             }
 
             ModalProcessSearch = "";
@@ -4435,6 +4446,7 @@ namespace ProxyControl.ViewModels
                         _editingRule.TimeEnd = ModalTimeEnd;
                         _editingRule.ScheduleStart = ParseTime(ModalTimeStart);
                         _editingRule.ScheduleEnd = ParseTime(ModalTimeEnd);
+                        _editingRule.InheritToChildren = ModalInheritToChildren;
 
                         StoreRule(_editingRule, ModalTargetMode, ModalIsTemporary);
                     }
@@ -4466,7 +4478,8 @@ namespace ProxyControl.ViewModels
                                     ScheduleStart = ParseTime(ModalTimeStart),
                                     ScheduleEnd = ParseTime(ModalTimeEnd),
                                     ScheduleDays = Array.Empty<DayOfWeek>(),
-                                    IsTemporary = ModalIsTemporary
+                                    IsTemporary = ModalIsTemporary,
+                                    InheritToChildren = ModalInheritToChildren
                                 };
 
                                 StoreRule(rule, ModalTargetMode, ModalIsTemporary);

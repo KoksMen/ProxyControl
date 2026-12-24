@@ -784,4 +784,5 @@ Restart application as Administrator?</value></data>
   <data name="Fw_BlockedAppsTitle" xml:space="preserve"><value>Blocked Applications</value></data>
   <data name="Fw_BlockedAppsAdd" xml:space="preserve"><value>Add App</value></data>
   <data name="Fw_BlockedAppsRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="Rule_InheritToChildren" xml:space="preserve"><value>Inherit to child processes</value></data>
 </root>

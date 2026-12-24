@@ -1177,6 +1177,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private long _lastRefreshedFilterVersion;
     private readonly BatchObservableCollection<FirewallMonitorEvent> _filteredEvents = new();
     private readonly BatchObservableCollection<ActiveRuleItem> _activeRules = new();
+    private readonly BatchObservableCollection<ActiveRuleItem> _blockedApps = new();
+    private ActiveRuleItem? _selectedBlockedApp;
     private readonly HashSet<string> _hiddenProcessSet = new(StringComparer.OrdinalIgnoreCase);
     private readonly BatchObservableCollection<string> _hiddenProcesses = new();
 
@@ -1307,6 +1309,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         ClearHiddenProcessesCommand = new RulesRelayCommand(_ => ClearHiddenProcesses());
         ClearCommand = new RulesRelayCommand(_ => ClearEvents());
         DeleteRuleCommand = new RulesRelayCommand(p => _ = ExecuteDeleteRuleAsync(p), _ => !IsBusy);
+        AddBlockedAppCommand = new RulesRelayCommand(_ => _ = ExecuteAddBlockedAppAsync(), _ => !IsBusy);
+        RemoveBlockedAppCommand = new RulesRelayCommand(p => _ = ExecuteRemoveBlockedAppAsync(p), _ => !IsBusy && SelectedBlockedApp != null);
         AcceptNewHashCommand = new RulesRelayCommand(p => _ = ExecuteAcceptNewHashAsync(p), _ => !IsBusy);
         DeleteAllFirewallRulesCommand = new RulesRelayCommand(_ => _ = ExecuteDeleteAllFirewallRulesAsync(), _ => !IsBusy);
         ImportProxyToFirewallCommand = new RulesRelayCommand(_ => _ = ExecuteImportProxyToFirewallAsync(), _ => !IsBusy);
@@ -1345,6 +1349,19 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public ObservableCollection<FirewallMonitorEvent> FilteredEvents => _filteredEvents;
     public ObservableCollection<ActiveRuleItem> ActiveRules => _activeRules;
+    public ObservableCollection<ActiveRuleItem> BlockedApps => _blockedApps;
+    public ActiveRuleItem? SelectedBlockedApp
+    {
+        get => _selectedBlockedApp;
+        set
+        {
+            if (SetProperty(ref _selectedBlockedApp, value))
+            {
+                if (RemoveBlockedAppCommand is RulesRelayCommand removeCmd)
+                    removeCmd.RaiseCanExecuteChanged();
+            }
+        }
+    }
     public ObservableCollection<string> HiddenProcesses => _hiddenProcesses;
     public bool HasHiddenProcesses => _hiddenProcessSet.Count > 0;
     public string HiddenProcessesButtonText => string.Format(
@@ -1546,6 +1563,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         {
             OnPropertyChanged(nameof(IsBusy));
             if (DeleteRuleCommand is RulesRelayCommand deleteRuleCmd) deleteRuleCmd.RaiseCanExecuteChanged();
+            if (AddBlockedAppCommand is RulesRelayCommand addBlockedCmd) addBlockedCmd.RaiseCanExecuteChanged();
+            if (RemoveBlockedAppCommand is RulesRelayCommand removeBlockedCmd) removeBlockedCmd.RaiseCanExecuteChanged();
             if (AcceptNewHashCommand is RulesRelayCommand acceptHashCmd) acceptHashCmd.RaiseCanExecuteChanged();
             if (DeleteAllFirewallRulesCommand is RulesRelayCommand deleteAllCmd) deleteAllCmd.RaiseCanExecuteChanged();
             if (ImportProxyToFirewallCommand is RulesRelayCommand importCmd) importCmd.RaiseCanExecuteChanged();
@@ -1778,6 +1797,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public ICommand ClearCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand DeleteRuleCommand { get; }
+    public ICommand AddBlockedAppCommand { get; }
+    public ICommand RemoveBlockedAppCommand { get; }
     public ICommand AcceptNewHashCommand { get; }
     public ICommand EnableFirewallServiceCommand { get; }
     public ICommand OpenLogsFolderCommand { get; }
@@ -2523,6 +2544,63 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             .ToList();
 
         _activeRules.ReplaceAll(filtered);
+
+        var blocked = _allActiveRules
+            .Where(r => string.Equals(r.Action, "Block", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        _blockedApps.ReplaceAll(blocked);
+    }
+
+    private async Task ExecuteAddBlockedAppAsync()
+    {
+        try
+        {
+            var picker = new ProxyControl.Views.ProcessPickerWindow
+            {
+                Owner = System.Windows.Application.Current?.MainWindow
+            };
+            if (picker.ShowDialog() != true || picker.SelectedProcess == null)
+                return;
+
+            var proc = picker.SelectedProcess;
+            string processName = proc.ProcessName ?? string.Empty;
+            string processPath = proc.FilePath ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(processName) && string.IsNullOrWhiteSpace(processPath))
+                return;
+
+            if (!TryEnterBusy())
+                return;
+            try
+            {
+                await _ruleApplier.ApplyRuleAsync(new FirewallMonitorRuleRequest
+                {
+                    ActionKind = OneClickRuleActionKind.BlockForeverOverlay,
+                    ProcessName = processName,
+                    ProcessPath = processPath,
+                    DomainPattern = "*",
+                    Direction = TrafficDirection.Both
+                }).ConfigureAwait(false);
+
+                await LoadActiveRulesAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                ExitBusy();
+            }
+        }
+        catch (Exception ex)
+        {
+            LastActionStatus = ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Failed to block app: {ex.Message}");
+        }
+    }
+
+    private Task ExecuteRemoveBlockedAppAsync(object? parameter)
+    {
+        var target = parameter as ActiveRuleItem ?? SelectedBlockedApp;
+        if (target == null)
+            return Task.CompletedTask;
+
+        return ExecuteDeleteRuleAsync(target);
     }
 
     private static async Task RunSafeFireAndForgetAsync(Func<Task> action, string operationName)
