@@ -2981,6 +2981,9 @@ namespace ProxyControl.ViewModels
         public ICommand TraySelectProxyCommand { get; }
         public ICommand TraySetBlackListModeCommand { get; }
         public ICommand TraySetWhiteListModeCommand { get; }
+        public ICommand TraySetSystemProxyModeCommand { get; }
+        public ICommand TraySetTunModeCommand { get; }
+        public ICommand TraySetMixedModeCommand { get; }
         public ICommand TraySetFirewallModeCommand { get; }
         public ICommand TrayOpenConnectionsCommand { get; }
         public ICommand TrayToggleLocalTrafficCommand { get; }
@@ -3315,6 +3318,9 @@ namespace ProxyControl.ViewModels
             TraySelectProxyCommand = new RelayCommand(p => SelectedBlackListMainProxy = (ProxyItem)p);
             TraySetBlackListModeCommand = new RelayCommand(_ => IsBlackListMode = true);
             TraySetWhiteListModeCommand = new RelayCommand(_ => IsBlackListMode = false);
+            TraySetSystemProxyModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.SystemProxy);
+            TraySetTunModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.Tun);
+            TraySetMixedModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.Mixed);
             TraySetFirewallModeCommand = new RelayCommand(p =>
             {
                 if (p is FirewallMode mode)
@@ -9187,6 +9193,10 @@ namespace ProxyControl.ViewModels
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
                 _config = AppConfig.Normalize(d.Config);
+                var nowUtc = DateTimeOffset.UtcNow;
+                _config.FirewallRules?.RemoveAll(r =>
+                    r.ExpirationMode == RuleExpirationMode.UntilAppRestart ||
+                    (r.ExpiresAtUtc.HasValue && r.ExpiresAtUtc.Value <= nowUtc));
                 _allowLocalTraffic = _config.AllowLocalTraffic;
                 filledOldFirewallHashes = UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config);
                 NormalizeRoutingMode();
