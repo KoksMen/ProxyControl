@@ -1708,6 +1708,11 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public static DateTimeOffset? ComputeExpiresAtUtc(RuleExpirationMode mode, DateTimeOffset? nowUtc = null)
     {
+        if (mode == RuleExpirationMode.UntilSystemReboot)
+        {
+            return (nowUtc ?? DateTimeOffset.UtcNow) - TimeSpan.FromMilliseconds(Environment.TickCount64);
+        }
+
         int minutes = (int)mode;
         if (minutes >= 5)
         {

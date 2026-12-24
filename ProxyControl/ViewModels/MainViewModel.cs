@@ -4167,6 +4167,7 @@ namespace ProxyControl.ViewModels
             _editingFirewallRuleId = null;
             ModalSaveAsFirewallOnly = false;
             ModalFirewallAction = "Allow";
+            ModalExpirationMode = RuleExpirationMode.Permanent;
             _isBatchEditMode = false;
             _editingRule = null;
             _modalTitle = null;
@@ -9194,9 +9195,15 @@ namespace ProxyControl.ViewModels
                 _temporaryWhiteListRules.Clear();
                 _config = AppConfig.Normalize(d.Config);
                 var nowUtc = DateTimeOffset.UtcNow;
-                _config.FirewallRules?.RemoveAll(r =>
-                    r.ExpirationMode == RuleExpirationMode.UntilAppRestart ||
-                    (r.ExpiresAtUtc.HasValue && r.ExpiresAtUtc.Value <= nowUtc));
+                var currentBootTimeUtc = nowUtc - TimeSpan.FromMilliseconds(Environment.TickCount64);
+                bool IsExpired(RuleExpirationMode mode, DateTimeOffset? expiresAtUtc) =>
+                    mode == RuleExpirationMode.UntilAppRestart ||
+                    (mode == RuleExpirationMode.UntilSystemReboot && (!expiresAtUtc.HasValue || expiresAtUtc.Value < currentBootTimeUtc.AddSeconds(-30))) ||
+                    (mode != RuleExpirationMode.UntilSystemReboot && expiresAtUtc.HasValue && expiresAtUtc.Value <= nowUtc);
+
+                _config.FirewallRules?.RemoveAll(r => IsExpired(r.ExpirationMode, r.ExpiresAtUtc));
+                _config.BlackListRules?.RemoveAll(r => IsExpired(r.ExpirationMode, r.ExpiresAtUtc ?? r.ExpiresAt));
+                _config.WhiteListRules?.RemoveAll(r => IsExpired(r.ExpirationMode, r.ExpiresAtUtc ?? r.ExpiresAt));
                 _allowLocalTraffic = _config.AllowLocalTraffic;
                 filledOldFirewallHashes = UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config);
                 NormalizeRoutingMode();

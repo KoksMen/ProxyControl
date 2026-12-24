@@ -7089,6 +7089,7 @@
                             IsChecked="{Binding ModalIsTemporary}"
                             ToolTip="{DynamicResource Modal_TempRuleTooltip}"
                             Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}" />
+                        </StackPanel>
 
                         <CheckBox
                             Margin="0,0,0,12"
@@ -7111,7 +7112,6 @@
                                 Padding="10,6"
                                 ItemsSource="{Binding AvailableExpirationModes}"
                                 SelectedItem="{Binding ModalExpirationMode}" />
-                        </StackPanel>
                         </StackPanel>
 
                         <!--  Proxy Selection  -->

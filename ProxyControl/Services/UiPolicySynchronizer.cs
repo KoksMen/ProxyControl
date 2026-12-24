@@ -425,10 +425,11 @@ public sealed class UiPolicySynchronizer
                         ScheduleStart: scheduleStart,
                         ScheduleEnd: scheduleEnd,
                         ScheduleDays: scheduleDays,
-                        ExpiresAtUtc: r.ExpiresAt,
+                        ExpiresAtUtc: r.ExpiresAtUtc ?? r.ExpiresAt,
                         Direction: ToTrafficDirection(rowDirection),
                         Origin: PolicyRuleOrigin.Proxy,
-                        InheritToChildren: r.InheritToChildren));
+                        InheritToChildren: r.InheritToChildren,
+                        ExpirationMode: r.ExpirationMode));
                 }
             }
         }
@@ -484,8 +485,10 @@ public sealed class UiPolicySynchronizer
                     Notes: saved.Notes,
                     Direction: direction,
                     Origin: PolicyRuleOrigin.Firewall,
+                    ExpiresAtUtc: saved.ExpiresAtUtc,
                     ExpectedFileHashSha256: saved.ExpectedFileHashSha256,
-                    InheritToChildren: saved.InheritToChildren)));
+                    InheritToChildren: saved.InheritToChildren,
+                    ExpirationMode: saved.ExpirationMode)));
             }
         }
 
