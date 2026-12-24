@@ -64,12 +64,26 @@ namespace ProxyControl.Models
         private string? _iconBase64;
         private bool _isTemporary;
         private bool _inheritToChildren;
+        private ProxyControl.Contracts.RuleExpirationMode _expirationMode = ProxyControl.Contracts.RuleExpirationMode.Permanent;
+        private DateTimeOffset? _expiresAtUtc;
         private RuleTrafficType _trafficType = RuleTrafficType.Any;
 
         public bool InheritToChildren
         {
             get => _inheritToChildren;
             set { _inheritToChildren = value; OnPropertyChanged(); }
+        }
+
+        public ProxyControl.Contracts.RuleExpirationMode ExpirationMode
+        {
+            get => _expirationMode;
+            set { _expirationMode = value; OnPropertyChanged(); }
+        }
+
+        public DateTimeOffset? ExpiresAtUtc
+        {
+            get => _expiresAtUtc;
+            set { _expiresAtUtc = value; OnPropertyChanged(); }
         }
 
         // Backing fields for lists

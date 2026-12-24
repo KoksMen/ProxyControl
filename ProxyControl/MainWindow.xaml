@@ -6833,6 +6833,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
                                     Grid.Column="0"
@@ -6841,6 +6842,14 @@
                                 <Button
                                     Grid.Column="1"
                                     Margin="8,0,0,0"
+                                    Padding="12,8"
+                                    Command="{Binding SetModalLanOnlyCommand}"
+                                    Content="LAN"
+                                    FontSize="12"
+                                    ToolTip="{DynamicResource Modal_LanOnlyTooltip}" />
+                                <Button
+                                    Grid.Column="2"
+                                    Margin="6,0,0,0"
                                     Padding="12,8"
                                     Command="{Binding SetModalAllHostsCommand}"
                                     Content="{DynamicResource Modal_AllWildcardButton}"
@@ -7005,11 +7014,27 @@
                             Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}" />
 
                         <CheckBox
-                            Margin="0,0,0,16"
+                            Margin="0,0,0,12"
                             Content="{DynamicResource Rule_InheritToChildren}"
                             Foreground="{DynamicResource ForegroundBrush}"
                             IsChecked="{Binding ModalInheritToChildren}"
                             Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}" />
+
+                        <StackPanel
+                            Margin="0,0,0,16"
+                            Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
+                            <TextBlock
+                                Margin="0,0,0,6"
+                                FontSize="12"
+                                FontWeight="Medium"
+                                Foreground="#A1A1AA"
+                                Text="{DynamicResource Modal_ExpirationLabel}" />
+                            <ComboBox
+                                MinHeight="34"
+                                Padding="10,6"
+                                ItemsSource="{Binding AvailableExpirationModes}"
+                                SelectedItem="{Binding ModalExpirationMode}" />
+                        </StackPanel>
                         </StackPanel>
 
                         <!--  Proxy Selection  -->
@@ -7186,6 +7211,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
                                     Grid.Column="0"
@@ -7194,6 +7220,13 @@
                                 <Button
                                     Grid.Column="1"
                                     Margin="8,0,0,0"
+                                    Padding="10,7"
+                                    Command="{Binding FirewallMonitorVm.SetPresetLanOnlyCommand}"
+                                    Content="LAN"
+                                    ToolTip="{DynamicResource Modal_LanOnlyTooltip}" />
+                                <Button
+                                    Grid.Column="2"
+                                    Margin="6,0,0,0"
                                     Padding="10,7"
                                     Command="{Binding FirewallMonitorVm.SetPresetAllDestinationsCommand}"
                                     Content="{DynamicResource Modal_AllWildcardButton}"
@@ -7259,6 +7292,25 @@
                                             </ComboBox>
                                         </StackPanel>
                                     </Grid>
+                                    <StackPanel
+                                        Margin="0,10,0,0"
+                                        IsEnabled="{Binding FirewallMonitorVm.PresetCreateFirewallRule}">
+                                        <CheckBox
+                                            Margin="0,0,0,8"
+                                            Content="{DynamicResource Rule_InheritToChildren}"
+                                            Foreground="#E2E8F0"
+                                            IsChecked="{Binding FirewallMonitorVm.PresetInheritToChildren}" />
+                                        <TextBlock
+                                            Margin="0,0,0,6"
+                                            FontSize="11.5"
+                                            Foreground="#94A3B8"
+                                            Text="{DynamicResource Modal_ExpirationLabel}" />
+                                        <ComboBox
+                                            MinHeight="34"
+                                            Padding="8,6"
+                                            ItemsSource="{Binding FirewallMonitorVm.AvailableExpirationModes}"
+                                            SelectedItem="{Binding FirewallMonitorVm.PresetExpirationMode}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 

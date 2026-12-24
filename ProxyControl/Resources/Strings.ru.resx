@@ -785,4 +785,6 @@
   <data name="Fw_BlockedAppsAdd" xml:space="preserve"><value>Добавить ПО</value></data>
   <data name="Fw_BlockedAppsRemove" xml:space="preserve"><value>Удалить</value></data>
   <data name="Rule_InheritToChildren" xml:space="preserve"><value>Распространять на дочерние процессы</value></data>
+  <data name="Modal_LanOnlyTooltip" xml:space="preserve"><value>Разрешить только локальные адреса (LAN) без обхода остальных правил</value></data>
+  <data name="Modal_ExpirationLabel" xml:space="preserve"><value>ВРЕМЯ ДЕЙСТВИЯ ПРАВИЛА</value></data>
 </root>

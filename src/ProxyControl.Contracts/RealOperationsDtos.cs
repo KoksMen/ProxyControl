@@ -20,6 +20,8 @@ public sealed class FirewallRuleEntryDto
     public string Reason { get; set; } = string.Empty;
     public string? ExpectedFileHashSha256 { get; set; }
     public bool InheritToChildren { get; set; }
+    public RuleExpirationMode ExpirationMode { get; set; } = RuleExpirationMode.Permanent;
+    public DateTimeOffset? ExpiresAtUtc { get; set; }
 }
 
 public sealed class FirewallPlanDto

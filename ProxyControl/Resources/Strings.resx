@@ -785,4 +785,6 @@ Restart application as Administrator?</value></data>
   <data name="Fw_BlockedAppsAdd" xml:space="preserve"><value>Add App</value></data>
   <data name="Fw_BlockedAppsRemove" xml:space="preserve"><value>Remove</value></data>
   <data name="Rule_InheritToChildren" xml:space="preserve"><value>Inherit to child processes</value></data>
+  <data name="Modal_LanOnlyTooltip" xml:space="preserve"><value>Allow local network (LAN) addresses only without bypassing other rules</value></data>
+  <data name="Modal_ExpirationLabel" xml:space="preserve"><value>RULE EXPIRATION</value></data>
 </root>

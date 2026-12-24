@@ -126,6 +126,8 @@ namespace ProxyControl.Models
         public string? Notes { get; set; }
         public string? ExpectedFileHashSha256 { get; set; }
         public bool InheritToChildren { get; set; }
+        public ProxyControl.Contracts.RuleExpirationMode ExpirationMode { get; set; } = ProxyControl.Contracts.RuleExpirationMode.Permanent;
+        public DateTimeOffset? ExpiresAtUtc { get; set; }
     }
 
     public class RulePreset

@@ -78,3 +78,16 @@ public enum WfpIpProtocol
     Udp = 17,
     IcmpV6 = 58
 }
+
+public enum RuleExpirationMode
+{
+    Permanent = 0,
+    UntilAppRestart = 1,
+    UntilSystemReboot = 2,
+    For5Minutes = 5,
+    For30Minutes = 30,
+    For1Hour = 60,
+    For4Hours = 240,
+    For9Hours = 540,
+    For24Hours = 1440
+}

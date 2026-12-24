@@ -1926,6 +1926,15 @@ namespace ProxyControl.ViewModels
             set { _modalInheritToChildren = value; OnPropertyChanged(); }
         }
 
+        private RuleExpirationMode _modalExpirationMode = RuleExpirationMode.Permanent;
+        public RuleExpirationMode ModalExpirationMode
+        {
+            get => _modalExpirationMode;
+            set { _modalExpirationMode = value; OnPropertyChanged(); }
+        }
+
+        public IReadOnlyList<RuleExpirationMode> AvailableExpirationModes { get; } = Enum.GetValues<RuleExpirationMode>();
+
         private string _modalHost;
         public string ModalHost
         {
@@ -2980,6 +2989,7 @@ namespace ProxyControl.ViewModels
         public ICommand BrowseAppCommand { get; }
         public ICommand SetModalAllAppsCommand { get; }
         public ICommand SetModalAllHostsCommand { get; }
+        public ICommand SetModalLanOnlyCommand { get; }
         public ICommand RefreshActiveProcessesCommand { get; }
         public ICommand OpenProcessPickerModalCommand { get; }
         public ICommand OpenBulkDeleteModalCommand { get; }
@@ -3044,7 +3054,9 @@ namespace ProxyControl.ViewModels
                     action: Enum.TryParse<RuleAction>(rule.Action, true, out var parsed) ? parsed : RuleAction.Proxy,
                     firewallOnly: !rule.IsProxySynced,
                     firewallAction: rule.ToModalFirewallAction(),
-                    direction: Enum.TryParse<TrafficDirection>(rule.Direction, true, out var parsedDir) ? parsedDir : TrafficDirection.Both),
+                    direction: Enum.TryParse<TrafficDirection>(rule.Direction, true, out var parsedDir) ? parsedDir : TrafficDirection.Both,
+                    inheritToChildren: rule.InheritToChildren,
+                    expirationMode: rule.ExpirationMode),
                 async mode =>
                 {
                     if (Enum.TryParse<FirewallMode>(mode, true, out var fwMode))
@@ -3332,6 +3344,11 @@ namespace ProxyControl.ViewModels
             BrowseAppCommand = new RelayCommand(_ => BrowseAppFile());
             SetModalAllAppsCommand = new RelayCommand(_ => ModalProcessName = "*");
             SetModalAllHostsCommand = new RelayCommand(_ => ModalHost = "*");
+            SetModalLanOnlyCommand = new RelayCommand(_ =>
+            {
+                ModalFirewallAction = "LanOnly";
+                ModalSaveAsFirewallOnly = true;
+            });
             RefreshActiveProcessesCommand = new RelayCommand(_ => _ = RefreshActiveProcessesAsync());
             OpenProcessPickerModalCommand = new RelayCommand(_ => OpenProcessPickerModal());
 
@@ -4122,7 +4139,7 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private void OpenFirewallRuleModal(string? ruleId, string? processName, string? host, RuleAction action, bool firewallOnly, string firewallAction = "Allow", TrafficDirection direction = TrafficDirection.Both)
+        private void OpenFirewallRuleModal(string? ruleId, string? processName, string? host, RuleAction action, bool firewallOnly, string firewallAction = "Allow", TrafficDirection direction = TrafficDirection.Both, bool inheritToChildren = false, RuleExpirationMode expirationMode = RuleExpirationMode.Permanent)
         {
             OpenRuleModal(new ConnectionLog
             {
@@ -4134,6 +4151,8 @@ namespace ProxyControl.ViewModels
             ModalFirewallAction = firewallAction;
             ModalBlockDirection = ToBlockDirection(direction);
             ModalSaveAsFirewallOnly = firewallOnly;
+            ModalInheritToChildren = inheritToChildren;
+            ModalExpirationMode = expirationMode;
         }
 
         private void OpenRuleModal(object? obj)
@@ -4166,6 +4185,7 @@ namespace ProxyControl.ViewModels
                 ModalTargetMode = GetRuleMode(rule);
                 ModalIsTemporary = rule.IsTemporary;
                 ModalInheritToChildren = rule.InheritToChildren;
+                ModalExpirationMode = rule.ExpirationMode;
                 ModalTrafficType = rule.TrafficType;
 
                 ModalIsScheduleEnabled = rule.IsScheduleEnabled;
@@ -4449,6 +4469,8 @@ namespace ProxyControl.ViewModels
                         _editingRule.ScheduleStart = ParseTime(ModalTimeStart);
                         _editingRule.ScheduleEnd = ParseTime(ModalTimeEnd);
                         _editingRule.InheritToChildren = ModalInheritToChildren;
+                        _editingRule.ExpirationMode = ModalExpirationMode;
+                        _editingRule.ExpiresAtUtc = FirewallMonitorViewModel.ComputeExpiresAtUtc(ModalExpirationMode);
 
                         StoreRule(_editingRule, ModalTargetMode, ModalIsTemporary);
                     }
@@ -4481,7 +4503,9 @@ namespace ProxyControl.ViewModels
                                     ScheduleEnd = ParseTime(ModalTimeEnd),
                                     ScheduleDays = Array.Empty<DayOfWeek>(),
                                     IsTemporary = ModalIsTemporary,
-                                    InheritToChildren = ModalInheritToChildren
+                                    InheritToChildren = ModalInheritToChildren,
+                                    ExpirationMode = ModalExpirationMode,
+                                    ExpiresAtUtc = FirewallMonitorViewModel.ComputeExpiresAtUtc(ModalExpirationMode)
                                 };
 
                                 StoreRule(rule, ModalTargetMode, ModalIsTemporary);
@@ -4854,7 +4878,9 @@ namespace ProxyControl.ViewModels
                     IsEnabled = r.IsEnabled,
                     Notes = r.Notes,
                     ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
-                    InheritToChildren = r.InheritToChildren
+                    InheritToChildren = r.InheritToChildren,
+                    ExpirationMode = r.ExpirationMode,
+                    ExpiresAtUtc = r.ExpiresAtUtc
                 })
                 .ToList();
 
@@ -5060,7 +5086,9 @@ namespace ProxyControl.ViewModels
                             Direction: direction,
                             Origin: PolicyRuleOrigin.Firewall,
                             ExpectedFileHashSha256: expectedFwHash,
-                            InheritToChildren: ModalInheritToChildren));
+                            InheritToChildren: ModalInheritToChildren,
+                            ExpiresAtUtc: FirewallMonitorViewModel.ComputeExpiresAtUtc(ModalExpirationMode),
+                            ExpirationMode: ModalExpirationMode));
                     }
                 }
 

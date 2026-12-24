@@ -95,7 +95,8 @@ public sealed record PolicyRule(
     TrafficDirection Direction = TrafficDirection.Both,
     PolicyRuleOrigin Origin = PolicyRuleOrigin.Unspecified,
     string? ExpectedFileHashSha256 = null,
-    bool InheritToChildren = false);
+    bool InheritToChildren = false,
+    RuleExpirationMode ExpirationMode = RuleExpirationMode.Permanent);
 
 public sealed record BlockOverlayEntry(
     string OverlayId,
