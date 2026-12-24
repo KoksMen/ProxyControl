@@ -2868,82 +2868,144 @@
                             <Border
                                 Grid.Row="1"
                                 Margin="0,0,0,10"
-                                Padding="10,7"
-                                Background="{DynamicResource SurfaceMediumBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
+                                Padding="10,8"
+                                Background="#0F172A"
+                                BorderBrush="#1E293B"
                                 BorderThickness="1"
                                 CornerRadius="8">
-                                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <!-- Search Input -->
-                                    <Grid Width="240" Margin="0,2,12,4" VerticalAlignment="Center">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock
-                                            Margin="4,0,8,0"
-                                            VerticalAlignment="Center"
-                                            FontFamily="Segoe UI Emoji"
-                                            Foreground="{DynamicResource ForegroundBrush}"
-                                            Text="🔍" />
+                                <Grid VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Search Input with Visible Overlay Placeholder -->
+                                    <Grid Grid.Column="0" MinWidth="200" MaxWidth="380" HorizontalAlignment="Left" Height="30" Margin="0,0,12,0" VerticalAlignment="Center">
                                         <TextBox
-                                            Grid.Column="1"
-                                            Padding="8,5"
-                                            Background="{DynamicResource SurfaceLightBrush}"
-                                            BorderBrush="{DynamicResource BorderBrush}"
+                                            x:Name="RulesSearchBox"
+                                            Width="260"
+                                            Height="30"
+                                            Padding="10,0"
+                                            VerticalContentAlignment="Center"
+                                            Background="#172033"
+                                            Foreground="#F1F5F9"
+                                            CaretBrush="#F1F5F9"
+                                            BorderBrush="#1E293B"
                                             BorderThickness="1"
                                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                             ToolTip="{DynamicResource Rules_SearchTooltip}" />
+                                        <TextBlock
+                                            Margin="11,0,8,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="#64748B"
+                                            IsHitTestVisible="False"
+                                            Text="Поиск по правилам...">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=RulesSearchBox}" Value="">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Text, ElementName=RulesSearchBox}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </Grid>
 
-                                    <TextBlock
-                                        Margin="0,2,8,4"
-                                        VerticalAlignment="Center"
-                                        Foreground="{DynamicResource ForegroundMutedBrush}"
-                                        Text="{DynamicResource Rules_PresetsLabel}" />
-                                    <ComboBox
-                                        Width="145"
-                                        MinHeight="26"
-                                        Margin="0,2,6,4"
-                                        Padding="6,4"
-                                        DisplayMemberPath="Name"
-                                        ItemsSource="{Binding Presets}"
-                                        SelectedItem="{Binding SelectedPreset}" />
-                                    <Button
-                                        Margin="0,2,4,4"
-                                        Padding="8,4"
-                                        Command="{Binding LoadPresetCommand}"
-                                        Content="{DynamicResource Rules_LoadPresetButton}"
-                                        FontSize="11"
-                                        ToolTip="{DynamicResource Rules_LoadPresetTooltip}" />
-                                    <Button
-                                        Margin="0,2,10,4"
-                                        Padding="7,4"
-                                        Background="#7F1D1D"
-                                        Command="{Binding DeletePresetCommand}"
-                                        CommandParameter="{Binding SelectedPreset}"
-                                        Content="🗑️"
-                                        FontFamily="Segoe UI Emoji"
-                                        FontSize="11"
-                                        ToolTip="{DynamicResource Rules_DeletePresetTooltip}" />
-                                    <TextBox
-                                        Width="120"
-                                        Margin="0,2,6,4"
-                                        Padding="6,4"
-                                        Background="{DynamicResource SurfaceLightBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1"
-                                        Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}"
-                                        ToolTip="{DynamicResource Rules_NewPresetTooltip}" />
-                                    <Button
-                                        Margin="0,2,0,4"
-                                        Padding="10,4"
-                                        Command="{Binding SavePresetCommand}"
-                                        Content="{DynamicResource Rules_SavePresetButton}"
-                                        FontSize="11"
-                                        Style="{StaticResource AccentBtn}"
-                                        ToolTip="{DynamicResource Rules_SavePresetTooltip}" />
-                                </WrapPanel>
+                                    <!-- Presets Group -->
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="#94A3B8"
+                                            Text="{DynamicResource Rules_PresetsLabel}" />
+                                        <ComboBox
+                                            MinWidth="150"
+                                            Height="30"
+                                            Margin="0,0,6,0"
+                                            Padding="8,4"
+                                            DisplayMemberPath="Name"
+                                            ItemsSource="{Binding Presets}"
+                                            SelectedItem="{Binding SelectedPreset}" />
+                                        <Button
+                                            Height="30"
+                                            Margin="0,0,6,0"
+                                            Padding="10,0"
+                                            Command="{Binding LoadPresetCommand}"
+                                            Content="{DynamicResource Rules_LoadPresetButton}"
+                                            FontSize="12"
+                                            ToolTip="{DynamicResource Rules_LoadPresetTooltip}" />
+                                        <Button
+                                            Height="30"
+                                            Width="30"
+                                            Margin="0"
+                                            Padding="0"
+                                            Background="#7F1D1D"
+                                            Command="{Binding DeletePresetCommand}"
+                                            CommandParameter="{Binding SelectedPreset}"
+                                            Content="✕"
+                                            FontSize="11"
+                                            ToolTip="{DynamicResource Rules_DeletePresetTooltip}" />
+
+                                        <Border Width="1" Background="#334155" Margin="8,4" />
+
+                                        <Grid MinWidth="140" Height="30" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <TextBox
+                                                x:Name="PresetNameBox"
+                                                MinWidth="140"
+                                                Height="30"
+                                                Padding="10,0"
+                                                VerticalContentAlignment="Center"
+                                                Background="#172033"
+                                                Foreground="#F1F5F9"
+                                                CaretBrush="#F1F5F9"
+                                                BorderBrush="#1E293B"
+                                                BorderThickness="1"
+                                                Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}"
+                                                ToolTip="{DynamicResource Rules_NewPresetTooltip}" />
+                                            <TextBlock
+                                                Margin="11,0,8,0"
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
+                                                Foreground="#64748B"
+                                                IsHitTestVisible="False"
+                                                Text="Имя пресета...">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Text, ElementName=PresetNameBox}" Value="">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Text, ElementName=PresetNameBox}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+
+                                        <Button
+                                            Height="30"
+                                            Margin="0"
+                                            Padding="12,0"
+                                            Background="#6366F1"
+                                            BorderBrush="#818CF8"
+                                            Foreground="#FFFFFF"
+                                            Command="{Binding SavePresetCommand}"
+                                            Content="{DynamicResource Rules_SavePresetButton}"
+                                            FontSize="12"
+                                            Style="{StaticResource AccentBtn}"
+                                            ToolTip="{DynamicResource Rules_SavePresetTooltip}" />
+                                    </StackPanel>
+                                </Grid>
                             </Border>
 
 
@@ -6128,13 +6190,39 @@
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
                                                     Text="{DynamicResource Filter_SearchLabel}" />
-                                                <TextBox
-                                                Width="280"
-                                                Padding="8,5"
-                                                Text="{Binding LogSearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
-                                                ToolTip="{DynamicResource Logs_SearchTooltip}" />
+                                                <Grid Width="280" Height="32">
+                                                    <TextBox
+                                                        x:Name="LogSearchBox"
+                                                        Width="280"
+                                                        Height="32"
+                                                        Padding="10,0"
+                                                        VerticalContentAlignment="Center"
+                                                        Text="{Binding LogSearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                                        ToolTip="{DynamicResource Logs_SearchTooltip}" />
+                                                    <TextBlock
+                                                        Margin="11,0,8,0"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="12"
+                                                        Foreground="#64748B"
+                                                        IsHitTestVisible="False"
+                                                        Text="Поиск в логах...">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Text, ElementName=LogSearchBox}" Value="">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Text, ElementName=LogSearchBox}" Value="{x:Null}">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
                                             </StackPanel>
-                                            <StackPanel Width="120" Margin="0,0,8,8">
+                                            <StackPanel Width="120" Margin="8,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
@@ -6142,6 +6230,7 @@
                                                     Text="{DynamicResource Filter_TypeLabel}" />
                                                 <ComboBox
                                                 Width="120"
+                                                Height="32"
                                                 ItemsSource="{Binding LogTypeFilters}"
                                                 SelectedItem="{Binding LogTypeFilter, UpdateSourceTrigger=PropertyChanged}"
                                                 ToolTip="{DynamicResource Logs_TypeFilterTooltip}">
@@ -6152,7 +6241,7 @@
                                                     </ComboBox.ItemTemplate>
                                                 </ComboBox>
                                             </StackPanel>
-                                            <StackPanel Width="120" Margin="0,0,8,8">
+                                            <StackPanel Width="120" Margin="8,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
@@ -6160,6 +6249,7 @@
                                                     Text="{DynamicResource Filter_ResultLabel}" />
                                                 <ComboBox
                                                 Width="120"
+                                                Height="32"
                                                 ItemsSource="{Binding LogResultFilters}"
                                                 SelectedItem="{Binding LogResultFilter, UpdateSourceTrigger=PropertyChanged}"
                                                 ToolTip="{DynamicResource Logs_ResultFilterTooltip}">

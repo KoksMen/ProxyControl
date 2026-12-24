@@ -13,12 +13,14 @@
         <local:LocalizedDisplayConverter x:Key="LocalizedDisplayConverter" />
 
         <Style x:Key="FilterToggleStyle" TargetType="ToggleButton">
-            <Setter Property="Background" Value="#0F172A" />
+            <Setter Property="Background" Value="#172033" />
             <Setter Property="Foreground" Value="#CBD5E1" />
-            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="BorderBrush" Value="#1E293B" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,6" />
-            <Setter Property="Margin" Value="0,2,8,4" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -33,12 +35,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#2563EB" />
-                                <Setter TargetName="Border" Property="BorderBrush" Value="#3B82F6" />
+                                <Setter TargetName="Border" Property="Background" Value="#6366F1" />
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#818CF8" />
                                 <Setter Property="Foreground" Value="#FFFFFF" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Border" Property="BorderBrush" Value="#60A5FA" />
+                                <Setter TargetName="Border" Property="Background" Value="#273449" />
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#3B82F6" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -47,11 +50,13 @@
         </Style>
 
         <Style x:Key="ActionButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#0F172A" />
-            <Setter Property="Foreground" Value="#E2E8F0" />
+            <Setter Property="Background" Value="#1E293B" />
+            <Setter Property="Foreground" Value="#F1F5F9" />
             <Setter Property="BorderBrush" Value="#334155" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -66,8 +71,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Border" Property="Background" Value="#1E293B" />
-                                <Setter TargetName="Border" Property="BorderBrush" Value="#60A5FA" />
+                                <Setter TargetName="Border" Property="Background" Value="#273449" />
+                                <Setter TargetName="Border" Property="BorderBrush" Value="#3B82F6" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -196,10 +201,10 @@
                     <!-- Quick Filters, TinyWall Mode & Search -->
                     <Border Grid.Row="0"
                             Margin="0,0,0,10"
-                            Padding="10,8"
-                            CornerRadius="6"
-                            Background="#1E293B"
-                            BorderBrush="#334155"
+                            Padding="12,10"
+                            CornerRadius="8"
+                            Background="#0F172A"
+                            BorderBrush="#1E293B"
                             BorderThickness="1">
                         <Grid>
                             <Grid.RowDefinitions>
@@ -208,7 +213,7 @@
                             </Grid.RowDefinitions>
 
                             <!-- Row 1: Mode, Allow Essentials & WFP Status -->
-                            <Grid Grid.Row="0" Margin="0,0,0,6">
+                            <Grid Grid.Row="0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -216,13 +221,14 @@
                                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="{DynamicResource Fw_ModeLabel}"
                                                Foreground="#94A3B8"
+                                               FontSize="12"
                                                VerticalAlignment="Center"
-                                               Margin="0,0,6,0" />
-                                    <ComboBox Width="135"
-                                              Margin="0,0,12,0"
-                                              Padding="8,5"
-                                              Background="#0F172A"
-                                              Foreground="#E2E8F0"
+                                               Margin="0,0,8,0" />
+                                    <ComboBox MinWidth="130"
+                                              Height="30"
+                                              Padding="8,4"
+                                              Background="#1E293B"
+                                              Foreground="#F1F5F9"
                                               BorderBrush="#334155"
                                               ItemsSource="{Binding AvailableProtectionModes}"
                                               SelectedItem="{Binding SelectedProtectionMode}">
@@ -236,154 +242,199 @@
                                     <Button Content="{Binding AllowEssentialsButtonText}"
                                             Style="{StaticResource ActionButtonStyle}"
                                             Command="{Binding AllowEssentialsCommand}"
-                                            ToolTip="{Binding AllowEssentialsTooltipText}" />
+                                            ToolTip="{Binding AllowEssentialsTooltipText}"
+                                            Margin="10,0,0,0"
+                                            Padding="12,6" />
                                 </StackPanel>
 
-                                <TextBlock Grid.Column="1"
-                                           HorizontalAlignment="Right"
-                                           VerticalAlignment="Center"
-                                           Margin="10,0,0,0"
-                                           Foreground="#94A3B8"
-                                           FontSize="12"
-                                           Text="{Binding FirewallServiceStatusText, StringFormat='WFP: {0}'}" />
+                                <Border Grid.Column="1"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        CornerRadius="12"
+                                        Padding="10,4"
+                                        Background="#0D2818"
+                                        BorderBrush="#166534"
+                                        BorderThickness="1">
+                                    <TextBlock Foreground="#4ADE80"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Text="{Binding FirewallServiceStatusText, StringFormat='WFP: {0}'}" />
+                                </Border>
                             </Grid>
 
                             <!-- Row 2: Filters, Search & Actions -->
-                            <WrapPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <ToggleButton Content="{DynamicResource Fw_BlockedOnlyToggle}"
-                                              Style="{StaticResource FilterToggleStyle}"
-                                              IsChecked="{Binding BlockedOnly}" />
-                                <ToggleButton Content="{DynamicResource Fw_ActiveOnlyToggle}"
-                                              Style="{StaticResource FilterToggleStyle}"
-                                              IsChecked="{Binding ActiveOnly}" />
-                                <ToggleButton Content="{DynamicResource Fw_ProxyToggle}"
-                                              Style="{StaticResource FilterToggleStyle}"
-                                              IsChecked="{Binding ProxyOnly}" />
-                                <ToggleButton Content="{DynamicResource Fw_TunToggle}"
-                                              Style="{StaticResource FilterToggleStyle}"
-                                              IsChecked="{Binding TunOnly}" />
-                                <ToggleButton Content="{DynamicResource Fw_WfpToggle}"
-                                              Style="{StaticResource FilterToggleStyle}"
-                                              IsChecked="{Binding WfpOnly}" />
-                                <ComboBox Width="125"
-                                          Margin="0,2,8,4"
-                                          Padding="8,5"
-                                          Background="#0F172A"
-                                          Foreground="#E2E8F0"
-                                          BorderBrush="#334155"
-                                          ItemsSource="{Binding AvailableDirectionFilters}"
-                                          SelectedItem="{Binding SelectedDirectionFilter}"
-                                          ToolTip="{DynamicResource Fw_DirectionFilterTooltip}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <ToggleButton Content="{DynamicResource Fw_HideDuplicates}"
-                                              ToolTip="{DynamicResource Fw_HideDuplicatesTooltip}"
-                                              Style="{StaticResource FilterToggleStyle}"
-                                              IsChecked="{Binding HideDuplicates}" />
+                            <Grid Grid.Row="1" Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
 
-                                <TextBox Width="210"
-                                         Padding="8,6"
-                                         Margin="0,2,8,4"
-                                         Background="#0F172A"
-                                         Foreground="#E2E8F0"
-                                         CaretBrush="#E2E8F0"
-                                         BorderBrush="#334155"
-                                         BorderThickness="1"
-                                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
-                                         Tag="{DynamicResource Fw_SearchPlaceholder}"
-                                         ToolTip="{DynamicResource Fw_SearchTooltip}" />
-
-                                <Button Content="{DynamicResource Fw_HideProcessButton}"
-                                        ToolTip="{DynamicResource Fw_HideProcessTooltip}"
-                                        Style="{StaticResource ActionButtonStyle}"
-                                        Command="{Binding HideProcessCommand}"
-                                        CommandParameter="{Binding SelectedEvent}"
-                                        IsEnabled="{Binding HasSelectedEvent}"
-                                        Margin="0,2,8,4" />
-
-                                <Grid Margin="0,2,8,4"
-                                      Visibility="{Binding HasHiddenProcesses, Converter={StaticResource BoolToVis}}">
-                                    <ToggleButton x:Name="FwHiddenProcessesToggle"
-                                                  Content="{Binding HiddenProcessesButtonText}"
-                                                  ToolTip="{DynamicResource Fw_HiddenProcessesTooltip}"
+                                <!-- Filter Group -->
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ToggleButton Content="{DynamicResource Fw_BlockedOnlyToggle}"
                                                   Style="{StaticResource FilterToggleStyle}"
-                                                  Margin="0"
-                                                  IsChecked="{Binding IsHiddenProcessesPopupOpen, Mode=TwoWay}" />
-                                    <Popup PlacementTarget="{Binding ElementName=FwHiddenProcessesToggle}"
-                                           Placement="Bottom"
-                                           StaysOpen="False"
-                                           AllowsTransparency="True"
-                                           IsOpen="{Binding IsHiddenProcessesPopupOpen, Mode=TwoWay}">
-                                        <Border Background="#0F172A"
-                                                BorderBrush="#334155"
-                                                BorderThickness="1"
-                                                CornerRadius="8"
-                                                Padding="10"
-                                                MinWidth="240">
-                                            <StackPanel>
-                                                <TextBlock Text="{DynamicResource Fw_HiddenProcessesTitle}"
-                                                           Foreground="#94A3B8"
-                                                           FontSize="11"
-                                                           FontWeight="SemiBold"
-                                                           Margin="0,0,0,8" />
-                                                <ItemsControl ItemsSource="{Binding HiddenProcesses}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <DockPanel Margin="0,0,0,6">
-                                                                <Button DockPanel.Dock="Right"
-                                                                        Content="{DynamicResource Fw_ShowProcessButton}"
-                                                                        Command="{Binding DataContext.UnhideProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                        CommandParameter="{Binding}"
-                                                                        Background="#1E293B"
-                                                                        Foreground="#E2E8F0"
-                                                                        BorderBrush="#475569"
-                                                                        BorderThickness="1"
-                                                                        Padding="8,2"
-                                                                        FontSize="11"
-                                                                        Cursor="Hand" />
-                                                                <TextBlock Text="{Binding}"
-                                                                           Foreground="#F8FAFC"
-                                                                           VerticalAlignment="Center"
-                                                                           Margin="0,0,10,0" />
-                                                            </DockPanel>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <Button Content="{DynamicResource Fw_ResetHiddenButton}"
-                                                        Command="{Binding ClearHiddenProcessesCommand}"
-                                                        Style="{StaticResource ActionButtonStyle}"
-                                                        Margin="0,4,0,0" />
-                                            </StackPanel>
-                                        </Border>
-                                    </Popup>
+                                                  IsChecked="{Binding BlockedOnly}" />
+                                    <ToggleButton Content="{DynamicResource Fw_ActiveOnlyToggle}"
+                                                  Style="{StaticResource FilterToggleStyle}"
+                                                  IsChecked="{Binding ActiveOnly}" />
+                                    <ToggleButton Content="{DynamicResource Fw_ProxyToggle}"
+                                                  Style="{StaticResource FilterToggleStyle}"
+                                                  IsChecked="{Binding ProxyOnly}" />
+                                    <ToggleButton Content="{DynamicResource Fw_TunToggle}"
+                                                  Style="{StaticResource FilterToggleStyle}"
+                                                  IsChecked="{Binding TunOnly}" />
+                                    <ToggleButton Content="{DynamicResource Fw_WfpToggle}"
+                                                  Style="{StaticResource FilterToggleStyle}"
+                                                  IsChecked="{Binding WfpOnly}" />
+                                    <ComboBox MinWidth="110"
+                                              Height="30"
+                                              Margin="0,0,6,0"
+                                              Padding="8,4"
+                                              Background="#172033"
+                                              Foreground="#F1F5F9"
+                                              BorderBrush="#1E293B"
+                                              ItemsSource="{Binding AvailableDirectionFilters}"
+                                              SelectedItem="{Binding SelectedDirectionFilter}"
+                                              ToolTip="{DynamicResource Fw_DirectionFilterTooltip}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <ToggleButton Content="{DynamicResource Fw_HideDuplicates}"
+                                                  ToolTip="{DynamicResource Fw_HideDuplicatesTooltip}"
+                                                  Style="{StaticResource FilterToggleStyle}"
+                                                  IsChecked="{Binding HideDuplicates}" />
+                                </StackPanel>
+
+                                <!-- Search Box with Visible Overlay Placeholder -->
+                                <Grid Grid.Column="1" MinWidth="220" Height="30" Margin="4,0,10,0" VerticalAlignment="Center">
+                                    <TextBox x:Name="FwSearchBox"
+                                             Height="30"
+                                             Padding="10,0"
+                                             VerticalContentAlignment="Center"
+                                             Background="#172033"
+                                             Foreground="#F1F5F9"
+                                             CaretBrush="#F1F5F9"
+                                             BorderBrush="#1E293B"
+                                             BorderThickness="1"
+                                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
+                                             ToolTip="{DynamicResource Fw_SearchTooltip}" />
+                                    <TextBlock Text="Поиск: процесс, домен, IP..."
+                                               Foreground="#64748B"
+                                               FontSize="12"
+                                               Margin="11,0,8,0"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=FwSearchBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=FwSearchBox}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </Grid>
 
-                                <Button Content="{DynamicResource Fw_RefreshButton}"
-                                        Style="{StaticResource ActionButtonStyle}"
-                                        Command="{Binding RefreshCommand}"
-                                        Margin="0,2,8,4" />
+                                <!-- Actions Group -->
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="{DynamicResource Fw_HideProcessButton}"
+                                            ToolTip="{DynamicResource Fw_HideProcessTooltip}"
+                                            Style="{StaticResource ActionButtonStyle}"
+                                            Command="{Binding HideProcessCommand}"
+                                            CommandParameter="{Binding SelectedEvent}"
+                                            IsEnabled="{Binding HasSelectedEvent}"
+                                            Margin="0,0,6,0" />
 
-                                <Button Content="{DynamicResource Fw_ClearButton}"
-                                        Style="{StaticResource ActionButtonStyle}"
-                                        Command="{Binding ClearCommand}"
-                                        Margin="0,2,8,4" />
+                                    <Grid Margin="0,0,6,0"
+                                          Visibility="{Binding HasHiddenProcesses, Converter={StaticResource BoolToVis}}">
+                                        <ToggleButton x:Name="FwHiddenProcessesToggle"
+                                                      Content="{Binding HiddenProcessesButtonText}"
+                                                      ToolTip="{DynamicResource Fw_HiddenProcessesTooltip}"
+                                                      Style="{StaticResource FilterToggleStyle}"
+                                                      Margin="0"
+                                                      IsChecked="{Binding IsHiddenProcessesPopupOpen, Mode=TwoWay}" />
+                                        <Popup PlacementTarget="{Binding ElementName=FwHiddenProcessesToggle}"
+                                               Placement="Bottom"
+                                               StaysOpen="False"
+                                               AllowsTransparency="True"
+                                               IsOpen="{Binding IsHiddenProcessesPopupOpen, Mode=TwoWay}">
+                                            <Border Background="#0F172A"
+                                                    BorderBrush="#334155"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="10"
+                                                    MinWidth="240">
+                                                <StackPanel>
+                                                    <TextBlock Text="{DynamicResource Fw_HiddenProcessesTitle}"
+                                                               Foreground="#94A3B8"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Margin="0,0,0,8" />
+                                                    <ItemsControl ItemsSource="{Binding HiddenProcesses}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <DockPanel Margin="0,0,0,6">
+                                                                    <Button DockPanel.Dock="Right"
+                                                                            Content="{DynamicResource Fw_ShowProcessButton}"
+                                                                            Command="{Binding DataContext.UnhideProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                            CommandParameter="{Binding}"
+                                                                            Background="#1E293B"
+                                                                            Foreground="#E2E8F0"
+                                                                            BorderBrush="#475569"
+                                                                            BorderThickness="1"
+                                                                            Padding="8,2"
+                                                                            FontSize="11"
+                                                                            Cursor="Hand" />
+                                                                    <TextBlock Text="{Binding}"
+                                                                               Foreground="#F8FAFC"
+                                                                               VerticalAlignment="Center"
+                                                                               Margin="0,0,10,0" />
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <Button Content="{DynamicResource Fw_ResetHiddenButton}"
+                                                            Command="{Binding ClearHiddenProcessesCommand}"
+                                                            Style="{StaticResource ActionButtonStyle}"
+                                                            Margin="0,4,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Popup>
+                                    </Grid>
 
-                                <Button Content="{DynamicResource Fw_OpenLogsFolderButton}"
-                                        ToolTip="{DynamicResource Fw_OpenLogsFolderTooltip}"
-                                        Style="{StaticResource ActionButtonStyle}"
-                                        Command="{Binding OpenLogsFolderCommand}"
-                                        Margin="0,2,8,4" />
+                                    <Button Content="{DynamicResource Fw_RefreshButton}"
+                                            Style="{StaticResource ActionButtonStyle}"
+                                            Command="{Binding RefreshCommand}"
+                                            Margin="0,0,4,0" />
 
-                                <Button Content="{DynamicResource Fw_ExportHistoryButton}"
-                                        ToolTip="{DynamicResource Fw_ExportHistoryTooltip}"
-                                        Style="{StaticResource ActionButtonStyle}"
-                                        Command="{Binding ExportHistoryCommand}"
-                                        Margin="0,2,8,4" />
-                            </WrapPanel>
+                                    <Border Width="1" Background="#334155" Margin="4,5,8,5" />
+
+                                    <Button Content="{DynamicResource Fw_ClearButton}"
+                                            Style="{StaticResource ActionButtonStyle}"
+                                            Command="{Binding ClearCommand}"
+                                            Margin="0,0,6,0" />
+
+                                    <Button Content="{DynamicResource Fw_OpenLogsFolderButton}"
+                                            ToolTip="{DynamicResource Fw_OpenLogsFolderTooltip}"
+                                            Style="{StaticResource ActionButtonStyle}"
+                                            Command="{Binding OpenLogsFolderCommand}"
+                                            Margin="0,0,6,0" />
+
+                                    <Button Content="{DynamicResource Fw_ExportHistoryButton}"
+                                            ToolTip="{DynamicResource Fw_ExportHistoryTooltip}"
+                                            Style="{StaticResource ActionButtonStyle}"
+                                            Command="{Binding ExportHistoryCommand}" />
+                                </StackPanel>
+                            </Grid>
                         </Grid>
                     </Border>
 
