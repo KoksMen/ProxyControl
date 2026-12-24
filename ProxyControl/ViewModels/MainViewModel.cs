@@ -4851,7 +4851,8 @@ namespace ProxyControl.ViewModels
                     LanOnly = r.Decision.LanOnly,
                     IsEnabled = r.IsEnabled,
                     Notes = r.Notes,
-                    ExpectedFileHashSha256 = r.ExpectedFileHashSha256
+                    ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
+                    InheritToChildren = r.InheritToChildren
                 })
                 .ToList();
 
@@ -9045,6 +9046,7 @@ namespace ProxyControl.ViewModels
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
                 _config = AppConfig.Normalize(d.Config);
+                _allowLocalTraffic = _config.AllowLocalTraffic;
                 bool filledOldFirewallHashes = UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config);
                 NormalizeRoutingMode();
                 IsAutoStart = d.IsAutoStart;
@@ -9068,6 +9070,7 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(IsWebRtcBlockingEnabled));
                 OnPropertyChanged(nameof(LocalProxyPort));
                 OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
+                OnPropertyChanged(nameof(AllowLocalTraffic));
                 OnPropertyChanged(nameof(TunModeStatus));
                 ReloadRulesForCurrentMode();
                 SyncMonitorAntiFloodSettingsFromConfig();
@@ -9139,6 +9142,7 @@ namespace ProxyControl.ViewModels
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
                 _config = AppConfig.Normalize(d.Config);
+                _allowLocalTraffic = _config.AllowLocalTraffic;
                 filledOldFirewallHashes = UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config);
                 NormalizeRoutingMode();
                 IsAutoStart = _settingsService.IsAutoStartEnabled();
@@ -9150,6 +9154,7 @@ namespace ProxyControl.ViewModels
                 LoadProfilesFromSettings(d);
 
                 OnPropertyChanged(nameof(SelectedBlackListMainProxy));
+                OnPropertyChanged(nameof(AllowLocalTraffic));
                 ReloadRulesForCurrentMode(preserveSelection: false, loadIconsAsync: false);
                 OnPropertyChanged(nameof(IsDnsProtectionEnabled));
                 OnPropertyChanged(nameof(SelectedDnsProvider));
