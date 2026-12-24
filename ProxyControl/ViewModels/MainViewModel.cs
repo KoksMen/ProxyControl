@@ -1919,6 +1919,22 @@ namespace ProxyControl.ViewModels
             set { _modalIsTemporary = value; OnPropertyChanged(); }
         }
 
+        private bool _modalInheritToChildren;
+        public bool ModalInheritToChildren
+        {
+            get => _modalInheritToChildren;
+            set { _modalInheritToChildren = value; OnPropertyChanged(); }
+        }
+
+        private RuleExpirationMode _modalExpirationMode = RuleExpirationMode.Permanent;
+        public RuleExpirationMode ModalExpirationMode
+        {
+            get => _modalExpirationMode;
+            set { _modalExpirationMode = value; OnPropertyChanged(); }
+        }
+
+        public IReadOnlyList<RuleExpirationMode> AvailableExpirationModes { get; } = Enum.GetValues<RuleExpirationMode>();
+
         private string _modalHost;
         public string ModalHost
         {
@@ -2965,12 +2981,20 @@ namespace ProxyControl.ViewModels
         public ICommand TraySelectProxyCommand { get; }
         public ICommand TraySetBlackListModeCommand { get; }
         public ICommand TraySetWhiteListModeCommand { get; }
+        public ICommand TraySetSystemProxyModeCommand { get; }
+        public ICommand TraySetTunModeCommand { get; }
+        public ICommand TraySetMixedModeCommand { get; }
+        public ICommand TraySetFirewallModeCommand { get; }
+        public ICommand TrayOpenConnectionsCommand { get; }
+        public ICommand TrayToggleLocalTrafficCommand { get; }
         public ICommand SelectMonitorProcessCommand { get; }
         public ICommand EditRuleCommand { get; }
         public ICommand BrowseAppCommand { get; }
         public ICommand SetModalAllAppsCommand { get; }
         public ICommand SetModalAllHostsCommand { get; }
+        public ICommand SetModalLanOnlyCommand { get; }
         public ICommand RefreshActiveProcessesCommand { get; }
+        public ICommand OpenProcessPickerModalCommand { get; }
         public ICommand OpenBulkDeleteModalCommand { get; }
         public ICommand CloseDeleteModalCommand { get; }
         public ICommand DeleteAppRulesCommand { get; }
@@ -3033,7 +3057,9 @@ namespace ProxyControl.ViewModels
                     action: Enum.TryParse<RuleAction>(rule.Action, true, out var parsed) ? parsed : RuleAction.Proxy,
                     firewallOnly: !rule.IsProxySynced,
                     firewallAction: rule.ToModalFirewallAction(),
-                    direction: Enum.TryParse<TrafficDirection>(rule.Direction, true, out var parsedDir) ? parsedDir : TrafficDirection.Both),
+                    direction: Enum.TryParse<TrafficDirection>(rule.Direction, true, out var parsedDir) ? parsedDir : TrafficDirection.Both,
+                    inheritToChildren: rule.InheritToChildren,
+                    expirationMode: rule.ExpirationMode),
                 async mode =>
                 {
                     if (Enum.TryParse<FirewallMode>(mode, true, out var fwMode))
@@ -3292,12 +3318,45 @@ namespace ProxyControl.ViewModels
             TraySelectProxyCommand = new RelayCommand(p => SelectedBlackListMainProxy = (ProxyItem)p);
             TraySetBlackListModeCommand = new RelayCommand(_ => IsBlackListMode = true);
             TraySetWhiteListModeCommand = new RelayCommand(_ => IsBlackListMode = false);
+            TraySetSystemProxyModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.SystemProxy);
+            TraySetTunModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.Tun);
+            TraySetMixedModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.Mixed);
+            TraySetFirewallModeCommand = new RelayCommand(p =>
+            {
+                if (p is FirewallMode mode)
+                {
+                    SelectedFirewallMode = mode;
+                }
+                else if (p is string s && Enum.TryParse<FirewallMode>(s, true, out FirewallMode parsed))
+                {
+                    SelectedFirewallMode = parsed;
+                }
+            });
+            TrayOpenConnectionsCommand = new RelayCommand(_ =>
+            {
+                var window = System.Windows.Application.Current?.MainWindow;
+                if (window != null)
+                {
+                    if (!window.IsVisible) window.Show();
+                    if (window.WindowState == System.Windows.WindowState.Minimized)
+                        window.WindowState = System.Windows.WindowState.Normal;
+                    window.Activate();
+                }
+                _ = NavigateToViewAsync("FirewallMonitor");
+            });
+            TrayToggleLocalTrafficCommand = new RelayCommand(_ => AllowLocalTraffic = !AllowLocalTraffic);
             SelectMonitorProcessCommand = new RelayCommand(p => SelectedMonitorProcess = p as ProcessTrafficData);
             EditRuleCommand = new RelayCommand(r => OpenRuleModal(r));
             BrowseAppCommand = new RelayCommand(_ => BrowseAppFile());
             SetModalAllAppsCommand = new RelayCommand(_ => ModalProcessName = "*");
             SetModalAllHostsCommand = new RelayCommand(_ => ModalHost = "*");
+            SetModalLanOnlyCommand = new RelayCommand(_ =>
+            {
+                ModalFirewallAction = "LanOnly";
+                ModalSaveAsFirewallOnly = true;
+            });
             RefreshActiveProcessesCommand = new RelayCommand(_ => _ = RefreshActiveProcessesAsync());
+            OpenProcessPickerModalCommand = new RelayCommand(_ => OpenProcessPickerModal());
 
             // --- NEW MANAGEMENT COMMANDS ---
             EditGroupCommand = new RelayCommand(grp => OpenBatchEditModal("Group", grp as string ?? (grp as RuleGroupInfo)?.GroupName ?? ""));
@@ -4086,7 +4145,7 @@ namespace ProxyControl.ViewModels
             }
         }
 
-        private void OpenFirewallRuleModal(string? ruleId, string? processName, string? host, RuleAction action, bool firewallOnly, string firewallAction = "Allow", TrafficDirection direction = TrafficDirection.Both)
+        private void OpenFirewallRuleModal(string? ruleId, string? processName, string? host, RuleAction action, bool firewallOnly, string firewallAction = "Allow", TrafficDirection direction = TrafficDirection.Both, bool inheritToChildren = false, RuleExpirationMode expirationMode = RuleExpirationMode.Permanent)
         {
             OpenRuleModal(new ConnectionLog
             {
@@ -4098,6 +4157,8 @@ namespace ProxyControl.ViewModels
             ModalFirewallAction = firewallAction;
             ModalBlockDirection = ToBlockDirection(direction);
             ModalSaveAsFirewallOnly = firewallOnly;
+            ModalInheritToChildren = inheritToChildren;
+            ModalExpirationMode = expirationMode;
         }
 
         private void OpenRuleModal(object? obj)
@@ -4106,6 +4167,7 @@ namespace ProxyControl.ViewModels
             _editingFirewallRuleId = null;
             ModalSaveAsFirewallOnly = false;
             ModalFirewallAction = "Allow";
+            ModalExpirationMode = RuleExpirationMode.Permanent;
             _isBatchEditMode = false;
             _editingRule = null;
             _modalTitle = null;
@@ -4129,6 +4191,8 @@ namespace ProxyControl.ViewModels
                 _modalIcon = rule.AppIcon;
                 ModalTargetMode = GetRuleMode(rule);
                 ModalIsTemporary = rule.IsTemporary;
+                ModalInheritToChildren = rule.InheritToChildren;
+                ModalExpirationMode = rule.ExpirationMode;
                 ModalTrafficType = rule.TrafficType;
 
                 ModalIsScheduleEnabled = rule.IsScheduleEnabled;
@@ -4159,6 +4223,7 @@ namespace ProxyControl.ViewModels
                 ModalTimeStart = "";
                 ModalTimeEnd = "";
                 ModalIsTemporary = false;
+                ModalInheritToChildren = false;
             }
             else if (historyItem != null)
             {
@@ -4184,6 +4249,7 @@ namespace ProxyControl.ViewModels
                 ModalTimeStart = "";
                 ModalTimeEnd = "";
                 ModalIsTemporary = false;
+                ModalInheritToChildren = false;
             }
             else if (obj is RuleGroupInfo rgi)
             {
@@ -4226,6 +4292,7 @@ namespace ProxyControl.ViewModels
                 ModalTimeStart = "";
                 ModalTimeEnd = "";
                 ModalIsTemporary = false;
+                ModalInheritToChildren = false;
             }
 
             ModalProcessSearch = "";
@@ -4327,7 +4394,7 @@ namespace ProxyControl.ViewModels
                     }
                     else if (_batchEditTarget == "App")
                     {
-                        targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue)).ToList();
+                        targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue, StringComparer.OrdinalIgnoreCase)).ToList();
                     }
 
                     foreach (var rule in targets)
@@ -4408,6 +4475,9 @@ namespace ProxyControl.ViewModels
                         _editingRule.TimeEnd = ModalTimeEnd;
                         _editingRule.ScheduleStart = ParseTime(ModalTimeStart);
                         _editingRule.ScheduleEnd = ParseTime(ModalTimeEnd);
+                        _editingRule.InheritToChildren = ModalInheritToChildren;
+                        _editingRule.ExpirationMode = ModalExpirationMode;
+                        _editingRule.ExpiresAtUtc = FirewallMonitorViewModel.ComputeExpiresAtUtc(ModalExpirationMode);
 
                         StoreRule(_editingRule, ModalTargetMode, ModalIsTemporary);
                     }
@@ -4439,7 +4509,10 @@ namespace ProxyControl.ViewModels
                                     ScheduleStart = ParseTime(ModalTimeStart),
                                     ScheduleEnd = ParseTime(ModalTimeEnd),
                                     ScheduleDays = Array.Empty<DayOfWeek>(),
-                                    IsTemporary = ModalIsTemporary
+                                    IsTemporary = ModalIsTemporary,
+                                    InheritToChildren = ModalInheritToChildren,
+                                    ExpirationMode = ModalExpirationMode,
+                                    ExpiresAtUtc = FirewallMonitorViewModel.ComputeExpiresAtUtc(ModalExpirationMode)
                                 };
 
                                 StoreRule(rule, ModalTargetMode, ModalIsTemporary);
@@ -4811,7 +4884,10 @@ namespace ProxyControl.ViewModels
                     LanOnly = r.Decision.LanOnly,
                     IsEnabled = r.IsEnabled,
                     Notes = r.Notes,
-                    ExpectedFileHashSha256 = r.ExpectedFileHashSha256
+                    ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
+                    InheritToChildren = r.InheritToChildren,
+                    ExpirationMode = r.ExpirationMode,
+                    ExpiresAtUtc = r.ExpiresAtUtc
                 })
                 .ToList();
 
@@ -5016,7 +5092,10 @@ namespace ProxyControl.ViewModels
                             Notes: notes,
                             Direction: direction,
                             Origin: PolicyRuleOrigin.Firewall,
-                            ExpectedFileHashSha256: expectedFwHash));
+                            ExpectedFileHashSha256: expectedFwHash,
+                            InheritToChildren: ModalInheritToChildren,
+                            ExpiresAtUtc: FirewallMonitorViewModel.ComputeExpiresAtUtc(ModalExpirationMode),
+                            ExpirationMode: ModalExpirationMode));
                     }
                 }
 
@@ -5442,10 +5521,35 @@ namespace ProxyControl.ViewModels
         public IReadOnlyList<FirewallMode> FirewallModes { get; } = new[]
         {
             FirewallMode.Normal,
+            FirewallMode.Minimal,
             FirewallMode.AllowOutgoing,
             FirewallMode.BlockAll,
             FirewallMode.Disabled
         };
+
+        private bool _allowLocalTraffic;
+        public bool AllowLocalTraffic
+        {
+            get => _allowLocalTraffic;
+            set
+            {
+                if (_allowLocalTraffic == value) return;
+                _allowLocalTraffic = value;
+                _config.AllowLocalTraffic = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+                var (applySeq, applyToken) = BeginFirewallModeApply();
+                LastFirewallSettingsApplyTask = ApplyFirewallSettingsCoreAsync(
+                    targetMode: _selectedFirewallMode,
+                    firewallOnly: true,
+                    rollbackMode: null,
+                    syncUiConfigBeforeApply: false,
+                    notifyOnSuccess: true,
+                    notifyOnError: true,
+                    applySeq: applySeq,
+                    cancellationToken: applyToken);
+            }
+        }
 
         private CancellationTokenSource? _firewallModeApplyCts;
         private long _firewallModeApplySeq;
@@ -8730,6 +8834,20 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private void OpenProcessPickerModal()
+        {
+            var picker = new Views.ProcessPickerWindow
+            {
+                Owner = Application.Current?.MainWindow
+            };
+            if (picker.ShowDialog() == true && picker.SelectedProcess != null)
+            {
+                var proc = picker.SelectedProcess;
+                ModalProcessName = !string.IsNullOrWhiteSpace(proc.FilePath) ? proc.FilePath : proc.ProcessName;
+                ModalProcessSearch = proc.ProcessName;
+            }
+        }
+
         private void AddRule()
         {
             var appsList = NewRuleApps.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToList();
@@ -8738,7 +8856,7 @@ namespace ProxyControl.ViewModels
             string group = string.IsNullOrWhiteSpace(NewRuleGroup) ? "General" : NewRuleGroup;
             string? pid = null;
             if (NewRuleAction == RuleAction.Proxy) { if (IsBlackListMode) { if (NewRuleSelectedProxy != null) pid = NewRuleSelectedProxy.Id; } else { if (NewRuleSelectedProxy == null) { MessageBox.Show("Select Proxy!"); return; } pid = NewRuleSelectedProxy.Id; } }
-            foreach (var app in appsList) { var icon = IconHelper.GetIconByProcessName(app); string? ib64 = icon != null ? IconHelper.ImageSourceToBase64(icon) : null; foreach (var host in hostsList) { if (RulesList.Any(r => r.GroupName == group && r.TargetApps.Contains(app) && r.TargetHosts.Contains(host))) continue; var rule = new TrafficRule { TargetApps = new List<string> { app }, TargetHosts = new List<string> { host }, IsEnabled = true, Action = NewRuleAction, BlockDirection = NewRuleBlockDirection, GroupName = group, ProxyId = pid, AppIcon = icon, IconBase64 = ib64, TimeStart = NewRuleTimeStart, TimeEnd = NewRuleTimeEnd }; if (IsBlackListMode) _config.BlackListRules.Add(rule); else _config.WhiteListRules.Add(rule); SubscribeToItem(rule); RulesList.Add(rule); } }
+            foreach (var app in appsList) { var icon = IconHelper.GetIconByProcessName(app); string? ib64 = icon != null ? IconHelper.ImageSourceToBase64(icon) : null; foreach (var host in hostsList) { if (RulesList.Any(r => r.GroupName == group && r.TargetApps.Contains(app, StringComparer.OrdinalIgnoreCase) && r.TargetHosts.Contains(host, StringComparer.OrdinalIgnoreCase))) continue; var rule = new TrafficRule { TargetApps = new List<string> { app }, TargetHosts = new List<string> { host }, IsEnabled = true, Action = NewRuleAction, BlockDirection = NewRuleBlockDirection, GroupName = group, ProxyId = pid, AppIcon = icon, IconBase64 = ib64, TimeStart = NewRuleTimeStart, TimeEnd = NewRuleTimeEnd }; if (IsBlackListMode) _config.BlackListRules.Add(rule); else _config.WhiteListRules.Add(rule); SubscribeToItem(rule); RulesList.Add(rule); } }
         }
 
         private void RemoveRule(TrafficRule? rule)
@@ -8750,7 +8868,7 @@ namespace ProxyControl.ViewModels
                 RulesList.Remove(r);
                 if (ReferenceEquals(SelectedRule, r)) SelectedRule = null;
 
-                if (!string.IsNullOrEmpty(_selectedAppName) && !RulesList.Any(rl => (rl.GroupName ?? "General") == _selectedGroupName && (rl.TargetApps?.Contains(_selectedAppName) ?? false)))
+                if (!string.IsNullOrEmpty(_selectedAppName) && !RulesList.Any(rl => (rl.GroupName ?? "General") == _selectedGroupName && (rl.TargetApps?.Contains(_selectedAppName, StringComparer.OrdinalIgnoreCase) ?? false)))
                 {
                     SelectedAppName = null;
                 }
@@ -8774,7 +8892,7 @@ namespace ProxyControl.ViewModels
 
             if (byApp && !string.IsNullOrEmpty(_selectedAppName))
             {
-                rulesToDelete = RulesList.Where(r => r.TargetApps != null && r.TargetApps.Contains(_selectedAppName)).ToList();
+                rulesToDelete = RulesList.Where(r => r.TargetApps != null && r.TargetApps.Contains(_selectedAppName, StringComparer.OrdinalIgnoreCase)).ToList();
             }
             else if (!byApp && !string.IsNullOrEmpty(_selectedGroupName))
             {
@@ -8980,6 +9098,7 @@ namespace ProxyControl.ViewModels
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
                 _config = AppConfig.Normalize(d.Config);
+                _allowLocalTraffic = _config.AllowLocalTraffic;
                 bool filledOldFirewallHashes = UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config);
                 NormalizeRoutingMode();
                 IsAutoStart = d.IsAutoStart;
@@ -9003,6 +9122,7 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(IsWebRtcBlockingEnabled));
                 OnPropertyChanged(nameof(LocalProxyPort));
                 OnPropertyChanged(nameof(UseImmediateRuleReapplyV350));
+                OnPropertyChanged(nameof(AllowLocalTraffic));
                 OnPropertyChanged(nameof(TunModeStatus));
                 ReloadRulesForCurrentMode();
                 SyncMonitorAntiFloodSettingsFromConfig();
@@ -9074,6 +9194,17 @@ namespace ProxyControl.ViewModels
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
                 _config = AppConfig.Normalize(d.Config);
+                var nowUtc = DateTimeOffset.UtcNow;
+                var currentBootTimeUtc = nowUtc - TimeSpan.FromMilliseconds(Environment.TickCount64);
+                bool IsExpired(RuleExpirationMode mode, DateTimeOffset? expiresAtUtc) =>
+                    mode == RuleExpirationMode.UntilAppRestart ||
+                    (mode == RuleExpirationMode.UntilSystemReboot && (!expiresAtUtc.HasValue || expiresAtUtc.Value < currentBootTimeUtc.AddSeconds(-30))) ||
+                    (mode != RuleExpirationMode.UntilSystemReboot && expiresAtUtc.HasValue && expiresAtUtc.Value <= nowUtc);
+
+                _config.FirewallRules?.RemoveAll(r => IsExpired(r.ExpirationMode, r.ExpiresAtUtc));
+                _config.BlackListRules?.RemoveAll(r => IsExpired(r.ExpirationMode, r.ExpiresAtUtc ?? r.ExpiresAt));
+                _config.WhiteListRules?.RemoveAll(r => IsExpired(r.ExpirationMode, r.ExpiresAtUtc ?? r.ExpiresAt));
+                _allowLocalTraffic = _config.AllowLocalTraffic;
                 filledOldFirewallHashes = UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config);
                 NormalizeRoutingMode();
                 IsAutoStart = _settingsService.IsAutoStartEnabled();
@@ -9085,6 +9216,7 @@ namespace ProxyControl.ViewModels
                 LoadProfilesFromSettings(d);
 
                 OnPropertyChanged(nameof(SelectedBlackListMainProxy));
+                OnPropertyChanged(nameof(AllowLocalTraffic));
                 ReloadRulesForCurrentMode(preserveSelection: false, loadIconsAsync: false);
                 OnPropertyChanged(nameof(IsDnsProtectionEnabled));
                 OnPropertyChanged(nameof(SelectedDnsProvider));
@@ -9383,7 +9515,7 @@ namespace ProxyControl.ViewModels
             }
             else if (_batchEditTarget == "App")
             {
-                var targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue)).ToList();
+                var targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue, StringComparer.OrdinalIgnoreCase)).ToList();
                 foreach (var r in targets)
                 {
                     RemoveRuleFromStorage(r);

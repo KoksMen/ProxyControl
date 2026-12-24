@@ -98,6 +98,7 @@ public sealed class UiPolicySynchronizer
         FirewallMode.AllowOutgoing => FirewallProtectionMode.AllowOutgoing,
         FirewallMode.BlockAll => FirewallProtectionMode.BlockAll,
         FirewallMode.Disabled => FirewallProtectionMode.Disabled,
+        FirewallMode.Minimal => FirewallProtectionMode.Minimal,
         _ => FirewallProtectionMode.Normal
     };
 
@@ -107,6 +108,7 @@ public sealed class UiPolicySynchronizer
         FirewallProtectionMode.AllowOutgoing => FirewallMode.AllowOutgoing,
         FirewallProtectionMode.BlockAll => FirewallMode.BlockAll,
         FirewallProtectionMode.Disabled => FirewallMode.Disabled,
+        FirewallProtectionMode.Minimal => FirewallMode.Minimal,
         _ => FirewallMode.Normal
     };
 
@@ -423,9 +425,11 @@ public sealed class UiPolicySynchronizer
                         ScheduleStart: scheduleStart,
                         ScheduleEnd: scheduleEnd,
                         ScheduleDays: scheduleDays,
-                        ExpiresAtUtc: r.ExpiresAt,
+                        ExpiresAtUtc: r.ExpiresAtUtc ?? r.ExpiresAt,
                         Direction: ToTrafficDirection(rowDirection),
-                        Origin: PolicyRuleOrigin.Proxy));
+                        Origin: PolicyRuleOrigin.Proxy,
+                        InheritToChildren: r.InheritToChildren,
+                        ExpirationMode: r.ExpirationMode));
                 }
             }
         }
@@ -481,7 +485,10 @@ public sealed class UiPolicySynchronizer
                     Notes: saved.Notes,
                     Direction: direction,
                     Origin: PolicyRuleOrigin.Firewall,
-                    ExpectedFileHashSha256: saved.ExpectedFileHashSha256)));
+                    ExpiresAtUtc: saved.ExpiresAtUtc,
+                    ExpectedFileHashSha256: saved.ExpectedFileHashSha256,
+                    InheritToChildren: saved.InheritToChildren,
+                    ExpirationMode: saved.ExpirationMode)));
             }
         }
 
@@ -519,7 +526,8 @@ public sealed class UiPolicySynchronizer
             Profiles = mergedProfiles,
             Rules = Array.Empty<PolicyRule>(),
             FirewallRules = mappedFirewallRules,
-            ProxyRules = mappedProxyRules
+            ProxyRules = mappedProxyRules,
+            AllowLocalTraffic = config.AllowLocalTraffic
         };
     }
 

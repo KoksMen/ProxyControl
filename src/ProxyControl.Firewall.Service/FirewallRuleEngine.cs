@@ -65,12 +65,30 @@ public sealed class FirewallRuleEngine : IDisposable
             List<FirewallRuleEntryDto> nextRules = plan.Rules != null
                 ? new List<FirewallRuleEntryDto>(plan.Rules)
                 : new List<FirewallRuleEntryDto>();
+            FirewallPlanDto effectivePlan = plan;
+            if (nextRules.Exists(r => r != null && r.InheritToChildren))
+            {
+                List<FirewallRuleEntryDto> inheritedRules = ChildProcessInheritanceTracker.ResolveInheritedRules(nextRules);
+                if (inheritedRules.Count > 0)
+                {
+                    nextRules.AddRange(inheritedRules);
+                    effectivePlan = new FirewallPlanDto
+                    {
+                        Generation = plan.Generation,
+                        ProtectionMode = plan.ProtectionMode,
+                        Rules = nextRules,
+                        BlockOverlayRules = plan.BlockOverlayRules,
+                        AllowLocalTraffic = plan.AllowLocalTraffic,
+                        SimulateFailureForTest = plan.SimulateFailureForTest
+                    };
+                }
+            }
             List<FirewallRuleEntryDto> nextOverlays = plan.BlockOverlayRules != null
                 ? new List<FirewallRuleEntryDto>(plan.BlockOverlayRules)
                 : new List<FirewallRuleEntryDto>(_blockOverlayRules);
             FirewallMode nextMode = plan.ProtectionMode;
 
-            WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(plan, nextOverlays);
+            WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(effectivePlan, nextOverlays);
             var diagnosticMessages = new List<string>(compiled.Diagnostics.Count);
             foreach (WfpRuleDiagnostic diag in compiled.Diagnostics)
             {

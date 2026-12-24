@@ -148,11 +148,14 @@ public sealed class ActiveRuleItem
     public string? Notes { get; init; }
     public bool LanOnly { get; init; }
     public bool IsEnabled { get; init; }
+    public bool InheritToChildren { get; init; }
+    public RuleExpirationMode ExpirationMode { get; init; } = RuleExpirationMode.Permanent;
+    public DateTimeOffset? ExpiresAtUtc { get; init; }
     public ProxyControl.Domain.PolicyRuleOrigin Origin { get; init; } = ProxyControl.Domain.PolicyRuleOrigin.Unspecified;
     public string? ExpectedFileHashSha256 { get; init; }
     public string? ActualFileHashSha256 { get; init; }
     public FirewallRuleHashStatus HashStatus { get; init; } = FirewallRuleHashStatus.NotApplicable;
-    public bool IsHashInvalid => HashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile;
+    public bool IsHashInvalid => HashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile or FirewallRuleHashStatus.PendingCapture;
     public string HashStatusText => HashStatus switch
     {
         FirewallRuleHashStatus.Mismatch => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_Mismatch", "Невалидное правило (хэш не совпадает)"),
@@ -207,6 +210,9 @@ public sealed class MonitorPresetRuleRequest
     public bool CreateFirewallRule { get; init; }
     public string FirewallAction { get; init; } = "Allow";
     public TrafficDirection FirewallDirection { get; init; } = TrafficDirection.Both;
+    public bool InheritToChildren { get; init; }
+    public RuleExpirationMode ExpirationMode { get; init; } = RuleExpirationMode.Permanent;
+    public DateTimeOffset? ExpiresAtUtc { get; init; }
     public bool CreateProxyRule { get; init; }
     public string ProxyAction { get; init; } = "Proxy";
     public string? ProxyProfileId { get; init; }
@@ -530,7 +536,10 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                         Notes: null,
                         Direction: request.FirewallDirection,
                         Origin: ProxyControl.Domain.PolicyRuleOrigin.Firewall,
-                        ExpectedFileHashSha256: expectedFwHash));
+                        ExpectedFileHashSha256: expectedFwHash,
+                        InheritToChildren: request.InheritToChildren,
+                        ExpiresAtUtc: request.ExpiresAtUtc,
+                        ExpirationMode: request.ExpirationMode));
                 }
 
                 if (request.CreateProxyRule)
@@ -709,6 +718,9 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                     Notes = r.Notes,
                     LanOnly = r.Decision.LanOnly,
                     IsEnabled = r.IsEnabled,
+                    InheritToChildren = r.InheritToChildren,
+                    ExpirationMode = r.ExpirationMode,
+                    ExpiresAtUtc = r.ExpiresAtUtc,
                     Origin = ProxyControl.Domain.PolicyRuleOrigin.Firewall,
                     ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
                     ActualFileHashSha256 = actualHash,
@@ -1177,6 +1189,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private long _lastRefreshedFilterVersion;
     private readonly BatchObservableCollection<FirewallMonitorEvent> _filteredEvents = new();
     private readonly BatchObservableCollection<ActiveRuleItem> _activeRules = new();
+    private readonly BatchObservableCollection<ActiveRuleItem> _blockedApps = new();
+    private ActiveRuleItem? _selectedBlockedApp;
     private readonly HashSet<string> _hiddenProcessSet = new(StringComparer.OrdinalIgnoreCase);
     private readonly BatchObservableCollection<string> _hiddenProcesses = new();
 
@@ -1289,6 +1303,11 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         BlockForeverCommand = new RulesRelayCommand(p => _ = OpenPresetModalSafeAsync(p, OneClickRuleActionKind.BlockForeverOverlay));
         SetPresetAllAppsCommand = new RulesRelayCommand(_ => PresetProcessName = "*");
         SetPresetAllDestinationsCommand = new RulesRelayCommand(_ => PresetDestination = "*");
+        SetPresetLanOnlyCommand = new RulesRelayCommand(_ =>
+        {
+            PresetCreateFirewallRule = true;
+            PresetFirewallAction = "LanOnly";
+        });
         BrowsePresetAppCommand = new RulesRelayCommand(_ =>
         {
             string? selected = _browseExecutableCallback?.Invoke();
@@ -1307,6 +1326,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         ClearHiddenProcessesCommand = new RulesRelayCommand(_ => ClearHiddenProcesses());
         ClearCommand = new RulesRelayCommand(_ => ClearEvents());
         DeleteRuleCommand = new RulesRelayCommand(p => _ = ExecuteDeleteRuleAsync(p), _ => !IsBusy);
+        AddBlockedAppCommand = new RulesRelayCommand(_ => _ = ExecuteAddBlockedAppAsync(), _ => !IsBusy);
+        RemoveBlockedAppCommand = new RulesRelayCommand(p => _ = ExecuteRemoveBlockedAppAsync(p), _ => !IsBusy && SelectedBlockedApp != null);
         AcceptNewHashCommand = new RulesRelayCommand(p => _ = ExecuteAcceptNewHashAsync(p), _ => !IsBusy);
         DeleteAllFirewallRulesCommand = new RulesRelayCommand(_ => _ = ExecuteDeleteAllFirewallRulesAsync(), _ => !IsBusy);
         ImportProxyToFirewallCommand = new RulesRelayCommand(_ => _ = ExecuteImportProxyToFirewallAsync(), _ => !IsBusy);
@@ -1345,6 +1366,19 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public ObservableCollection<FirewallMonitorEvent> FilteredEvents => _filteredEvents;
     public ObservableCollection<ActiveRuleItem> ActiveRules => _activeRules;
+    public ObservableCollection<ActiveRuleItem> BlockedApps => _blockedApps;
+    public ActiveRuleItem? SelectedBlockedApp
+    {
+        get => _selectedBlockedApp;
+        set
+        {
+            if (SetProperty(ref _selectedBlockedApp, value))
+            {
+                if (RemoveBlockedAppCommand is RulesRelayCommand removeCmd)
+                    removeCmd.RaiseCanExecuteChanged();
+            }
+        }
+    }
     public ObservableCollection<string> HiddenProcesses => _hiddenProcesses;
     public bool HasHiddenProcesses => _hiddenProcessSet.Count > 0;
     public string HiddenProcessesButtonText => string.Format(
@@ -1500,6 +1534,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public ICommand DeleteAllFirewallRulesCommand { get; }
     public ICommand SetPresetAllAppsCommand { get; }
     public ICommand SetPresetAllDestinationsCommand { get; }
+    public ICommand SetPresetLanOnlyCommand { get; }
     public ICommand BrowsePresetAppCommand { get; }
     public ICommand ConfirmPresetModalCommand { get; }
     public ICommand CancelPresetModalCommand { get; }
@@ -1546,6 +1581,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         {
             OnPropertyChanged(nameof(IsBusy));
             if (DeleteRuleCommand is RulesRelayCommand deleteRuleCmd) deleteRuleCmd.RaiseCanExecuteChanged();
+            if (AddBlockedAppCommand is RulesRelayCommand addBlockedCmd) addBlockedCmd.RaiseCanExecuteChanged();
+            if (RemoveBlockedAppCommand is RulesRelayCommand removeBlockedCmd) removeBlockedCmd.RaiseCanExecuteChanged();
             if (AcceptNewHashCommand is RulesRelayCommand acceptHashCmd) acceptHashCmd.RaiseCanExecuteChanged();
             if (DeleteAllFirewallRulesCommand is RulesRelayCommand deleteAllCmd) deleteAllCmd.RaiseCanExecuteChanged();
             if (ImportProxyToFirewallCommand is RulesRelayCommand importCmd) importCmd.RaiseCanExecuteChanged();
@@ -1640,6 +1677,22 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         set => SetProperty(ref _presetFirewallDirection, value ?? "Both");
     }
 
+    private bool _presetInheritToChildren;
+    public bool PresetInheritToChildren
+    {
+        get => _presetInheritToChildren;
+        set => SetProperty(ref _presetInheritToChildren, value);
+    }
+
+    private RuleExpirationMode _presetExpirationMode = RuleExpirationMode.Permanent;
+    public RuleExpirationMode PresetExpirationMode
+    {
+        get => _presetExpirationMode;
+        set => SetProperty(ref _presetExpirationMode, value);
+    }
+
+    public IReadOnlyList<RuleExpirationMode> AvailableExpirationModes { get; } = Enum.GetValues<RuleExpirationMode>();
+
     private bool _presetCreateProxyRule = true;
     public bool PresetCreateProxyRule
     {
@@ -1651,6 +1704,22 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 OnPropertyChanged(nameof(IsPresetProxyProfileRequired));
             }
         }
+    }
+
+    public static DateTimeOffset? ComputeExpiresAtUtc(RuleExpirationMode mode, DateTimeOffset? nowUtc = null)
+    {
+        if (mode == RuleExpirationMode.UntilSystemReboot)
+        {
+            return (nowUtc ?? DateTimeOffset.UtcNow) - TimeSpan.FromMilliseconds(Environment.TickCount64);
+        }
+
+        int minutes = (int)mode;
+        if (minutes >= 5)
+        {
+            return (nowUtc ?? DateTimeOffset.UtcNow).AddMinutes(minutes);
+        }
+
+        return null;
     }
 
     public IReadOnlyList<string> AvailablePresetProxyActions { get; } = new[] { "Proxy", "Direct", "Block" };
@@ -1778,6 +1847,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public ICommand ClearCommand { get; }
     public ICommand RefreshCommand { get; }
     public ICommand DeleteRuleCommand { get; }
+    public ICommand AddBlockedAppCommand { get; }
+    public ICommand RemoveBlockedAppCommand { get; }
     public ICommand AcceptNewHashCommand { get; }
     public ICommand EnableFirewallServiceCommand { get; }
     public ICommand OpenLogsFolderCommand { get; }
@@ -1847,6 +1918,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public IReadOnlyList<string> AvailableProtectionModes { get; } = new[]
     {
         "Normal",
+        "Minimal",
         "BlockAll",
         "AllowOutgoing",
         "Disabled"
@@ -2311,6 +2383,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 CreateFirewallRule = PresetCreateFirewallRule,
                 FirewallAction = PresetFirewallAction,
                 FirewallDirection = fwDir,
+                InheritToChildren = PresetInheritToChildren,
+                ExpirationMode = PresetExpirationMode,
+                ExpiresAtUtc = ComputeExpiresAtUtc(PresetExpirationMode),
                 CreateProxyRule = PresetCreateProxyRule,
                 ProxyAction = PresetProxyAction,
                 ProxyProfileId = PresetSelectedProxyProfileId,
@@ -2522,6 +2597,63 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             .ToList();
 
         _activeRules.ReplaceAll(filtered);
+
+        var blocked = _allActiveRules
+            .Where(r => string.Equals(r.Action, "Block", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        _blockedApps.ReplaceAll(blocked);
+    }
+
+    private async Task ExecuteAddBlockedAppAsync()
+    {
+        try
+        {
+            var picker = new ProxyControl.Views.ProcessPickerWindow
+            {
+                Owner = System.Windows.Application.Current?.MainWindow
+            };
+            if (picker.ShowDialog() != true || picker.SelectedProcess == null)
+                return;
+
+            var proc = picker.SelectedProcess;
+            string processName = proc.ProcessName ?? string.Empty;
+            string processPath = proc.FilePath ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(processName) && string.IsNullOrWhiteSpace(processPath))
+                return;
+
+            if (!TryEnterBusy())
+                return;
+            try
+            {
+                await _ruleApplier.ApplyRuleAsync(new FirewallMonitorRuleRequest
+                {
+                    ActionKind = OneClickRuleActionKind.BlockForeverOverlay,
+                    ProcessName = processName,
+                    ProcessPath = processPath,
+                    DomainPattern = "*",
+                    Direction = TrafficDirection.Both
+                }).ConfigureAwait(false);
+
+                await LoadActiveRulesAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                ExitBusy();
+            }
+        }
+        catch (Exception ex)
+        {
+            LastActionStatus = ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Failed to block app: {ex.Message}");
+        }
+    }
+
+    private Task ExecuteRemoveBlockedAppAsync(object? parameter)
+    {
+        var target = parameter as ActiveRuleItem ?? SelectedBlockedApp;
+        if (target == null)
+            return Task.CompletedTask;
+
+        return ExecuteDeleteRuleAsync(target);
     }
 
     private static async Task RunSafeFireAndForgetAsync(Func<Task> action, string operationName)

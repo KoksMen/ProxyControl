@@ -427,7 +427,8 @@ public static class FirewallPlanBuilder
                 NetworkZone = r.Decision.LanOnly ? FirewallNetworkZone.Lan : FirewallNetworkZone.Any,
                 IsProxyOnlyBypassBlock = ruleProxyOnlyBypassBlock,
                 Reason = $"User rule {r.RuleId} ({r.Decision.Action}, {r.Direction})",
-                ExpectedFileHashSha256 = r.ExpectedFileHashSha256
+                ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
+                InheritToChildren = r.InheritToChildren
             });
 
             if (r.ScopeKind == RuleScopeKind.App
@@ -487,6 +488,7 @@ public static class FirewallPlanBuilder
             Generation = policy.Generation,
             PolicyId = policy.PolicyId,
             ProtectionMode = MapProtectionMode(policy.ProtectionMode),
+            AllowLocalTraffic = policy.AllowLocalTraffic,
             SimulateFailureForTest = options.SimulateFailure,
             EnabledSystemExceptions = resolvedExceptions,
             SvchostExePath = WfpFilterPlanCompiler.ResolveSystem32SvchostPath(),

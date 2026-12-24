@@ -1,0 +1,161 @@
+<Window
+    x:Class="ProxyControl.Views.ProcessPickerWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="{DynamicResource ProcessPicker_Title}"
+    Width="720"
+    Height="520"
+    MinWidth="520"
+    MinHeight="380"
+    Background="#161922"
+    Foreground="#F1F5F9"
+    ResizeMode="CanResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock
+            Grid.Row="0"
+            Margin="0,0,0,10"
+            FontSize="16"
+            FontWeight="SemiBold"
+            Foreground="#F8FAFC"
+            Text="{DynamicResource ProcessPicker_Title}" />
+
+        <TextBox
+            x:Name="SearchBox"
+            Grid.Row="1"
+            Margin="0,0,0,12"
+            Padding="10,8"
+            Background="#1E2230"
+            BorderBrush="#2A2F42"
+            BorderThickness="1"
+            CaretBrush="#F1F5F9"
+            FontSize="13"
+            Foreground="#F1F5F9"
+            TextChanged="SearchBox_TextChanged" />
+
+        <Border
+            Grid.Row="2"
+            Background="#1E2230"
+            BorderBrush="#2A2F42"
+            BorderThickness="1"
+            CornerRadius="6">
+            <ListView
+                x:Name="ProcessListView"
+                Background="Transparent"
+                BorderThickness="0"
+                Foreground="#F1F5F9"
+                MouseDoubleClick="ProcessListView_MouseDoubleClick"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                SelectionChanged="ProcessListView_SelectionChanged"
+                SelectionMode="Single">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="8,6" />
+                        <Setter Property="Foreground" Value="#F1F5F9" />
+                        <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListViewItem">
+                                    <Border
+                                        x:Name="ItemBorder"
+                                        Padding="{TemplateBinding Padding}"
+                                        Background="{TemplateBinding Background}"
+                                        CornerRadius="4">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="ItemBorder" Property="Background" Value="#252A3B" />
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="ItemBorder" Property="Background" Value="#2A3248" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Image
+                                Grid.Column="0"
+                                Width="20"
+                                Height="20"
+                                VerticalAlignment="Center"
+                                Source="{Binding Icon}" />
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock
+                                    FontSize="13"
+                                    FontWeight="Medium"
+                                    Foreground="#F8FAFC"
+                                    Text="{Binding ProcessName}" />
+                                <TextBlock
+                                    FontSize="11"
+                                    Foreground="#94A3B8"
+                                    Text="{Binding FilePath}"
+                                    TextTrimming="CharacterEllipsis"
+                                    ToolTip="{Binding FilePath}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock
+                x:Name="StatusText"
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                FontSize="12"
+                Foreground="#94A3B8" />
+
+            <Button
+                x:Name="OkButton"
+                Grid.Column="1"
+                MinWidth="96"
+                Margin="0,0,8,0"
+                Padding="14,7"
+                Background="#2563EB"
+                BorderThickness="0"
+                Click="OkButton_Click"
+                Content="OK"
+                Foreground="White"
+                IsDefault="True"
+                IsEnabled="False" />
+
+            <Button
+                Grid.Column="2"
+                MinWidth="96"
+                Padding="14,7"
+                Background="#2A2F42"
+                BorderThickness="0"
+                Click="CancelButton_Click"
+                Content="{DynamicResource Common_Cancel}"
+                Foreground="#F1F5F9"
+                IsCancel="True" />
+        </Grid>
+    </Grid>
+</Window>

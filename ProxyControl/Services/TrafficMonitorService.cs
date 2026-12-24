@@ -28,7 +28,7 @@ namespace ProxyControl.Services
         public int TotalActiveConnections => Math.Max(0, _activeConnections);
 
         private readonly ConcurrentDictionary<string, ProcessTrafficData> _liveProcessStats
-            = new ConcurrentDictionary<string, ProcessTrafficData>();
+            = new ConcurrentDictionary<string, ProcessTrafficData>(StringComparer.OrdinalIgnoreCase);
 
         public ObservableCollection<ProcessTrafficData> DisplayedProcessList { get; private set; }
             = new BatchObservableCollection<ProcessTrafficData>();
@@ -43,10 +43,10 @@ namespace ProxyControl.Services
 
         private readonly ConcurrentQueue<ConnectionHistoryItem> _pendingConnections = new ConcurrentQueue<ConnectionHistoryItem>();
         private int _pendingConnectionCount;
-        private const int MaxPendingConnections = 5000;
-        private readonly ConcurrentDictionary<string, TrafficDelta> _pendingTraffic = new ConcurrentDictionary<string, TrafficDelta>();
-        private readonly Dictionary<string, Queue<ConnectionHistoryItem>> _pausedConnectionsByProcess = new();
-        private readonly Dictionary<string, (long Down, long Up)> _pausedTrafficByProcess = new();
+        private const int MaxPendingConnections = 20000;
+        private readonly ConcurrentDictionary<string, TrafficDelta> _pendingTraffic = new ConcurrentDictionary<string, TrafficDelta>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Queue<ConnectionHistoryItem>> _pausedConnectionsByProcess = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (long Down, long Up)> _pausedTrafficByProcess = new(StringComparer.OrdinalIgnoreCase);
         private volatile bool _isUiRedrawPaused;
         private bool _hasPendingUiFlush;
         private int _pendingProcessListSync;
@@ -235,7 +235,7 @@ namespace ProxyControl.Services
                 return;
 
             Interlocked.Exchange(ref _pendingProcessListSync, 0);
-            var existing = new HashSet<string>(DisplayedProcessList.Select(p => p.ProcessName), StringComparer.Ordinal);
+            var existing = new HashSet<string>(DisplayedProcessList.Select(p => p.ProcessName), StringComparer.OrdinalIgnoreCase);
             var missing = _liveProcessStats.Values.Where(p => !existing.Contains(p.ProcessName)).ToList();
             if (missing.Count == 0)
                 return;
@@ -273,7 +273,7 @@ namespace ProxyControl.Services
                 SyncDisplayedProcessListIfLive();
             }
 
-            var groupedConnections = new Dictionary<string, List<ConnectionHistoryItem>>(StringComparer.Ordinal);
+            var groupedConnections = new Dictionary<string, List<ConnectionHistoryItem>>(StringComparer.OrdinalIgnoreCase);
             foreach (var kvp in _pausedConnectionsByProcess)
             {
                 if (kvp.Value.Count > 0)
@@ -308,7 +308,7 @@ namespace ProxyControl.Services
                 items.Reverse();
 
                 var batchConn = (BatchObservableCollection<ConnectionHistoryItem>)stats.Connections;
-                batchConn.PrependBatchAndTrim(items, 1000);
+                batchConn.PrependBatchAndTrim(items, 10000);
             }
 
             foreach (var kvp in _pausedTrafficByProcess)
@@ -545,7 +545,7 @@ namespace ProxyControl.Services
             _uiBatchTimer.Stop();
             await _dbInitTask.ConfigureAwait(false);
 
-            var resultDict = new Dictionary<string, ProcessTrafficData>();
+            var resultDict = new Dictionary<string, ProcessTrafficData>(StringComparer.OrdinalIgnoreCase);
 
             await Task.Run(async () =>
             {
