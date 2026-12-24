@@ -772,4 +772,16 @@ Restart application as Administrator?</value></data>
   <data name="Common_SavingButton" xml:space="preserve"><value>Saving...</value></data>
   <data name="Ui_PathTooltipFormat" xml:space="preserve"><value>Full path: {0}</value></data>
   <data name="Fw_DecisionExternalWfp" xml:space="preserve"><value>External WFP</value></data>
+  <data name="ProcessPicker_Title" xml:space="preserve"><value>Select Process</value></data>
+  <data name="Tray_FirewallMenu" xml:space="preserve"><value>FireWall</value></data>
+  <data name="Tray_OpenConnections" xml:space="preserve"><value>Open Connections</value></data>
+  <data name="Tray_AllowLocalTraffic" xml:space="preserve"><value>Allow Local Traffic</value></data>
+  <data name="Fw_Mode_Normal" xml:space="preserve"><value>Normal</value></data>
+  <data name="Fw_Mode_Minimal" xml:space="preserve"><value>Minimal</value></data>
+  <data name="Fw_Mode_AllowOutgoing" xml:space="preserve"><value>Allow Outgoing</value></data>
+  <data name="Fw_Mode_BlockAll" xml:space="preserve"><value>Block All</value></data>
+  <data name="Fw_Mode_Disabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Fw_BlockedAppsTitle" xml:space="preserve"><value>Blocked Applications</value></data>
+  <data name="Fw_BlockedAppsAdd" xml:space="preserve"><value>Add App</value></data>
+  <data name="Fw_BlockedAppsRemove" xml:space="preserve"><value>Remove</value></data>
 </root>

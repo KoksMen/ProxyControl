@@ -2965,6 +2965,9 @@ namespace ProxyControl.ViewModels
         public ICommand TraySelectProxyCommand { get; }
         public ICommand TraySetBlackListModeCommand { get; }
         public ICommand TraySetWhiteListModeCommand { get; }
+        public ICommand TraySetFirewallModeCommand { get; }
+        public ICommand TrayOpenConnectionsCommand { get; }
+        public ICommand TrayToggleLocalTrafficCommand { get; }
         public ICommand SelectMonitorProcessCommand { get; }
         public ICommand EditRuleCommand { get; }
         public ICommand BrowseAppCommand { get; }
@@ -3292,6 +3295,30 @@ namespace ProxyControl.ViewModels
             TraySelectProxyCommand = new RelayCommand(p => SelectedBlackListMainProxy = (ProxyItem)p);
             TraySetBlackListModeCommand = new RelayCommand(_ => IsBlackListMode = true);
             TraySetWhiteListModeCommand = new RelayCommand(_ => IsBlackListMode = false);
+            TraySetFirewallModeCommand = new RelayCommand(p =>
+            {
+                if (p is FirewallMode mode)
+                {
+                    SelectedFirewallMode = mode;
+                }
+                else if (p is string s && Enum.TryParse<FirewallMode>(s, true, out FirewallMode parsed))
+                {
+                    SelectedFirewallMode = parsed;
+                }
+            });
+            TrayOpenConnectionsCommand = new RelayCommand(_ =>
+            {
+                var window = System.Windows.Application.Current?.MainWindow;
+                if (window != null)
+                {
+                    if (!window.IsVisible) window.Show();
+                    if (window.WindowState == System.Windows.WindowState.Minimized)
+                        window.WindowState = System.Windows.WindowState.Normal;
+                    window.Activate();
+                }
+                _ = NavigateToViewAsync("FirewallMonitor");
+            });
+            TrayToggleLocalTrafficCommand = new RelayCommand(_ => AllowLocalTraffic = !AllowLocalTraffic);
             SelectMonitorProcessCommand = new RelayCommand(p => SelectedMonitorProcess = p as ProcessTrafficData);
             EditRuleCommand = new RelayCommand(r => OpenRuleModal(r));
             BrowseAppCommand = new RelayCommand(_ => BrowseAppFile());
@@ -5442,10 +5469,35 @@ namespace ProxyControl.ViewModels
         public IReadOnlyList<FirewallMode> FirewallModes { get; } = new[]
         {
             FirewallMode.Normal,
+            FirewallMode.Minimal,
             FirewallMode.AllowOutgoing,
             FirewallMode.BlockAll,
             FirewallMode.Disabled
         };
+
+        private bool _allowLocalTraffic;
+        public bool AllowLocalTraffic
+        {
+            get => _allowLocalTraffic;
+            set
+            {
+                if (_allowLocalTraffic == value) return;
+                _allowLocalTraffic = value;
+                _config.AllowLocalTraffic = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+                var (applySeq, applyToken) = BeginFirewallModeApply();
+                LastFirewallSettingsApplyTask = ApplyFirewallSettingsCoreAsync(
+                    targetMode: _selectedFirewallMode,
+                    firewallOnly: true,
+                    rollbackMode: null,
+                    syncUiConfigBeforeApply: false,
+                    notifyOnSuccess: true,
+                    notifyOnError: true,
+                    applySeq: applySeq,
+                    cancellationToken: applyToken);
+            }
+        }
 
         private CancellationTokenSource? _firewallModeApplyCts;
         private long _firewallModeApplySeq;

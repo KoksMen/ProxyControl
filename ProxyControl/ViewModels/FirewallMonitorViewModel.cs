@@ -1847,6 +1847,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public IReadOnlyList<string> AvailableProtectionModes { get; } = new[]
     {
         "Normal",
+        "Minimal",
         "BlockAll",
         "AllowOutgoing",
         "Disabled"
