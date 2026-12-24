@@ -6794,6 +6794,12 @@
                                     Padding="12,8"
                                     Command="{Binding RefreshActiveProcessesCommand}"
                                     Content="{DynamicResource Fw_RefreshRulesButton}" />
+                                <Button
+                                    Grid.Column="2"
+                                    Margin="8,0,0,0"
+                                    Padding="12,8"
+                                    Command="{Binding OpenProcessPickerModalCommand}"
+                                    Content="Выбрать из списка..." />
                             </Grid>
                             <ComboBox
                                 MaxDropDownHeight="240"

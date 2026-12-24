@@ -91,11 +91,83 @@ public static class WfpPathAndEndpointHelper
 
         try
         {
-            return Path.GetFullPath(trimmed);
+            string fullPath = Path.GetFullPath(trimmed);
+            return File.Exists(fullPath) ? TryGetExactPathCase(fullPath) : fullPath;
         }
         catch
         {
             return trimmed.Replace('/', '\\');
+        }
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private struct WIN32_FIND_DATAW
+    {
+        public uint dwFileAttributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ftCreationTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ftLastAccessTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME ftLastWriteTime;
+        public uint nFileSizeHigh;
+        public uint nFileSizeLow;
+        public uint dwReserved0;
+        public uint dwReserved1;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string cFileName;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 14)]
+        public string cAlternateFileName;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr FindFirstFileW(string lpFileName, out WIN32_FIND_DATAW lpFindFileData);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FindClose(IntPtr hFindFile);
+
+    private static readonly IntPtr InvalidHandleValue = new(-1);
+
+    private static string TryGetExactPathCase(string fullPath)
+    {
+        try
+        {
+            string? root = Path.GetPathRoot(fullPath);
+            if (string.IsNullOrEmpty(root))
+            {
+                return fullPath;
+            }
+
+            string normalizedRoot = root!.ToUpperInvariant();
+            string relative = fullPath.Substring(root.Length);
+            if (string.IsNullOrEmpty(relative))
+            {
+                return normalizedRoot;
+            }
+
+            string[] parts = relative.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            string current = normalizedRoot.TrimEnd('\\');
+            foreach (string part in parts)
+            {
+                string candidate = current + "\\" + part;
+                IntPtr handle = FindFirstFileW(candidate, out WIN32_FIND_DATAW data);
+                if (handle == InvalidHandleValue)
+                {
+                    return fullPath;
+                }
+
+                try
+                {
+                    current = current + "\\" + data.cFileName;
+                }
+                finally
+                {
+                    FindClose(handle);
+                }
+            }
+
+            return current;
+        }
+        catch
+        {
+            return fullPath;
         }
     }
 

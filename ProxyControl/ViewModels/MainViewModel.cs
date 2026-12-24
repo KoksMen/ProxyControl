@@ -2981,6 +2981,7 @@ namespace ProxyControl.ViewModels
         public ICommand SetModalAllAppsCommand { get; }
         public ICommand SetModalAllHostsCommand { get; }
         public ICommand RefreshActiveProcessesCommand { get; }
+        public ICommand OpenProcessPickerModalCommand { get; }
         public ICommand OpenBulkDeleteModalCommand { get; }
         public ICommand CloseDeleteModalCommand { get; }
         public ICommand DeleteAppRulesCommand { get; }
@@ -3332,6 +3333,7 @@ namespace ProxyControl.ViewModels
             SetModalAllAppsCommand = new RelayCommand(_ => ModalProcessName = "*");
             SetModalAllHostsCommand = new RelayCommand(_ => ModalHost = "*");
             RefreshActiveProcessesCommand = new RelayCommand(_ => _ = RefreshActiveProcessesAsync());
+            OpenProcessPickerModalCommand = new RelayCommand(_ => OpenProcessPickerModal());
 
             // --- NEW MANAGEMENT COMMANDS ---
             EditGroupCommand = new RelayCommand(grp => OpenBatchEditModal("Group", grp as string ?? (grp as RuleGroupInfo)?.GroupName ?? ""));
@@ -4365,7 +4367,7 @@ namespace ProxyControl.ViewModels
                     }
                     else if (_batchEditTarget == "App")
                     {
-                        targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue)).ToList();
+                        targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue, StringComparer.OrdinalIgnoreCase)).ToList();
                     }
 
                     foreach (var rule in targets)
@@ -5057,7 +5059,8 @@ namespace ProxyControl.ViewModels
                             Notes: notes,
                             Direction: direction,
                             Origin: PolicyRuleOrigin.Firewall,
-                            ExpectedFileHashSha256: expectedFwHash));
+                            ExpectedFileHashSha256: expectedFwHash,
+                            InheritToChildren: ModalInheritToChildren));
                     }
                 }
 
@@ -8796,6 +8799,20 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private void OpenProcessPickerModal()
+        {
+            var picker = new Views.ProcessPickerWindow
+            {
+                Owner = Application.Current?.MainWindow
+            };
+            if (picker.ShowDialog() == true && picker.SelectedProcess != null)
+            {
+                var proc = picker.SelectedProcess;
+                ModalProcessName = !string.IsNullOrWhiteSpace(proc.FilePath) ? proc.FilePath : proc.ProcessName;
+                ModalProcessSearch = proc.ProcessName;
+            }
+        }
+
         private void AddRule()
         {
             var appsList = NewRuleApps.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToList();
@@ -8804,7 +8821,7 @@ namespace ProxyControl.ViewModels
             string group = string.IsNullOrWhiteSpace(NewRuleGroup) ? "General" : NewRuleGroup;
             string? pid = null;
             if (NewRuleAction == RuleAction.Proxy) { if (IsBlackListMode) { if (NewRuleSelectedProxy != null) pid = NewRuleSelectedProxy.Id; } else { if (NewRuleSelectedProxy == null) { MessageBox.Show("Select Proxy!"); return; } pid = NewRuleSelectedProxy.Id; } }
-            foreach (var app in appsList) { var icon = IconHelper.GetIconByProcessName(app); string? ib64 = icon != null ? IconHelper.ImageSourceToBase64(icon) : null; foreach (var host in hostsList) { if (RulesList.Any(r => r.GroupName == group && r.TargetApps.Contains(app) && r.TargetHosts.Contains(host))) continue; var rule = new TrafficRule { TargetApps = new List<string> { app }, TargetHosts = new List<string> { host }, IsEnabled = true, Action = NewRuleAction, BlockDirection = NewRuleBlockDirection, GroupName = group, ProxyId = pid, AppIcon = icon, IconBase64 = ib64, TimeStart = NewRuleTimeStart, TimeEnd = NewRuleTimeEnd }; if (IsBlackListMode) _config.BlackListRules.Add(rule); else _config.WhiteListRules.Add(rule); SubscribeToItem(rule); RulesList.Add(rule); } }
+            foreach (var app in appsList) { var icon = IconHelper.GetIconByProcessName(app); string? ib64 = icon != null ? IconHelper.ImageSourceToBase64(icon) : null; foreach (var host in hostsList) { if (RulesList.Any(r => r.GroupName == group && r.TargetApps.Contains(app, StringComparer.OrdinalIgnoreCase) && r.TargetHosts.Contains(host, StringComparer.OrdinalIgnoreCase))) continue; var rule = new TrafficRule { TargetApps = new List<string> { app }, TargetHosts = new List<string> { host }, IsEnabled = true, Action = NewRuleAction, BlockDirection = NewRuleBlockDirection, GroupName = group, ProxyId = pid, AppIcon = icon, IconBase64 = ib64, TimeStart = NewRuleTimeStart, TimeEnd = NewRuleTimeEnd }; if (IsBlackListMode) _config.BlackListRules.Add(rule); else _config.WhiteListRules.Add(rule); SubscribeToItem(rule); RulesList.Add(rule); } }
         }
 
         private void RemoveRule(TrafficRule? rule)
@@ -8816,7 +8833,7 @@ namespace ProxyControl.ViewModels
                 RulesList.Remove(r);
                 if (ReferenceEquals(SelectedRule, r)) SelectedRule = null;
 
-                if (!string.IsNullOrEmpty(_selectedAppName) && !RulesList.Any(rl => (rl.GroupName ?? "General") == _selectedGroupName && (rl.TargetApps?.Contains(_selectedAppName) ?? false)))
+                if (!string.IsNullOrEmpty(_selectedAppName) && !RulesList.Any(rl => (rl.GroupName ?? "General") == _selectedGroupName && (rl.TargetApps?.Contains(_selectedAppName, StringComparer.OrdinalIgnoreCase) ?? false)))
                 {
                     SelectedAppName = null;
                 }
@@ -8840,7 +8857,7 @@ namespace ProxyControl.ViewModels
 
             if (byApp && !string.IsNullOrEmpty(_selectedAppName))
             {
-                rulesToDelete = RulesList.Where(r => r.TargetApps != null && r.TargetApps.Contains(_selectedAppName)).ToList();
+                rulesToDelete = RulesList.Where(r => r.TargetApps != null && r.TargetApps.Contains(_selectedAppName, StringComparer.OrdinalIgnoreCase)).ToList();
             }
             else if (!byApp && !string.IsNullOrEmpty(_selectedGroupName))
             {
@@ -9453,7 +9470,7 @@ namespace ProxyControl.ViewModels
             }
             else if (_batchEditTarget == "App")
             {
-                var targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue)).ToList();
+                var targets = RulesList.Where(r => r.TargetApps.Contains(_batchEditValue, StringComparer.OrdinalIgnoreCase)).ToList();
                 foreach (var r in targets)
                 {
                     RemoveRuleFromStorage(r);

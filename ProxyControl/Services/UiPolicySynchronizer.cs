@@ -427,7 +427,8 @@ public sealed class UiPolicySynchronizer
                         ScheduleDays: scheduleDays,
                         ExpiresAtUtc: r.ExpiresAt,
                         Direction: ToTrafficDirection(rowDirection),
-                        Origin: PolicyRuleOrigin.Proxy));
+                        Origin: PolicyRuleOrigin.Proxy,
+                        InheritToChildren: r.InheritToChildren));
                 }
             }
         }
