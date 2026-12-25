@@ -336,7 +336,7 @@ public static class WfpFilterPlanCompiler
             var emittedLanOnlyNonLanBlocks = new HashSet<(string AppKey, WfpLayerKind Layer)>();
             foreach (FirewallRuleEntryDto rule in plan.Rules)
             {
-                CompileRuleEntry(rule, isOverlay: false, existsCheck, verifyHash, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks);
+                CompileRuleEntry(rule, isOverlay: false, existsCheck, verifyHash, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks, plan.DnsAllowedAppPaths);
             }
         }
 
@@ -347,7 +347,7 @@ public static class WfpFilterPlanCompiler
         {
             foreach (FirewallRuleEntryDto overlay in effectiveOverlays)
             {
-                CompileRuleEntry(overlay, isOverlay: true, existsCheck, verifyHash, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks: null);
+                CompileRuleEntry(overlay, isOverlay: true, existsCheck, verifyHash, compiled, plan.ProtectionMode, emittedLanOnlyNonLanBlocks: null, trustedAppPaths: null);
             }
         }
 
@@ -364,7 +364,7 @@ public static class WfpFilterPlanCompiler
         {
             foreach (FirewallRuleEntryDto overlay in overlays)
             {
-                CompileRuleEntry(overlay, isOverlay: true, existsCheck, ExecutableHashHelper.VerifyFileHash, compiled, FirewallMode.Normal, emittedLanOnlyNonLanBlocks: null);
+                CompileRuleEntry(overlay, isOverlay: true, existsCheck, ExecutableHashHelper.VerifyFileHash, compiled, FirewallMode.Normal, emittedLanOnlyNonLanBlocks: null, trustedAppPaths: null);
             }
         }
         return compiled;
@@ -891,6 +891,43 @@ public static class WfpFilterPlanCompiler
         }
     }
 
+    private static bool IsTrustedCanonicalAppPath(string appPath, IReadOnlyList<string>? trustedAppPaths)
+    {
+        if (string.IsNullOrWhiteSpace(appPath) || trustedAppPaths == null || trustedAppPaths.Count == 0)
+        {
+            return false;
+        }
+
+        string candidateFull;
+        try
+        {
+            candidateFull = Path.GetFullPath(appPath);
+        }
+        catch
+        {
+            return false;
+        }
+
+        for (int i = 0; i < trustedAppPaths.Count; i++)
+        {
+            string trusted = trustedAppPaths[i];
+            if (string.IsNullOrWhiteSpace(trusted)) continue;
+            try
+            {
+                if (string.Equals(Path.GetFullPath(trusted), candidateFull, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // Ignore malformed entry.
+            }
+        }
+
+        return false;
+    }
+
     private static void CompileRuleEntry(
         FirewallRuleEntryDto rule,
         bool isOverlay,
@@ -898,7 +935,8 @@ public static class WfpFilterPlanCompiler
         ExecutableHashVerifier hashVerifier,
         WfpCompiledPlan compiled,
         FirewallMode protectionMode,
-        HashSet<(string AppKey, WfpLayerKind Layer)>? emittedLanOnlyNonLanBlocks)
+        HashSet<(string AppKey, WfpLayerKind Layer)>? emittedLanOnlyNonLanBlocks,
+        IReadOnlyList<string>? trustedAppPaths = null)
     {
         if (rule == null) return;
 
@@ -944,8 +982,10 @@ public static class WfpFilterPlanCompiler
 
             validatedAppPath = rule.AppPathOrId;
 
+            bool isTrustedFullPath = IsTrustedCanonicalAppPath(validatedAppPath, trustedAppPaths);
             bool isSelfOrEssential = rule.IsCoreBootstrapRule
-                || (!string.IsNullOrWhiteSpace(rule.RuleId) && rule.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase));
+                || (!string.IsNullOrWhiteSpace(rule.RuleId) && rule.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase))
+                || isTrustedFullPath;
             if (action == FirewallRuleAction.Allow && !isOverlay && !isSelfOrEssential && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
             {
                 FirewallRuleHashStatus hashStatus = hashVerifier(validatedAppPath, rule.ExpectedFileHashSha256, out string? actualHash);
