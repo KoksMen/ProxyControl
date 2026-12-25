@@ -22,6 +22,7 @@ public sealed class FirewallRuleEngine : IDisposable
     private readonly HashSet<string> _inheritedRuleDedupeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _seenChildInstances = new HashSet<string>(StringComparer.Ordinal);
     private IDisposable? _processWatcher;
+    private long _processWatcherGeneration;
     private bool _disposed;
     public const int MaxBlockedEventsCapacity = 2000;
     private readonly PerAppQuotaRingBuffer<BlockedConnectionEventDto> _blockedEvents =
@@ -52,6 +53,11 @@ public sealed class FirewallRuleEngine : IDisposable
     public FirewallApplyResultDto ApplyPlan(FirewallPlanDto plan)
     {
         if (plan == null) throw new ArgumentNullException(nameof(plan));
+
+        IDisposable? watcherToDispose;
+        bool shouldStartWatcher;
+        long watcherGeneration;
+        FirewallApplyResultDto result;
 
         lock (_sync)
         {
@@ -138,9 +144,9 @@ public sealed class FirewallRuleEngine : IDisposable
             _protectionMode = nextMode;
             _activePlanTemplate = ClonePlan(plan, new List<FirewallRuleEntryDto>(), new List<FirewallRuleEntryDto>());
             _activePlanTemplate.SimulateFailureForTest = false;
-            UpdateProcessWatcherLocked(hasInheritableRules);
+            watcherToDispose = DetachProcessWatcherLocked(hasInheritableRules, out shouldStartWatcher, out watcherGeneration);
 
-            return new FirewallApplyResultDto
+            result = new FirewallApplyResultDto
             {
                 Applied = true,
                 ActiveGeneration = _activeGeneration,
@@ -153,6 +159,9 @@ public sealed class FirewallRuleEngine : IDisposable
                 DryRunMode = _dryRunMode
             };
         }
+
+        SyncProcessWatcherOutsideLock(watcherToDispose, shouldStartWatcher, watcherGeneration);
+        return result;
     }
 
     public FirewallApplyResultDto ApplyBlockOverlay(List<FirewallRuleEntryDto> overlayRules)
@@ -234,6 +243,9 @@ public sealed class FirewallRuleEngine : IDisposable
 
     public FirewallApplyResultDto Cleanup()
     {
+        IDisposable? watcherToDispose;
+        FirewallApplyResultDto result;
+
         lock (_sync)
         {
             if (_wfpEnforcer != null)
@@ -249,9 +261,9 @@ public sealed class FirewallRuleEngine : IDisposable
             _activeGeneration = 0;
             _protectionMode = FirewallMode.Disabled;
             _activePlanTemplate = null;
-            UpdateProcessWatcherLocked(enable: false);
+            watcherToDispose = DetachProcessWatcherLocked(enable: false, out _, out _);
 
-            return new FirewallApplyResultDto
+            result = new FirewallApplyResultDto
             {
                 Applied = true,
                 ActiveGeneration = 0,
@@ -262,23 +274,79 @@ public sealed class FirewallRuleEngine : IDisposable
                 DryRunMode = _dryRunMode
             };
         }
+
+        if (watcherToDispose != null)
+        {
+            DisposeWatcherSafely(watcherToDispose);
+        }
+
+        return result;
     }
 
-    private void UpdateProcessWatcherLocked(bool enable)
+    private IDisposable? DetachProcessWatcherLocked(bool enable, out bool shouldStart, out long startGeneration)
     {
+        shouldStart = false;
+        startGeneration = 0;
+
         if (enable && !_disposed)
         {
             if (_processWatcher == null)
             {
-                _processWatcher = ChildProcessInheritanceTracker.TryStartProcessWatcher(OnProcessStarted, _onDiagnosticLog);
+                shouldStart = true;
+                startGeneration = ++_processWatcherGeneration;
+            }
+            return null;
+        }
+
+        _processWatcherGeneration++;
+        IDisposable? watcher = _processWatcher;
+        _processWatcher = null;
+        return watcher;
+    }
+
+    private void SyncProcessWatcherOutsideLock(IDisposable? watcherToDispose, bool shouldStart, long startGeneration)
+    {
+        if (watcherToDispose != null)
+        {
+            DisposeWatcherSafely(watcherToDispose);
+        }
+
+        if (!shouldStart)
+        {
+            return;
+        }
+
+        IDisposable? newWatcher = ChildProcessInheritanceTracker.TryStartProcessWatcher(OnProcessStarted, _onDiagnosticLog);
+        if (newWatcher == null)
+        {
+            return;
+        }
+
+        bool installed = false;
+        lock (_sync)
+        {
+            if (!_disposed && _processWatcherGeneration == startGeneration && _processWatcher == null)
+            {
+                _processWatcher = newWatcher;
+                installed = true;
             }
         }
-        else if (_processWatcher != null)
+
+        if (!installed)
         {
-            IDisposable watcher = _processWatcher;
-            _processWatcher = null;
-            try { watcher.Dispose(); }
-            catch (Exception ex) { _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Error disposing process watcher: {ex.Message}"); }
+            DisposeWatcherSafely(newWatcher);
+        }
+    }
+
+    private void DisposeWatcherSafely(IDisposable watcher)
+    {
+        try
+        {
+            watcher.Dispose();
+        }
+        catch (Exception ex)
+        {
+            _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Error disposing process watcher: {ex.Message}");
         }
     }
 
@@ -405,10 +473,15 @@ public sealed class FirewallRuleEngine : IDisposable
 
     public void Dispose()
     {
+        IDisposable? watcherToDispose;
         lock (_sync)
         {
             _disposed = true;
-            UpdateProcessWatcherLocked(enable: false);
+            watcherToDispose = DetachProcessWatcherLocked(enable: false, out _, out _);
+        }
+        if (watcherToDispose != null)
+        {
+            DisposeWatcherSafely(watcherToDispose);
         }
         _wfpEnforcer?.Dispose();
     }
