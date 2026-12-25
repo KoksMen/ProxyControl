@@ -6103,7 +6103,14 @@ namespace ProxyControl.ViewModels
                 PolicyDocument draftDoc = DeserializePolicyDocument(currentState.DraftPolicyJson, currentState.ActivePolicyJson);
 
                 var firewallRules = (draftDoc.FirewallRules ?? Array.Empty<PolicyRule>()).ToList();
-                firewallRules.RemoveAll(r => EssentialRuleConventions.IsEssentialRuleId(r.RuleId));
+                var resolvedExeNames = new HashSet<string>(
+                    resolvedEssentials.Select(e => Path.GetFileName(e.ExePath)),
+                    StringComparer.OrdinalIgnoreCase);
+                firewallRules.RemoveAll(r =>
+                    EssentialRuleConventions.IsEssentialRuleId(r.RuleId) ||
+                    (r.ScopeKind == RuleScopeKind.App &&
+                     !string.IsNullOrWhiteSpace(r.ScopeId) &&
+                     resolvedExeNames.Contains(Path.GetFileName(r.ScopeId))));
                 foreach (var (ruleId, exePath) in resolvedEssentials)
                 {
                     firewallRules.Add(new PolicyRule(
@@ -6113,6 +6120,7 @@ namespace ProxyControl.ViewModels
                         DestinationMatchKind.Any,
                         "*",
                         new RouteDecision(RouteAction.Direct, null, false),
+                        Direction: TrafficDirection.Both,
                         Origin: PolicyRuleOrigin.Firewall,
                         ExpectedFileHashSha256: ExecutableHashHelper.ComputeSha256Safe(exePath)));
                 }
