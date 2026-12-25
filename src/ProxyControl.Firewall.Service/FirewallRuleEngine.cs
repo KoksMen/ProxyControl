@@ -21,6 +21,7 @@ public sealed class FirewallRuleEngine : IDisposable
     private readonly List<FirewallRuleEntryDto> _blockOverlayRules = new List<FirewallRuleEntryDto>();
     private readonly HashSet<string> _inheritedRuleDedupeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _seenChildInstances = new HashSet<string>(StringComparer.Ordinal);
+    private readonly WindowsFirewallRuleSync _windowsFirewallSync = new WindowsFirewallRuleSync();
     private IDisposable? _processWatcher;
     private long _processWatcherGeneration;
     private bool _disposed;
@@ -160,6 +161,19 @@ public sealed class FirewallRuleEngine : IDisposable
             };
         }
 
+        List<FirewallRuleEntryDto> rulesForWinFwSync;
+        FirewallMode modeForWinFwSync;
+        lock (_sync)
+        {
+            rulesForWinFwSync = new List<FirewallRuleEntryDto>(_activeRules);
+            modeForWinFwSync = _protectionMode;
+        }
+
+        if (!_dryRunMode)
+        {
+            _windowsFirewallSync.SyncInboundAllowRules(rulesForWinFwSync, modeForWinFwSync, _onDiagnosticLog);
+        }
+
         SyncProcessWatcherOutsideLock(watcherToDispose, shouldStartWatcher, watcherGeneration);
         return result;
     }
@@ -278,6 +292,11 @@ public sealed class FirewallRuleEngine : IDisposable
         if (watcherToDispose != null)
         {
             DisposeWatcherSafely(watcherToDispose);
+        }
+
+        if (!_dryRunMode)
+        {
+            _windowsFirewallSync.ClearAll(_onDiagnosticLog);
         }
 
         return result;

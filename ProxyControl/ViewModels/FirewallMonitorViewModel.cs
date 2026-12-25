@@ -1185,6 +1185,49 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private readonly IFirewallMonitorRuleApplier _ruleApplier;
     private readonly DeduplicatingEventBuffer<FirewallMonitorEvent, MonitorDuplicateKey> _streamEvents;
     private readonly List<FirewallMonitorEvent> _wfpSnapshotEvents = new();
+    private DateTimeOffset? _uiClearedAfterUtc = LoadUiClearedAfterUtc();
+
+    private static string GetUiClearedStatePath() =>
+        System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ProxyControlNext",
+            "monitor-cleared-utc.txt");
+
+    private static DateTimeOffset? LoadUiClearedAfterUtc()
+    {
+        try
+        {
+            string path = GetUiClearedStatePath();
+            if (System.IO.File.Exists(path))
+            {
+                string raw = System.IO.File.ReadAllText(path).Trim();
+                if (DateTimeOffset.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out DateTimeOffset parsed))
+                {
+                    return parsed.ToUniversalTime();
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static void SaveUiClearedAfterUtc(DateTimeOffset utcNow)
+    {
+        try
+        {
+            string path = GetUiClearedStatePath();
+            string? dir = System.IO.Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                System.IO.Directory.CreateDirectory(dir);
+            }
+            System.IO.File.WriteAllText(path, utcNow.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch { }
+    }
+
+    private bool IsBeforeUiClear(FirewallMonitorEvent evt) =>
+        _uiClearedAfterUtc.HasValue && evt.TimestampUtc.ToUniversalTime() <= _uiClearedAfterUtc.Value;
     private readonly HashSet<string> _seenOsConnectionKeys = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly record struct MonitorDuplicateKey(
@@ -2061,7 +2104,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public void EnqueueEvent(FirewallMonitorEvent evt)
     {
-        if (evt == null) return;
+        if (evt == null || IsBeforeUiClear(evt)) return;
         _pendingEvents.Enqueue(evt);
         int count = Interlocked.Increment(ref _pendingEventCount);
         while (count > MaxPendingQueuedEvents && _pendingEvents.TryDequeue(out _))
@@ -2082,7 +2125,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public void EnqueueNewOsConnections(IEnumerable<FirewallMonitorEvent> osConnections)
     {
         if (osConnections == null) return;
-        var batch = osConnections.Where(e => e != null).ToList();
+        var batch = osConnections.Where(e => e != null && !IsBeforeUiClear(e)).ToList();
         if (batch.Count > 0)
         {
             _pendingOsConnectionsBatches.Enqueue(batch);
@@ -2091,7 +2134,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public void EnqueueWfpEventsSnapshot(IEnumerable<FirewallMonitorEvent> wfpEvents)
     {
-        var snapshot = wfpEvents?.Where(e => e != null).ToList() ?? new List<FirewallMonitorEvent>();
+        var snapshot = wfpEvents?.Where(e => e != null && !IsBeforeUiClear(e)).ToList() ?? new List<FirewallMonitorEvent>();
         Interlocked.Exchange(ref _pendingWfpSnapshot, snapshot);
     }
 
@@ -2138,6 +2181,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         }
 
         var wfpSnapshot = Interlocked.Exchange(ref _pendingWfpSnapshot, null);
+        if (wfpSnapshot != null)
+        {
+            wfpSnapshot = wfpSnapshot.Where(e => e != null && !IsBeforeUiClear(e)).ToList();
+        }
         if (wfpSnapshot != null && !AreMonitorSnapshotsEqual(_wfpSnapshotEvents, wfpSnapshot))
         {
             _wfpSnapshotEvents.Clear();
@@ -2162,7 +2209,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public void IngestEvent(FirewallMonitorEvent evt)
     {
-        if (evt == null) return;
+        if (evt == null || IsBeforeUiClear(evt)) return;
         AddStreamEvent(evt);
         RefreshFilterOrDefer();
     }
@@ -2173,6 +2220,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         bool added = false;
         foreach (var evt in osConnections)
         {
+            if (evt == null || IsBeforeUiClear(evt)) continue;
             var key = $"{evt.ProcessName}|{evt.Destination}|{evt.Port}";
             if (_seenOsConnectionKeys.Add(key))
             {
@@ -2189,7 +2237,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public void ReplaceWfpEvents(IEnumerable<FirewallMonitorEvent> wfpEvents)
     {
-        var next = wfpEvents?.Where(e => e != null).ToList() ?? new List<FirewallMonitorEvent>();
+        var next = wfpEvents?.Where(e => e != null && !IsBeforeUiClear(e)).ToList() ?? new List<FirewallMonitorEvent>();
         if (AreMonitorSnapshotsEqual(_wfpSnapshotEvents, next))
         {
             return;
@@ -2203,6 +2251,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     public void ClearEvents()
     {
+        DateTimeOffset clearedAt = DateTimeOffset.UtcNow;
+        _uiClearedAfterUtc = clearedAt;
+        SaveUiClearedAfterUtc(clearedAt);
         while (_pendingEvents.TryDequeue(out _))
         {
             Interlocked.Decrement(ref _pendingEventCount);
@@ -2220,6 +2271,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     private void AddStreamEvent(FirewallMonitorEvent evt)
     {
+        if (IsBeforeUiClear(evt)) return;
         _streamEvents.Add(evt);
         _filterStateVersion++;
     }
