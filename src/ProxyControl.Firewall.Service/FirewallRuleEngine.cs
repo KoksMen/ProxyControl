@@ -28,6 +28,7 @@ public sealed class FirewallRuleEngine : IDisposable
         new PerAppQuotaRingBuffer<BlockedConnectionEventDto>(MaxBlockedEventsCapacity);
     private long _activeGeneration;
     private FirewallMode _protectionMode = FirewallMode.Normal;
+    private FirewallPlanDto? _activePlanTemplate;
 
     public FirewallRuleEngine(
         bool dryRunMode = true,
@@ -91,15 +92,9 @@ public sealed class FirewallRuleEngine : IDisposable
                     }
 
                     nextRules.AddRange(inheritedRules);
-                    effectivePlan = new FirewallPlanDto
-                    {
-                        Generation = plan.Generation,
-                        ProtectionMode = plan.ProtectionMode,
-                        Rules = nextRules,
-                        BlockOverlayRules = plan.BlockOverlayRules,
-                        AllowLocalTraffic = plan.AllowLocalTraffic,
-                        SimulateFailureForTest = plan.SimulateFailureForTest
-                    };
+                    effectivePlan = ClonePlan(plan, nextRules, plan.BlockOverlayRules != null
+                        ? new List<FirewallRuleEntryDto>(plan.BlockOverlayRules)
+                        : new List<FirewallRuleEntryDto>(_blockOverlayRules));
                 }
             }
             List<FirewallRuleEntryDto> nextOverlays = plan.BlockOverlayRules != null
@@ -141,6 +136,8 @@ public sealed class FirewallRuleEngine : IDisposable
             _seenChildInstances.Clear();
             _activeGeneration = plan.Generation;
             _protectionMode = nextMode;
+            _activePlanTemplate = ClonePlan(plan, new List<FirewallRuleEntryDto>(), new List<FirewallRuleEntryDto>());
+            _activePlanTemplate.SimulateFailureForTest = false;
             UpdateProcessWatcherLocked(hasInheritableRules);
 
             return new FirewallApplyResultDto
@@ -251,6 +248,7 @@ public sealed class FirewallRuleEngine : IDisposable
             _seenChildInstances.Clear();
             _activeGeneration = 0;
             _protectionMode = FirewallMode.Disabled;
+            _activePlanTemplate = null;
             UpdateProcessWatcherLocked(enable: false);
 
             return new FirewallApplyResultDto
@@ -316,7 +314,8 @@ public sealed class FirewallRuleEngine : IDisposable
                 return;
             }
 
-            if (childCreationTime > 0 && !_seenChildInstances.Add($"{pid}|{childCreationTime}"))
+            string? childInstanceKey = childCreationTime > 0 ? $"{pid}|{childCreationTime}" : null;
+            if (childInstanceKey != null && _seenChildInstances.Contains(childInstanceKey))
             {
                 return;
             }
@@ -341,13 +340,13 @@ public sealed class FirewallRuleEngine : IDisposable
             candidateRules.AddRange(newRules);
 
             var overlaySnapshot = new List<FirewallRuleEntryDto>(_blockOverlayRules);
-            var effectivePlan = new FirewallPlanDto
-            {
-                Generation = _activeGeneration,
-                ProtectionMode = _protectionMode,
-                Rules = candidateRules,
-                BlockOverlayRules = overlaySnapshot
-            };
+            FirewallPlanDto effectivePlan = _activePlanTemplate != null
+                ? ClonePlan(_activePlanTemplate, candidateRules, overlaySnapshot)
+                : new FirewallPlanDto();
+            effectivePlan.Generation = _activeGeneration;
+            effectivePlan.ProtectionMode = _protectionMode;
+            effectivePlan.Rules = candidateRules;
+            effectivePlan.BlockOverlayRules = overlaySnapshot;
 
             WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(effectivePlan, overlaySnapshot);
             if (_wfpEnforcer != null)
@@ -363,6 +362,11 @@ public sealed class FirewallRuleEngine : IDisposable
                 }
             }
 
+            if (childInstanceKey != null)
+            {
+                _seenChildInstances.Add(childInstanceKey);
+            }
+
             _activeRules.AddRange(newRules);
             foreach (string key in newKeys)
             {
@@ -372,6 +376,32 @@ public sealed class FirewallRuleEngine : IDisposable
             _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Added {newRules.Count} inherited WFP rule(s) for child PID {pid} ({childPathKey}).");
         }
     }
+
+    private static FirewallPlanDto ClonePlan(
+        FirewallPlanDto source,
+        List<FirewallRuleEntryDto> rules,
+        List<FirewallRuleEntryDto> blockOverlayRules) =>
+        new FirewallPlanDto
+        {
+            Generation = source.Generation,
+            PolicyId = source.PolicyId,
+            ProtectionMode = source.ProtectionMode,
+            AllowLocalTraffic = source.AllowLocalTraffic,
+            SimulateFailureForTest = source.SimulateFailureForTest,
+            EnabledSystemExceptions = source.EnabledSystemExceptions != null
+                ? new List<SystemExceptionKind>(source.EnabledSystemExceptions)
+                : new List<SystemExceptionKind>(),
+            SvchostExePath = source.SvchostExePath,
+            PingExePath = source.PingExePath,
+            DnsAllowedAppPaths = source.DnsAllowedAppPaths != null
+                ? new List<string>(source.DnsAllowedAppPaths)
+                : new List<string>(),
+            AllowedDohEndpoints = source.AllowedDohEndpoints != null
+                ? new List<string>(source.AllowedDohEndpoints)
+                : new List<string>(),
+            Rules = rules,
+            BlockOverlayRules = blockOverlayRules
+        };
 
     public void Dispose()
     {
