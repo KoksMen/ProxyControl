@@ -203,7 +203,7 @@ public static class ExecutableHashHelper
             return FirewallRuleHashStatus.MissingFile;
         }
 
-        actualHash = ComputeSha256WithRetry(filePath!);
+        actualHash = ComputeSha256Safe(filePath);
         if (string.IsNullOrEmpty(actualHash))
         {
             actualHash = null;
