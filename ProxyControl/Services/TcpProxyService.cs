@@ -49,6 +49,7 @@ namespace ProxyControl.Services
         private RuleMode _currentMode;
         private bool _isWebRtcBlockingEnabled = true;
         private bool _isTunMode = false;
+        private bool _isDohEnabled = false;
         private bool _isSystemProxyEnabled = true;
         private readonly ProcessMonitorService _processMonitor;
         private readonly TrafficMonitorService _trafficMonitor;
@@ -56,6 +57,7 @@ namespace ProxyControl.Services
         private INetworkCoordinator? _coordinator;
         private const int BufferSize = 81920; // 80KB for better throughput
         private const int AssumedKnownPid = 1;
+        public static readonly TimeSpan DefaultBridgeIdleTimeout = TimeSpan.FromMinutes(5);
 
         public int LocalPort
         {
@@ -64,7 +66,7 @@ namespace ProxyControl.Services
         }
 
         public int ListeningPort => (_listener?.LocalEndpoint as IPEndPoint)?.Port ?? _localPort;
-        public IPAddress BindAddress { get; set; } = IPAddress.Any;
+        public IPAddress BindAddress { get; set; } = IPAddress.Loopback;
         public bool AllowHeaderAppOverride { get; set; } = false;
         public Func<int, Task<int>>? PidLookupOverride { get; set; }
         public Func<int, (string Name, string Path)>? ProcessIdentityOverride { get; set; }
@@ -217,6 +219,7 @@ namespace ProxyControl.Services
             _currentMode = config.CurrentMode;
             _isWebRtcBlockingEnabled = config.IsWebRtcBlockingEnabled;
             _isTunMode = config.IsTunMode;
+            _isDohEnabled = config.EnableDoh;
             _isSystemProxyEnabled = config.IsSystemProxyEnabled;
             UseImmediateRuleReapplyV350 = config.UseImmediateRuleReapplyV350;
             bool portChanged = false;
@@ -650,12 +653,15 @@ namespace ProxyControl.Services
             byte[] buffer = ArrayPool<byte>.Shared.Rent(MaxHeaderSize);
             int totalBytesRead = 0;
             int headerEndIndex = -1;
+            using var headerTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            headerTimeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
+            CancellationToken readToken = headerTimeoutCts.Token;
 
             try
             {
                 while (totalBytesRead < MaxHeaderSize)
                 {
-                    int bytesRead = await stream.ReadAsync(buffer, totalBytesRead, buffer.Length - totalBytesRead, token);
+                    int bytesRead = await stream.ReadAsync(buffer, totalBytesRead, buffer.Length - totalBytesRead, readToken);
                     if (bytesRead == 0) break;
 
                     totalBytesRead += bytesRead;
@@ -731,6 +737,12 @@ namespace ProxyControl.Services
             }
             catch (SocketException)
             {
+                // Fail closed: do not fall back to plaintext direct UDP:53 when DoH or TUN mode is enforced.
+                if (_isDohEnabled || _isTunMode)
+                {
+                    throw;
+                }
+
                 // System dnscache failed (for example Windows DoH AllowFallbackToUdp=False blocked at WFP);
                 // fall back to direct UDP:53 DNS query from ProxyControl.exe (permitted in Normal mode).
                 resolved = await ResolveViaDirectUdpDnsAsync(host, token).ConfigureAwait(false);
@@ -793,6 +805,10 @@ namespace ProxyControl.Services
                     IPAddress[] found = await QueryDnsUdpAsync(dnsServer, key, qType: 1, token).ConfigureAwait(false);
                     if (found.Length > 0)
                     {
+                        if (_directDnsFallbackCache.Count >= 512)
+                        {
+                            _directDnsFallbackCache.Clear();
+                        }
                         _directDnsFallbackCache[key] = (DateTimeOffset.UtcNow.AddSeconds(20), found);
                         return found;
                     }
@@ -1217,7 +1233,12 @@ namespace ProxyControl.Services
                             if (targetProxy.UseTls || targetProxy.UseSsl)
                             {
                                 var sslStream = new SslStream(remoteStream, false, ProxyTlsValidator.Validate);
-                                await sslStream.AuthenticateAsClientAsync(targetProxy.IpAddress, null, SslProtocols.None, false);
+                                using var tlsCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.Cts.Token);
+                                tlsCts.CancelAfter(TimeSpan.FromSeconds(10));
+                                await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                                {
+                                    TargetHost = targetProxy.IpAddress
+                                }, tlsCts.Token);
                                 remoteStream = sslStream;
                             }
 
@@ -1494,20 +1515,74 @@ namespace ProxyControl.Services
             ConnectionHistoryItem? historyItem,
             BlockDirection blockDir,
             CancellationToken token,
-            long initialBytesDown = 0)
+            long initialBytesDown = 0,
+            TimeSpan? idleTimeout = null)
         {
+            TimeSpan effectiveIdleTimeout = idleTimeout ?? DefaultBridgeIdleTimeout;
+            using var bridgeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            CancellationToken bridgeToken = bridgeCts.Token;
+
+            long lastActivityTicks = Environment.TickCount64;
+            long idleTimeoutMs = (long)Math.Max(1, effectiveIdleTimeout.TotalMilliseconds);
+            bool timedOut = false;
+
+            Task? idleWatchdog = null;
+            Action? onActivity = null;
+            if (effectiveIdleTimeout > TimeSpan.Zero && effectiveIdleTimeout != Timeout.InfiniteTimeSpan)
+            {
+                onActivity = () => Interlocked.Exchange(ref lastActivityTicks, Environment.TickCount64);
+                idleWatchdog = Task.Run(async () =>
+                {
+                    try
+                    {
+                        while (!bridgeToken.IsCancellationRequested)
+                        {
+                            long elapsedMs = Environment.TickCount64 - Interlocked.Read(ref lastActivityTicks);
+                            long remainingMs = idleTimeoutMs - elapsedMs;
+                            if (remainingMs <= 0)
+                            {
+                                Volatile.Write(ref timedOut, true);
+                                bridgeCts.Cancel();
+                                return;
+                            }
+
+                            await Task.Delay((int)Math.Min(remainingMs, int.MaxValue), bridgeToken).ConfigureAwait(false);
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // Bridge completed or was canceled normally.
+                    }
+                }, CancellationToken.None);
+            }
+
             var uploadTask = (blockDir == BlockDirection.Outbound)
-                ? DiscardAsync(clientStream, token)
-                : CopyAndTrackAsync(clientStream, remoteStream, processName, isDownload: false, historyItem, token);
+                ? DiscardAsync(clientStream, bridgeToken, onActivity)
+                : CopyAndTrackAsync(clientStream, remoteStream, processName, isDownload: false, historyItem, bridgeToken, onActivity);
 
             var downloadTask = (blockDir == BlockDirection.Inbound)
-                ? DiscardAsync(remoteStream, token)
-                : CopyAndTrackAsync(remoteStream, clientStream, processName, isDownload: true, historyItem, token);
+                ? DiscardAsync(remoteStream, bridgeToken, onActivity)
+                : CopyAndTrackAsync(remoteStream, clientStream, processName, isDownload: true, historyItem, bridgeToken, onActivity);
 
             Task<CopyOutcome> completed = await Task.WhenAny(uploadTask, downloadTask);
+            bridgeCts.Cancel();
+            if (idleWatchdog != null)
+            {
+                try { await idleWatchdog.ConfigureAwait(false); } catch { }
+            }
             CopyOutcome outcome = await completed;
 
-            if (token.IsCancellationRequested || outcome.WasCanceled)
+            Task losingTask = ReferenceEquals(completed, uploadTask) ? downloadTask : uploadTask;
+            try
+            {
+                await losingTask.WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            catch
+            {
+                // Best-effort cancellation drain; socket close below will unblock any stuck read.
+            }
+
+            if (token.IsCancellationRequested || Volatile.Read(ref timedOut) || outcome.WasCanceled)
             {
                 return null;
             }
@@ -1534,12 +1609,15 @@ namespace ProxyControl.Services
             return null;
         }
 
-        private async Task<CopyOutcome> DiscardAsync(Stream source, CancellationToken token)
+        private async Task<CopyOutcome> DiscardAsync(Stream source, CancellationToken token, Action? onActivity = null)
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(1024);
             try
             {
-                while (await source.ReadAsync(buffer.AsMemory(), token) > 0) { }
+                while (await source.ReadAsync(buffer.AsMemory(), token) > 0)
+                {
+                    onActivity?.Invoke();
+                }
                 return new CopyOutcome(0, Error: null, IsDestinationError: false, WasCanceled: false);
             }
             catch (Exception ex)
@@ -1550,7 +1628,7 @@ namespace ProxyControl.Services
             finally { ArrayPool<byte>.Shared.Return(buffer); }
         }
 
-        private async Task<CopyOutcome> CopyAndTrackAsync(Stream source, Stream destination, string processName, bool isDownload, ConnectionHistoryItem? historyItem, CancellationToken token)
+        private async Task<CopyOutcome> CopyAndTrackAsync(Stream source, Stream destination, string processName, bool isDownload, ConnectionHistoryItem? historyItem, CancellationToken token, Action? onActivity = null)
         {
             byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
             long bytesAccumulated = 0;
@@ -1568,9 +1646,11 @@ namespace ProxyControl.Services
                     writingDestination = false;
                     bytesRead = await source.ReadAsync(buffer.AsMemory(0, BufferSize), token);
                     if (bytesRead <= 0) break;
+                    onActivity?.Invoke();
 
                     writingDestination = true;
                     await destination.WriteAsync(buffer.AsMemory(0, bytesRead), token);
+                    onActivity?.Invoke();
 
                     bytesAccumulated += bytesRead;
                     totalBytesCopied += bytesRead;
@@ -2246,20 +2326,25 @@ namespace ProxyControl.Services
                 : 0;
 
             string country = "";
-            try
+            if (IPAddress.TryParse(proxy.IpAddress, out IPAddress? parsedGeoIp))
             {
-                var geoResponse = await _geoHttpClient.GetAsync($"http://ip-api.com/json/{proxy.IpAddress}");
-                if (geoResponse.IsSuccessStatusCode)
+                try
                 {
-                    var json = await geoResponse.Content.ReadAsStringAsync();
-                    var result = JsonSerializer.Deserialize<GeoIpResult>(json);
-                    if (result != null && result.Status == "success")
+                    string encodedIp = Uri.EscapeDataString(parsedGeoIp.ToString());
+                    var geoResponse = await _geoHttpClient.GetAsync($"https://ipwho.is/{encodedIp}");
+                    if (geoResponse.IsSuccessStatusCode)
                     {
-                        country = result.CountryCode;
+                        var json = await geoResponse.Content.ReadAsStringAsync();
+                        using var doc = JsonDocument.Parse(json);
+                        if (doc.RootElement.TryGetProperty("success", out var successProp) && successProp.GetBoolean()
+                            && doc.RootElement.TryGetProperty("country_code", out var ccProp))
+                        {
+                            country = ccProp.GetString() ?? "";
+                        }
                     }
                 }
+                catch (Exception ex) { _logger.Debug("GeoIP", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"GeoIP lookup failed for proxy '{proxy.IpAddress}': {ex.Message}")); }
             }
-            catch (Exception ex) { _logger.Debug("GeoIP", ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"GeoIP lookup failed for proxy '{proxy.IpAddress}': {ex.Message}")); }
 
             return (connectionSuccess, country, ping, speedMBps, sslError);
         }
@@ -2745,7 +2830,8 @@ namespace ProxyControl.Services
             }
             else if (cmd == 0x03) // UDP ASSOCIATE
             {
-                await HandleSocks5UdpAssociate(stream, processIdentity, token);
+                IPAddress? controlClientIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
+                await HandleSocks5UdpAssociate(stream, processIdentity, controlClientIp, token);
             }
             else
             {
@@ -2968,7 +3054,12 @@ namespace ProxyControl.Services
                         if (decision.Proxy.UseTls || decision.Proxy.UseSsl)
                         {
                             var ssl = new SslStream(remoteStream, false, ProxyTlsValidator.Validate);
-                            await ssl.AuthenticateAsClientAsync(decision.Proxy.IpAddress);
+                            using var tlsCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                            tlsCts.CancelAfter(TimeSpan.FromSeconds(10));
+                            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                            {
+                                TargetHost = decision.Proxy.IpAddress
+                            }, tlsCts.Token);
                             remoteStream = ssl;
                         }
 
@@ -3232,7 +3323,14 @@ namespace ProxyControl.Services
             });
         }
 
-        private async Task HandleSocks5UdpAssociate(NetworkStream stream, ProcessIdentity processIdentity, CancellationToken token)
+        private static bool AreIpAddressesEqual(IPAddress a, IPAddress b)
+        {
+            IPAddress normA = a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a;
+            IPAddress normB = b.IsIPv4MappedToIPv6 ? b.MapToIPv4() : b;
+            return normA.Equals(normB);
+        }
+
+        private async Task HandleSocks5UdpAssociate(NetworkStream stream, ProcessIdentity processIdentity, IPAddress? controlClientIp, CancellationToken token)
         {
             int pid = processIdentity.Pid;
             string processName = processIdentity.Name;
@@ -3261,7 +3359,7 @@ namespace ProxyControl.Services
                 using var udpSessionCts = CancellationTokenSource.CreateLinkedTokenSource(token);
                 CancellationToken sessionToken = udpSessionCts.Token;
 
-                using (var localUdp = new UdpClient(new IPEndPoint(IPAddress.Any, 0)))
+                using (var localUdp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
                 {
                     int assignedPort = ((IPEndPoint)localUdp.Client.LocalEndPoint!).Port;
 
@@ -3358,6 +3456,10 @@ namespace ProxyControl.Services
                             while (!sessionToken.IsCancellationRequested)
                             {
                                 var result = await localUdp.ReceiveAsync(sessionToken);
+                                if (controlClientIp != null && !AreIpAddressesEqual(result.RemoteEndPoint.Address, controlClientIp))
+                                {
+                                    continue;
+                                }
                                 latestClientEndpoint = result.RemoteEndPoint;
 
                                 // Parse SOCKS5 UDP header

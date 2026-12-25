@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using ProxyControl.Models;
+using ProxyControl.Updater;
 
 namespace ProxyControl.Services
 {
@@ -15,6 +18,26 @@ namespace ProxyControl.Services
     {
         private const string RepoOwner = "KoksMen";
         private const string RepoName = "ProxyControl";
+        private const int MaxRedirects = 5;
+
+        private static readonly HashSet<string> AllowedDownloadHosts = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "github.com",
+            "api.github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com"
+        };
+
+        public static bool IsAllowedUpdateUrl(string url, out Uri? parsedUri)
+        {
+            parsedUri = null;
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)) return false;
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!AllowedDownloadHosts.Contains(uri.Host)) return false;
+            parsedUri = uri;
+            return true;
+        }
 
         public event Action<string, string>? OnMessage;
         public event Action<string, string, long>? OnUpdateAvailable; // Tag, Url, Size
@@ -68,7 +91,19 @@ namespace ProxyControl.Services
                                 }
 
                                 var chosen = selectedAsset.Value;
-                                string downloadUrl = chosen.GetProperty("browser_download_url").GetString();
+                                string downloadUrl = chosen.GetProperty("browser_download_url").GetString() ?? string.Empty;
+                                if (!IsAllowedUpdateUrl(downloadUrl, out _))
+                                {
+                                    AppLoggerService.Instance.Warning("Updates", "Blocked untrusted update download URL.");
+                                    if (!silent)
+                                        OnMessage?.Invoke("Check for Updates", "Update package URL is not from an allowed HTTPS GitHub host.");
+                                    return;
+                                }
+
+                                string? sha256Digest = chosen.TryGetProperty("digest", out var digestProp)
+                                    ? digestProp.GetString()
+                                    : null;
+
                                 long fileSize = 0;
                                 if (chosen.TryGetProperty("size", out var sizeProp))
                                 {
@@ -93,6 +128,7 @@ namespace ProxyControl.Services
                                     Title = title,
                                     Changelog = changelog,
                                     DownloadUrl = downloadUrl,
+                                    Sha256 = sha256Digest,
                                     FileSize = fileSize,
                                     PublishedAt = publishedAt
                                 };
@@ -148,22 +184,88 @@ namespace ProxyControl.Services
             }
         }
 
-        public async Task PerformUpdate(string url, long expectedSize, Action<string, string, int> onProgress, Action onCompleted, System.Threading.CancellationToken cancellationToken = default)
+        public async Task PerformUpdate(string url, long expectedSize, Action<string, string, int> onProgress, Action onCompleted, System.Threading.CancellationToken cancellationToken = default, string? expectedSha256 = null)
         {
+            if (!IsAllowedUpdateUrl(url, out Uri? downloadUri) || downloadUri == null)
+            {
+                const string msg = "Update blocked: download URL must use HTTPS on an allowed GitHub host.";
+                AppLoggerService.Instance.Warning("Updates", msg);
+                OnMessage?.Invoke("Error", msg);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(expectedSha256))
+            {
+                const string msg = "Update blocked: missing SHA-256 digest for integrity verification.";
+                AppLoggerService.Instance.Warning("Updates", msg);
+                OnMessage?.Invoke("Error", msg);
+                return;
+            }
+
+            string? currentExe = Process.GetCurrentProcess().MainModule?.FileName;
+            if (string.IsNullOrWhiteSpace(currentExe))
+            {
+                OnMessage?.Invoke("Error", "Unable to determine current executable path.");
+                return;
+            }
+
+            string appDir = Path.GetDirectoryName(currentExe)!;
+            bool isZip = downloadUri.AbsolutePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            string tempFile = Path.Combine(Path.GetTempPath(), $"pcn_update_{Guid.NewGuid():N}{(isZip ? ".zip" : ".exe")}");
+            string stageDir = Path.Combine(Path.GetTempPath(), $"pcn_update_stage_{Guid.NewGuid():N}");
+            string backupDir = Path.Combine(Path.GetTempPath(), $"pcn_update_backup_{DateTimeOffset.UtcNow:yyyyMMdd_HHmmss_fff}");
+
             try
             {
-                string currentExe = Process.GetCurrentProcess().MainModule.FileName;
-                string appDir = Path.GetDirectoryName(currentExe)!;
-                bool isZip = url.Split('?')[0].EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-                string tempFile = Path.Combine(appDir, isZip ? "update_temp.zip" : "update_temp.exe");
-
-                using (var client = new HttpClient())
+                using (var handler = new HttpClientHandler { AllowAutoRedirect = false })
+                using (var client = new HttpClient(handler))
                 {
+                    client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ProxyControl", ProxyControl.Contracts.AppVersionInfo.GetAssemblyVersion(typeof(GithubUpdateService).Assembly)));
+
                     // Шаг 1: Скачивание
                     onProgress?.Invoke("Step 1/3: Initializing download...", "Connecting...", 0);
 
-                    using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+                    HttpResponseMessage? response = null;
+                    try
                     {
+                        Uri currentUri = downloadUri;
+                        for (int redirectCount = 0; ; redirectCount++)
+                        {
+                            response = await client.GetAsync(currentUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                            int statusCode = (int)response.StatusCode;
+                            if (statusCode is 301 or 302 or 303 or 307 or 308)
+                            {
+                                if (redirectCount >= MaxRedirects)
+                                {
+                                    throw new InvalidOperationException($"Update download exceeded maximum redirect limit ({MaxRedirects}).");
+                                }
+
+                                Uri? location = response.Headers.Location;
+                                if (location == null)
+                                {
+                                    throw new InvalidOperationException("Update redirect response is missing a Location header.");
+                                }
+
+                                Uri nextUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+                                if (!IsAllowedUpdateUrl(nextUri.ToString(), out Uri? allowedNextUri) || allowedNextUri == null)
+                                {
+                                    throw new InvalidOperationException("Update redirect target is not an allowed HTTPS GitHub host.");
+                                }
+
+                                response.Dispose();
+                                response = null;
+                                currentUri = allowedNextUri;
+                                continue;
+                            }
+
+                            break;
+                        }
+
+                        if (response.RequestMessage?.RequestUri != null && !IsAllowedUpdateUrl(response.RequestMessage.RequestUri.ToString(), out _))
+                        {
+                            throw new InvalidOperationException("Update redirect target is not an allowed HTTPS GitHub host.");
+                        }
+
                         response.EnsureSuccessStatusCode();
 
                         var totalBytes = response.Content.Headers.ContentLength ?? expectedSize;
@@ -189,14 +291,12 @@ namespace ProxyControl.Services
                                 {
                                     lastReportTime = stopwatch.ElapsedMilliseconds;
 
-                                    double progressPercent = (double)totalRead / totalBytes * 100;
+                                    double progressPercent = Math.Clamp((double)totalRead / totalBytes * 100, 0, 100);
 
-                                    // Расчет скорости
                                     double elapsedSeconds = stopwatch.Elapsed.TotalSeconds;
                                     double speedBytesPerSec = elapsedSeconds > 0 ? totalRead / elapsedSeconds : 0;
                                     string speedStr = FormatSpeed(speedBytesPerSec);
 
-                                    // Форматирование размера (MB)
                                     string downloadedMb = (totalRead / 1024d / 1024d).ToString("F1");
                                     string totalMb = (totalBytes / 1024d / 1024d).ToString("F1");
 
@@ -206,75 +306,74 @@ namespace ProxyControl.Services
                             }
                         }
                     }
+                    finally
+                    {
+                        response?.Dispose();
+                    }
                 }
 
-                // Шаг 2: Подготовка (симуляция процесса установки)
-                onProgress?.Invoke("Step 2/3: Preparing installation...", "Verifying integrity...", 100);
-                await Task.Delay(800);
+                // Шаг 2: Реальная проверка SHA-256 и безопасная распаковка через один locked handle (защита от TOCTOU и Zip Slip)
+                onProgress?.Invoke("Step 2/3: Verifying package...", "Checking SHA-256 integrity...", 100);
+                using (var lockedStream = new FileStream(tempFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (!SafeUpdateManager.VerifyStreamSha256(lockedStream, expectedSha256))
+                    {
+                        throw new InvalidOperationException("SHA-256 verification failed; update aborted.");
+                    }
 
-                onProgress?.Invoke("Step 2/3: Preparing installation...", "Creating backup...", 100);
-                await Task.Delay(800);
+                    if (isZip)
+                    {
+                        onProgress?.Invoke("Step 2/3: Preparing installation...", "Extracting package safely...", 100);
+                        SafeUpdateManager.ExtractZipSafely(lockedStream, stageDir);
+                    }
+                }
 
-                // Шаг 3: Завершение
-                onProgress?.Invoke("Step 3/3: Finalizing...", "Restarting application...", 100);
-                await Task.Delay(800);
-
-                string batPath = Path.Combine(appDir, "updater.bat");
-                string batContent;
+                // Проверка Authenticode-подписи перед заменой исполняемого файла
+                string exeName = Path.GetFileName(currentExe);
+                string binaryToVerify = tempFile;
                 if (isZip)
                 {
-                    string extractDir = Path.Combine(appDir, "_update_extract");
-                    if (Directory.Exists(extractDir))
+                    binaryToVerify = Path.Combine(stageDir, exeName);
+                    if (!File.Exists(binaryToVerify))
                     {
-                        Directory.Delete(extractDir, true);
+                        string[] matches = Directory.GetFiles(stageDir, exeName, SearchOption.AllDirectories);
+                        if (matches.Length > 0)
+                        {
+                            binaryToVerify = matches[0];
+                        }
                     }
-                    System.IO.Compression.ZipFile.ExtractToDirectory(tempFile, extractDir);
-
-                    batContent = $@"
-@echo off
-timeout /t 2 /nobreak >nul
-sc query ProxyControl.Firewall.Service >nul 2>&1
-if %errorlevel%==0 (
-    sc stop ProxyControl.Firewall.Service >nul 2>&1
-    for /L %%i in (1,1,20) do (
-        sc query ProxyControl.Firewall.Service | find /I ""STOPPED"" >nul && goto :fw_stopped
-        timeout /t 1 /nobreak >nul
-    )
-    taskkill /F /IM ProxyControl.Firewall.Service.exe >nul 2>&1
-    timeout /t 1 /nobreak >nul
-)
-:fw_stopped
-robocopy ""{extractDir}"" ""{appDir}"" /E /IS /IT /R:5 /W:1 >nul
-sc query ProxyControl.Firewall.Service >nul 2>&1
-if %errorlevel%==0 (
-    sc start ProxyControl.Firewall.Service >nul 2>&1
-)
-rmdir /s /q ""{extractDir}""
-del ""{tempFile}""
-start """" ""{currentExe}""
-del ""%~f0""
-";
                 }
-                else
-                {
-                    batContent = $@"
-@echo off
-timeout /t 2 /nobreak
-del ""{currentExe}""
-move ""{tempFile}"" ""{currentExe}""
-start """" ""{currentExe}""
-del ""%~f0""
-";
-                }
-                File.WriteAllText(batPath, batContent);
 
-                var startInfo = new ProcessStartInfo
+                if (!SafeUpdateManager.HasValidAuthenticodeSignature(binaryToVerify))
                 {
-                    FileName = batPath,
+                    throw new InvalidOperationException("Authenticode signature verification failed; update aborted.");
+                }
+
+                // Шаг 3: Безопасный запуск PowerShell-апдейтера с backup/rollback (без .bat command injection)
+                onProgress?.Invoke("Step 3/3: Finalizing...", "Restarting application...", 100);
+
+                string psScript = BuildSafeUpdatePowerShellScript(
+                    isZip: isZip,
+                    tempFile: tempFile,
+                    stageDir: stageDir,
+                    appDir: appDir,
+                    backupDir: backupDir,
+                    currentExe: currentExe,
+                    parentPid: Environment.ProcessId);
+
+                string encodedScript = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
+                var startInfo = new ProcessStartInfo("powershell.exe")
+                {
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
+                startInfo.ArgumentList.Add("-NoProfile");
+                startInfo.ArgumentList.Add("-NonInteractive");
+                startInfo.ArgumentList.Add("-ExecutionPolicy");
+                startInfo.ArgumentList.Add("Bypass");
+                startInfo.ArgumentList.Add("-EncodedCommand");
+                startInfo.ArgumentList.Add(encodedScript);
 
                 onCompleted?.Invoke();
 
@@ -284,14 +383,87 @@ del ""%~f0""
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                CleanupTempUpdateArtifacts(tempFile, stageDir);
                 AppLoggerService.Instance.Debug("Updates", "Update installation cancelled.");
             }
             catch (Exception ex)
             {
+                CleanupTempUpdateArtifacts(tempFile, stageDir);
                 string safeMsg = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
                 AppLoggerService.Instance.Warning("Updates", $"Update process failed: {safeMsg}");
                 OnMessage?.Invoke("Error", $"Update process failed: {safeMsg}");
             }
+        }
+
+        private static string EscapePowerShellSingleQuoted(string value) =>
+            "'" + (value ?? string.Empty).Replace("'", "''") + "'";
+
+        private static string BuildSafeUpdatePowerShellScript(
+            bool isZip,
+            string tempFile,
+            string stageDir,
+            string appDir,
+            string backupDir,
+            string currentExe,
+            int parentPid)
+        {
+            string qTemp = EscapePowerShellSingleQuoted(tempFile);
+            string qStage = EscapePowerShellSingleQuoted(stageDir);
+            string qApp = EscapePowerShellSingleQuoted(appDir);
+            string qBackup = EscapePowerShellSingleQuoted(backupDir);
+            string qExe = EscapePowerShellSingleQuoted(currentExe);
+
+            var sb = new StringBuilder();
+            sb.AppendLine("$ErrorActionPreference = 'Stop'");
+            sb.AppendLine($"$tempFile = {qTemp}");
+            sb.AppendLine($"$stageDir = {qStage}");
+            sb.AppendLine($"$appDir = {qApp}");
+            sb.AppendLine($"$backupDir = {qBackup}");
+            sb.AppendLine($"$currentExe = {qExe}");
+            sb.AppendLine($"$parentPid = {parentPid}");
+            sb.AppendLine("try { Wait-Process -Id $parentPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}");
+            sb.AppendLine("Start-Sleep -Milliseconds 500");
+            sb.AppendLine("$svc = Get-Service -Name 'ProxyControl.Firewall.Service' -ErrorAction SilentlyContinue");
+            sb.AppendLine("if ($svc -and $svc.Status -ne 'Stopped') { try { Stop-Service -Name 'ProxyControl.Firewall.Service' -Force -ErrorAction SilentlyContinue; $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(20)) } catch {} }");
+            sb.AppendLine("try {");
+            if (isZip)
+            {
+                sb.AppendLine("  New-Item -ItemType Directory -Path $backupDir -Force | Out-Null");
+                sb.AppendLine("  Copy-Item -Path (Join-Path $appDir '*') -Destination $backupDir -Recurse -Force -ErrorAction Stop");
+                sb.AppendLine("  Copy-Item -Path (Join-Path $stageDir '*') -Destination $appDir -Recurse -Force -ErrorAction Stop");
+            }
+            else
+            {
+                sb.AppendLine("  New-Item -ItemType Directory -Path $backupDir -Force | Out-Null");
+                sb.AppendLine("  Copy-Item -LiteralPath $currentExe -Destination (Join-Path $backupDir (Split-Path $currentExe -Leaf)) -Force -ErrorAction Stop");
+                sb.AppendLine("  Copy-Item -LiteralPath $tempFile -Destination $currentExe -Force -ErrorAction Stop");
+            }
+            sb.AppendLine("} catch {");
+            sb.AppendLine("  if (Test-Path -LiteralPath $backupDir) {");
+            if (isZip)
+            {
+                sb.AppendLine("    Copy-Item -Path (Join-Path $backupDir '*') -Destination $appDir -Recurse -Force -ErrorAction SilentlyContinue");
+            }
+            else
+            {
+                sb.AppendLine("    $bakExe = Join-Path $backupDir (Split-Path $currentExe -Leaf)");
+                sb.AppendLine("    if (Test-Path -LiteralPath $bakExe) { Copy-Item -LiteralPath $bakExe -Destination $currentExe -Force -ErrorAction SilentlyContinue }");
+            }
+            sb.AppendLine("  }");
+            sb.AppendLine("  throw");
+            sb.AppendLine("} finally {");
+            sb.AppendLine("  if ($svc) { try { Start-Service -Name 'ProxyControl.Firewall.Service' -ErrorAction SilentlyContinue } catch {} }");
+            sb.AppendLine("  if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue }");
+            sb.AppendLine("  if (Test-Path -LiteralPath $tempFile) { Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue }");
+            sb.AppendLine("  Start-Process -FilePath $currentExe | Out-Null");
+            sb.AppendLine("}");
+            return sb.ToString();
+        }
+
+        private static void CleanupTempUpdateArtifacts(string tempFile, string stageDir)
+        {
+            try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+            try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, recursive: true); } catch { }
         }
 
         private string FormatSpeed(double bytesPerSecond)

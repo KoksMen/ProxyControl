@@ -456,6 +456,118 @@ public sealed class AuditRemediationTests
         }
     }
 
+    [Fact]
+    public void GithubUpdateService_PerformUpdate_DisablesAutoRedirectAndVerifiesAuthenticode()
+    {
+        string source = File.ReadAllText(ResolveRepoFile("ProxyControl", "Services", "GithubUpdateService.cs"));
+        int methodStart = source.IndexOf("public async Task PerformUpdate(", StringComparison.Ordinal);
+        Assert.True(methodStart >= 0, "GithubUpdateService.PerformUpdate must exist.");
+
+        int nextMethod = source.IndexOf("private static string EscapePowerShellSingleQuoted(", methodStart + 10, StringComparison.Ordinal);
+        string body = nextMethod > methodStart ? source.Substring(methodStart, nextMethod - methodStart) : source.Substring(methodStart);
+
+        Assert.Contains("AllowAutoRedirect = false", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("AllowAutoRedirect = true", body, StringComparison.Ordinal);
+        Assert.Contains("MaxRedirects", body, StringComparison.Ordinal);
+        Assert.Contains("IsAllowedUpdateUrl(", body, StringComparison.Ordinal);
+        Assert.Contains("SafeUpdateManager.HasValidAuthenticodeSignature(", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WindowsFirewallRuleSync_SyncInboundAllowRules_VerifiesExpectedFileHashFailClosed()
+    {
+        string source = File.ReadAllText(ResolveRepoFile("src", "ProxyControl.Firewall.Service", "WindowsFirewallRuleSync.cs"));
+        int methodStart = source.IndexOf("public void SyncInboundAllowRules(", StringComparison.Ordinal);
+        Assert.True(methodStart >= 0, "WindowsFirewallRuleSync.SyncInboundAllowRules must exist.");
+
+        int nextMethod = source.IndexOf("public void ClearAll(", methodStart + 10, StringComparison.Ordinal);
+        string body = nextMethod > methodStart ? source.Substring(methodStart, nextMethod - methodStart) : source.Substring(methodStart);
+
+        Assert.Contains("ExpectedFileHashSha256", body, StringComparison.Ordinal);
+        Assert.Contains("ExecutableHashHelper.VerifyFileHash(", body, StringComparison.Ordinal);
+        Assert.Contains("FirewallRuleHashStatus.Valid", body, StringComparison.Ordinal);
+        Assert.Contains("onDiagnosticLog?.Invoke(", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TcpProxyService_BridgeStreams_EnforcesResettableIdleTimeout()
+    {
+        string source = File.ReadAllText(ResolveRepoFile("ProxyControl", "Services", "TcpProxyService.cs"));
+        Assert.Contains("DefaultBridgeIdleTimeout = TimeSpan.FromMinutes(5)", source, StringComparison.Ordinal);
+
+        int methodStart = source.IndexOf("private async Task<TunnelFailure?> BridgeStreams(", StringComparison.Ordinal);
+        Assert.True(methodStart >= 0, "TcpProxyService.BridgeStreams must exist.");
+
+        int nextMethod = source.IndexOf("private async Task<CopyOutcome> DiscardAsync(", methodStart + 10, StringComparison.Ordinal);
+        string body = nextMethod > methodStart ? source.Substring(methodStart, nextMethod - methodStart) : source.Substring(methodStart);
+
+        Assert.Contains("DefaultBridgeIdleTimeout", body, StringComparison.Ordinal);
+        Assert.Contains("lastActivityTicks", body, StringComparison.Ordinal);
+        Assert.Contains("onActivity", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MainViewModel_Cleanup_DisposesSiteIconConcurrency()
+    {
+        string source = File.ReadAllText(ResolveRepoFile("ProxyControl", "ViewModels", "MainViewModel.cs"));
+        int methodStart = source.IndexOf("public void Cleanup()", StringComparison.Ordinal);
+        Assert.True(methodStart >= 0, "MainViewModel.Cleanup must exist.");
+
+        int nextMethod = source.IndexOf("private void PruneExpiredRulesInRuntime()", methodStart + 10, StringComparison.Ordinal);
+        string body = nextMethod > methodStart ? source.Substring(methodStart, nextMethod - methodStart) : source.Substring(methodStart);
+
+        Assert.Contains("_siteIconConcurrency.Dispose();", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Socks5Client_RejectsOverlengthDomainAndUtf8CredentialsOver255Bytes()
+    {
+        string overlengthDomain = new string('a', 256) + ".example";
+        Assert.Throws<ArgumentException>(() => Socks5Client.PackUdp(new byte[] { 1, 2, 3 }, overlengthDomain, 53));
+
+        // 130 Cyrillic chars encode to 260 UTF-8 bytes (> 255 byte RFC 1929 limit).
+        string utf8UserOver255Bytes = new string('я', 130);
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        Task serverTask = Task.Run(async () =>
+        {
+            using var accepted = await listener.AcceptTcpClientAsync();
+            using var stream = accepted.GetStream();
+            var greeting = new byte[4];
+            int read = await stream.ReadAsync(greeting);
+            if (read > 0)
+            {
+                await stream.WriteAsync(new byte[] { 0x05, 0x02 }); // Select username/password auth
+            }
+        });
+
+        using var client = new System.Net.Sockets.TcpClient();
+        var proxy = new ProxyControl.Models.ProxyItem
+        {
+            IpAddress = "127.0.0.1",
+            Port = port,
+            Username = utf8UserOver255Bytes,
+            Password = "ok"
+        };
+
+        var ex = await Assert.ThrowsAsync<Exception>(() =>
+            Socks5Client.ConnectAsync(client, proxy, "example.com", 443, System.Threading.CancellationToken.None));
+        Assert.Contains("255 bytes", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        await serverTask;
+    }
+
+    [Fact]
+    public void SiteIconCacheService_Dispose_IsIdempotent()
+    {
+        var service = new SiteIconCacheService();
+        Assert.IsAssignableFrom<IDisposable>(service);
+        service.Dispose();
+        service.Dispose();
+    }
+
     private sealed class RecordingScRunner : IScRunner
     {
         public System.Collections.Generic.List<string> Calls { get; } = new();

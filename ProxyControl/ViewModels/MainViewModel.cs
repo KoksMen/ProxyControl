@@ -3699,11 +3699,11 @@ namespace ProxyControl.ViewModels
             IsUpdateFoundModalVisible = false;
             if (PendingUpdateInfo != null && !string.IsNullOrEmpty(PendingUpdateInfo.DownloadUrl))
             {
-                await ExecuteUpdate(PendingUpdateInfo.DownloadUrl, PendingUpdateInfo.FileSize);
+                await ExecuteUpdate(PendingUpdateInfo.DownloadUrl, PendingUpdateInfo.FileSize, PendingUpdateInfo.Sha256);
             }
             else if (!string.IsNullOrEmpty(PendingUpdateUrl))
             {
-                await ExecuteUpdate(PendingUpdateUrl, PendingUpdateSize);
+                await ExecuteUpdate(PendingUpdateUrl, PendingUpdateSize, null);
             }
         }
 
@@ -3817,7 +3817,7 @@ namespace ProxyControl.ViewModels
         }
 
         // Public method to be called from Toast or Modal
-        public async Task ExecuteUpdate(string url, long size)
+        public async Task ExecuteUpdate(string url, long size, string? expectedSha256 = null)
         {
             // Ensure window is shown if started from Toast
             Application.Current.Dispatcher.Invoke(() =>
@@ -3847,7 +3847,8 @@ namespace ProxyControl.ViewModels
                        UpdateStatusText = GetLocalizedString("MainVm_UpdateComplete", "Update complete!");
                        UpdateDetailText = GetLocalizedString("MainVm_UpdateRestarting", "Restarting...");
                        UpdateProgress = 100;
-                   });
+                   },
+                   expectedSha256: expectedSha256);
         }
 
         internal async Task LoadSubscriptionsOnStartupAsync()
@@ -6579,6 +6580,10 @@ namespace ProxyControl.ViewModels
             foreach (var rec in historyItems)
             {
                 string key = $"{rec.TimestampUtc.ToUnixTimeMilliseconds()}|{rec.Action}|{rec.Details}";
+                if (_seenHostsHistoryKeys.Count >= 4096)
+                {
+                    _seenHostsHistoryKeys.Clear();
+                }
                 if (_seenHostsHistoryKeys.Add(key))
                 {
                     newEntries.Add(rec);
@@ -10380,13 +10385,18 @@ namespace ProxyControl.ViewModels
             {
                 CancelPendingExitPrompts();
                 _startupCts.Cancel();
+                _startupCts.Dispose();
                 _fwPollCts?.Cancel();
+                _fwPollCts?.Dispose();
                 _fwPollCts = null;
                 _ruleIconsCts?.Cancel();
+                _ruleIconsCts?.Dispose();
                 _ruleIconsCts = null;
                 _monitorPeriodCts?.Cancel();
+                _monitorPeriodCts?.Dispose();
                 _monitorPeriodCts = null;
                 _hostsPollCts?.Cancel();
+                _hostsPollCts?.Dispose();
                 _hostsPollCts = null;
                 UiPolicySynchronizer.CancelAndDisposeCts(ref _firewallModeApplyCts);
                 _appLogger.FlushFirewallHistory();
@@ -10406,13 +10416,16 @@ namespace ProxyControl.ViewModels
                 _tunService.TrafficObserved -= OnTunTrafficObserved;
                 _connectionIconQueue.Writer.TryComplete();
                 _connectionIconCts.Cancel();
+                _connectionIconCts.Dispose();
                 _proxyService?.Stop();
                 _dnsProxyService?.Stop();
                 _tunService?.Stop();
                 _networkCoordinator.Dispose();
+                _trafficMonitorService.Dispose();
                 FirewallMonitorVm.Dispose();
                 RulesNextVm.Dispose();
                 _siteIconCacheService.Dispose();
+                _siteIconConcurrency.Dispose();
             }
             catch (Exception ex)
             {

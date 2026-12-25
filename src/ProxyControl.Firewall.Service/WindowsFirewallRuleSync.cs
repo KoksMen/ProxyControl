@@ -44,6 +44,16 @@ internal sealed class WindowsFirewallRuleSync
                     if (path.Length == 0 || path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase)) continue;
                     if (!Path.IsPathRooted(path) || !File.Exists(path)) continue;
 
+                    if (!string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
+                    {
+                        FirewallRuleHashStatus hashStatus = ExecutableHashHelper.VerifyFileHash(path, rule.ExpectedFileHashSha256, out _);
+                        if (hashStatus != FirewallRuleHashStatus.Valid)
+                        {
+                            onDiagnosticLog?.Invoke($"[WindowsFirewallRuleSync] Skipped inbound allow rule '{rule.RuleId}' for '{path}': hash verification failed ({hashStatus}).");
+                            continue;
+                        }
+                    }
+
                     string profile = rule.NetworkZone == FirewallNetworkZone.Lan ? "private" : "any";
                     string ruleName = BuildRuleName(rule.RuleId);
                     desired[ruleName] = (path, profile);
