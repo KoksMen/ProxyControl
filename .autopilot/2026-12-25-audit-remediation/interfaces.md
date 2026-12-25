@@ -36,3 +36,16 @@
 - `tests/ProxyControl.Tests/AuditRemediationTests.cs` — проверки инвариантов и регрессий аудита (unit-уровень, без прав администратора/sandbox-блокеров).
 - `src/ProxyControl.Firewall.Service/` — сборка `net48` Release (`dotnet build src/ProxyControl.Firewall.Service/ProxyControl.Firewall.Service.csproj -c Release --no-restore -m:1 --disable-build-servers`).
 - `ProxyControl/ProxyControl.csproj` — сборка Release (`dotnet build ProxyControl/ProxyControl.csproj -c Release --no-restore -m:1 --disable-build-servers`).
+
+## Построено тасками
+- **T01:**
+  - `RealWfpEnforcer.ApplyAdditionalFilters(IReadOnlyList<WfpFilterSpec> filters)`
+  - `RealWfpEnforcer.MaxNetEventQueueCapacity = 2048`
+  - `FirewallRuleEngine.MaxSeenChildInstances = 2048`
+- **T02:**
+  - `FirewallServiceInstaller.ValidateServiceBinaryPath(string path, out string? error) -> bool`
+  - `NetworkServiceHost.TryGetClientProcessId(NamedPipeServerStream? pipe, out uint clientProcessId) -> bool`
+  - `DnsProxyService : IDisposable` (`MaxConcurrentQueries = 128`, `DroppedQueriesOverLimit`)
+  - `TrafficMonitorService` (`MaxLiveProcessEntries = 512`, `LiveProcessCount`)
+- **F1:**
+  - `NamedPipeIpcServer(..., Func<NamedPipeServerStream, bool>? clientValidator = null)`
