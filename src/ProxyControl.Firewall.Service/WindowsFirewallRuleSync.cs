@@ -16,8 +16,9 @@ internal sealed class WindowsFirewallRuleSync
 {
     public const string RuleNamePrefix = "PCN-Inbound-Allow-";
     private readonly object _sync = new object();
-    private readonly Dictionary<string, (string Path, string Profile)> _syncedRules =
-        new Dictionary<string, (string Path, string Profile)>(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Path, string Profile, string ExpectedHash)> _syncedRules =
+        new Dictionary<string, (string Path, string Profile, string ExpectedHash)>(StringComparer.OrdinalIgnoreCase);
+    private bool _orphansReconciled;
 
     public void SyncInboundAllowRules(
         IReadOnlyCollection<FirewallRuleEntryDto> rules,
@@ -26,7 +27,7 @@ internal sealed class WindowsFirewallRuleSync
     {
         lock (_sync)
         {
-            var desired = new Dictionary<string, (string Path, string Profile)>(StringComparer.OrdinalIgnoreCase);
+            var desired = new Dictionary<string, (string Path, string Profile, string ExpectedHash)>(StringComparer.OrdinalIgnoreCase);
             if (mode != FirewallMode.Disabled && rules != null)
             {
                 foreach (FirewallRuleEntryDto rule in rules)
@@ -44,9 +45,20 @@ internal sealed class WindowsFirewallRuleSync
                     if (path.Length == 0 || path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase)) continue;
                     if (!Path.IsPathRooted(path) || !File.Exists(path)) continue;
 
-                    if (!string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
+                    string expectedHash = (rule.ExpectedFileHashSha256 ?? string.Empty).Trim();
+                    string profile = rule.NetworkZone == FirewallNetworkZone.Lan ? "private" : "any";
+                    string ruleName = BuildRuleName(rule.RuleId);
+
+                    // Only re-hash executables when adding/updating a rule (avoid blocking UI/apply on repeated full-file SHA-256 reads).
+                    bool alreadySyncedUnchanged =
+                        _syncedRules.TryGetValue(ruleName, out var existingSynced)
+                        && string.Equals(existingSynced.Path, path, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(existingSynced.Profile, profile, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(existingSynced.ExpectedHash, expectedHash, StringComparison.OrdinalIgnoreCase);
+
+                    if (!alreadySyncedUnchanged && expectedHash.Length > 0)
                     {
-                        FirewallRuleHashStatus hashStatus = ExecutableHashHelper.VerifyFileHash(path, rule.ExpectedFileHashSha256, out _);
+                        FirewallRuleHashStatus hashStatus = ExecutableHashHelper.VerifyFileHash(path, expectedHash, out _);
                         if (hashStatus != FirewallRuleHashStatus.Valid)
                         {
                             onDiagnosticLog?.Invoke($"[WindowsFirewallRuleSync] Skipped inbound allow rule '{rule.RuleId}' for '{path}': hash verification failed ({hashStatus}).");
@@ -54,38 +66,42 @@ internal sealed class WindowsFirewallRuleSync
                         }
                     }
 
-                    string profile = rule.NetworkZone == FirewallNetworkZone.Lan ? "private" : "any";
-                    string ruleName = BuildRuleName(rule.RuleId);
-                    desired[ruleName] = (path, profile);
+                    desired[ruleName] = (path, profile, expectedHash);
                 }
             }
 
-            // Also include any existing PCN-Inbound-Allow-* rules present in Windows Firewall so orphans are cleaned up.
-            var existingNames = EnumerateExistingPrefixedRules();
+            // Reconcile orphaned PCN-Inbound-Allow-* rules once after service startup instead of spawning
+            // slow `netsh advfirewall firewall show rule name=all` on every UI button press / plan apply.
             var toRemove = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string existingName in existingNames)
+            if (!_orphansReconciled)
             {
-                if (!desired.ContainsKey(existingName))
+                _orphansReconciled = true;
+                foreach (string existingName in EnumerateExistingPrefixedRules())
                 {
-                    toRemove.Add(existingName);
+                    if (!desired.ContainsKey(existingName))
+                    {
+                        toRemove.Add(existingName);
+                    }
                 }
             }
             foreach (var kv in _syncedRules)
             {
                 if (!desired.TryGetValue(kv.Key, out var desiredEntry)
                     || !string.Equals(kv.Value.Path, desiredEntry.Path, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(kv.Value.Profile, desiredEntry.Profile, StringComparison.OrdinalIgnoreCase))
+                    || !string.Equals(kv.Value.Profile, desiredEntry.Profile, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(kv.Value.ExpectedHash, desiredEntry.ExpectedHash, StringComparison.OrdinalIgnoreCase))
                 {
                     toRemove.Add(kv.Key);
                 }
             }
 
-            var toAddOrUpdate = new List<KeyValuePair<string, (string Path, string Profile)>>();
+            var toAddOrUpdate = new List<KeyValuePair<string, (string Path, string Profile, string ExpectedHash)>>();
             foreach (var kv in desired)
             {
                 if (!_syncedRules.TryGetValue(kv.Key, out var currentEntry)
                     || !string.Equals(currentEntry.Path, kv.Value.Path, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(currentEntry.Profile, kv.Value.Profile, StringComparison.OrdinalIgnoreCase))
+                    || !string.Equals(currentEntry.Profile, kv.Value.Profile, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(currentEntry.ExpectedHash, kv.Value.ExpectedHash, StringComparison.OrdinalIgnoreCase))
                 {
                     toAddOrUpdate.Add(kv);
                 }
