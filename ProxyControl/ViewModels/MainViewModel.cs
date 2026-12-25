@@ -3092,6 +3092,7 @@ namespace ProxyControl.ViewModels
                 ShowConfirmationAsync,
                 (title, msg) => RunOnUiThreadIfAvailable(() => ShowMessage(title, msg)),
                 BrowseExecutablePathDialog);
+            FirewallMonitorVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
 
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
@@ -10128,6 +10129,10 @@ namespace ProxyControl.ViewModels
         private void SyncUiIndicatorsFromEnvelope(PolicyStateEnvelopeDto? state)
         {
             if (state == null) return;
+            if (state.FirewallDiagnostics != null)
+            {
+                FirewallMonitorVm?.ApplyFirewallDiagnostics(state.FirewallDiagnostics);
+            }
             try
             {
                 UiEnvelopeSyncState? sync = _uiPolicySynchronizer.ExtractEnvelopeSyncState(state, CanEnableTunMode, RoutingMode);

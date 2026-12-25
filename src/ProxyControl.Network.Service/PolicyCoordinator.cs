@@ -685,11 +685,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId, applyMsg);
             LogFirewallAudit("Info", "ApplyPlan", applyMsg);
 
+            List<WfpRuleDiagnostic> fwDiagnostics = new List<WfpRuleDiagnostic>();
             if (!string.IsNullOrWhiteSpace(fwResp.PayloadJson))
             {
                 FirewallApplyResultDto? fwResult = JsonSerializer.Deserialize<FirewallApplyResultDto>(fwResp.PayloadJson!, IpcFraming.JsonOptions);
                 if (fwResult != null && (fwResult.RejectedCoreRuleCount > 0 || fwResult.Diagnostics.Count > 0))
                 {
+                    fwDiagnostics = ParseFirewallDiagnostics(fwResult.Diagnostics);
                     foreach (string diag in fwResult.Diagnostics)
                     {
                         _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, $"Firewall plan diagnostic: {diag}");
@@ -740,7 +742,9 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
             PolicyChanged?.Invoke();
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Policy generation {targetGen} is now Active.");
-            return (true, IpcErrorCode.None, null, GetStateEnvelope());
+            PolicyStateEnvelopeDto state = GetStateEnvelope();
+            state.FirewallDiagnostics = fwDiagnostics;
+            return (true, IpcErrorCode.None, null, state);
         }
         finally
         {
@@ -841,11 +845,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId, fwOnlyMsg);
             LogFirewallAudit("Info", "ApplyPlan", fwOnlyMsg);
 
+            List<WfpRuleDiagnostic> fwDiagnostics = new List<WfpRuleDiagnostic>();
             if (!string.IsNullOrWhiteSpace(fwResp.PayloadJson))
             {
                 FirewallApplyResultDto? fwResult = JsonSerializer.Deserialize<FirewallApplyResultDto>(fwResp.PayloadJson!, IpcFraming.JsonOptions);
                 if (fwResult != null && (fwResult.RejectedCoreRuleCount > 0 || fwResult.Diagnostics.Count > 0))
                 {
+                    fwDiagnostics = ParseFirewallDiagnostics(fwResult.Diagnostics);
                     foreach (string diag in fwResult.Diagnostics)
                     {
                         _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, $"Firewall plan diagnostic: {diag}");
@@ -905,12 +911,63 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
             PolicyChanged?.Invoke();
             _diagnostics.Record("Info", "PolicyCoordinator", correlationId, $"Policy generation {targetGen} is now Active (firewall-only).");
-            return (true, IpcErrorCode.None, null, GetStateEnvelope());
+            PolicyStateEnvelopeDto state = GetStateEnvelope();
+            state.FirewallDiagnostics = fwDiagnostics;
+            return (true, IpcErrorCode.None, null, state);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private static List<WfpRuleDiagnostic> ParseFirewallDiagnostics(IReadOnlyList<string>? rawDiagnostics)
+    {
+        var result = new List<WfpRuleDiagnostic>();
+        if (rawDiagnostics == null || rawDiagnostics.Count == 0)
+        {
+            return result;
+        }
+
+        foreach (string raw in rawDiagnostics)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            string code = string.Empty;
+            string message = raw.Trim();
+            if (message.StartsWith("[", StringComparison.Ordinal))
+            {
+                int closeIdx = message.IndexOf(']');
+                if (closeIdx > 1)
+                {
+                    code = message.Substring(1, closeIdx - 1).Trim();
+                    message = message.Substring(closeIdx + 1).Trim();
+                }
+            }
+
+            string ruleId = string.Empty;
+            var match = System.Text.RegularExpressions.Regex.Match(
+                message,
+                @"rule\s+'([^']+)'",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (match.Success)
+            {
+                ruleId = match.Groups[1].Value;
+            }
+
+            result.Add(new WfpRuleDiagnostic
+            {
+                RuleId = ruleId,
+                Code = code,
+                Message = message,
+                IsError = code.StartsWith("CoreRule", StringComparison.OrdinalIgnoreCase)
+            });
+        }
+
+        return result;
     }
 
     private async Task<string> TryRollbackWfpPlanAsync(

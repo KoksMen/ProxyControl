@@ -109,6 +109,7 @@ public sealed class PolicyStateEnvelopeDto
     public int LocalProxyPort { get; set; } = 8000;
     public bool AutoRestoredOnStartup { get; set; }
     public string? LastError { get; set; }
+    public IReadOnlyList<WfpRuleDiagnostic>? FirewallDiagnostics { get; set; }
 }
 
 public sealed class PolicySaveRequestDto

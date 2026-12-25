@@ -149,16 +149,20 @@ public sealed class ActiveRuleItem
     public bool LanOnly { get; init; }
     public bool IsEnabled { get; init; }
     public bool InheritToChildren { get; init; }
+    public string InheritChildrenBadgeText => FirewallMonitorViewModel.GetLocalizedString("Fw_InheritChildrenBadge", "↳ Дочерние");
+    public string InheritChildrenTooltipText => FirewallMonitorViewModel.GetLocalizedString("Fw_InheritChildrenTooltip", "Правило автоматически распространяется на дочерние процессы");
     public RuleExpirationMode ExpirationMode { get; init; } = RuleExpirationMode.Permanent;
     public DateTimeOffset? ExpiresAtUtc { get; init; }
     public ProxyControl.Domain.PolicyRuleOrigin Origin { get; init; } = ProxyControl.Domain.PolicyRuleOrigin.Unspecified;
     public string? ExpectedFileHashSha256 { get; init; }
     public string? ActualFileHashSha256 { get; init; }
     public FirewallRuleHashStatus HashStatus { get; init; } = FirewallRuleHashStatus.NotApplicable;
+    public bool HasHashBadge => HashStatus is FirewallRuleHashStatus.Valid or FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile or FirewallRuleHashStatus.PendingCapture;
+    public bool CanAcceptNewHash => HashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.PendingCapture;
     public bool IsHashInvalid => HashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile or FirewallRuleHashStatus.PendingCapture;
     public string HashStatusText => HashStatus switch
     {
-        FirewallRuleHashStatus.Mismatch => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_Mismatch", "Невалидное правило (хэш не совпадает)"),
+        FirewallRuleHashStatus.Mismatch => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_Mismatch", "Хэш изменён"),
         FirewallRuleHashStatus.MissingFile => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_MissingFile", "Файл не найден"),
         FirewallRuleHashStatus.Valid => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_Valid", "SHA-256 OK"),
         FirewallRuleHashStatus.PendingCapture => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_PendingCapture", "Ожидает захвата SHA-256"),
@@ -172,6 +176,12 @@ public sealed class ActiveRuleItem
         _ => string.Empty
     };
     public string AcceptNewHashButtonText => FirewallMonitorViewModel.GetLocalizedString("Fw_AcceptNewHashButton", "Принять новый хэш");
+    public bool IsSkippedInWfp { get; init; }
+    public string WfpSkipReason { get; init; } = string.Empty;
+    public string WfpSkipBadgeText => FirewallMonitorViewModel.GetLocalizedString("Fw_WfpSkipBadge", "Не применено в WFP");
+    public bool IsProxyOnlyLocalBadgeVisible { get; init; }
+    public string ProxyOnlyLocalBadgeText => FirewallMonitorViewModel.GetLocalizedString("Fw_ProxyOnlyLocalBadge", "Только через локальный прокси");
+    public string ProxyOnlyLocalTooltipText => FirewallMonitorViewModel.GetLocalizedString("Fw_ProxyOnlyLocalTooltip", "В режиме Normal + ProxyOnly правило разрешает приложению выход только через локальный прокси (без прямого обхода WFP)");
     public bool IsProblematicRule { get; init; }
     public string ProblematicReasonText { get; init; } = string.Empty;
     public string ProblematicBadgeText => IsProblematicRule
@@ -184,6 +194,30 @@ public sealed class ActiveRuleItem
     public string ActionDisplay => (LanOnly || string.Equals(Notes, "LanOnly", StringComparison.OrdinalIgnoreCase))
         ? "LanOnly"
         : (!IsProxySynced && string.Equals(Action, "Direct", StringComparison.OrdinalIgnoreCase) ? "Allow" : Action);
+
+    public ActiveRuleItem WithWfpSkip(bool isSkipped, string reason) => new()
+    {
+        RuleId = RuleId,
+        Scope = Scope,
+        Pattern = Pattern,
+        Action = Action,
+        Direction = Direction,
+        Notes = Notes,
+        LanOnly = LanOnly,
+        IsEnabled = IsEnabled,
+        InheritToChildren = InheritToChildren,
+        ExpirationMode = ExpirationMode,
+        ExpiresAtUtc = ExpiresAtUtc,
+        Origin = Origin,
+        ExpectedFileHashSha256 = ExpectedFileHashSha256,
+        ActualFileHashSha256 = ActualFileHashSha256,
+        HashStatus = HashStatus,
+        IsSkippedInWfp = isSkipped,
+        WfpSkipReason = reason,
+        IsProxyOnlyLocalBadgeVisible = IsProxyOnlyLocalBadgeVisible,
+        IsProblematicRule = IsProblematicRule,
+        ProblematicReasonText = ProblematicReasonText
+    };
 
     public string ToModalFirewallAction()
     {
@@ -708,6 +742,20 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                     && !r.Decision.LanOnly
                     && !HasExplicitCoveringProxyRule(normalized, r);
 
+                bool isEssential = r.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase)
+                    || (r.ScopeKind == ProxyControl.Domain.RuleScopeKind.App
+                        && !string.IsNullOrWhiteSpace(r.ScopeId)
+                        && string.Equals(System.IO.Path.GetFileName(r.ScopeId.Trim()), "ProxyControl.exe", StringComparison.OrdinalIgnoreCase));
+                bool isProxyOnlyLocal = normalized.ProtectionMode == ProxyControl.Domain.FirewallProtectionMode.Normal
+                    && normalized.GlobalTransportMode == ProxyControl.Domain.TransportMode.ProxyOnly
+                    && r.IsEnabled
+                    && r.ScopeKind == ProxyControl.Domain.RuleScopeKind.App
+                    && !isEssential
+                    && r.Decision.Action != ProxyControl.Domain.RouteAction.Block
+                    && !r.Decision.LanOnly
+                    && r.Direction != TrafficDirection.Inbound
+                    && (string.IsNullOrWhiteSpace(r.DestinationPattern) || r.DestinationPattern.Trim() == "*");
+
                 return new ActiveRuleItem
                 {
                     RuleId = r.RuleId,
@@ -725,6 +773,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                     ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
                     ActualFileHashSha256 = actualHash,
                     HashStatus = hashStatus,
+                    IsProxyOnlyLocalBadgeVisible = isProxyOnlyLocal,
                     IsProblematicRule = isProblematic,
                     ProblematicReasonText = isProblematic ? problematicReason : string.Empty
                 };
@@ -1212,6 +1261,14 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private string _rulesSearchText = string.Empty;
     private string _selectedFirewallActionFilter = "All";
     private readonly List<ActiveRuleItem> _allActiveRules = new();
+    private readonly Dictionary<string, string> _wfpSkipReasonsByRuleId = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> SkippedUserRuleDiagnosticCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ExecutableHashMismatch",
+        "UserAppRuleSkippedInvalidPath",
+        "UserRuleDomainOnlySkippedInWfp"
+    };
+    public event Action<string>? NotificationRequested;
     private readonly Func<Task>? _enableFirewallServiceCallback;
     private readonly Func<Task>? _refreshCallback;
     private readonly Action<FirewallMonitorEvent>? _openRuleModalCallback;
@@ -1329,6 +1386,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         AddBlockedAppCommand = new RulesRelayCommand(_ => _ = ExecuteAddBlockedAppAsync(), _ => !IsBusy);
         RemoveBlockedAppCommand = new RulesRelayCommand(p => _ = ExecuteRemoveBlockedAppAsync(p), _ => !IsBusy && SelectedBlockedApp != null);
         AcceptNewHashCommand = new RulesRelayCommand(p => _ = ExecuteAcceptNewHashAsync(p), _ => !IsBusy);
+        VerifyAllHashesCommand = new RulesRelayCommand(_ => _ = ExecuteVerifyAllHashesAsync(), _ => !IsBusy);
         DeleteAllFirewallRulesCommand = new RulesRelayCommand(_ => _ = ExecuteDeleteAllFirewallRulesAsync(), _ => !IsBusy);
         ImportProxyToFirewallCommand = new RulesRelayCommand(_ => _ = ExecuteImportProxyToFirewallAsync(), _ => !IsBusy);
         RefreshCommand = new RulesRelayCommand(_ =>
@@ -1531,6 +1589,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public ICommand EditRuleCommand { get; }
     public ICommand AddFirewallRuleCommand { get; }
     public ICommand ImportProxyToFirewallCommand { get; }
+    public ICommand VerifyAllHashesCommand { get; }
     public ICommand DeleteAllFirewallRulesCommand { get; }
     public ICommand SetPresetAllAppsCommand { get; }
     public ICommand SetPresetAllDestinationsCommand { get; }
@@ -1584,6 +1643,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             if (AddBlockedAppCommand is RulesRelayCommand addBlockedCmd) addBlockedCmd.RaiseCanExecuteChanged();
             if (RemoveBlockedAppCommand is RulesRelayCommand removeBlockedCmd) removeBlockedCmd.RaiseCanExecuteChanged();
             if (AcceptNewHashCommand is RulesRelayCommand acceptHashCmd) acceptHashCmd.RaiseCanExecuteChanged();
+            if (VerifyAllHashesCommand is RulesRelayCommand verifyHashesCmd) verifyHashesCmd.RaiseCanExecuteChanged();
             if (DeleteAllFirewallRulesCommand is RulesRelayCommand deleteAllCmd) deleteAllCmd.RaiseCanExecuteChanged();
             if (ImportProxyToFirewallCommand is RulesRelayCommand importCmd) importCmd.RaiseCanExecuteChanged();
         });
@@ -2512,6 +2572,133 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         }
     }
 
+    public void ApplyFirewallDiagnostics(IReadOnlyList<WfpRuleDiagnostic>? diagnostics)
+    {
+        if (diagnostics == null)
+        {
+            return;
+        }
+
+        var skipped = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var skippedSummaries = new List<string>();
+        foreach (WfpRuleDiagnostic diag in diagnostics)
+        {
+            if (diag == null || !SkippedUserRuleDiagnosticCodes.Contains(diag.Code))
+            {
+                continue;
+            }
+
+            string reason = string.IsNullOrWhiteSpace(diag.Message) ? diag.Code : diag.Message;
+            if (!string.IsNullOrWhiteSpace(diag.RuleId))
+            {
+                skipped[diag.RuleId] = reason;
+            }
+
+            skippedSummaries.Add(string.IsNullOrWhiteSpace(diag.RuleId) ? diag.Code : diag.RuleId);
+        }
+
+        RunOnUi(() =>
+        {
+            _wfpSkipReasonsByRuleId.Clear();
+            foreach (var kv in skipped)
+            {
+                _wfpSkipReasonsByRuleId[kv.Key] = kv.Value;
+            }
+
+            ApplyWfpSkipReasonsToAllActiveRules();
+            RefreshActiveRulesFilter();
+
+            if (skippedSummaries.Count > 0)
+            {
+                string preview = string.Join(", ", skippedSummaries.Take(3));
+                if (skippedSummaries.Count > 3)
+                {
+                    preview += $" +{skippedSummaries.Count - 3}";
+                }
+
+                string msg = $"WFP пропустил правил: {skippedSummaries.Count} ({preview})";
+                LastActionStatus = msg;
+                NotificationRequested?.Invoke(msg);
+            }
+        });
+    }
+
+    private void ApplyWfpSkipReasonsToAllActiveRules()
+    {
+        for (int i = 0; i < _allActiveRules.Count; i++)
+        {
+            ActiveRuleItem item = _allActiveRules[i];
+            if (_wfpSkipReasonsByRuleId.TryGetValue(item.RuleId, out string? reason))
+            {
+                if (!item.IsSkippedInWfp || !string.Equals(item.WfpSkipReason, reason, StringComparison.Ordinal))
+                {
+                    _allActiveRules[i] = item.WithWfpSkip(true, reason);
+                }
+            }
+            else if (item.IsSkippedInWfp)
+            {
+                _allActiveRules[i] = item.WithWfpSkip(false, string.Empty);
+            }
+        }
+    }
+
+    internal async Task ExecuteVerifyAllHashesAsync(CancellationToken cancellationToken = default)
+    {
+        if (!TryEnterBusy()) return;
+
+        try
+        {
+            ExecutableHashHelper.ClearCache();
+            await LoadActiveRulesAsync(cancellationToken);
+
+            int total = 0;
+            int okCount = 0;
+            int changedCount = 0;
+            int missingCount = 0;
+
+            RunOnUi(() =>
+            {
+                foreach (ActiveRuleItem item in _allActiveRules)
+                {
+                    switch (item.HashStatus)
+                    {
+                        case FirewallRuleHashStatus.Valid:
+                            total++;
+                            okCount++;
+                            break;
+                        case FirewallRuleHashStatus.Mismatch:
+                        case FirewallRuleHashStatus.PendingCapture:
+                            total++;
+                            changedCount++;
+                            break;
+                        case FirewallRuleHashStatus.MissingFile:
+                            total++;
+                            missingCount++;
+                            break;
+                    }
+                }
+
+                string summary = $"Проверено {total} правил: {okCount} ОК, {changedCount} изменён, {missingCount} не найден";
+                LastActionStatus = summary;
+                NotificationRequested?.Invoke(summary);
+            });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Debug("FirewallMonitor", "Verify all hashes cancelled.");
+        }
+        catch (Exception ex)
+        {
+            string safeMessage = ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message);
+            ProxyControl.Services.AppLoggerService.Instance.Warning("FirewallMonitor", $"Error verifying hashes: {safeMessage}");
+            RunOnUi(() => LastActionStatus = safeMessage);
+        }
+        finally
+        {
+            ExitBusy();
+        }
+    }
+
     public async Task LoadActiveRulesAsync(CancellationToken cancellationToken = default)
     {
         var rules = await _ruleApplier.GetActiveRulesAsync(cancellationToken).ConfigureAwait(false);
@@ -2522,6 +2709,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             {
                 _allActiveRules.Clear();
                 _allActiveRules.AddRange(rules);
+                ApplyWfpSkipReasonsToAllActiveRules();
                 RefreshActiveRulesFilter();
             });
         }
@@ -2529,6 +2717,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         {
             _allActiveRules.Clear();
             _allActiveRules.AddRange(rules);
+            ApplyWfpSkipReasonsToAllActiveRules();
             RefreshActiveRulesFilter();
         }
     }

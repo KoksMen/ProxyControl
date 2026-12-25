@@ -774,6 +774,12 @@
                             <Button Content="{DynamicResource Fw_RefreshRulesButton}"
                                     Style="{StaticResource ActionButtonStyle}"
                                     Command="{Binding RefreshCommand}"
+                                    Margin="0,2,8,4" />
+
+                            <Button Content="Проверить хэши"
+                                    ToolTip="Сбросить кэш SHA-256 и перепроверить хэши всех правил приложений"
+                                    Style="{StaticResource ActionButtonStyle}"
+                                    Command="{Binding VerifyAllHashesCommand}"
                                     Margin="0,2,0,4" />
                         </WrapPanel>
                     </Border>
@@ -832,18 +838,34 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="{DynamicResource Fw_Col_Scope}" Binding="{Binding ScopeDisplay}" Width="210">
-                                <DataGridTextColumn.ElementStyle>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#F8FAFC" />
-                                        <Setter Property="FontWeight" Value="SemiBold" />
-                                        <Setter Property="VerticalAlignment" Value="Center" />
-                                        <Setter Property="Margin" Value="6,0" />
-                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                        <Setter Property="ToolTip" Value="{Binding Scope}" />
-                                    </Style>
-                                </DataGridTextColumn.ElementStyle>
-                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="{DynamicResource Fw_Col_Scope}" Width="240">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <DockPanel VerticalAlignment="Center" Margin="6,0">
+                                            <Border DockPanel.Dock="Right"
+                                                    CornerRadius="4"
+                                                    BorderThickness="1"
+                                                    Padding="5,1"
+                                                    Margin="6,0,0,0"
+                                                    Background="#1E1B4B"
+                                                    BorderBrush="#6366F1"
+                                                    ToolTip="{Binding InheritChildrenTooltipText}"
+                                                    Visibility="{Binding InheritToChildren, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding InheritChildrenBadgeText}"
+                                                           Foreground="#C7D2FE"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+                                            <TextBlock Text="{Binding ScopeDisplay}"
+                                                       Foreground="#F8FAFC"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding Scope}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="{DynamicResource Fw_Col_Pattern}" Binding="{Binding Pattern}" Width="*">
                                 <DataGridTextColumn.ElementStyle>
                                     <Style TargetType="TextBlock">
@@ -883,7 +905,7 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTemplateColumn Header="SHA-256 / Статус" Width="Auto" MinWidth="120">
+                            <DataGridTemplateColumn Header="SHA-256 / Статус" Width="Auto" MinWidth="150">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0">
@@ -891,18 +913,45 @@
                                                     BorderThickness="1"
                                                     Padding="7,2"
                                                     Margin="0,0,4,0"
-                                                    Background="#450A0A"
-                                                    BorderBrush="#EF4444"
                                                     ToolTip="{Binding HashTooltipText}"
-                                                    Visibility="{Binding IsHashInvalid, Converter={StaticResource BoolToVis}}">
+                                                    Visibility="{Binding HasHashBadge, Converter={StaticResource BoolToVis}}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#450A0A" />
+                                                        <Setter Property="BorderBrush" Value="#EF4444" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HashStatus}" Value="Valid">
+                                                                <Setter Property="Background" Value="#064E3B" />
+                                                                <Setter Property="BorderBrush" Value="#10B981" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding HashStatus}" Value="MissingFile">
+                                                                <Setter Property="Background" Value="#451A03" />
+                                                                <Setter Property="BorderBrush" Value="#F59E0B" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
                                                 <TextBlock Text="{Binding HashStatusText}"
-                                                           Foreground="#FECACA"
                                                            FontSize="11"
-                                                           FontWeight="SemiBold" />
+                                                           FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#FECACA" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HashStatus}" Value="Valid">
+                                                                    <Setter Property="Foreground" Value="#A7F3D0" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding HashStatus}" Value="MissingFile">
+                                                                    <Setter Property="Foreground" Value="#FDE68A" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </Border>
                                             <Button Content="{Binding AcceptNewHashButtonText}"
                                                     ToolTip="{Binding HashTooltipText}"
-                                                    Visibility="{Binding IsHashInvalid, Converter={StaticResource BoolToVis}}"
+                                                    Visibility="{Binding CanAcceptNewHash, Converter={StaticResource BoolToVis}}"
                                                     Command="{Binding DataContext.AcceptNewHashCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                                     CommandParameter="{Binding}"
                                                     Background="#1E3A8A"
@@ -914,6 +963,32 @@
                                                     Cursor="Hand"
                                                     FontSize="11"
                                                     FontWeight="SemiBold" />
+                                            <Border CornerRadius="4"
+                                                    BorderThickness="1"
+                                                    Padding="7,2"
+                                                    Margin="0,0,4,0"
+                                                    Background="#451A03"
+                                                    BorderBrush="#F97316"
+                                                    ToolTip="{Binding WfpSkipReason}"
+                                                    Visibility="{Binding IsSkippedInWfp, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding WfpSkipBadgeText}"
+                                                           Foreground="#FED7AA"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
+                                            <Border CornerRadius="4"
+                                                    BorderThickness="1"
+                                                    Padding="7,2"
+                                                    Margin="0,0,4,0"
+                                                    Background="#0C4A6E"
+                                                    BorderBrush="#0EA5E9"
+                                                    ToolTip="{Binding ProxyOnlyLocalTooltipText}"
+                                                    Visibility="{Binding IsProxyOnlyLocalBadgeVisible, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding ProxyOnlyLocalBadgeText}"
+                                                           Foreground="#BAE6FD"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                            </Border>
                                             <Border CornerRadius="4"
                                                     BorderThickness="1"
                                                     Padding="7,2"

@@ -61,6 +61,8 @@ public static class ExecutableHashHelper
 
     private static readonly ConcurrentDictionary<HashCacheKey, string> HashCache = new ConcurrentDictionary<HashCacheKey, string>();
 
+    public static void ClearCache() => HashCache.Clear();
+
     public static string? ComputeSha256Safe(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
