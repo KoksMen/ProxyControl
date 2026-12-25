@@ -51,7 +51,12 @@ public sealed class NamedPipeIpcClient
 
         try
         {
-            using var pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            using var pipe = new NamedPipeClientStream(
+                ".",
+                _pipeName,
+                PipeDirection.InOut,
+                PipeOptions.Asynchronous,
+                System.Security.Principal.TokenImpersonationLevel.Identification);
             int connectMs = (int)(connectTimeout ?? IpcConstants.DefaultConnectTimeout).TotalMilliseconds;
             await pipe.ConnectAsync(connectMs, linkedCts.Token).ConfigureAwait(false);
 
@@ -98,6 +103,7 @@ public sealed class NamedPipeIpcServer : IDisposable
     private readonly Func<string, NamedPipeServerStream> _pipeFactory;
     private readonly int _maxMessageBytes;
     private readonly Action<string>? _logCallback;
+    private readonly Func<NamedPipeServerStream, bool>? _clientValidator;
     private CancellationTokenSource? _cts;
     private Task? _listenTask;
     private NamedPipeServerStream? _activeAcceptPipe;
@@ -108,13 +114,15 @@ public sealed class NamedPipeIpcServer : IDisposable
         Func<IpcRequest, CancellationToken, Task<IpcResponse>> handler,
         Func<string, NamedPipeServerStream>? pipeFactory = null,
         int maxMessageBytes = IpcConstants.MaxMessageBytes,
-        Action<string>? logCallback = null)
+        Action<string>? logCallback = null,
+        Func<NamedPipeServerStream, bool>? clientValidator = null)
     {
         _pipeName = string.IsNullOrWhiteSpace(pipeName) ? throw new ArgumentException("Pipe name is required.", nameof(pipeName)) : pipeName;
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _pipeFactory = pipeFactory ?? CreateDefaultPipe;
         _maxMessageBytes = maxMessageBytes > 0 ? maxMessageBytes : IpcConstants.MaxMessageBytes;
         _logCallback = logCallback;
+        _clientValidator = clientValidator;
     }
 
     public void Start()
@@ -213,6 +221,25 @@ public sealed class NamedPipeIpcServer : IDisposable
     {
         using (pipe)
         {
+            if (_clientValidator != null)
+            {
+                bool allowed = false;
+                try
+                {
+                    allowed = _clientValidator(pipe);
+                }
+                catch (Exception ex)
+                {
+                    _logCallback?.Invoke($"IPC client validation error on '{_pipeName}': {ex.Message}");
+                }
+
+                if (!allowed)
+                {
+                    _logCallback?.Invoke($"IPC client rejected by validator on '{_pipeName}'.");
+                    return;
+                }
+            }
+
             IpcResponse response;
             string correlationId = Guid.NewGuid().ToString("N");
             try

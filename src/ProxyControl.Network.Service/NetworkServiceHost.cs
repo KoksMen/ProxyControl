@@ -73,7 +73,8 @@ public sealed class NetworkServiceHost : IDisposable
             HandleRequestAsync,
             CreateSecuredPipe,
             maxMessageBytes,
-            msg => _diagnostics.Record("Warning", ComponentName, "server", msg));
+            msg => _diagnostics.Record("Warning", ComponentName, "server", msg),
+            clientValidator: ValidateClientPipe);
     }
 
     public void Start()
@@ -589,6 +590,21 @@ public sealed class NetworkServiceHost : IDisposable
                 handle.DangerousRelease();
             }
         }
+    }
+
+    private bool ValidateClientPipe(NamedPipeServerStream pipe)
+    {
+        if (!TryGetClientProcessId(pipe, out uint clientProcessId) || clientProcessId == 0)
+        {
+            _diagnostics.Record(
+                "Warning",
+                ComponentName,
+                "ipc-auth",
+                $"Rejected IPC client on pipe '{_networkPipeName}': unable to verify caller PID (GetNamedPipeClientProcessId failed or returned 0).");
+            return false;
+        }
+
+        return true;
     }
 
     private static NamedPipeServerStream CreateSecuredPipe(string pipeName)

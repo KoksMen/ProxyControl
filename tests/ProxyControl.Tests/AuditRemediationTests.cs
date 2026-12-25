@@ -332,6 +332,81 @@ public sealed class AuditRemediationTests
     }
 
     [Fact]
+    public async Task NamedPipeIpcServer_ClientValidator_RejectsClientBeforeHandlingRequest()
+    {
+        string pipeName = $"pcn-audit-validator-{Guid.NewGuid():N}";
+        bool validatorCalled = false;
+        bool handlerCalled = false;
+        string? lastLog = null;
+
+        using var server = new NamedPipeIpcServer(
+            pipeName,
+            (req, ct) =>
+            {
+                handlerCalled = true;
+                return Task.FromResult(IpcResponse.Ok(req.CorrelationId));
+            },
+            logCallback: msg => lastLog = msg,
+            clientValidator: pipe =>
+            {
+                validatorCalled = true;
+                return false;
+            });
+
+        server.Start();
+        try
+        {
+            var client = new NamedPipeIpcClient(pipeName, "AuditTest", "1.0");
+            IpcResponse response = await client.SendAsync(
+                IpcCommands.GetHealth,
+                connectTimeout: TimeSpan.FromSeconds(2),
+                requestTimeout: TimeSpan.FromSeconds(2));
+
+            Assert.True(validatorCalled, "clientValidator must be invoked for connected client pipes.");
+            Assert.False(handlerCalled, "Request handler must not run when clientValidator returns false.");
+            Assert.False(response.Success);
+            Assert.Contains("rejected", lastLog ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            await server.StopAsync();
+        }
+    }
+
+    [Fact]
+    public void NetworkServiceHost_WiresClientValidatorWithTryGetClientProcessId()
+    {
+        string source = File.ReadAllText(ResolveRepoFile("src", "ProxyControl.Network.Service", "NetworkServiceHost.cs"));
+        Assert.Contains("clientValidator: ValidateClientPipe", source, StringComparison.Ordinal);
+
+        int methodStart = source.IndexOf("private bool ValidateClientPipe(NamedPipeServerStream pipe)", StringComparison.Ordinal);
+        Assert.True(methodStart >= 0, "NetworkServiceHost must define ValidateClientPipe.");
+
+        int nextMethod = source.IndexOf("private static NamedPipeServerStream CreateSecuredPipe", methodStart + 10, StringComparison.Ordinal);
+        string body = nextMethod > methodStart ? source.Substring(methodStart, nextMethod - methodStart) : source.Substring(methodStart);
+
+        Assert.Contains("TryGetClientProcessId(pipe, out uint clientProcessId)", body, StringComparison.Ordinal);
+        Assert.Contains("return false;", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RealWfpEnforcer_ProcessNetEventQueueLoop_ChecksStoppingBeforeDequeuing()
+    {
+        string source = File.ReadAllText(ResolveRepoFile("src", "ProxyControl.Firewall.Service", "RealWfpEnforcer.cs"));
+        int methodStart = source.IndexOf("private void ProcessNetEventQueueLoop()", StringComparison.Ordinal);
+        Assert.True(methodStart >= 0, "RealWfpEnforcer.ProcessNetEventQueueLoop must exist.");
+
+        int nextMethod = source.IndexOf("private void OnWfpNetEvent", methodStart + 10, StringComparison.Ordinal);
+        string body = nextMethod > methodStart ? source.Substring(methodStart, nextMethod - methodStart) : source.Substring(methodStart);
+
+        int stoppingIdx = body.IndexOf("if (_netEventWorkerStopping)", StringComparison.Ordinal);
+        int dequeueIdx = body.IndexOf("_netEventQueue.Dequeue()", StringComparison.Ordinal);
+        Assert.True(stoppingIdx >= 0, "ProcessNetEventQueueLoop must check _netEventWorkerStopping.");
+        Assert.True(dequeueIdx >= 0, "ProcessNetEventQueueLoop must dequeue from _netEventQueue.");
+        Assert.True(stoppingIdx < dequeueIdx, "ProcessNetEventQueueLoop must check _netEventWorkerStopping BEFORE dequeuing the next item.");
+    }
+
+    [Fact]
     public void DnsProxyService_EnforcesConcurrencyGateAndImplementsDispose()
     {
         string source = File.ReadAllText(ResolveRepoFile("ProxyControl", "Services", "DnsProxyService.cs"));

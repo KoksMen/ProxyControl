@@ -646,14 +646,15 @@ public sealed class RealWfpEnforcer : IDisposable
             bool hasItem;
             lock (_netEventQueueLock)
             {
+                if (_netEventWorkerStopping)
+                {
+                    break;
+                }
+
                 if (_netEventQueue.Count > 0)
                 {
                     raw = _netEventQueue.Dequeue();
                     hasItem = true;
-                }
-                else if (_netEventWorkerStopping)
-                {
-                    break;
                 }
                 else
                 {
