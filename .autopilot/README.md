@@ -21,3 +21,4 @@
 | 2026-12-24 | `2026-12-24-firewall-ux-blocklist` | сдан | Все 6 пунктов брифа реализованы, проверены ревью (F1) и слепой приёмкой (F2) в ветке feat/firewall-ux-blocklist (4.0.0.25) |
 | 2026-12-24 | `2026-12-24-tray-timer-lan-ui` | сдан | Трей FireWall/Proxy, время действия правил, кнопка LAN, InheritToChildren и редизайн Фаервол и Hosts готовы (4.0.0.27) |
 | 2026-12-24 | `2026-12-24-ui-ux-screenshots-polish` | сдан | UI/UX доработан: ToolTip, placeholder'ы, выравнивание и иконки (4.0.0.31) |
+| 2026-12-25 | `2026-12-25-firewall-wfp-fixes--wip` | в работе | — |
