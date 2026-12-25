@@ -5,6 +5,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using ProxyControl.Contracts;
 using pylorak.Windows.WFP;
@@ -51,11 +53,54 @@ public sealed class RealWfpEnforcer : IDisposable
     private const uint FWP_E_SUBLAYER_NOT_FOUND = 0x80320007;
     private const uint FWP_E_ALREADY_EXISTS = 0x80320009;
 
+    public const int MaxNetEventQueueCapacity = 2048;
+
+    private readonly struct RawWfpNetEvent
+    {
+        public RawWfpNetEvent(
+            DateTimeOffset timestampUtc,
+            string? appId,
+            string? packageId,
+            string destination,
+            ushort port,
+            string protocol,
+            string direction,
+            string reasonCode,
+            ulong filterId)
+        {
+            TimestampUtc = timestampUtc;
+            AppId = appId;
+            PackageId = packageId;
+            Destination = destination;
+            Port = port;
+            Protocol = protocol;
+            Direction = direction;
+            ReasonCode = reasonCode;
+            FilterId = filterId;
+        }
+
+        public DateTimeOffset TimestampUtc { get; }
+        public string? AppId { get; }
+        public string? PackageId { get; }
+        public string Destination { get; }
+        public ushort Port { get; }
+        public string Protocol { get; }
+        public string Direction { get; }
+        public string ReasonCode { get; }
+        public ulong FilterId { get; }
+    }
+
     private readonly Action<BlockedConnectionEventDto> _onBlockedEvent;
     private readonly Action<string>? _onDiagnosticLog;
     private readonly WfpFilterAttributionTracker _attributionTracker = new WfpFilterAttributionTracker();
     private readonly List<(Guid FilterKey, ulong FilterId)> _overlayFilters = new List<(Guid FilterKey, ulong FilterId)>();
     private readonly object _sync = new object();
+    private readonly object _netEventQueueLock = new object();
+    private readonly Queue<RawWfpNetEvent> _netEventQueue = new Queue<RawWfpNetEvent>(MaxNetEventQueueCapacity);
+    private readonly SemaphoreSlim _netEventSignal = new SemaphoreSlim(0);
+    private long _droppedNetEventCount;
+    private bool _netEventWorkerStopping;
+    private Task? _netEventWorker;
     private Engine? _engine;
     private NetEventSubscription? _netEventSub;
     private bool _disposed;
@@ -95,23 +140,40 @@ public sealed class RealWfpEnforcer : IDisposable
         {
             if (_engine != null) return;
 
-            _engine = new Engine(
-                WfpNextIds.ProviderDisplayName,
-                WfpNextIds.ProviderDescription,
-                WfpInterop.FWPM_SESSION_FLAGS.None,
-                15000);
-
-            EnsureProviderAndSublayersLocked();
-
+            Engine? engine = null;
+            NetEventSubscription? netEventSub = null;
             try
             {
-                _engine.CollectNetEvents = true;
-                _netEventSub = _engine.SubscribeNetEvent(OnWfpNetEvent, ex => LogWarning("NetEventCallback", ex));
+                engine = new Engine(
+                    WfpNextIds.ProviderDisplayName,
+                    WfpNextIds.ProviderDescription,
+                    WfpInterop.FWPM_SESSION_FLAGS.None,
+                    15000);
+
+                EnsureProviderAndSublayersLocked(engine);
+
+                StartNetEventWorkerLocked();
+
+                try
+                {
+                    engine.CollectNetEvents = true;
+                    netEventSub = engine.SubscribeNetEvent(OnWfpNetEvent, ex => LogWarning("NetEventCallback", ex));
+                }
+                catch (Exception ex)
+                {
+                    // NetEvent subscription requires elevation; filter enforcement still proceeds
+                    LogWarning("SubscribeNetEvent", ex);
+                }
+
+                _engine = engine;
+                _netEventSub = netEventSub;
+                engine = null;
+                netEventSub = null;
             }
-            catch (Exception ex)
+            finally
             {
-                // NetEvent subscription requires elevation; filter enforcement still proceeds
-                LogWarning("SubscribeNetEvent", ex);
+                netEventSub?.Dispose();
+                engine?.Dispose();
             }
         }
     }
@@ -125,16 +187,18 @@ public sealed class RealWfpEnforcer : IDisposable
             if (_engine == null) throw new InvalidOperationException("WFP engine not initialized.");
 
             var registeredFilters = new List<(ulong FilterId, string Reason, WfpLayerKind Layer)>(compiled.Filters.Count);
+            var stagedOverlays = new List<(Guid FilterKey, ulong FilterId)>();
             using (var tx = _engine.BeginTransaction())
             {
+                // DeleteNextFiltersOnlyLocked enumerates all provider filters per layer key,
+                // which already covers both core and overlay sublayers.
                 DeleteNextFiltersOnlyLocked();
-                DeleteOverlayFiltersOnlyLocked();
 
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
                     try
                     {
-                        RegisterFilterSpecLocked(spec, registeredFilters);
+                        RegisterFilterSpecLocked(spec, registeredFilters, stagedOverlays);
                     }
                     catch (Exception ex)
                     {
@@ -148,6 +212,8 @@ public sealed class RealWfpEnforcer : IDisposable
                 tx.Commit();
             }
 
+            _overlayFilters.Clear();
+            _overlayFilters.AddRange(stagedOverlays);
             _attributionTracker.CommitPlan(isFirewallDisabled: compiled.Filters.Count == 0, registeredFilters);
         }
     }
@@ -162,17 +228,60 @@ public sealed class RealWfpEnforcer : IDisposable
 
             HashSet<ulong> deletedOverlayIds;
             var registeredOverlays = new List<(ulong FilterId, string Reason, WfpLayerKind Layer)>(compiled.Filters.Count);
+            var stagedOverlays = new List<(Guid FilterKey, ulong FilterId)>();
             using (var tx = _engine.BeginTransaction())
             {
-                deletedOverlayIds = DeleteOverlayFiltersOnlyLocked();
+                deletedOverlayIds = DeleteOverlayFiltersOnlyLocked(clearTrackedList: false);
                 foreach (WfpFilterSpec spec in compiled.Filters)
                 {
-                    RegisterFilterSpecLocked(spec, registeredOverlays);
+                    RegisterFilterSpecLocked(spec, registeredOverlays, stagedOverlays);
                 }
                 tx.Commit();
             }
 
+            _overlayFilters.Clear();
+            _overlayFilters.AddRange(stagedOverlays);
             _attributionTracker.ReplaceActiveFilters(deletedOverlayIds, registeredOverlays);
+        }
+    }
+
+    public void ApplyAdditionalFilters(IReadOnlyList<WfpFilterSpec> filters)
+    {
+        if (filters == null) throw new ArgumentNullException(nameof(filters));
+        if (filters.Count == 0) return;
+
+        EnsureInitialized();
+        lock (_sync)
+        {
+            if (_engine == null) throw new InvalidOperationException("WFP engine not initialized.");
+
+            var registeredFilters = new List<(ulong FilterId, string Reason, WfpLayerKind Layer)>(filters.Count);
+            var stagedOverlays = new List<(Guid FilterKey, ulong FilterId)>();
+            using (var tx = _engine.BeginTransaction())
+            {
+                foreach (WfpFilterSpec spec in filters)
+                {
+                    try
+                    {
+                        RegisterFilterSpecLocked(spec, registeredFilters, stagedOverlays);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogWarning($"ApplyAdditionalFilters({spec.Name}, Layer={spec.Layer}, Weight={spec.Weight}, Proto={spec.Protocol}, RemotePort={spec.RemotePort}, LocalPort={spec.LocalPort})", ex);
+                        throw new InvalidOperationException(
+                            $"Incremental WFP filter registration failed for '{spec.Name}': {ex.Message}",
+                            ex);
+                    }
+                }
+
+                tx.Commit();
+            }
+
+            if (stagedOverlays.Count > 0)
+            {
+                _overlayFilters.AddRange(stagedOverlays);
+            }
+            _attributionTracker.AddActiveFilters(registeredFilters);
         }
     }
 
@@ -211,10 +320,10 @@ public sealed class RealWfpEnforcer : IDisposable
         }
     }
 
-    private void EnsureProviderAndSublayersLocked()
+    private void EnsureProviderAndSublayersLocked(Engine engine)
     {
-        if (_engine == null) return;
-        using (var tx = _engine.BeginTransaction())
+        if (engine == null) return;
+        using (var tx = engine.BeginTransaction())
         {
             var provider = new WfpInterop.FWPM_PROVIDER0
             {
@@ -227,18 +336,18 @@ public sealed class RealWfpEnforcer : IDisposable
                 serviceName = WfpNextIds.ServiceName,
                 flags = WfpInterop.FWPM_PROVIDER_FLAGS.FWPM_PROVIDER_FLAG_PERSISTENT
             };
-            IgnoreIdempotentOrLog(() => _engine.RegisterProvider(ref provider), FWP_E_ALREADY_EXISTS, "RegisterProvider");
+            IgnoreIdempotentOrLog(() => engine.RegisterProvider(ref provider), FWP_E_ALREADY_EXISTS, "RegisterProvider");
 
-            RegisterSublayersLocked(CoreLayers, (ushort)(ushort.MaxValue >> 3));
-            RegisterSublayersLocked(OverlayLayers, (ushort)(ushort.MaxValue >> 2));
+            RegisterSublayersLocked(engine, CoreLayers, (ushort)(ushort.MaxValue >> 3));
+            RegisterSublayersLocked(engine, OverlayLayers, (ushort)(ushort.MaxValue >> 2));
 
             tx.Commit();
         }
     }
 
-    private void RegisterSublayersLocked((Guid LayerKey, Guid SublayerKey, string Name)[] layers, ushort weight)
+    private void RegisterSublayersLocked(Engine engine, (Guid LayerKey, Guid SublayerKey, string Name)[] layers, ushort weight)
     {
-        if (_engine == null) return;
+        if (engine == null) return;
         foreach (var layer in layers)
         {
             using (var sublayer = new Sublayer($"ProxyControl NEXT {layer.Name}")
@@ -250,12 +359,12 @@ public sealed class RealWfpEnforcer : IDisposable
                 Flags = WfpInterop.FWPM_SUBLAYER_FLAGS.FWPM_SUBLAYER_FLAG_PERSISTENT
             })
             {
-                IgnoreIdempotentOrLog(() => _engine.RegisterSublayer(sublayer), FWP_E_ALREADY_EXISTS, $"RegisterSublayer({layer.Name})");
+                IgnoreIdempotentOrLog(() => engine.RegisterSublayer(sublayer), FWP_E_ALREADY_EXISTS, $"RegisterSublayer({layer.Name})");
             }
         }
     }
 
-    private HashSet<ulong> DeleteOverlayFiltersOnlyLocked()
+    private HashSet<ulong> DeleteOverlayFiltersOnlyLocked(bool clearTrackedList = true)
     {
         var deletedIds = new HashSet<ulong>();
         if (_engine == null) return deletedIds;
@@ -266,7 +375,10 @@ public sealed class RealWfpEnforcer : IDisposable
             IgnoreIdempotentOrLog(() => _engine.UnregisterFilter(key), FWP_E_FILTER_NOT_FOUND, $"UnregisterOverlayFilter({key})");
             if (id != 0) deletedIds.Add(id);
         }
-        _overlayFilters.Clear();
+        if (clearTrackedList)
+        {
+            _overlayFilters.Clear();
+        }
 
         foreach (var layer in OverlayLayers)
         {
@@ -320,7 +432,8 @@ public sealed class RealWfpEnforcer : IDisposable
 
     private void RegisterFilterSpecLocked(
         WfpFilterSpec spec,
-        List<(ulong FilterId, string Reason, WfpLayerKind Layer)>? registeredBuffer = null)
+        List<(ulong FilterId, string Reason, WfpLayerKind Layer)>? registeredBuffer = null,
+        List<(Guid FilterKey, ulong FilterId)>? overlayBuffer = null)
     {
         if (_engine == null) return;
 
@@ -370,7 +483,10 @@ public sealed class RealWfpEnforcer : IDisposable
                 registeredBuffer?.Add((filter.FilterId, spec.Reason, spec.Layer));
                 if (spec.IsOverlay && filter.FilterKey != Guid.Empty)
                 {
-                    _overlayFilters.Add((filter.FilterKey, filter.FilterId));
+                    if (overlayBuffer != null)
+                        overlayBuffer.Add((filter.FilterKey, filter.FilterId));
+                    else
+                        _overlayFilters.Add((filter.FilterKey, filter.FilterId));
                 }
             }
         }
@@ -503,6 +619,73 @@ public sealed class RealWfpEnforcer : IDisposable
         }
     }
 
+    private void StartNetEventWorkerLocked()
+    {
+        if (_netEventWorker != null) return;
+        lock (_netEventQueueLock)
+        {
+            _netEventWorkerStopping = false;
+        }
+        _netEventWorker = Task.Run(ProcessNetEventQueueLoop);
+    }
+
+    private void ProcessNetEventQueueLoop()
+    {
+        while (true)
+        {
+            try
+            {
+                _netEventSignal.Wait();
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+
+            RawWfpNetEvent raw;
+            bool hasItem;
+            lock (_netEventQueueLock)
+            {
+                if (_netEventQueue.Count > 0)
+                {
+                    raw = _netEventQueue.Dequeue();
+                    hasItem = true;
+                }
+                else if (_netEventWorkerStopping)
+                {
+                    break;
+                }
+                else
+                {
+                    raw = default;
+                    hasItem = false;
+                }
+            }
+
+            if (!hasItem) continue;
+
+            try
+            {
+                _onBlockedEvent(new BlockedConnectionEventDto
+                {
+                    TimestampUtc = raw.TimestampUtc,
+                    AppId = WfpPathAndEndpointHelper.NormalizeBlockedAppId(raw.AppId, packageId: raw.PackageId),
+                    Destination = raw.Destination,
+                    Port = raw.Port,
+                    Protocol = raw.Protocol,
+                    Transport = "WFP",
+                    Direction = raw.Direction,
+                    ReasonCode = raw.ReasonCode,
+                    Explanation = $"WFP ClassifyDrop ({raw.Direction}) filterId={raw.FilterId}"
+                });
+            }
+            catch (Exception ex)
+            {
+                LogWarning("ProcessNetEventQueueLoop", ex);
+            }
+        }
+    }
+
     private void OnWfpNetEvent(NetEventData data)
     {
         if (data.EventType != WfpInterop.FWPM_NET_EVENT_TYPE.FWPM_NET_EVENT_TYPE_CLASSIFY_DROP) return;
@@ -517,18 +700,49 @@ public sealed class RealWfpEnforcer : IDisposable
             fallbackLayer);
         string remoteIp = data.remoteAddr != null ? new IPAddress(data.remoteAddr).ToString() : string.Empty;
 
-        _onBlockedEvent(new BlockedConnectionEventDto
+        var rawEvent = new RawWfpNetEvent(
+            timestampUtc: new DateTimeOffset(data.timeStamp.ToUniversalTime(), TimeSpan.Zero),
+            appId: data.appId,
+            packageId: data.packageId,
+            destination: remoteIp,
+            port: data.remotePort ?? 0,
+            protocol: data.ipProtocol?.ToString() ?? "IP",
+            direction: direction,
+            reasonCode: reason,
+            filterId: fid);
+
+        EnqueueNetEvent(rawEvent);
+    }
+
+    private void EnqueueNetEvent(RawWfpNetEvent rawEvent)
+    {
+        bool releaseSignal = false;
+        lock (_netEventQueueLock)
         {
-            TimestampUtc = new DateTimeOffset(data.timeStamp.ToUniversalTime(), TimeSpan.Zero),
-            AppId = WfpPathAndEndpointHelper.NormalizeBlockedAppId(data.appId, packageId: data.packageId),
-            Destination = remoteIp,
-            Port = data.remotePort ?? 0,
-            Protocol = data.ipProtocol?.ToString() ?? "IP",
-            Transport = "WFP",
-            Direction = direction,
-            ReasonCode = reason,
-            Explanation = $"WFP ClassifyDrop ({direction}) filterId={fid}"
-        });
+            if (_netEventWorkerStopping) return;
+            if (_netEventQueue.Count >= MaxNetEventQueueCapacity)
+            {
+                _netEventQueue.Dequeue();
+                Interlocked.Increment(ref _droppedNetEventCount);
+            }
+            else
+            {
+                releaseSignal = true;
+            }
+            _netEventQueue.Enqueue(rawEvent);
+        }
+
+        if (releaseSignal)
+        {
+            try
+            {
+                _netEventSignal.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Enforcer is being disposed.
+            }
+        }
     }
 
     private const uint FILE_SHARE_READ = 0x00000001;
@@ -602,8 +816,20 @@ public sealed class RealWfpEnforcer : IDisposable
 
     internal static bool TryConvertToKernelDevicePath(string dosPath, out string kernelPath)
     {
+        return TryConvertToKernelDevicePath(dosPath, out kernelPath, depth: 0, visited: null);
+    }
+
+    private const int MaxSubstRecursionDepth = 8;
+
+    private static bool TryConvertToKernelDevicePath(string dosPath, out string kernelPath, int depth, HashSet<string>? visited)
+    {
         kernelPath = string.Empty;
         if (string.IsNullOrWhiteSpace(dosPath)) return false;
+        if (depth > MaxSubstRecursionDepth)
+        {
+            Trace.TraceWarning($"[RealWfpEnforcer] TryConvertToKernelDevicePath aborted: max recursion depth ({MaxSubstRecursionDepth}) exceeded for '{dosPath}'.");
+            return false;
+        }
 
         string trimmed = dosPath.Trim();
         if (trimmed.StartsWith(@"\device\", StringComparison.OrdinalIgnoreCase))
@@ -615,6 +841,12 @@ public sealed class RealWfpEnforcer : IDisposable
         try
         {
             string full = System.IO.Path.GetFullPath(trimmed);
+            visited ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!visited.Add(full))
+            {
+                Trace.TraceWarning($"[RealWfpEnforcer] TryConvertToKernelDevicePath aborted: cyclic mapping detected for '{full}'.");
+                return false;
+            }
 
             // Prefer GetFinalPathNameByHandle(VOLUME_NAME_NT) for existing files:
             // canonicalizes 8.3 short paths, symlinks, junctions, and subst drives directly into NT kernel device paths.
@@ -646,7 +878,7 @@ public sealed class RealWfpEnforcer : IDisposable
             if (devicePrefix.StartsWith(@"\??\", StringComparison.Ordinal))
             {
                 string substituted = devicePrefix.Substring(4).TrimEnd('\\') + full.Substring(2);
-                return TryConvertToKernelDevicePath(substituted, out kernelPath);
+                return TryConvertToKernelDevicePath(substituted, out kernelPath, depth + 1, visited);
             }
 
             if (!devicePrefix.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))
@@ -666,6 +898,7 @@ public sealed class RealWfpEnforcer : IDisposable
 
     public void Dispose()
     {
+        Task? workerToWait;
         lock (_sync)
         {
             if (_disposed) return;
@@ -674,6 +907,39 @@ public sealed class RealWfpEnforcer : IDisposable
             _netEventSub = null;
             _engine?.Dispose();
             _engine = null;
+            workerToWait = _netEventWorker;
+            _netEventWorker = null;
+        }
+
+        lock (_netEventQueueLock)
+        {
+            _netEventWorkerStopping = true;
+        }
+
+        try
+        {
+            _netEventSignal.Release();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        bool workerExited = true;
+        if (workerToWait != null)
+        {
+            try
+            {
+                workerExited = workerToWait.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch (AggregateException)
+            {
+                workerExited = true;
+            }
+        }
+
+        if (workerExited)
+        {
+            _netEventSignal.Dispose();
         }
     }
 }

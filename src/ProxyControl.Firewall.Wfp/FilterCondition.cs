@@ -396,13 +396,22 @@ namespace pylorak.Windows.WFP
                 if (0 != err)
                     throw new WfpException(err, "FwpmGetAppIdFromFileName0");
             }
-            else
+            else if (alreadyKernelFormat)
             {
+                string lower = filePath.ToLowerInvariant(); // WFP will only match if lowercase
                 unsafe
                 {
-                    fixed (char* src = filePath.ToLowerInvariant()) // WFP will only match if lowercase
-                        NativeMem = PInvokeHelper.CreateWfpBlob((IntPtr)src, filePath.Length * 2, true);
+                    fixed (char* src = lower)
+                        NativeMem = PInvokeHelper.CreateWfpBlob((IntPtr)src, lower.Length * 2, true);
                 }
+            }
+            else
+            {
+                // Fail closed: never embed a raw DOS path into FWPM_CONDITION_ALE_APP_ID,
+                // because WFP never matches DOS paths and a Block rule would silently fail open.
+                throw new System.IO.FileNotFoundException(
+                    $"Cannot create WFP AppId condition: file does not exist and path is not in kernel format: '{filePath}'.",
+                    filePath);
             }
 
             _nativeStruct.matchType = FieldMatchType.FWP_MATCH_EQUAL;

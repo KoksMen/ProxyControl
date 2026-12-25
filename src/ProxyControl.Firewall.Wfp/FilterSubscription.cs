@@ -89,8 +89,16 @@ namespace pylorak.Windows.WFP
 
         private void NativeCallbackHandler(IntPtr context, IntPtr change)
         {
-            Interop.FWPM_FILTER_CHANGE0 cs = PInvokeHelper.PtrToStructure<Interop.FWPM_FILTER_CHANGE0>(change);
-            _callback(_context, (FilterChangeType)cs.changeType, cs.filterKey);
+            if (change == IntPtr.Zero) return;
+            try
+            {
+                Interop.FWPM_FILTER_CHANGE0 cs = PInvokeHelper.PtrToStructure<Interop.FWPM_FILTER_CHANGE0>(change);
+                _callback(_context, (FilterChangeType)cs.changeType, cs.filterKey);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("[WFP FilterSubscription] Callback failed: {0}", ex);
+            }
         }
 
         public void Dispose()

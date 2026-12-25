@@ -87,12 +87,9 @@ namespace pylorak.Windows.WFP
         [PrePrepareMethod]
         protected override bool ReleaseHandle()
         {
-            if (0 == NativeMethods.FwpmFilterUnsubscribeChanges0(_safeEngineHandle, handle))
-            {
-                _safeEngineHandle.DangerousRelease();
-                return true;
-            }
-            return false;
+            uint err = NativeMethods.FwpmFilterUnsubscribeChanges0(_safeEngineHandle, handle);
+            _safeEngineHandle.DangerousRelease();
+            return err == 0;
         }
     }
 
@@ -128,12 +125,9 @@ namespace pylorak.Windows.WFP
         [PrePrepareMethod]
         protected override bool ReleaseHandle()
         {
-            if (0 == NativeMethods.FwpmNetEventUnsubscribe0(_safeEngineHandle, handle))
-            {
-                _safeEngineHandle.DangerousRelease();
-                return true;
-            }
-            return false;
+            uint err = NativeMethods.FwpmNetEventUnsubscribe0(_safeEngineHandle, handle);
+            _safeEngineHandle.DangerousRelease();
+            return err == 0;
         }
     }
 
@@ -169,12 +163,9 @@ namespace pylorak.Windows.WFP
         [PrePrepareMethod]
         protected override bool ReleaseHandle()
         {
-            if (0 == NativeMethods.FwpmFilterDestroyEnumHandle0(_safeEngineHandle, handle))
-            {
-                _safeEngineHandle.DangerousRelease();
-                return true;
-            }
-            return false;
+            uint err = NativeMethods.FwpmFilterDestroyEnumHandle0(_safeEngineHandle, handle);
+            _safeEngineHandle.DangerousRelease();
+            return err == 0;
         }
     }
 
@@ -210,12 +201,9 @@ namespace pylorak.Windows.WFP
         [PrePrepareMethod]
         protected override bool ReleaseHandle()
         {
-            if (0 == NativeMethods.FwpmProviderDestroyEnumHandle0(_safeEngineHandle, handle))
-            {
-                _safeEngineHandle.DangerousRelease();
-                return true;
-            }
-            return false;
+            uint err = NativeMethods.FwpmProviderDestroyEnumHandle0(_safeEngineHandle, handle);
+            _safeEngineHandle.DangerousRelease();
+            return err == 0;
         }
     }
 
@@ -251,12 +239,9 @@ namespace pylorak.Windows.WFP
         [PrePrepareMethod]
         protected override bool ReleaseHandle()
         {
-            if (0 == NativeMethods.FwpmSessionDestroyEnumHandle0(_safeEngineHandle, handle))
-            {
-                _safeEngineHandle.DangerousRelease();
-                return true;
-            }
-            return false;
+            uint err = NativeMethods.FwpmSessionDestroyEnumHandle0(_safeEngineHandle, handle);
+            _safeEngineHandle.DangerousRelease();
+            return err == 0;
         }
     }
 
@@ -292,12 +277,9 @@ namespace pylorak.Windows.WFP
         [PrePrepareMethod]
         protected override bool ReleaseHandle()
         {
-            if (0 == NativeMethods.FwpmSubLayerDestroyEnumHandle0(_safeEngineHandle, handle))
-            {
-                _safeEngineHandle.DangerousRelease();
-                return true;
-            }
-            return false;
+            uint err = NativeMethods.FwpmSubLayerDestroyEnumHandle0(_safeEngineHandle, handle);
+            _safeEngineHandle.DangerousRelease();
+            return err == 0;
         }
     }
 

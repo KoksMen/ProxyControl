@@ -729,6 +729,10 @@ public sealed class HostsProtectionEngine : IDisposable
         {
             try
             {
+                if (IsReparsePoint(destinationFileName))
+                {
+                    throw new IOException($"Refusing to modify hosts file because it is a reparse point: '{destinationFileName}'.");
+                }
                 ClearReadOnlyIfPresent(destinationFileName);
                 File.Replace(sourceFileName, destinationFileName, destinationBackupFileName, ignoreMetadataErrors);
                 return;
@@ -741,9 +745,11 @@ public sealed class HostsProtectionEngine : IDisposable
                     continue;
                 }
 
-                // Final attempt fallback: when File.Replace cannot rename/delete destination
-                // (e.g., an external reader holds FileShare.ReadWrite without FileShare.Delete),
-                // overwrite contents directly via File.Copy.
+                // Final attempt fallback: re-verify not a reparse point immediately before overwriting contents.
+                if (IsReparsePoint(destinationFileName))
+                {
+                    throw new IOException($"Refusing to overwrite hosts file because it is a reparse point: '{destinationFileName}'.");
+                }
                 ClearReadOnlyIfPresent(destinationFileName);
                 File.Copy(sourceFileName, destinationFileName, overwrite: true);
                 return;

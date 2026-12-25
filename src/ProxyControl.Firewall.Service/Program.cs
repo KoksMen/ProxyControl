@@ -21,7 +21,9 @@ internal sealed class FirewallWindowsService : ServiceBase
 
     protected override void OnStop()
     {
-        _host.StopAsync(cleanupWfpObjects: true).GetAwaiter().GetResult();
+        // Keep PERSISTENT and BOOTTIME WFP filters intact across normal service stop/restart/reboot.
+        // Full cleanup is reserved for explicit --cleanup-wfp / uninstall.
+        _host.StopAsync(cleanupWfpObjects: false).GetAwaiter().GetResult();
         _host.Dispose();
     }
 }

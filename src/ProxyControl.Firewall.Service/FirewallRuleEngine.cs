@@ -19,8 +19,10 @@ public sealed class FirewallRuleEngine : IDisposable
     private readonly List<FirewallRuleEntryDto> _explicitRules = new List<FirewallRuleEntryDto>();
     private readonly List<FirewallRuleEntryDto> _activeRules = new List<FirewallRuleEntryDto>();
     private readonly List<FirewallRuleEntryDto> _blockOverlayRules = new List<FirewallRuleEntryDto>();
+    public const int MaxSeenChildInstances = 2048;
     private readonly HashSet<string> _inheritedRuleDedupeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _seenChildInstances = new HashSet<string>(StringComparer.Ordinal);
+    private readonly Queue<string> _seenChildInstanceOrder = new Queue<string>();
     private readonly WindowsFirewallRuleSync _windowsFirewallSync = new WindowsFirewallRuleSync();
     private IDisposable? _processWatcher;
     private long _processWatcherGeneration;
@@ -49,7 +51,7 @@ public sealed class FirewallRuleEngine : IDisposable
     public long ActiveGeneration { get { lock (_sync) return _activeGeneration; } }
     public int ActiveBlockOverlayCount { get { lock (_sync) return _blockOverlayRules.Count; } }
     public FirewallMode ActiveProtectionMode { get { lock (_sync) return _protectionMode; } }
-    public bool WfpModified => !_dryRunMode && _activeGeneration > 0;
+    public bool WfpModified => !_dryRunMode && System.Threading.Interlocked.Read(ref _activeGeneration) > 0;
 
     public FirewallApplyResultDto ApplyPlan(FirewallPlanDto plan)
     {
@@ -141,6 +143,7 @@ public sealed class FirewallRuleEngine : IDisposable
                 _inheritedRuleDedupeKeys.Add(key);
             }
             _seenChildInstances.Clear();
+            _seenChildInstanceOrder.Clear();
             _activeGeneration = plan.Generation;
             _protectionMode = nextMode;
             _activePlanTemplate = ClonePlan(plan, new List<FirewallRuleEntryDto>(), new List<FirewallRuleEntryDto>());
@@ -272,6 +275,7 @@ public sealed class FirewallRuleEngine : IDisposable
             _blockOverlayRules.Clear();
             _inheritedRuleDedupeKeys.Clear();
             _seenChildInstances.Clear();
+            _seenChildInstanceOrder.Clear();
             _activeGeneration = 0;
             _protectionMode = FirewallMode.Disabled;
             _activePlanTemplate = null;
@@ -422,25 +426,45 @@ public sealed class FirewallRuleEngine : IDisposable
                 return;
             }
 
-            var candidateRules = new List<FirewallRuleEntryDto>(_activeRules.Count + newRules.Count);
-            candidateRules.AddRange(_activeRules);
-            candidateRules.AddRange(newRules);
+            var emptyPlan = new FirewallPlanDto
+            {
+                Generation = _activeGeneration,
+                ProtectionMode = _protectionMode,
+                AllowLocalTraffic = false,
+                EnabledSystemExceptions = new List<SystemExceptionKind>(),
+                DnsAllowedAppPaths = new List<string>(),
+                Rules = new List<FirewallRuleEntryDto>(),
+                BlockOverlayRules = new List<FirewallRuleEntryDto>()
+            };
+            var emptyOverlays = new List<FirewallRuleEntryDto>();
+            WfpCompiledPlan baseline = WfpFilterPlanCompiler.Compile(emptyPlan, emptyOverlays);
 
-            var overlaySnapshot = new List<FirewallRuleEntryDto>(_blockOverlayRules);
-            FirewallPlanDto effectivePlan = _activePlanTemplate != null
-                ? ClonePlan(_activePlanTemplate, candidateRules, overlaySnapshot)
-                : new FirewallPlanDto();
-            effectivePlan.Generation = _activeGeneration;
-            effectivePlan.ProtectionMode = _protectionMode;
-            effectivePlan.Rules = candidateRules;
-            effectivePlan.BlockOverlayRules = overlaySnapshot;
+            var incrementalPlan = new FirewallPlanDto
+            {
+                Generation = _activeGeneration,
+                ProtectionMode = _protectionMode,
+                AllowLocalTraffic = false,
+                EnabledSystemExceptions = new List<SystemExceptionKind>(),
+                DnsAllowedAppPaths = new List<string>(),
+                Rules = newRules,
+                BlockOverlayRules = emptyOverlays
+            };
+            WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(incrementalPlan, emptyOverlays);
+            var additionalFilters = new List<WfpFilterSpec>();
+            for (int i = baseline.Filters.Count; i < compiled.Filters.Count; i++)
+            {
+                WfpFilterSpec spec = compiled.Filters[i];
+                if (!spec.IsOverlay)
+                {
+                    additionalFilters.Add(spec);
+                }
+            }
 
-            WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(effectivePlan, overlaySnapshot);
-            if (_wfpEnforcer != null)
+            if (_wfpEnforcer != null && additionalFilters.Count > 0)
             {
                 try
                 {
-                    _wfpEnforcer.ApplyCompiledPlan(compiled);
+                    _wfpEnforcer.ApplyAdditionalFilters(additionalFilters);
                 }
                 catch (Exception ex)
                 {
@@ -451,7 +475,7 @@ public sealed class FirewallRuleEngine : IDisposable
 
             if (childInstanceKey != null)
             {
-                _seenChildInstances.Add(childInstanceKey);
+                RecordSeenChildInstanceLocked(childInstanceKey);
             }
 
             _activeRules.AddRange(newRules);
@@ -460,7 +484,18 @@ public sealed class FirewallRuleEngine : IDisposable
                 _inheritedRuleDedupeKeys.Add(key);
             }
 
-            _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Added {newRules.Count} inherited WFP rule(s) for child PID {pid} ({childPathKey}).");
+            _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Added {newRules.Count} inherited WFP rule(s) ({additionalFilters.Count} filter(s)) for child PID {pid} ({childPathKey}).");
+        }
+    }
+
+    private void RecordSeenChildInstanceLocked(string key)
+    {
+        if (!_seenChildInstances.Add(key)) return;
+        _seenChildInstanceOrder.Enqueue(key);
+        while (_seenChildInstances.Count > MaxSeenChildInstances && _seenChildInstanceOrder.Count > 0)
+        {
+            string oldest = _seenChildInstanceOrder.Dequeue();
+            _seenChildInstances.Remove(oldest);
         }
     }
 
