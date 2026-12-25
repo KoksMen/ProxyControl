@@ -232,8 +232,23 @@ namespace ProxyControl.Services
 
                     batContent = $@"
 @echo off
-timeout /t 2 /nobreak
+timeout /t 2 /nobreak >nul
+sc query ProxyControl.Firewall.Service >nul 2>&1
+if %errorlevel%==0 (
+    sc stop ProxyControl.Firewall.Service >nul 2>&1
+    for /L %%i in (1,1,20) do (
+        sc query ProxyControl.Firewall.Service | find /I ""STOPPED"" >nul && goto :fw_stopped
+        timeout /t 1 /nobreak >nul
+    )
+    taskkill /F /IM ProxyControl.Firewall.Service.exe >nul 2>&1
+    timeout /t 1 /nobreak >nul
+)
+:fw_stopped
 robocopy ""{extractDir}"" ""{appDir}"" /E /IS /IT /R:5 /W:1 >nul
+sc query ProxyControl.Firewall.Service >nul 2>&1
+if %errorlevel%==0 (
+    sc start ProxyControl.Firewall.Service >nul 2>&1
+)
 rmdir /s /q ""{extractDir}""
 del ""{tempFile}""
 start """" ""{currentExe}""
