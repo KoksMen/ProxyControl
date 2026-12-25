@@ -17,6 +17,8 @@
   - `RulesOverlap(PolicyRule a, PolicyRule b, DateTimeOffset now, DateTimeOffset? currentBootTimeUtc = null)`
 - **Скрывает:** расчёт `currentBootTimeUtc = DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)` и допуск `-30` секунд для `RuleExpirationMode.UntilSystemReboot`.
 - **Шов для тестов:** передача `currentBootTimeUtc`.
+- *(Реализовано в T01)* `PolicyRuleSchedule.IsActiveAt(PolicyRule rule, DateTimeOffset now, DateTimeOffset? currentBootTimeUtc = null)`
+- *(Реализовано в T01)* `PolicyRuleSchedule.RulesOverlap(PolicyRule a, PolicyRule b, DateTimeOffset now, DateTimeOffset? currentBootTimeUtc = null)`
 
 ### 2. `ProxyControl.Network.Service.FirewallPlanBuilder`
 - **Владеет:** преобразованием `EffectivePolicy` в `FirewallPlanDto`.
@@ -28,7 +30,7 @@
 
 ### 3. `ProxyControl.Contracts.ExecutableHashHelper`
 - **Владеет:** вычислением и кэшированием SHA-256 исполняемых файлов.
-- **Экспортирует:** `public static void ClearCache()` (очищает `HashCache`).
+- **Экспортирует:** `public static void ClearCache()` (очищает `HashCache`). *(Реализовано в T02)*
 
 ### 4. `ProxyControl.Contracts.RealOperationsDtos` & `PolicyCoordinator`
 - **Владеет:** передачей диагностик пропуска WFP-правил из `Firewall.Service` в UI.
@@ -41,10 +43,13 @@
   - `ChildProcessInheritanceTracker.TryStartProcessWatcher(Action<int, int> onProcessStarted, Action<string>? onDiagnosticLog = null)` returning `IDisposable?` (реальный WMI `Win32_ProcessStartTrace` с fallback на timer-поллинг 2.5с).
   - `FirewallRuleEngine` управляет жизненным циклом watcher'а (запуск только при >=1 `InheritToChildren == true`, остановка при 0 или `Dispose()`).
 - **Скрывает:** детали WMI, дедупликацию PID/creation time, fallback-таймер и потокобезопасное обновление фильтров.
+- *(Реализовано в T01)* `ChildProcessInheritanceTracker.ResolveInheritedRulesForProcess(int targetPid, IEnumerable<FirewallRuleEntryDto>? explicitRules, out string normalizedChildPath, out long childCreationTimeFileTimeUtc, Func<IReadOnlyDictionary<int, ProcessSnapshotEntry>>? snapshotProvider = null)`
+- *(Реализовано в T01)* `ChildProcessInheritanceTracker.TryStartProcessWatcher(Action<int, int> onProcessStarted, Action<string>? onDiagnosticLog = null) -> IDisposable?`
 
 ### 6. `ProxyControl` UI (`FirewallMonitorViewModel` + `FirewallMonitorView.xaml`)
 - **Владеет:** отображением статусов SHA-256, `Не применено в WFP`, `↳ Дочерние`, `Только через локальный прокси`, кнопкой «Проверить хэши» и уведомлением о пропущенных правилах.
 - **Экспортирует:** `VerifyAllHashesCommand`, свойства на `ActiveRuleItem` для всех бейджей и tooltip'ов.
+- *(Реализовано в T02)* `PolicyStateEnvelopeDto.FirewallDiagnostics (IReadOnlyList<WfpRuleDiagnostic>?)`; `FirewallMonitorViewModel.VerifyAllHashesCommand`, `ApplyFirewallDiagnostics(IReadOnlyList<WfpRuleDiagnostic>?)`, `NotificationRequested`; `ActiveRuleItem.{HasHashBadge, CanAcceptNewHash, IsSkippedInWfp, WfpSkipReason, WfpSkipBadgeText, InheritChildrenBadgeText, InheritChildrenTooltipText, IsProxyOnlyLocalBadgeVisible, ProxyOnlyLocalBadgeText, ProxyOnlyLocalTooltipText, WithWfpSkip}`.
 
 ## Проверенные команды (из корня `ProxyControl`)
 - **Сборка Release:** `dotnet build ProxyControl/ProxyControl.csproj -c Release --no-restore -m:1 --disable-build-servers`
