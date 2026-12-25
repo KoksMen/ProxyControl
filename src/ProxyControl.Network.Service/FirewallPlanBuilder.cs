@@ -378,8 +378,13 @@ public static class FirewallPlanBuilder
                 firewallRuleBlockedOutboundWildcardApps.Add(scopeAppPath!.Trim());
             }
 
+            bool isSelfOrEssential = isEssentialRule
+                || (!string.IsNullOrWhiteSpace(r.RuleId) && r.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(scopeAppPath) && string.Equals(Path.GetFileName(scopeAppPath), "ProxyControl.exe", StringComparison.OrdinalIgnoreCase));
+
             bool isHashInvalid = r.ScopeKind == RuleScopeKind.App
                 && r.Decision.Action != RouteAction.Block
+                && !isSelfOrEssential
                 && !string.IsNullOrWhiteSpace(r.ExpectedFileHashSha256)
                 && ExecutableHashHelper.VerifyFileHash(scopeAppPath, r.ExpectedFileHashSha256, out _) is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile;
 
@@ -900,6 +905,7 @@ public static class FirewallPlanBuilder
         FirewallProtectionMode.BlockAll => FirewallMode.BlockAll,
         FirewallProtectionMode.AllowOutgoing => FirewallMode.AllowOutgoing,
         FirewallProtectionMode.Disabled => FirewallMode.Disabled,
+        FirewallProtectionMode.Minimal => FirewallMode.Minimal,
         _ => FirewallMode.Normal
     };
 

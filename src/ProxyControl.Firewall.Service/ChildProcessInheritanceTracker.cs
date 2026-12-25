@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Management;
 using System.Runtime.InteropServices;
+using System.Threading;
 using ProxyControl.Contracts;
 
 namespace ProxyControl.Firewall.Service;
@@ -150,7 +152,91 @@ public static class ChildProcessInheritanceTracker
         return null;
     }
 
-    private static string NormalizePathKey(string path)
+    public static List<FirewallRuleEntryDto> ResolveInheritedRulesForProcess(
+        int targetPid,
+        IEnumerable<FirewallRuleEntryDto>? explicitRules,
+        out string normalizedChildPath,
+        out long childCreationTimeFileTimeUtc,
+        Func<IReadOnlyDictionary<int, ProcessSnapshotEntry>>? snapshotProvider = null)
+    {
+        normalizedChildPath = string.Empty;
+        childCreationTimeFileTimeUtc = 0;
+        var result = new List<FirewallRuleEntryDto>();
+        if (targetPid <= 0 || explicitRules == null) return result;
+
+        var inheritableByApp = new Dictionary<string, List<FirewallRuleEntryDto>>(StringComparer.OrdinalIgnoreCase);
+        var explicitAppPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (FirewallRuleEntryDto rule in explicitRules)
+        {
+            if (rule == null || rule.ScopeKind != FirewallRuleScopeKind.App || string.IsNullOrWhiteSpace(rule.AppPathOrId))
+            {
+                continue;
+            }
+
+            string normalized = NormalizePathKey(rule.AppPathOrId!);
+            if (string.IsNullOrEmpty(normalized)) continue;
+
+            explicitAppPaths.Add(normalized);
+            if (!rule.InheritToChildren) continue;
+
+            if (!inheritableByApp.TryGetValue(normalized, out List<FirewallRuleEntryDto>? list))
+            {
+                list = new List<FirewallRuleEntryDto>();
+                inheritableByApp[normalized] = list;
+            }
+            list.Add(rule);
+        }
+
+        if (inheritableByApp.Count == 0)
+        {
+            return result;
+        }
+
+        IReadOnlyDictionary<int, ProcessSnapshotEntry> snapshot = snapshotProvider != null
+            ? snapshotProvider()
+            : CaptureRunningProcessSnapshot();
+
+        if (!snapshot.TryGetValue(targetPid, out ProcessSnapshotEntry proc) || string.IsNullOrWhiteSpace(proc.ImagePath))
+        {
+            return result;
+        }
+
+        normalizedChildPath = NormalizePathKey(proc.ImagePath);
+        childCreationTimeFileTimeUtc = proc.CreationTimeFileTimeUtc;
+        if (string.IsNullOrEmpty(normalizedChildPath) || explicitAppPaths.Contains(normalizedChildPath))
+        {
+            return result;
+        }
+
+        List<FirewallRuleEntryDto>? inheritedSource = FindNearestInheritableAncestorRules(proc, snapshot, inheritableByApp);
+        if (inheritedSource == null) return result;
+
+        var emittedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (FirewallRuleEntryDto parentRule in inheritedSource)
+        {
+            string dedupeKey = $"{parentRule.RuleId}|{normalizedChildPath}";
+            if (!emittedKeys.Add(dedupeKey)) continue;
+
+            result.Add(new FirewallRuleEntryDto
+            {
+                RuleId = $"inherited-{parentRule.RuleId}-{Path.GetFileName(proc.ImagePath)}",
+                Action = parentRule.Action,
+                Direction = parentRule.Direction,
+                ScopeKind = FirewallRuleScopeKind.App,
+                AppPathOrId = proc.ImagePath,
+                DestinationPattern = parentRule.DestinationPattern,
+                NetworkZone = parentRule.NetworkZone,
+                IsBlockOverlay = parentRule.IsBlockOverlay,
+                Reason = $"Inherited from {parentRule.RuleId} (parent PID {proc.ParentPid})",
+                InheritToChildren = false
+            });
+        }
+
+        return result;
+    }
+
+    internal static string NormalizePathKey(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return string.Empty;
         string trimmed = path.Trim();
@@ -246,21 +332,159 @@ public static class ChildProcessInheritanceTracker
         return map;
     }
 
+    public const int PollingIntervalMs = 2500;
+
     /// <summary>
-    /// Safely attempts to attach a WMI Win32_ProcessStartTrace watcher; logs and returns null if WMI is unavailable.
+    /// Attaches a WMI Win32_ProcessStartTrace watcher; falls back to lightweight Toolhelp32 polling (2500ms) if WMI is unavailable.
     /// </summary>
     public static IDisposable? TryStartProcessWatcher(Action<int, int> onProcessStarted, Action<string>? onDiagnosticLog = null)
     {
+        if (onProcessStarted == null) return null;
+
         try
         {
-            if (onProcessStarted == null) return null;
-            onDiagnosticLog?.Invoke("[ChildProcessInheritanceTracker] Process start watcher initialized (polling/snapshot fallback active).");
-            return null;
+            var query = new WqlEventQuery("SELECT * FROM Win32_ProcessStartTrace");
+            var watcher = new ManagementEventWatcher(query);
+            watcher.EventArrived += (_, args) =>
+            {
+                try
+                {
+                    object? pidObj = args.NewEvent.Properties["ProcessID"]?.Value;
+                    object? ppidObj = args.NewEvent.Properties["ParentProcessID"]?.Value;
+                    int pid = pidObj != null ? Convert.ToInt32(pidObj) : 0;
+                    int ppid = ppidObj != null ? Convert.ToInt32(ppidObj) : 0;
+                    if (pid > 0)
+                    {
+                        onProcessStarted(pid, ppid);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    onDiagnosticLog?.Invoke($"[ChildProcessInheritanceTracker] WMI event handler error: {ex.Message}");
+                }
+            };
+            watcher.Start();
+            onDiagnosticLog?.Invoke("[ChildProcessInheritanceTracker] WMI Win32_ProcessStartTrace watcher started.");
+            return new WmiWatcherSubscription(watcher, onDiagnosticLog);
         }
         catch (Exception ex)
         {
-            onDiagnosticLog?.Invoke($"[ChildProcessInheritanceTracker] Win32_ProcessStartTrace unavailable: {ex.Message}");
-            return null;
+            onDiagnosticLog?.Invoke($"[ChildProcessInheritanceTracker] Win32_ProcessStartTrace unavailable ({ex.Message}); falling back to {PollingIntervalMs}ms polling.");
+            return new PollingProcessWatcher(onProcessStarted, PollingIntervalMs, onDiagnosticLog);
+        }
+    }
+
+    private sealed class WmiWatcherSubscription : IDisposable
+    {
+        private ManagementEventWatcher? _watcher;
+        private readonly Action<string>? _onDiagnosticLog;
+
+        public WmiWatcherSubscription(ManagementEventWatcher watcher, Action<string>? onDiagnosticLog)
+        {
+            _watcher = watcher;
+            _onDiagnosticLog = onDiagnosticLog;
+        }
+
+        public void Dispose()
+        {
+            ManagementEventWatcher? watcher = Interlocked.Exchange(ref _watcher, null);
+            if (watcher == null) return;
+
+            try { watcher.Stop(); }
+            catch (Exception ex) { _onDiagnosticLog?.Invoke($"[ChildProcessInheritanceTracker] WMI watcher stop error: {ex.Message}"); }
+            try { watcher.Dispose(); }
+            catch (Exception ex) { _onDiagnosticLog?.Invoke($"[ChildProcessInheritanceTracker] WMI watcher dispose error: {ex.Message}"); }
+        }
+    }
+
+    private sealed class PollingProcessWatcher : IDisposable
+    {
+        private readonly Action<int, int> _onProcessStarted;
+        private readonly Action<string>? _onDiagnosticLog;
+        private Timer? _timer;
+        private Dictionary<int, long> _knownProcesses = new Dictionary<int, long>();
+        private int _pollInFlight;
+        private int _disposed;
+
+        public PollingProcessWatcher(Action<int, int> onProcessStarted, int intervalMs, Action<string>? onDiagnosticLog)
+        {
+            _onProcessStarted = onProcessStarted;
+            _onDiagnosticLog = onDiagnosticLog;
+
+            try
+            {
+                IReadOnlyDictionary<int, ProcessSnapshotEntry> baseline = CaptureRunningProcessSnapshot();
+                foreach (KeyValuePair<int, ProcessSnapshotEntry> kvp in baseline)
+                {
+                    _knownProcesses[kvp.Key] = kvp.Value.CreationTimeFileTimeUtc;
+                }
+            }
+            catch (Exception ex)
+            {
+                _onDiagnosticLog?.Invoke($"[ChildProcessInheritanceTracker] Polling baseline snapshot error: {ex.Message}");
+            }
+
+            _timer = new Timer(PollTick, null, intervalMs, intervalMs);
+        }
+
+        private void PollTick(object? state)
+        {
+            if (Volatile.Read(ref _disposed) != 0) return;
+            if (Interlocked.CompareExchange(ref _pollInFlight, 1, 0) != 0) return;
+
+            try
+            {
+                IReadOnlyDictionary<int, ProcessSnapshotEntry> snapshot = CaptureRunningProcessSnapshot();
+                var nextKnown = new Dictionary<int, long>(snapshot.Count);
+                var started = new List<KeyValuePair<int, int>>();
+
+                foreach (KeyValuePair<int, ProcessSnapshotEntry> kvp in snapshot)
+                {
+                    ProcessSnapshotEntry proc = kvp.Value;
+                    nextKnown[proc.Pid] = proc.CreationTimeFileTimeUtc;
+
+                    bool isKnown = _knownProcesses.TryGetValue(proc.Pid, out long prevCreation);
+                    bool isReusedPid = isKnown
+                        && prevCreation > 0
+                        && proc.CreationTimeFileTimeUtc > 0
+                        && prevCreation != proc.CreationTimeFileTimeUtc;
+
+                    if (!isKnown || isReusedPid)
+                    {
+                        started.Add(new KeyValuePair<int, int>(proc.Pid, proc.ParentPid));
+                    }
+                }
+
+                _knownProcesses = nextKnown;
+
+                foreach (KeyValuePair<int, int> item in started)
+                {
+                    if (Volatile.Read(ref _disposed) != 0) break;
+                    try
+                    {
+                        _onProcessStarted(item.Key, item.Value);
+                    }
+                    catch (Exception ex)
+                    {
+                        _onDiagnosticLog?.Invoke($"[ChildProcessInheritanceTracker] Polling callback error for PID {item.Key}: {ex.Message}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _onDiagnosticLog?.Invoke($"[ChildProcessInheritanceTracker] Polling snapshot error: {ex.Message}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _pollInFlight, 0);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            Timer? timer = Interlocked.Exchange(ref _timer, null);
+            timer?.Dispose();
         }
     }
 }

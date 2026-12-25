@@ -1,3 +1,5 @@
+using ProxyControl.Contracts;
+
 namespace ProxyControl.Domain;
 
 /// <summary>
@@ -5,14 +7,30 @@ namespace ProxyControl.Domain;
 /// </summary>
 public static class PolicyRuleSchedule
 {
-    public static bool IsActiveAt(PolicyRule rule, DateTimeOffset now)
+    private static readonly TimeSpan BootTimeTolerance = TimeSpan.FromSeconds(30);
+
+    private static DateTimeOffset ResolveBootTimeUtc(DateTimeOffset? currentBootTimeUtc) =>
+        currentBootTimeUtc ?? (DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64));
+
+    private static bool IsExpiredAt(PolicyRule rule, DateTimeOffset now, DateTimeOffset? currentBootTimeUtc)
+    {
+        if (rule.ExpirationMode == RuleExpirationMode.UntilSystemReboot)
+        {
+            DateTimeOffset bootTimeUtc = ResolveBootTimeUtc(currentBootTimeUtc);
+            return !rule.ExpiresAtUtc.HasValue || rule.ExpiresAtUtc.Value < bootTimeUtc - BootTimeTolerance;
+        }
+
+        return rule.ExpiresAtUtc.HasValue && now >= rule.ExpiresAtUtc.Value;
+    }
+
+    public static bool IsActiveAt(PolicyRule rule, DateTimeOffset now, DateTimeOffset? currentBootTimeUtc = null)
     {
         if (!rule.IsEnabled)
         {
             return false;
         }
 
-        if (rule.ExpiresAtUtc.HasValue && now >= rule.ExpiresAtUtc.Value)
+        if (IsExpiredAt(rule, now, currentBootTimeUtc))
         {
             return false;
         }
@@ -85,15 +103,15 @@ public static class PolicyRuleSchedule
     /// <summary>
     /// Returns true if two enabled rules can both be active simultaneously at some instant >= <paramref name="now"/>.
     /// </summary>
-    public static bool RulesOverlap(PolicyRule a, PolicyRule b, DateTimeOffset now)
+    public static bool RulesOverlap(PolicyRule a, PolicyRule b, DateTimeOffset now, DateTimeOffset? currentBootTimeUtc = null)
     {
         if (!a.IsEnabled || !b.IsEnabled)
         {
             return false;
         }
 
-        if ((a.ExpiresAtUtc.HasValue && now >= a.ExpiresAtUtc.Value)
-            || (b.ExpiresAtUtc.HasValue && now >= b.ExpiresAtUtc.Value))
+        if (IsExpiredAt(a, now, currentBootTimeUtc)
+            || IsExpiredAt(b, now, currentBootTimeUtc))
         {
             return false;
         }
@@ -106,7 +124,9 @@ public static class PolicyRuleSchedule
             return false;
         }
 
-        DateTimeOffset? horizonEnd = (a.ExpiresAtUtc, b.ExpiresAtUtc) switch
+        DateTimeOffset? horizonA = a.ExpirationMode == RuleExpirationMode.UntilSystemReboot ? null : a.ExpiresAtUtc;
+        DateTimeOffset? horizonB = b.ExpirationMode == RuleExpirationMode.UntilSystemReboot ? null : b.ExpiresAtUtc;
+        DateTimeOffset? horizonEnd = (horizonA, horizonB) switch
         {
             (DateTimeOffset ea, DateTimeOffset eb) => ea <= eb ? ea : eb,
             (DateTimeOffset ea, null) => ea,

@@ -15,8 +15,14 @@ public sealed class FirewallRuleEngine : IDisposable
     private readonly bool _dryRunMode;
     private readonly RealWfpEnforcer? _wfpEnforcer;
     private readonly Action<BlockedConnectionEventDto>? _onBlockedEventRecorded;
+    private readonly Action<string>? _onDiagnosticLog;
+    private readonly List<FirewallRuleEntryDto> _explicitRules = new List<FirewallRuleEntryDto>();
     private readonly List<FirewallRuleEntryDto> _activeRules = new List<FirewallRuleEntryDto>();
     private readonly List<FirewallRuleEntryDto> _blockOverlayRules = new List<FirewallRuleEntryDto>();
+    private readonly HashSet<string> _inheritedRuleDedupeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _seenChildInstances = new HashSet<string>(StringComparer.Ordinal);
+    private IDisposable? _processWatcher;
+    private bool _disposed;
     public const int MaxBlockedEventsCapacity = 2000;
     private readonly PerAppQuotaRingBuffer<BlockedConnectionEventDto> _blockedEvents =
         new PerAppQuotaRingBuffer<BlockedConnectionEventDto>(MaxBlockedEventsCapacity);
@@ -30,6 +36,7 @@ public sealed class FirewallRuleEngine : IDisposable
     {
         _dryRunMode = dryRunMode;
         _onBlockedEventRecorded = onBlockedEventRecorded;
+        _onDiagnosticLog = onDiagnosticLog;
         if (!_dryRunMode)
         {
             _wfpEnforcer = new RealWfpEnforcer(RecordBlockedEvent, onDiagnosticLog);
@@ -62,15 +69,27 @@ public sealed class FirewallRuleEngine : IDisposable
                 };
             }
 
-            List<FirewallRuleEntryDto> nextRules = plan.Rules != null
+            List<FirewallRuleEntryDto> explicitSnapshot = plan.Rules != null
                 ? new List<FirewallRuleEntryDto>(plan.Rules)
                 : new List<FirewallRuleEntryDto>();
+            List<FirewallRuleEntryDto> nextRules = new List<FirewallRuleEntryDto>(explicitSnapshot);
+            var initialInheritedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool hasInheritableRules = explicitSnapshot.Exists(r => r != null && r.InheritToChildren);
             FirewallPlanDto effectivePlan = plan;
-            if (nextRules.Exists(r => r != null && r.InheritToChildren))
+            if (hasInheritableRules)
             {
                 List<FirewallRuleEntryDto> inheritedRules = ChildProcessInheritanceTracker.ResolveInheritedRules(nextRules);
                 if (inheritedRules.Count > 0)
                 {
+                    foreach (FirewallRuleEntryDto ir in inheritedRules)
+                    {
+                        string pathKey = ChildProcessInheritanceTracker.NormalizePathKey(ir.AppPathOrId ?? string.Empty);
+                        if (!string.IsNullOrEmpty(pathKey))
+                        {
+                            initialInheritedKeys.Add($"{ir.RuleId}|{pathKey}");
+                        }
+                    }
+
                     nextRules.AddRange(inheritedRules);
                     effectivePlan = new FirewallPlanDto
                     {
@@ -108,12 +127,21 @@ public sealed class FirewallRuleEngine : IDisposable
                 }
             }
 
+            _explicitRules.Clear();
+            _explicitRules.AddRange(explicitSnapshot);
             _activeRules.Clear();
             _activeRules.AddRange(nextRules);
             _blockOverlayRules.Clear();
             _blockOverlayRules.AddRange(nextOverlays);
+            _inheritedRuleDedupeKeys.Clear();
+            foreach (string key in initialInheritedKeys)
+            {
+                _inheritedRuleDedupeKeys.Add(key);
+            }
+            _seenChildInstances.Clear();
             _activeGeneration = plan.Generation;
             _protectionMode = nextMode;
+            UpdateProcessWatcherLocked(hasInheritableRules);
 
             return new FirewallApplyResultDto
             {
@@ -216,10 +244,14 @@ public sealed class FirewallRuleEngine : IDisposable
                 _wfpEnforcer.CleanupAllNextObjects();
             }
 
+            _explicitRules.Clear();
             _activeRules.Clear();
             _blockOverlayRules.Clear();
+            _inheritedRuleDedupeKeys.Clear();
+            _seenChildInstances.Clear();
             _activeGeneration = 0;
             _protectionMode = FirewallMode.Disabled;
+            UpdateProcessWatcherLocked(enable: false);
 
             return new FirewallApplyResultDto
             {
@@ -234,8 +266,120 @@ public sealed class FirewallRuleEngine : IDisposable
         }
     }
 
+    private void UpdateProcessWatcherLocked(bool enable)
+    {
+        if (enable && !_disposed)
+        {
+            if (_processWatcher == null)
+            {
+                _processWatcher = ChildProcessInheritanceTracker.TryStartProcessWatcher(OnProcessStarted, _onDiagnosticLog);
+            }
+        }
+        else if (_processWatcher != null)
+        {
+            IDisposable watcher = _processWatcher;
+            _processWatcher = null;
+            try { watcher.Dispose(); }
+            catch (Exception ex) { _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Error disposing process watcher: {ex.Message}"); }
+        }
+    }
+
+    private void OnProcessStarted(int pid, int parentPid)
+    {
+        List<FirewallRuleEntryDto> explicitSnapshot;
+        long capturedGeneration;
+        lock (_sync)
+        {
+            if (_disposed || !_explicitRules.Exists(r => r != null && r.InheritToChildren))
+            {
+                return;
+            }
+            explicitSnapshot = new List<FirewallRuleEntryDto>(_explicitRules);
+            capturedGeneration = _activeGeneration;
+        }
+
+        List<FirewallRuleEntryDto> inherited = ChildProcessInheritanceTracker.ResolveInheritedRulesForProcess(
+            pid,
+            explicitSnapshot,
+            out string childPathKey,
+            out long childCreationTime);
+
+        if (inherited.Count == 0 || string.IsNullOrEmpty(childPathKey))
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (_disposed || _activeGeneration != capturedGeneration)
+            {
+                return;
+            }
+
+            if (childCreationTime > 0 && !_seenChildInstances.Add($"{pid}|{childCreationTime}"))
+            {
+                return;
+            }
+
+            var newRules = new List<FirewallRuleEntryDto>();
+            var newKeys = new List<string>();
+            foreach (FirewallRuleEntryDto rule in inherited)
+            {
+                string dedupeKey = $"{rule.RuleId}|{childPathKey}";
+                if (_inheritedRuleDedupeKeys.Contains(dedupeKey)) continue;
+                newRules.Add(rule);
+                newKeys.Add(dedupeKey);
+            }
+
+            if (newRules.Count == 0)
+            {
+                return;
+            }
+
+            var candidateRules = new List<FirewallRuleEntryDto>(_activeRules.Count + newRules.Count);
+            candidateRules.AddRange(_activeRules);
+            candidateRules.AddRange(newRules);
+
+            var overlaySnapshot = new List<FirewallRuleEntryDto>(_blockOverlayRules);
+            var effectivePlan = new FirewallPlanDto
+            {
+                Generation = _activeGeneration,
+                ProtectionMode = _protectionMode,
+                Rules = candidateRules,
+                BlockOverlayRules = overlaySnapshot
+            };
+
+            WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(effectivePlan, overlaySnapshot);
+            if (_wfpEnforcer != null)
+            {
+                try
+                {
+                    _wfpEnforcer.ApplyCompiledPlan(compiled);
+                }
+                catch (Exception ex)
+                {
+                    _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Failed to apply inherited WFP filters for PID {pid}: {ex.Message}");
+                    return;
+                }
+            }
+
+            _activeRules.AddRange(newRules);
+            foreach (string key in newKeys)
+            {
+                _inheritedRuleDedupeKeys.Add(key);
+            }
+
+            _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Added {newRules.Count} inherited WFP rule(s) for child PID {pid} ({childPathKey}).");
+        }
+    }
+
     public void Dispose()
     {
+        lock (_sync)
+        {
+            _disposed = true;
+            UpdateProcessWatcherLocked(enable: false);
+        }
         _wfpEnforcer?.Dispose();
     }
 }
