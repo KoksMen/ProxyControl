@@ -22,3 +22,4 @@
 | 2026-12-24 | `2026-12-24-tray-timer-lan-ui` | сдан | Трей FireWall/Proxy, время действия правил, кнопка LAN, InheritToChildren и редизайн Фаервол и Hosts готовы (4.0.0.27) |
 | 2026-12-24 | `2026-12-24-ui-ux-screenshots-polish` | сдан | UI/UX доработан: ToolTip, placeholder'ы, выравнивание и иконки (4.0.0.31) |
 | 2026-12-25 | `2026-12-25-firewall-wfp-fixes` | сдан | Исправлены баги Firewall/WFP: UntilSystemReboot, Minimal, isSelfOrEssential, фоновый InheritToChildren, бейджи SHA-256/WFP, Проверить хэши и уведомления (4.0.0.38) |
+| 2026-12-25 | `2026-12-25-audit-remediation--wip` | в работе | — |
