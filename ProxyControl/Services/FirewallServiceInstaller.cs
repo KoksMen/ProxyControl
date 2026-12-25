@@ -148,6 +148,36 @@ public static class FirewallServiceInstaller
         }
     }
 
+    public static bool ValidateServiceBinaryPath(string path, out string? error)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path))
+        {
+            error = "Invalid service executable path";
+            return false;
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                var attrs = File.GetAttributes(path);
+                if ((attrs & FileAttributes.ReparsePoint) != 0)
+                {
+                    error = "Service EXE path cannot be a reparse point";
+                    return false;
+                }
+            }
+        }
+        catch
+        {
+            error = "Unable to verify service EXE attributes";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
     public static async Task<string> EnsureRunningAsync(
         IScRunner sc,
         string serviceExePath,
@@ -158,6 +188,11 @@ public static class FirewallServiceInstaller
         if (!isAdmin && !allowUacElevation)
         {
             return AdminRequiredStatus;
+        }
+
+        if (!ValidateServiceBinaryPath(serviceExePath, out var pathError))
+        {
+            return pathError!;
         }
 
         fileExists ??= File.Exists;

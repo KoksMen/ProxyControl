@@ -17,8 +17,9 @@ using System.Windows.Threading;
 
 namespace ProxyControl.Services
 {
-    public class TrafficMonitorService
+    public class TrafficMonitorService : IDisposable
     {
+        private int _disposed;
         public event Action<ConnectionHistoryItem>? ConnectionCreated;
         public event Action? OverallStatsUpdated;
 
@@ -27,8 +28,10 @@ namespace ProxyControl.Services
         private int _activeConnections;
         public int TotalActiveConnections => Math.Max(0, _activeConnections);
 
+        public const int MaxLiveProcessEntries = 512;
         private readonly ConcurrentDictionary<string, ProcessTrafficData> _liveProcessStats
             = new ConcurrentDictionary<string, ProcessTrafficData>(StringComparer.OrdinalIgnoreCase);
+        public int LiveProcessCount => _liveProcessStats.Count;
 
         public ObservableCollection<ProcessTrafficData> DisplayedProcessList { get; private set; }
             = new BatchObservableCollection<ProcessTrafficData>();
@@ -112,6 +115,11 @@ namespace ProxyControl.Services
         {
             if (!_liveProcessStats.TryGetValue(processName, out var process))
             {
+                if (_liveProcessStats.Count >= MaxLiveProcessEntries)
+                {
+                    EvictInactiveLiveProcesses();
+                }
+
                 var newData = new ProcessTrafficData
                 {
                     ProcessName = processName,
@@ -135,6 +143,44 @@ namespace ProxyControl.Services
             if (process.Icon == null && icon != null)
                 process.Icon = icon;
             return process;
+        }
+
+        private void EvictInactiveLiveProcesses()
+        {
+            if (_liveProcessStats.Count < MaxLiveProcessEntries)
+            {
+                return;
+            }
+
+            int toRemove = _liveProcessStats.Count - MaxLiveProcessEntries + 1;
+            var inactiveCandidates = _liveProcessStats
+                .Where(kv => kv.Value.CurrentTotalSpeed == 0
+                             && Interlocked.Read(ref kv.Value.BytesDownLastSecond) == 0
+                             && Interlocked.Read(ref kv.Value.BytesUpLastSecond) == 0)
+                .OrderBy(kv => kv.Value.TotalTraffic)
+                .Take(toRemove)
+                .Select(kv => kv.Key)
+                .ToList();
+
+            foreach (var key in inactiveCandidates)
+            {
+                _liveProcessStats.TryRemove(key, out _);
+            }
+
+            if (_liveProcessStats.Count >= MaxLiveProcessEntries)
+            {
+                int remaining = _liveProcessStats.Count - MaxLiveProcessEntries + 1;
+                var lowestTraffic = _liveProcessStats
+                    .OrderBy(kv => kv.Value.TotalTraffic)
+                    .Take(remaining)
+                    .Select(kv => kv.Key)
+                    .ToList();
+
+                foreach (var key in lowestTraffic)
+                {
+                    _liveProcessStats.TryRemove(key, out _);
+                }
+            }
         }
 
         public void AddLiveTraffic(string processName, long bytes, bool isDownload)
@@ -827,6 +873,15 @@ namespace ProxyControl.Services
             {
                 AppLoggerService.Instance.Warning("TrafficMonitor", $"MigrateJsonlToSqlite error: {ex.Message}");
             }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            try { _uiBatchTimer?.Stop(); } catch { }
+            try { _logChannel.Writer.TryComplete(); } catch { }
+            try { _servicesCts.Cancel(); } catch { }
+            try { _servicesCts.Dispose(); } catch { }
         }
     }
 }

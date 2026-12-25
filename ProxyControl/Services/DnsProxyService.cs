@@ -14,8 +14,13 @@ using System.Threading.Tasks;
 
 namespace ProxyControl.Services
 {
-    public class DnsProxyService
+    public class DnsProxyService : IDisposable
     {
+        public const int MaxConcurrentQueries = 128;
+        private readonly SemaphoreSlim _queryConcurrencyGate = new SemaphoreSlim(MaxConcurrentQueries, MaxConcurrentQueries);
+        private int _disposed;
+        private long _droppedQueriesOverLimit;
+        public long DroppedQueriesOverLimit => Interlocked.Read(ref _droppedQueriesOverLimit);
         private enum DnsResponseCode
         {
             NoError = 0,
@@ -585,7 +590,14 @@ namespace ProxyControl.Services
                     try
                     {
                         var result = await listener.ReceiveAsync(token).ConfigureAwait(false);
-                        _ = HandleDnsQueryAsync(result.Buffer, result.RemoteEndPoint);
+                        if (!TryAcquireQuerySlot())
+                        {
+                            Interlocked.Increment(ref _droppedQueriesOverLimit);
+                            AppLoggerService.Instance.Debug("DNS", $"Dropped UDP DNS query from {result.RemoteEndPoint}: concurrency limit ({MaxConcurrentQueries}) reached.");
+                            continue;
+                        }
+
+                        _ = HandleDnsQueryWithGateAsync(result.Buffer, result.RemoteEndPoint);
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested)
                     {
@@ -652,6 +664,68 @@ namespace ProxyControl.Services
                 Color = color,
                 Type = TrafficType.DNS
             });
+        }
+
+        private bool TryAcquireQuerySlot()
+        {
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                return _queryConcurrencyGate.Wait(0);
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
+        }
+
+        private void ReleaseQuerySlot()
+        {
+            try
+            {
+                _queryConcurrencyGate.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Service disposed while query was in flight
+            }
+            catch (SemaphoreFullException)
+            {
+                // Defensive guard against double release
+            }
+        }
+
+        private async Task HandleDnsQueryWithGateAsync(byte[] dnsQuery, IPEndPoint clientEndpoint)
+        {
+            try
+            {
+                await HandleDnsQueryAsync(dnsQuery, clientEndpoint).ConfigureAwait(false);
+            }
+            finally
+            {
+                ReleaseQuerySlot();
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            Stop();
+            try
+            {
+                _queryConcurrencyGate.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         private async Task HandleDnsQueryAsync(byte[] dnsQuery, IPEndPoint clientEndpoint)
@@ -902,7 +976,7 @@ namespace ProxyControl.Services
                 int read = await stream.ReadAsync(buffer, 0, buffer.Length, connectCts.Token).ConfigureAwait(false);
                 string response = Encoding.ASCII.GetString(buffer, 0, read);
 
-                if (!response.Contains("200"))
+                if (!IsHttp200StatusLine(response))
                 {
                     tcpClient.Close();
                     throw new Exception("Proxy CONNECT failed");
@@ -915,6 +989,17 @@ namespace ProxyControl.Services
                 tcpClient.Close();
                 throw;
             }
+        }
+
+        private static bool IsHttp200StatusLine(string response)
+        {
+            if (string.IsNullOrEmpty(response)) return false;
+            int lineEnd = response.IndexOfAny(new[] { '\r', '\n' });
+            string statusLine = lineEnd >= 0 ? response.Substring(0, lineEnd) : response;
+            string[] parts = statusLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length >= 2
+                && parts[0].StartsWith("HTTP/", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(parts[1], "200", StringComparison.Ordinal);
         }
 
         private void ReturnConnection(ProxyItem proxy, string dnsHost, PooledTcpClient conn)
@@ -1132,26 +1217,35 @@ namespace ProxyControl.Services
 
         private async Task<byte[]?> PerformDnsTransaction(PooledTcpClient conn, byte[] dnsQuery, IPEndPoint clientEndpoint, CancellationToken shutdownToken)
         {
+            using var txCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken);
+            txCts.CancelAfter(TimeSpan.FromSeconds(5));
+            CancellationToken token = txCts.Token;
+
             var stream = conn.Stream;
 
             byte[] lengthPrefix = BitConverter.GetBytes((ushort)dnsQuery.Length);
             if (BitConverter.IsLittleEndian) Array.Reverse(lengthPrefix);
 
-            await stream.WriteAsync(lengthPrefix, 0, lengthPrefix.Length, shutdownToken).ConfigureAwait(false);
-            await stream.WriteAsync(dnsQuery, 0, dnsQuery.Length, shutdownToken).ConfigureAwait(false);
-            await stream.FlushAsync(shutdownToken).ConfigureAwait(false);
+            await stream.WriteAsync(lengthPrefix, 0, lengthPrefix.Length, token).ConfigureAwait(false);
+            await stream.WriteAsync(dnsQuery, 0, dnsQuery.Length, token).ConfigureAwait(false);
+            await stream.FlushAsync(token).ConfigureAwait(false);
 
             byte[] lenBuf = new byte[2];
-            int lenRead = await ReadExactAsync(stream, lenBuf, 2, shutdownToken).ConfigureAwait(false);
+            int lenRead = await ReadExactAsync(stream, lenBuf, 2, token).ConfigureAwait(false);
             if (lenRead != 2) throw new Exception("Incomplete DNS length");
 
             if (BitConverter.IsLittleEndian) Array.Reverse(lenBuf);
             ushort responseLength = BitConverter.ToUInt16(lenBuf, 0);
+            if (responseLength < 12) throw new Exception($"Invalid DNS response length: {responseLength}");
 
             byte[] responseData = new byte[responseLength];
-            int dataRead = await ReadExactAsync(stream, responseData, responseLength, shutdownToken).ConfigureAwait(false);
+            int dataRead = await ReadExactAsync(stream, responseData, responseLength, token).ConfigureAwait(false);
+            if (dataRead == responseLength && dnsQuery.Length >= 2 && (responseData[0] != dnsQuery[0] || responseData[1] != dnsQuery[1]))
+            {
+                throw new Exception("DNS transaction ID mismatch.");
+            }
 
-            if (dataRead == responseLength && await TrySendUdpResponseAsync(responseData, clientEndpoint, shutdownToken).ConfigureAwait(false))
+            if (dataRead == responseLength && await TrySendUdpResponseAsync(responseData, clientEndpoint, token).ConfigureAwait(false))
             {
                 return responseData;
             }
@@ -1604,6 +1698,18 @@ namespace ProxyControl.Services
             DnsDomainCorrelationService.RecordDnsResponsePacket(queriedDomain, response);
 
             uint ttl = ExtractDnsTtl(response);
+            if (_dnsCache.Count >= 2048)
+            {
+                DateTime now = DateTime.UtcNow;
+                foreach (var kv in _dnsCache)
+                {
+                    if (kv.Value.ExpiresUtc <= now) _dnsCache.TryRemove(kv.Key, out _);
+                }
+                if (_dnsCache.Count >= 2048)
+                {
+                    _dnsCache.Clear();
+                }
+            }
             _dnsCache[cacheKey] = new DnsCacheEntry(response, DateTime.UtcNow.AddSeconds(ttl));
         }
 

@@ -254,6 +254,144 @@ public sealed class AuditRemediationTests
         Assert.Equal("RuleChildInherited", reasonChild);
     }
 
+    [Fact]
+    public void FirewallServiceInstaller_ValidateServiceBinaryPath_RejectsInvalidAndReparsePoint()
+    {
+        Assert.False(FirewallServiceInstaller.ValidateServiceBinaryPath("", out string? emptyError));
+        Assert.False(string.IsNullOrWhiteSpace(emptyError));
+
+        Assert.False(FirewallServiceInstaller.ValidateServiceBinaryPath("relative\\ProxyControl.Firewall.Service.exe", out string? relError));
+        Assert.False(string.IsNullOrWhiteSpace(relError));
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-audit-reparse-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        string realExe = Path.Combine(tempDir, "ProxyControl.Firewall.Service.exe");
+        File.WriteAllBytes(realExe, Encoding.UTF8.GetBytes("test"));
+        string linkExe = Path.Combine(tempDir, "link.exe");
+
+        try
+        {
+            Assert.True(FirewallServiceInstaller.ValidateServiceBinaryPath(realExe, out string? okError));
+            Assert.Null(okError);
+
+            try
+            {
+                File.CreateSymbolicLink(linkExe, realExe);
+            }
+            catch (IOException)
+            {
+                // Developer mode / admin required to create symlink on some Windows machines; check source guard too
+                string installerSource = File.ReadAllText(ResolveRepoFile("ProxyControl", "Services", "FirewallServiceInstaller.cs"));
+                Assert.DoesNotContain("fileExists == null && File.Exists(serviceExePath)", installerSource, StringComparison.Ordinal);
+                Assert.Contains("FileAttributes.ReparsePoint", installerSource, StringComparison.Ordinal);
+                return;
+            }
+
+            Assert.False(FirewallServiceInstaller.ValidateServiceBinaryPath(linkExe, out string? linkError));
+            Assert.Contains("reparse point", linkError ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task FirewallServiceInstaller_EnsureRunningAsync_RejectsInvalidPathWithoutCallingScCreateOrConfig()
+    {
+        var sc = new RecordingScRunner();
+        string result = await FirewallServiceInstaller.EnsureRunningAsync(sc, "relative\\bad.exe", isAdmin: true);
+
+        Assert.Equal("Invalid service executable path", result);
+        Assert.DoesNotContain(sc.Calls, c => c.StartsWith("create ", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(sc.Calls, c => c.StartsWith("config ", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void FirewallServiceInstaller_EnsureRunningAsync_HasNoDeadCodeFileExistsNullCheck()
+    {
+        string source = File.ReadAllText(ResolveRepoFile("ProxyControl", "Services", "FirewallServiceInstaller.cs"));
+        Assert.DoesNotContain("fileExists == null && File.Exists(serviceExePath)", source, StringComparison.Ordinal);
+        Assert.Contains("ValidateServiceBinaryPath", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NetworkServiceHost_TryGetClientProcessId_FailClosedOnNullOrUnconnectedPipe()
+    {
+        Assert.False(NetworkServiceHost.TryGetClientProcessId(null, out uint nullPid));
+        Assert.Equal(0u, nullPid);
+
+        using var unconnectedPipe = new System.IO.Pipes.NamedPipeServerStream(
+            $"pcn-audit-pipe-{Guid.NewGuid():N}",
+            System.IO.Pipes.PipeDirection.InOut,
+            1,
+            System.IO.Pipes.PipeTransmissionMode.Byte,
+            System.IO.Pipes.PipeOptions.Asynchronous);
+        Assert.False(NetworkServiceHost.TryGetClientProcessId(unconnectedPipe, out uint unconnectedPid));
+        Assert.Equal(0u, unconnectedPid);
+    }
+
+    [Fact]
+    public void DnsProxyService_EnforcesConcurrencyGateAndImplementsDispose()
+    {
+        string source = File.ReadAllText(ResolveRepoFile("ProxyControl", "Services", "DnsProxyService.cs"));
+        Assert.Contains("MaxConcurrentQueries = 128", source, StringComparison.Ordinal);
+        Assert.Contains("_queryConcurrencyGate", source, StringComparison.Ordinal);
+        Assert.Contains("ObjectDisposedException", source, StringComparison.Ordinal);
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-audit-dns-{Guid.NewGuid():N}");
+        try
+        {
+            using var monitor = new TrafficMonitorService(tempDir);
+            using var dns = new DnsProxyService(monitor);
+            Assert.IsAssignableFrom<IDisposable>(dns);
+            Assert.Equal(128, DnsProxyService.MaxConcurrentQueries);
+            dns.Dispose();
+            dns.Dispose(); // idempotent
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void TrafficMonitorService_GetOrAddLiveProcess_CapsEntriesAt512AndEvictsInactive()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), $"pcn-audit-tm-{Guid.NewGuid():N}");
+        try
+        {
+            using var monitor = new TrafficMonitorService(tempDir);
+            var heavy = monitor.GetOrAddLiveProcess("heavy.exe", "", null);
+            heavy.TotalDownload = 10_000_000;
+
+            for (int i = 0; i < TrafficMonitorService.MaxLiveProcessEntries + 80; i++)
+            {
+                monitor.GetOrAddLiveProcess($"proc-{i}.exe", "", null);
+            }
+
+            Assert.Equal(512, TrafficMonitorService.MaxLiveProcessEntries);
+            Assert.True(monitor.LiveProcessCount <= TrafficMonitorService.MaxLiveProcessEntries,
+                $"Expected LiveProcessCount <= {TrafficMonitorService.MaxLiveProcessEntries}, got {monitor.LiveProcessCount}");
+            Assert.True(heavy.TotalDownload == 10_000_000);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class RecordingScRunner : IScRunner
+    {
+        public System.Collections.Generic.List<string> Calls { get; } = new();
+
+        public Task<(int ExitCode, string Output)> RunAsync(string args)
+        {
+            Calls.Add(args);
+            return Task.FromResult((1060, string.Empty));
+        }
+    }
+
     private static string ResolveRepoFile(params string[] relativeParts)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

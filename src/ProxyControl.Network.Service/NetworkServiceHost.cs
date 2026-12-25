@@ -334,12 +334,10 @@ public sealed class NetworkServiceHost : IDisposable
             ? null
             : JsonSerializer.Deserialize<MigrationRequestDto>(payloadJson!, IpcFraming.JsonOptions);
 
-        string sourcePath = string.IsNullOrWhiteSpace(req?.PrimarySettingsPath)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyManagerApp", "settings.json")
-            : req!.PrimarySettingsPath;
-        string backupDir = string.IsNullOrWhiteSpace(req?.BackupDirectory)
-            ? Path.Combine(_policyStore.DataDirectory, "migration-backups")
-            : req!.BackupDirectory;
+        if (!TryResolveSafeMigrationPaths(req, out string sourcePath, out string backupDir, out string? error))
+        {
+            return IpcResponse.Fail(correlationId, IpcErrorCode.Unauthorized, error ?? "Invalid migration path.");
+        }
 
         MigrationDryRunReport report = ProxyControlMigrator.DryRun(sourcePath, backupDir);
         return IpcResponse.Ok(correlationId, JsonSerializer.Serialize(report, PolicyStore.JsonOptions));
@@ -351,12 +349,10 @@ public sealed class NetworkServiceHost : IDisposable
             ? null
             : JsonSerializer.Deserialize<MigrationRequestDto>(payloadJson!, IpcFraming.JsonOptions);
 
-        string sourcePath = string.IsNullOrWhiteSpace(req?.PrimarySettingsPath)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProxyManagerApp", "settings.json")
-            : req!.PrimarySettingsPath;
-        string backupDir = string.IsNullOrWhiteSpace(req?.BackupDirectory)
-            ? Path.Combine(_policyStore.DataDirectory, "migration-backups")
-            : req!.BackupDirectory;
+        if (!TryResolveSafeMigrationPaths(req, out string sourcePath, out string backupDir, out string? error))
+        {
+            return IpcResponse.Fail(correlationId, IpcErrorCode.Unauthorized, error ?? "Invalid migration path.");
+        }
 
         MigrationDryRunReport report = ProxyControlMigrator.DryRun(sourcePath, backupDir);
         PolicyDocument migrated = report.ProposedPolicy with
@@ -366,6 +362,54 @@ public sealed class NetworkServiceHost : IDisposable
 
         PolicyStateEnvelopeDto state = await _coordinator.SaveDraftAsync(migrated, correlationId, cancellationToken).ConfigureAwait(false);
         return IpcResponse.Ok(correlationId, JsonSerializer.Serialize(state, IpcFraming.JsonOptions));
+    }
+
+    private bool TryResolveSafeMigrationPaths(MigrationRequestDto? req, out string sourcePath, out string backupDir, out string? error)
+    {
+        error = null;
+        string defaultSource = Path.GetFullPath(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ProxyManagerApp",
+            "settings.json"));
+        string dataDirRoot = Path.GetFullPath(_policyStore.DataDirectory);
+        if (!dataDirRoot.EndsWith(Path.DirectorySeparatorChar))
+        {
+            dataDirRoot += Path.DirectorySeparatorChar;
+        }
+        string localAppDataRoot = Path.GetFullPath(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ProxyManagerApp"));
+        if (!localAppDataRoot.EndsWith(Path.DirectorySeparatorChar))
+        {
+            localAppDataRoot += Path.DirectorySeparatorChar;
+        }
+
+        sourcePath = string.IsNullOrWhiteSpace(req?.PrimarySettingsPath)
+            ? defaultSource
+            : Path.GetFullPath(req!.PrimarySettingsPath);
+
+        if (!string.Equals(sourcePath, defaultSource, StringComparison.OrdinalIgnoreCase)
+            && !sourcePath.StartsWith(localAppDataRoot, StringComparison.OrdinalIgnoreCase)
+            && !sourcePath.StartsWith(dataDirRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            backupDir = string.Empty;
+            error = "Migration sourcePath is outside approved directories.";
+            return false;
+        }
+
+        string defaultBackupDir = Path.GetFullPath(Path.Combine(_policyStore.DataDirectory, "migration-backups"));
+        backupDir = string.IsNullOrWhiteSpace(req?.BackupDirectory)
+            ? defaultBackupDir
+            : Path.GetFullPath(req!.BackupDirectory);
+
+        string backupWithSep = backupDir.EndsWith(Path.DirectorySeparatorChar) ? backupDir : backupDir + Path.DirectorySeparatorChar;
+        if (!backupWithSep.StartsWith(dataDirRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Migration backupDirectory must be inside the service data directory.";
+            return false;
+        }
+
+        return true;
     }
 
     private async Task<IpcResponse> HandleProtectionStopAsync(string correlationId, string? payloadJson, CancellationToken cancellationToken)
@@ -502,6 +546,50 @@ public sealed class NetworkServiceHost : IDisposable
         TimestampUtc = DateTimeOffset.UtcNow,
         CorrelationId = correlationId
     };
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetNamedPipeClientProcessId(IntPtr pipe, out uint clientProcessId);
+
+    public static bool TryGetClientProcessId(NamedPipeServerStream? pipe, out uint clientProcessId)
+    {
+        clientProcessId = 0;
+        if (pipe == null || !pipe.IsConnected)
+        {
+            return false;
+        }
+
+        var handle = pipe.SafePipeHandle;
+        if (handle == null || handle.IsInvalid || handle.IsClosed)
+        {
+            return false;
+        }
+
+        bool refAdded = false;
+        try
+        {
+            handle.DangerousAddRef(ref refAdded);
+            if (!GetNamedPipeClientProcessId(handle.DangerousGetHandle(), out uint pid) || pid == 0)
+            {
+                return false;
+            }
+
+            clientProcessId = pid;
+            return true;
+        }
+        catch
+        {
+            clientProcessId = 0;
+            return false;
+        }
+        finally
+        {
+            if (refAdded)
+            {
+                handle.DangerousRelease();
+            }
+        }
+    }
 
     private static NamedPipeServerStream CreateSecuredPipe(string pipeName)
     {
