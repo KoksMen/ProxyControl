@@ -11,11 +11,8 @@ namespace ProxyControl.Services
             X509Chain? chain,
             SslPolicyErrors errors)
         {
-            // Some authenticated proxy providers expose a trusted shared TLS
-            // endpoint whose certificate name differs from the connection alias.
-            // Keep chain validation mandatory; permit only that name mismatch.
-            return errors == SslPolicyErrors.None ||
-                   errors == SslPolicyErrors.RemoteCertificateNameMismatch;
+            // Enforce full TLS chain and hostname validation by default.
+            return errors == SslPolicyErrors.None;
         }
     }
 }

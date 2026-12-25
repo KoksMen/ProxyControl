@@ -203,7 +203,7 @@ public static class ExecutableHashHelper
             return FirewallRuleHashStatus.MissingFile;
         }
 
-        actualHash = ComputeSha256Safe(filePath);
+        actualHash = ComputeSha256WithRetry(filePath!);
         if (string.IsNullOrEmpty(actualHash))
         {
             actualHash = null;
@@ -221,7 +221,8 @@ public static class ExecutableHashHelper
         {
             try
             {
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                // Open with FileShare.Read to prevent concurrent writers (TOCTOU) during hashing.
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 using (var sha = SHA256.Create())
                 {
                     byte[] hash = sha.ComputeHash(fs);

@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Microsoft.Data.Sqlite;
 using ProxyControl.Contracts;
 
@@ -14,14 +15,21 @@ public sealed record CompletedConnectionInfo(
 
 /// <summary>
 /// Real SQLite WAL traffic history store (30-day retention) and live byte counters.
+/// Uses a bounded channel + background batched transaction writer for high throughput.
 /// </summary>
 public sealed class TrafficHistoryStore : IDisposable
 {
+    private const int ChannelCapacity = 4096;
+    private const int MaxBatchSize = 128;
+
     private readonly string _connectionString;
     private readonly object _sync = new();
+    private readonly Channel<CompletedConnectionInfo> _writeChannel;
+    private readonly Task _writerTask;
     private long _totalBytesDown;
     private long _totalBytesUp;
     private long _totalConnections;
+    private int _disposed;
 
     public TrafficHistoryStore(string dataDirectory)
     {
@@ -29,6 +37,14 @@ public sealed class TrafficHistoryStore : IDisposable
         string dbPath = Path.Combine(dataDirectory, "traffic.db");
         _connectionString = new SqliteConnectionStringBuilder { DataSource = dbPath }.ToString();
         InitializeSchema();
+
+        _writeChannel = Channel.CreateBounded<CompletedConnectionInfo>(new BoundedChannelOptions(ChannelCapacity)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false
+        });
+        _writerTask = Task.Run(WriterLoopAsync);
     }
 
     public void Record(CompletedConnectionInfo info)
@@ -37,29 +53,83 @@ public sealed class TrafficHistoryStore : IDisposable
         Interlocked.Add(ref _totalBytesUp, info.BytesUp);
         Interlocked.Increment(ref _totalConnections);
 
-        lock (_sync)
+        if (Volatile.Read(ref _disposed) != 0)
         {
-            using var conn = new SqliteConnection(_connectionString);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = """
-                INSERT INTO connections (timestamp_utc, app_id, destination, port, action, profile_id, bytes_down, bytes_up)
-                VALUES ($ts, $app, $dest, $port, $action, $profile, $down, $up);
-                """;
-            cmd.Parameters.AddWithValue("$ts", DateTimeOffset.UtcNow.ToString("O"));
-            cmd.Parameters.AddWithValue("$app", info.AppId);
-            cmd.Parameters.AddWithValue("$dest", info.Destination);
-            cmd.Parameters.AddWithValue("$port", info.Port);
-            cmd.Parameters.AddWithValue("$action", info.Action);
-            cmd.Parameters.AddWithValue("$profile", (object?)info.ProfileId ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("$down", info.BytesDown);
-            cmd.Parameters.AddWithValue("$up", info.BytesUp);
+            return;
+        }
+
+        _writeChannel.Writer.TryWrite(info);
+    }
+
+    private async Task WriterLoopAsync()
+    {
+        var batch = new List<CompletedConnectionInfo>(MaxBatchSize);
+        var reader = _writeChannel.Reader;
+        try
+        {
+            while (await reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                lock (_sync)
+                {
+                    batch.Clear();
+                    while (batch.Count < MaxBatchSize && reader.TryRead(out var item))
+                    {
+                        batch.Add(item);
+                    }
+
+                    if (batch.Count > 0)
+                    {
+                        WriteBatchLocked(batch);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"[TrafficHistoryStore] Writer loop exited: {ex.Message}");
+        }
+    }
+
+    private void WriteBatchLocked(List<CompletedConnectionInfo> batch)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO connections (timestamp_utc, app_id, destination, port, action, profile_id, bytes_down, bytes_up)
+            VALUES ($ts, $app, $dest, $port, $action, $profile, $down, $up);
+            """;
+        var pTs = cmd.Parameters.Add("$ts", SqliteType.Text);
+        var pApp = cmd.Parameters.Add("$app", SqliteType.Text);
+        var pDest = cmd.Parameters.Add("$dest", SqliteType.Text);
+        var pPort = cmd.Parameters.Add("$port", SqliteType.Integer);
+        var pAction = cmd.Parameters.Add("$action", SqliteType.Text);
+        var pProfile = cmd.Parameters.Add("$profile", SqliteType.Text);
+        var pDown = cmd.Parameters.Add("$down", SqliteType.Integer);
+        var pUp = cmd.Parameters.Add("$up", SqliteType.Integer);
+
+        string nowIso = DateTimeOffset.UtcNow.ToString("O");
+        foreach (var info in batch)
+        {
+            pTs.Value = nowIso;
+            pApp.Value = info.AppId;
+            pDest.Value = info.Destination;
+            pPort.Value = info.Port;
+            pAction.Value = info.Action;
+            pProfile.Value = (object?)info.ProfileId ?? DBNull.Value;
+            pDown.Value = info.BytesDown;
+            pUp.Value = info.BytesUp;
             cmd.ExecuteNonQuery();
         }
+
+        tx.Commit();
     }
 
     public TrafficStatsSnapshotDto GetSnapshot(int maxRecent = 100)
     {
+        FlushPendingSync();
         var recent = new List<TrafficConnectionRecordDto>();
         lock (_sync)
         {
@@ -150,8 +220,38 @@ public sealed class TrafficHistoryStore : IDisposable
         }
     }
 
+    private void FlushPendingSync()
+    {
+        lock (_sync)
+        {
+            var pending = new List<CompletedConnectionInfo>();
+            while (_writeChannel.Reader.TryRead(out var item))
+            {
+                pending.Add(item);
+            }
+            if (pending.Count > 0)
+            {
+                WriteBatchLocked(pending);
+            }
+        }
+    }
+
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        _writeChannel.Writer.TryComplete();
+        try
+        {
+            _writerTask.Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"[TrafficHistoryStore] Flush on dispose warning: {ex.Message}");
+        }
+        FlushPendingSync();
     }
 }

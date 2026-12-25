@@ -2171,6 +2171,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             foreach (var evt in osBatch)
             {
                 var key = $"{evt.ProcessName}|{evt.Destination}|{evt.Port}";
+                if (_seenOsConnectionKeys.Count >= 4096)
+                {
+                    _seenOsConnectionKeys.Clear();
+                }
                 if (_seenOsConnectionKeys.Add(key))
                 {
                     AddStreamEvent(evt);
@@ -2222,6 +2226,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         {
             if (evt == null || IsBeforeUiClear(evt)) continue;
             var key = $"{evt.ProcessName}|{evt.Destination}|{evt.Port}";
+            if (_seenOsConnectionKeys.Count >= 4096)
+            {
+                _seenOsConnectionKeys.Clear();
+            }
             if (_seenOsConnectionKeys.Add(key))
             {
                 AddStreamEvent(evt);

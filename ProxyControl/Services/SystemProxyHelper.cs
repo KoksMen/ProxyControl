@@ -638,19 +638,22 @@ namespace ProxyControl.Services
         {
             try
             {
-                StringBuilder cmdBuilder = new StringBuilder();
-                cmdBuilder.Append("cmd /C \"reg add \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\" /v ProxyEnable /t REG_DWORD /d 0 /f");
+                var interfaceIndexes = GetActiveEthernetInterfaceIndexes().ToArray();
+                string resetDnsPart = interfaceIndexes.Length > 0
+                    ? $"; foreach ($idx in @({string.Join(", ", interfaceIndexes)})) {{ Set-DnsClientServerAddress -InterfaceIndex $idx -ResetServerAddresses -ErrorAction SilentlyContinue | Out-Null }}"
+                    : string.Empty;
 
-                foreach (var iface in GetActiveEthernetInterfaces())
-                {
-                    cmdBuilder.Append($" & netsh interface ip set dns name=\\\"{iface}\\\" source=dhcp");
-                }
+                // Use numeric InterfaceIndex only (never interpolate adapter names into a shell command).
+                string psScript =
+                    "Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings' -Name ProxyEnable -Type DWord -Value 0 -ErrorAction SilentlyContinue"
+                    + resetDnsPart;
 
-                cmdBuilder.Append("\"");
+                string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(psScript));
+                string runOnceCmd = $"powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}";
 
                 using (var key = Registry.CurrentUser.OpenSubKey(RunOnceKey, true))
                 {
-                    key?.SetValue(AppName, cmdBuilder.ToString());
+                    key?.SetValue(AppName, runOnceCmd);
                 }
             }
             catch
@@ -874,7 +877,7 @@ namespace ProxyControl.Services
 
                     if (dnsAddresses?.Any(IsProxyControlDnsAddress) == true)
                     {
-                        RunNetsh($"interface ip set dns name=\"{iface}\" source=dhcp");
+                        RunNetsh("interface", "ip", "set", "dns", $"name={iface}", "source=dhcp");
                     }
                 }
                 catch (Exception ex)
@@ -893,7 +896,7 @@ namespace ProxyControl.Services
             {
                 try
                 {
-                    RunNetsh($"interface ip set dns name=\"{iface}\" source=dhcp");
+                    RunNetsh("interface", "ip", "set", "dns", $"name={iface}", "source=dhcp");
                 }
                 catch (Exception ex)
                 {
@@ -916,16 +919,20 @@ namespace ProxyControl.Services
             }
         }
 
-        private static void RunNetsh(string arguments)
+        private static void RunNetsh(params string[] arguments)
         {
             try
             {
-                var psi = new ProcessStartInfo("netsh", arguments)
+                var psi = new ProcessStartInfo("netsh")
                 {
                     WindowStyle = ProcessWindowStyle.Hidden,
                     CreateNoWindow = true,
                     UseShellExecute = false
                 };
+                foreach (var arg in arguments)
+                {
+                    psi.ArgumentList.Add(arg);
+                }
                 using var process = Process.Start(psi);
                 process?.WaitForExit(5000);
             }

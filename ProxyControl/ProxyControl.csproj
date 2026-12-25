@@ -46,6 +46,7 @@
     <ProjectReference Include="..\src\ProxyControl.Diagnostics\ProxyControl.Diagnostics.csproj" />
     <ProjectReference Include="..\src\ProxyControl.Domain\ProxyControl.Domain.csproj" />
     <ProjectReference Include="..\src\ProxyControl.Network.Service\ProxyControl.Network.Service.csproj" />
+    <ProjectReference Include="..\src\ProxyControl.Updater\ProxyControl.Updater.csproj" />
   </ItemGroup>
 
   <ItemGroup>

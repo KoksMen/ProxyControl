@@ -235,15 +235,16 @@ public sealed class PolicyCoordinator : INetworkCoordinator
     public RouteAction EvaluateDomainAction(string domain)
     {
         if (string.IsNullOrWhiteSpace(domain)) return RouteAction.Direct;
-        if (_activePolicy.ProtectionMode == FirewallProtectionMode.BlockAll) return RouteAction.Block;
+        PolicyDocument active = _activePolicy;
+        if (active.ProtectionMode == FirewallProtectionMode.BlockAll) return RouteAction.Block;
 
         DateTimeOffset effectiveNow = DateTimeOffset.Now;
-        bool isDisabled = _activePolicy.ProtectionMode == FirewallProtectionMode.Disabled;
+        bool isDisabled = active.ProtectionMode == FirewallProtectionMode.Disabled;
 
         // DNS proxy operates without per-app attribution, so only explicit Global Block / Global BlockOverlay
         // rules that apply to outbound traffic should synthesize NXDOMAIN; app-scoped or Inbound-only rules
         // still need outbound DNS resolution to succeed.
-        foreach (BlockOverlayEntry overlay in _activePolicy.BlockOverlays)
+        foreach (BlockOverlayEntry overlay in active.BlockOverlays)
         {
             if (overlay.ExpiresAtUtc.HasValue && effectiveNow >= overlay.ExpiresAtUtc.Value) continue;
             if (isDisabled && PolicyRuleClassifier.IsFirewallOverlay(overlay)) continue;
@@ -255,7 +256,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             }
         }
 
-        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(_activePolicy);
+        PolicyDocument normalized = PolicyDocumentSchemaMigrator.Normalize(active);
         IReadOnlySet<string> loserRuleIds = PolicyEvaluator.GetManualConflictLoserRuleIds(normalized, effectiveNow);
         IReadOnlyList<PolicyConflict> conflicts = isDisabled
             ? ProxyEvaluator.DetectConflicts(normalized, effectiveNow)

@@ -12,7 +12,7 @@ public static class SecretSanitizer
     private const string Redacted = "***REDACTED***";
 
     private static readonly Regex ShareUriCredentialsRegex = new Regex(
-        @"(?i)\b(?<scheme>vless|vmess|trojan|ss|socks5|socks|http|https)://(?<cred>[^@\s/]+)@",
+        @"(?i)\b(?<scheme>vless|vmess|trojan|ss|ssr|socks5|socks|http|https|hysteria2?|hy2|tuic|wireguard|wg|anytls|shadowtls|snell|naive)://(?<cred>[^@\s/]+)@",
         RegexOptions.Compiled);
 
     private static readonly Regex VmessBase64UriRegex = new Regex(
@@ -24,20 +24,21 @@ public static class SecretSanitizer
         RegexOptions.Compiled);
 
     private static readonly Regex SensitiveQueryParamRegex = new Regex(
-        @"(?i)([?&](?:password|pwd|pass|token|key|secret|pbk|sid|spx|auth|uuid|id|sub|subscription)=)([^&\s#]+)",
+        @"(?i)([?&](?:password|pwd|pass|token|key|secret|psk|obfs-password|access_token|refresh_token|api_key|pbk|sid|spx|auth|uuid|id|sub|subscription)=)([^&\s#]+)",
         RegexOptions.Compiled);
 
     private const string SensitiveArrayFieldNames =
         "password|passwords|pwd|pwds|pass|token|tokens|secret|secrets|uuid|uuids|" +
+        "psk|obfs-password|obfs_password|" +
         "publicKey|public_key|publicKeys|public_keys|" +
         "privateKey|private_key|privateKeys|private_keys|" +
         "shortId|short_id|shortIds|short_ids|" +
         "subscriptionUrl|subscription_url|subscriptionUrls|subscription_urls|" +
-        "apiKey|api_key|apiKeys|api_keys|" +
+        "apiKey|api_key|api-key|apiKeys|api_keys|" +
         "authKey|auth_key|authKeys|auth_keys|" +
         "secretKey|secret_key|secretKeys|secret_keys|" +
-        "accessToken|access_token|accessTokens|access_tokens|" +
-        "refreshToken|refresh_token|refreshTokens|refresh_tokens|" +
+        "accessToken|access_token|access-token|accessTokens|access_tokens|" +
+        "refreshToken|refresh_token|refresh-token|refreshTokens|refresh_tokens|" +
         "pbk|pbks|sid|sids|spx|spxs|spiderX|spider_x|spiderXs|spider_xs";
 
     private const string SensitiveJsonScalarFieldNames = SensitiveArrayFieldNames + "|id|url";
@@ -54,7 +55,7 @@ public static class SecretSanitizer
         RegexOptions.Compiled);
 
     private static readonly Regex AuthHeaderRegex = new Regex(
-        @"(?i)((?:Proxy-)?Authorization\s*:\s*(?:Basic|Bearer)\s+)([^\r\n\s]+)",
+        @"(?i)((?:Proxy-)?Authorization\s*:\s*(?:Basic|Bearer)\s+|(?:Set-)?Cookie\s*:\s*|X-Api-Key\s*:\s*)([^\r\n]+)",
         RegexOptions.Compiled);
 
     private static readonly Regex KeyValueArraySecretRegex = new Regex(

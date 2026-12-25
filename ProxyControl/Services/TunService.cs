@@ -555,7 +555,7 @@ namespace ProxyControl.Services
             var dnsRoutes = new List<object>
             {
                 new { protocol = "dns", outbound = "dns-out" },
-                new { port = 53, outbound = "dns-out" }
+                new { port = new[] { 53, 853 }, outbound = "dns-out" }
             };
             List<object> routes;
 
@@ -567,8 +567,7 @@ namespace ProxyControl.Services
                 finalOutbound = "block";
                 routes = new List<object>();
                 routes.AddRange(dnsRoutes);
-                routes.Add(new { ip_cidr = new[] { "127.0.0.1/32", "0.0.0.0/32", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16" }, outbound = "direct" });
-                routes.Add(new { port = new[] { 8000, 8080 }, outbound = "direct" });
+                routes.Add(new { ip_cidr = new[] { "127.0.0.1/32", "::1/128" }, outbound = "direct" });
                 routes.Add(new { process_name = new[] { Process.GetCurrentProcess().ProcessName + ".exe", "ProxyControl.exe", "sing-box.exe" }, outbound = "direct" });
 
                 if (rulesConfig.ProtectionMode == FirewallMode.Normal)
@@ -576,6 +575,9 @@ namespace ProxyControl.Services
                     routes.AddRange(BuildFirewallRouteRules(rulesConfig.FirewallRules));
                     routes.AddRange(GenerateRouteRules(rulesConfig));
                 }
+
+                // Prevent IPv6 leaks outside explicit rules in strict modes.
+                routes.Add(new { ip_cidr = new[] { "::/0" }, outbound = "block" });
             }
             else if (useSingBoxRouting)
             {
@@ -622,11 +624,16 @@ namespace ProxyControl.Services
                 log = new { level = "trace", timestamp = true },
                 dns = new
                 {
-                    servers = new object[]
-                    {
-                        new { tag = "google", address = "8.8.8.8", detour = "direct" },
-                        new { tag = "local", address = "local", detour = "direct" }
-                    },
+                    servers = isStrictDefaultDeny
+                        ? new object[]
+                        {
+                            new { tag = "google", address = "8.8.8.8", detour = "proxy-out" }
+                        }
+                        : new object[]
+                        {
+                            new { tag = "google", address = "8.8.8.8", detour = "direct" },
+                            new { tag = "local", address = "local", detour = "direct" }
+                        },
                     rules = new object[]
                     {
                         new { outbound = "any", server = "google" }

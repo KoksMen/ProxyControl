@@ -73,6 +73,20 @@ public static class LiveOsConnectionScanner
 
         if (pid > 4)
         {
+            if (ProcessCache.Count >= 512)
+            {
+                foreach (var kv in ProcessCache)
+                {
+                    if (nowTicks - kv.Value.Ticks > 30_000)
+                    {
+                        ProcessCache.TryRemove(kv.Key, out _);
+                    }
+                }
+                if (ProcessCache.Count >= 512)
+                {
+                    ProcessCache.Clear();
+                }
+            }
             ProcessCache[pid] = (name, path, nowTicks);
         }
         return (name, path);

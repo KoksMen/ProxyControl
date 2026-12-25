@@ -18,7 +18,6 @@
 - `R14` — `NamedPipeIpcServer.CreateDefaultPipe` без `PipeSecurity` (`ProxyControl.Contracts` таргетит `netstandard2.0`; боевой `NetworkServiceHost.CreateSecuredPipe` уже с `PipeSecurity`); проверка PID/SID сервера клиентом.
 - `R16` — `FirewallServiceInstaller.cs`: проверка ACL/Authenticode и отказ от парсинга локализованного `sc.exe` (требует Win32 SCM-обёртки).
 - `R17` — `ExecutableHashHelper.cs`: ключ кэша всё ещё использует `LastWriteTimeUtc` (компромисс скорости; при `Verify` хэш читается заново через `FileShare.Read`).
-- Незакоммиченные WIP-правки из ранних шагов сессии в рабочем дереве (не входили в зоны `T01`/`T02`/`F1`/`F2`): `IconHelper.cs`, `UpdateModels.cs`, `ProxyControl.csproj`, `LiveOsConnectionScanner.cs`, `ProxyTlsValidator.cs`, `SiteIconCacheService.cs`, `Socks5Client.cs`, `SystemProxyHelper.cs`, `TunService.cs`, `FirewallMonitorViewModel.cs`, `ExecutableHashHelper.cs`, `WfpFilterPlanCompiler.cs`, `SubscriptionFetcher.cs`, `SecretSanitizer.cs`, `PolicyCoordinator.cs`, `TrafficHistoryStore.cs`, `SafeUpdateManager.cs`.
 
 ## Известные баги
 

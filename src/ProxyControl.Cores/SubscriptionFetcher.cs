@@ -39,8 +39,57 @@ public static class SubscriptionFetcher
 
         try
         {
+            // SSRF guard on the initial URL before issuing any request.
+            if (await IsBlockedRedirectTargetAsync(initialUri, messageHandler != null, hostResolver, cancellationToken).ConfigureAwait(false))
+            {
+                return new(false, null, SecretSanitizer.Sanitize("Subscription URL targets a blocked loopback, link-local, unspecified, or private address.", trackedUrls));
+            }
+
             using var client = messageHandler == null
-                ? new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+                ? new HttpClient(new SocketsHttpHandler
+                {
+                    UseProxy = false,
+                    AllowAutoRedirect = false,
+                    ConnectCallback = async (context, ct) =>
+                    {
+                        string host = context.DnsEndPoint.Host.Trim('[', ']');
+                        if (IsBlockedInternalDnsName(host))
+                        {
+                            throw new InvalidOperationException($"Blocked connection to internal host '{host}'.");
+                        }
+
+                        IPAddress[] addresses;
+                        if (IPAddress.TryParse(host, out IPAddress? literalIp))
+                        {
+                            addresses = new[] { literalIp };
+                        }
+                        else if (hostResolver != null)
+                        {
+                            addresses = await hostResolver(host, ct).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            addresses = await Dns.GetHostAddressesAsync(host, ct).ConfigureAwait(false);
+                        }
+
+                        if (addresses == null || addresses.Length == 0 || addresses.Any(IsBlockedIpAddress))
+                        {
+                            throw new InvalidOperationException($"Blocked connection to disallowed IP address for host '{host}'.");
+                        }
+
+                        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                        try
+                        {
+                            await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, ct).ConfigureAwait(false);
+                            return new NetworkStream(socket, ownsSocket: true);
+                        }
+                        catch
+                        {
+                            socket.Dispose();
+                            throw;
+                        }
+                    }
+                })
                 : new HttpClient(messageHandler, disposeHandler: false);
 
             client.Timeout = timeout ?? TimeSpan.FromSeconds(15);
@@ -57,7 +106,7 @@ public static class SubscriptionFetcher
                     request.Headers.UserAgent.ParseAdd("Happ/2.0");
                     request.Headers.TryAddWithoutValidation("X-Device-OS", "Windows");
 
-                    if (IsSameOrigin(initialUri, currentUri))
+                    if (IsSameOrigin(initialUri, currentUri) && currentUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
                     {
                         request.Headers.TryAddWithoutValidation("X-Hwid", hwid);
                     }

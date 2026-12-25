@@ -592,6 +592,7 @@ public static class WfpFilterPlanCompiler
                 if (rule == null
                     || rule.Action != FirewallRuleAction.Allow
                     || rule.ScopeKind != FirewallRuleScopeKind.App
+                    || !rule.IsCoreBootstrapRule
                     || string.IsNullOrWhiteSpace(rule.AppPathOrId))
                 {
                     continue;
@@ -599,13 +600,6 @@ public static class WfpFilterPlanCompiler
 
                 string appPath = rule.AppPathOrId!.Trim();
                 string fileName = Path.GetFileName(appPath);
-                if (!string.Equals(fileName, "ProxyControl.exe", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(fileName, "sing-box.exe", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(fileName, "xray.exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
                 if (!seenApps.Add(appPath)) continue;
                 if (Path.IsPathRooted(appPath) && fileExists(appPath))
                 {
@@ -951,8 +945,7 @@ public static class WfpFilterPlanCompiler
             validatedAppPath = rule.AppPathOrId;
 
             bool isSelfOrEssential = rule.IsCoreBootstrapRule
-                || (!string.IsNullOrWhiteSpace(rule.RuleId) && rule.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase))
-                || (!string.IsNullOrWhiteSpace(validatedAppPath) && string.Equals(Path.GetFileName(validatedAppPath), "ProxyControl.exe", StringComparison.OrdinalIgnoreCase));
+                || (!string.IsNullOrWhiteSpace(rule.RuleId) && rule.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase));
             if (action == FirewallRuleAction.Allow && !isOverlay && !isSelfOrEssential && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
             {
                 FirewallRuleHashStatus hashStatus = hashVerifier(validatedAppPath, rule.ExpectedFileHashSha256, out string? actualHash);

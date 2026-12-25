@@ -13,6 +13,8 @@ namespace ProxyControl.Helpers
 {
     public static class IconHelper
     {
+        private const int MaxIconCacheEntries = 512;
+        private const int MaxFailedLookupEntries = 1024;
         // Кэш иконок (null sentinel caches failed lookups to avoid repeated filesystem/process probes)
         private static readonly ConcurrentDictionary<string, ImageSource> _iconCache = new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
         private static readonly ConcurrentDictionary<string, DateTimeOffset> _failedLookups = new ConcurrentDictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
@@ -20,8 +22,22 @@ namespace ProxyControl.Helpers
         private static bool IsLookupCoolingDown(string key) =>
             _failedLookups.TryGetValue(key, out DateTimeOffset until) && DateTimeOffset.UtcNow < until;
 
-        private static void RecordFailedLookup(string key) =>
+        private static void RecordFailedLookup(string key)
+        {
+            if (_failedLookups.Count >= MaxFailedLookupEntries)
+            {
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                foreach (var kv in _failedLookups)
+                {
+                    if (kv.Value <= now) _failedLookups.TryRemove(kv.Key, out _);
+                }
+                if (_failedLookups.Count >= MaxFailedLookupEntries)
+                {
+                    _failedLookups.Clear();
+                }
+            }
             _failedLookups[key] = DateTimeOffset.UtcNow.AddSeconds(30);
+        }
 
         public static ImageSource? GetIconByProcessName(string processName)
         {
@@ -94,6 +110,10 @@ namespace ProxyControl.Helpers
                         BitmapSizeOptions.FromEmptyOptions());
 
                     imageSource.Freeze();
+                    if (_iconCache.Count >= MaxIconCacheEntries)
+                    {
+                        _iconCache.Clear();
+                    }
                     _iconCache.TryAdd(key, imageSource);
                     return imageSource;
                 }

@@ -21,6 +21,7 @@ namespace ProxyControl.Services
     public sealed class SiteIconCacheService : IDisposable
     {
         private const int MaxIconBytes = 256 * 1024;
+        private const int MaxCachedLoadEntries = 512;
         private static readonly TimeSpan MissingCacheLifetime = TimeSpan.FromDays(7);
         private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(4);
 
@@ -30,6 +31,7 @@ namespace ProxyControl.Services
         private readonly ConcurrentDictionary<string, Lazy<Task<ImageSource?>>> _loads =
             new(StringComparer.OrdinalIgnoreCase);
         private readonly CancellationTokenSource _shutdown = new();
+        private int _disposed;
         private DateTime _lastNetworkRequestUtc = DateTime.MinValue;
 
         public SiteIconCacheService()
@@ -99,6 +101,10 @@ namespace ProxyControl.Services
 
         private Task<ImageSource?> GetIconAsync(string host)
         {
+            if (_loads.Count >= MaxCachedLoadEntries)
+            {
+                _loads.Clear();
+            }
             var load = _loads.GetOrAdd(
                 host,
                 static (key, service) => new Lazy<Task<ImageSource?>>(
@@ -312,8 +318,11 @@ namespace ProxyControl.Services
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             _shutdown.Cancel();
             _httpClient.Dispose();
+            _networkGate.Dispose();
+            _shutdown.Dispose();
         }
     }
 }

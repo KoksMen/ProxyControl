@@ -231,11 +231,11 @@ namespace ProxyControl.Services
             user ??= "";
             pass ??= "";
 
-            if (user.Length > byte.MaxValue || pass.Length > byte.MaxValue)
-                throw new Exception("SOCKS5 username/password length exceeds 255 bytes.");
+            var userBytes = Encoding.UTF8.GetBytes(user);
+            var passBytes = Encoding.UTF8.GetBytes(pass);
 
-            var userBytes = Encoding.ASCII.GetBytes(user);
-            var passBytes = Encoding.ASCII.GetBytes(pass);
+            if (userBytes.Length > byte.MaxValue || passBytes.Length > byte.MaxValue)
+                throw new Exception("SOCKS5 username/password length exceeds 255 bytes.");
 
             // Version 0x01, UL(1), USER, PL(1), PASS
             byte[] authReq = new byte[1 + 1 + userBytes.Length + 1 + passBytes.Length];

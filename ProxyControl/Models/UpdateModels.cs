@@ -9,6 +9,7 @@ namespace ProxyControl.Models
         public string Title { get; set; } = string.Empty;
         public string Changelog { get; set; } = string.Empty;
         public string DownloadUrl { get; set; } = string.Empty;
+        public string? Sha256 { get; set; }
         public long FileSize { get; set; }
         public DateTime? PublishedAt { get; set; }
 
