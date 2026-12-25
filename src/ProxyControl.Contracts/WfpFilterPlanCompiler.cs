@@ -950,7 +950,10 @@ public static class WfpFilterPlanCompiler
 
             validatedAppPath = rule.AppPathOrId;
 
-            if (action == FirewallRuleAction.Allow && !isOverlay && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
+            bool isSelfOrEssential = rule.IsCoreBootstrapRule
+                || (!string.IsNullOrWhiteSpace(rule.RuleId) && rule.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(validatedAppPath) && string.Equals(Path.GetFileName(validatedAppPath), "ProxyControl.exe", StringComparison.OrdinalIgnoreCase));
+            if (action == FirewallRuleAction.Allow && !isOverlay && !isSelfOrEssential && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
             {
                 FirewallRuleHashStatus hashStatus = hashVerifier(validatedAppPath, rule.ExpectedFileHashSha256, out string? actualHash);
                 if (hashStatus == FirewallRuleHashStatus.Mismatch || hashStatus == FirewallRuleHashStatus.MissingFile)

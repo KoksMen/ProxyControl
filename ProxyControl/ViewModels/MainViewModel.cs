@@ -67,6 +67,7 @@ namespace ProxyControl.ViewModels
         private readonly ConcurrentQueue<ConnectionLog> _pendingConnectionLogs = new();
         private int _pendingConnectionLogCount;
         private readonly DispatcherTimer _uiBatchTimer;
+        private readonly DispatcherTimer? _expiredRulesTimer;
         private const int DefaultUiBatchIntervalMs = 275;
         private const int MaxPendingConnectionLogs = 10000;
         private const int MaxVisibleConnectionLogs = 2500;
@@ -3121,6 +3122,16 @@ namespace ProxyControl.ViewModels
             if (!skipStartupSideEffects)
             {
                 _uiBatchTimer.Start();
+            }
+
+            if (!skipStartupSideEffects && Application.Current?.Dispatcher != null)
+            {
+                _expiredRulesTimer = new DispatcherTimer(DispatcherPriority.Background, Application.Current.Dispatcher)
+                {
+                    Interval = TimeSpan.FromSeconds(30)
+                };
+                _expiredRulesTimer.Tick += (_, _) => PruneExpiredRulesInRuntime();
+                _expiredRulesTimer.Start();
             }
 
             // Initialize version
@@ -10370,6 +10381,7 @@ namespace ProxyControl.ViewModels
                 _logFilterDebounceCts?.Dispose();
                 _logFilterDebounceCts = null;
                 _uiBatchTimer.Stop();
+                _expiredRulesTimer?.Stop();
                 App.LocalizationReloaded -= OnLocalizationReloaded;
                 _networkCoordinator.PolicyChanged -= OnCoordinatorPolicyChanged;
                 _proxyService.AttachCoordinator(null);
@@ -10392,6 +10404,41 @@ namespace ProxyControl.ViewModels
             catch (Exception ex)
             {
                 AppLoggerService.Instance.Warning("Cleanup", SecretSanitizer.Sanitize($"Cleanup warning: {ex.Message}"));
+            }
+        }
+
+        private void PruneExpiredRulesInRuntime()
+        {
+            var nowUtc = DateTimeOffset.UtcNow;
+            bool IsRuntimeExpired(RuleExpirationMode mode, DateTimeOffset? expiresAtUtc) =>
+                mode != RuleExpirationMode.Permanent &&
+                mode != RuleExpirationMode.UntilAppRestart &&
+                mode != RuleExpirationMode.UntilSystemReboot &&
+                expiresAtUtc.HasValue &&
+                expiresAtUtc.Value <= nowUtc;
+
+            int removed = 0;
+            if (_config.FirewallRules != null)
+            {
+                removed += _config.FirewallRules.RemoveAll(r => IsRuntimeExpired(r.ExpirationMode, r.ExpiresAtUtc));
+            }
+            if (_config.BlackListRules != null)
+            {
+                removed += _config.BlackListRules.RemoveAll(r => IsRuntimeExpired(r.ExpirationMode, r.ExpiresAtUtc ?? r.ExpiresAt));
+            }
+            if (_config.WhiteListRules != null)
+            {
+                removed += _config.WhiteListRules.RemoveAll(r => IsRuntimeExpired(r.ExpirationMode, r.ExpiresAtUtc ?? r.ExpiresAt));
+            }
+
+            if (removed > 0)
+            {
+                RequestSaveSettings();
+                ApplyConfig();
+                if (FirewallMonitorVm != null)
+                {
+                    _ = FirewallMonitorVm.LoadActiveRulesAsync();
+                }
             }
         }
     }
