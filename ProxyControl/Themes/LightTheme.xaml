@@ -110,7 +110,6 @@
     <!--  Smooth Controls  -->
     <Style x:Key="SmoothPillBtn" TargetType="{x:Type Button}">
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Focusable" Value="False" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
         <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
@@ -154,7 +153,6 @@
 
     <Style x:Key="SmoothTabPillRadio" TargetType="{x:Type RadioButton}">
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Focusable" Value="False" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
         <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
@@ -272,7 +270,6 @@
     <Style x:Key="MinimalScrollRepeatButtonStyle" TargetType="{x:Type RepeatButton}">
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Focusable" Value="False" />
-        <Setter Property="IsHitTestVisible" Value="False" />
         <Setter Property="Opacity" Value="0" />
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="Template">
@@ -320,13 +317,13 @@
                 IsDirectionReversed="True"
                 Orientation="Vertical">
                 <Track.DecreaseRepeatButton>
-                    <RepeatButton Command="ScrollBar.LineUpCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
+                    <RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
                 </Track.DecreaseRepeatButton>
                 <Track.Thumb>
                     <Thumb MinHeight="24" Style="{StaticResource MinimalScrollThumbStyle}" />
                 </Track.Thumb>
                 <Track.IncreaseRepeatButton>
-                    <RepeatButton Command="ScrollBar.LineDownCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
+                    <RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
                 </Track.IncreaseRepeatButton>
             </Track>
         </Grid>
@@ -341,13 +338,13 @@
                 IsDirectionReversed="False"
                 Orientation="Horizontal">
                 <Track.DecreaseRepeatButton>
-                    <RepeatButton Command="ScrollBar.LineLeftCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
+                    <RepeatButton Command="ScrollBar.PageLeftCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
                 </Track.DecreaseRepeatButton>
                 <Track.Thumb>
                     <Thumb MinWidth="24" Style="{StaticResource MinimalScrollThumbStyle}" />
                 </Track.Thumb>
                 <Track.IncreaseRepeatButton>
-                    <RepeatButton Command="ScrollBar.LineRightCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
+                    <RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
                 </Track.IncreaseRepeatButton>
             </Track>
         </Grid>

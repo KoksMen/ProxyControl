@@ -2437,7 +2437,6 @@
                         <Grid.Resources>
                             <Style TargetType="RadioButton">
                                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                <Setter Property="Focusable" Value="False" />
                                 <Setter Property="Height" Value="36" />
                                 <Setter Property="Margin" Value="2,0" />
                                 <Setter Property="Background" Value="Transparent" />

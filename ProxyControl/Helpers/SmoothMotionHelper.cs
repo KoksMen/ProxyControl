@@ -173,7 +173,18 @@ public static class SmoothMotionHelper
         }
 
         var created = new TranslateTransform();
-        element.RenderTransform = created;
+        if (element.RenderTransform != null && !ReferenceEquals(element.RenderTransform, Transform.Identity))
+        {
+            var combined = new TransformGroup();
+            combined.Children.Add(element.RenderTransform);
+            combined.Children.Add(created);
+            element.RenderTransform = combined;
+        }
+        else
+        {
+            element.RenderTransform = created;
+        }
+
         return created;
     }
 
@@ -200,7 +211,18 @@ public static class SmoothMotionHelper
         }
 
         var created = new ScaleTransform(1.0, 1.0);
-        element.RenderTransform = created;
+        if (element.RenderTransform != null && !ReferenceEquals(element.RenderTransform, Transform.Identity))
+        {
+            var combined = new TransformGroup();
+            combined.Children.Add(element.RenderTransform);
+            combined.Children.Add(created);
+            element.RenderTransform = combined;
+        }
+        else
+        {
+            element.RenderTransform = created;
+        }
+
         return created;
     }
 }
