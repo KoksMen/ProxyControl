@@ -77,11 +77,13 @@
 
         <!--  TitleBar Window Control Button Style  -->
         <Style x:Key="TitleBarButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Width" Value="46" />
-            <Setter Property="Height" Value="40" />
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Margin" Value="1,0" />
             <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
@@ -90,17 +92,18 @@
                     <ControlTemplate TargetType="Button">
                         <Border
                             x:Name="border"
-                            Background="{TemplateBinding Background}">
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="12">
                             <ContentPresenter
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#22FFFFFF" />
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#33FFFFFF" />
+                                <Setter TargetName="border" Property="Opacity" Value="0.8" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -118,7 +121,8 @@
                     <ControlTemplate TargetType="Button">
                         <Border
                             x:Name="border"
-                            Background="{TemplateBinding Background}">
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="12">
                             <ContentPresenter
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center" />
@@ -140,12 +144,13 @@
 
         <!--  TitleBar Quick Action Button Style  -->
         <Style x:Key="TitleBarActionButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Height" Value="26" />
-            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Padding" Value="9,0" />
             <Setter Property="Margin" Value="2,0" />
             <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
             <Setter Property="Focusable" Value="False" />
@@ -158,19 +163,19 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="5">
+                            CornerRadius="12">
                             <ContentPresenter
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
-                                <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="{DynamicResource SurfaceMediumBrush}" />
+                                <Setter TargetName="border" Property="Opacity" Value="0.82" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -708,10 +713,10 @@
 
         <!--  Card Style  -->
         <Style x:Key="CardStyle" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource SurfaceMediumBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothGlassIslandBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="16" />
             <Setter Property="Padding" Value="16" />
         </Style>
 
@@ -719,22 +724,22 @@
             x:Key="WorkspaceCardStyle"
             BasedOn="{StaticResource CardStyle}"
             TargetType="Border">
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="CornerRadius" Value="16" />
             <Setter Property="Padding" Value="14" />
         </Style>
 
         <Style x:Key="DataCardStyle" TargetType="Border">
             <Setter Property="Margin" Value="0,0,0,7" />
             <Setter Property="Padding" Value="12" />
-            <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="12" />
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#222533" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -742,10 +747,10 @@
         <Style x:Key="FilterCardStyle" TargetType="Border">
             <Setter Property="Margin" Value="0,0,0,12" />
             <Setter Property="Padding" Value="10,9" />
-            <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="12" />
         </Style>
 
         <Style x:Key="FilterModeButtonStyle" TargetType="CheckBox">
@@ -1121,23 +1126,86 @@
 
     <Border
         x:Name="WindowRootBorder"
-        Background="{DynamicResource SurfaceDarkBrush}"
-        BorderBrush="{DynamicResource BorderBrush}"
+        Background="{DynamicResource SmoothGlassBgBrush}"
+        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1">
-        <Grid>
+        <Grid x:Name="RootLayoutGrid">
             <Grid.RowDefinitions>
                 <RowDefinition Height="40" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!--  Custom Modern TitleBar  -->
+            <!--  Ambient Smooth Wallpaper Orbs (decorative, non-interactive)  -->
+            <Grid
+                x:Name="AmbientOrbsLayer"
+                Grid.Row="0"
+                Grid.RowSpan="2"
+                Panel.ZIndex="-1"
+                ClipToBounds="True"
+                IsHitTestVisible="False">
+                <Ellipse
+                    Width="460"
+                    Height="460"
+                    Margin="-120,-140,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Opacity="0.22">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Offset="0" Color="#8B7CFF" />
+                            <GradientStop Offset="0.65" Color="#286E5EE8" />
+                            <GradientStop Offset="1" Color="#00000000" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                    <Ellipse.RenderTransform>
+                        <TranslateTransform x:Name="Orb1Transform" X="0" Y="0" />
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+                <Ellipse
+                    Width="420"
+                    Height="420"
+                    Margin="0,-80,-100,0"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Opacity="0.16">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Offset="0" Color="#38BDF8" />
+                            <GradientStop Offset="0.6" Color="#226366F1" />
+                            <GradientStop Offset="1" Color="#00000000" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                    <Ellipse.RenderTransform>
+                        <TranslateTransform x:Name="Orb2Transform" X="0" Y="0" />
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+                <Ellipse
+                    Width="380"
+                    Height="380"
+                    Margin="0,0,120,-140"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Opacity="0.15">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Offset="0" Color="#F25F5C" />
+                            <GradientStop Offset="0.6" Color="#1F8B7CFF" />
+                            <GradientStop Offset="1" Color="#00000000" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                    <Ellipse.RenderTransform>
+                        <TranslateTransform x:Name="Orb3Transform" X="0" Y="0" />
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+            </Grid>
+
+            <!--  Custom Smooth Floating Glass TitleBar Islands (40px slot)  -->
             <Border
                 Grid.Row="0"
                 Height="40"
-                Background="{DynamicResource SurfaceDarkBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="0,0,0,1">
-                <Grid>
+                Background="Transparent"
+                BorderThickness="0">
+                <Grid Margin="10,4,10,2">
                     <Grid.ColumnDefinitions>
                         <!-- Left: Brand, Title, Version, Status Badges -->
                         <ColumnDefinition Width="Auto" />
@@ -1147,195 +1215,223 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Left: Logo, Title, Version Tag, Quick Status -->
-                    <StackPanel
-                        Margin="12,0,0,0"
+                    <!-- Left Glass Island: Logo, Title, Version Tag, Quick Status -->
+                    <Border
+                        Grid.Column="0"
+                        Padding="12,0"
                         VerticalAlignment="Center"
-                        Orientation="Horizontal">
-                        <Image
-                            Width="18"
-                            Height="18"
-                            VerticalAlignment="Center"
-                            RenderOptions.BitmapScalingMode="HighQuality"
-                            Source="pack://application:,,,/proxy.ico" />
-                        <TextBlock
-                            Margin="8,0,0,0"
-                            VerticalAlignment="Center"
-                            FontSize="13"
-                            FontWeight="Bold"
-                            Foreground="{DynamicResource ForegroundBrush}"
-                            Text="Proxy Control" />
-
-                        <!-- Version Tag -->
-                        <Border
-                            Margin="8,0,0,0"
-                            Padding="7,2"
-                            VerticalAlignment="Center"
-                            Background="{DynamicResource SurfaceLightBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6">
+                        Height="34"
+                        Background="{DynamicResource SmoothGlassIslandBrush}"
+                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                        BorderThickness="1"
+                        CornerRadius="17">
+                        <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                            <Image
+                                Width="18"
+                                Height="18"
+                                VerticalAlignment="Center"
+                                RenderOptions.BitmapScalingMode="HighQuality"
+                                Source="pack://application:,,,/proxy.ico" />
                             <TextBlock
-                                FontSize="10"
-                                FontWeight="SemiBold"
-                                Foreground="{DynamicResource PrimaryAccentBrush}"
-                                Text="{Binding CurrentVersion, StringFormat='v{0}'}" />
-                        </Border>
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                FontWeight="Bold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                Text="Proxy Control" />
 
-                        <!-- Service Status Indicator -->
-                        <Border
-                            Margin="8,0,0,0"
-                            Padding="9,3"
-                            VerticalAlignment="Center"
-                            Background="{DynamicResource SurfaceLightBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="12">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse
-                                    Width="6"
-                                    Height="6"
-                                    Margin="0,0,5,0"
-                                    VerticalAlignment="Center"
-                                    Fill="{Binding ProxyStatusColor}" />
+                            <!-- Version Tag -->
+                            <Border
+                                Margin="8,0,0,0"
+                                Padding="7,2"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SmoothAccentSoftBrush}"
+                                BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8">
                                 <TextBlock
-                                    FontSize="10.5"
+                                    FontSize="10"
                                     FontWeight="SemiBold"
-                                    VerticalAlignment="Center"
-                                    Foreground="{DynamicResource ForegroundBrush}"
-                                    Text="{Binding ProxyStatusText}" />
-                            </StackPanel>
-                        </Border>
+                                    Foreground="{DynamicResource SmoothAccentBrush}"
+                                    Typography.NumeralAlignment="Tabular"
+                                    Text="{Binding CurrentVersion, StringFormat='v{0}'}" />
+                            </Border>
 
-                        <!-- Mode Badge -->
-                        <Border
-                            Margin="6,0,0,0"
-                            Padding="8,3"
-                            VerticalAlignment="Center"
-                            Background="{DynamicResource SurfaceLightBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6">
-                            <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundMutedBrush}">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="🛡️ BlackList" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsBlackListMode}" Value="False">
-                                                <Setter Property="Text" Value="🛡️ WhiteList" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Border>
-                    </StackPanel>
+                            <!-- Service Status Indicator -->
+                            <Border
+                                Margin="8,0,0,0"
+                                Padding="9,3"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse
+                                        Width="6"
+                                        Height="6"
+                                        Margin="0,0,5,0"
+                                        VerticalAlignment="Center"
+                                        Fill="{Binding ProxyStatusColor}" />
+                                    <TextBlock
+                                        FontSize="10.5"
+                                        FontWeight="SemiBold"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource ForegroundBrush}"
+                                        Text="{Binding ProxyStatusText}" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Mode Badge -->
+                            <Border
+                                Margin="6,0,0,0"
+                                Padding="8,3"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundMutedBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="🛡️ BlackList" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsBlackListMode}" Value="False">
+                                                    <Setter Property="Text" Value="🛡️ WhiteList" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                        </StackPanel>
+                    </Border>
 
                     <!-- Center: Native Draggable Caption Area -->
                     <Grid Grid.Column="1" Background="Transparent" />
 
-                    <!-- Right: Quick Actions & Window Control Buttons -->
-                    <StackPanel
+                    <!-- Right Glass Island: Quick Actions, Theme Toggle & Window Controls -->
+                    <Border
                         Grid.Column="2"
+                        Padding="6,0"
                         VerticalAlignment="Center"
-                        Orientation="Horizontal">
-                        <!-- Pin on Top -->
-                        <Button
-                            x:Name="PinButton"
-                            Click="PinButton_Click"
-                            Style="{StaticResource TitleBarActionButtonStyle}"
-                            ToolTip="{DynamicResource Ui_PinTooltip}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock FontSize="11" Text="📌" />
+                        Height="34"
+                        Background="{DynamicResource SmoothGlassIslandBrush}"
+                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                        BorderThickness="1"
+                        CornerRadius="17">
+                        <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                            <!-- Pin on Top -->
+                            <Button
+                                x:Name="PinButton"
+                                Click="PinButton_Click"
+                                Style="{StaticResource TitleBarActionButtonStyle}"
+                                ToolTip="{DynamicResource Ui_PinTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontSize="11" Text="📌" />
+                                    <TextBlock
+                                        Margin="4,0,0,0"
+                                        FontSize="11"
+                                        FontWeight="Medium"
+                                        Text="{DynamicResource Ui_PinLabel}" />
+                                </StackPanel>
+                            </Button>
+
+                            <!-- Quick Restart Proxy / Apply Core -->
+                            <Button
+                                Command="{Binding ApplyPendingRestartCommand}"
+                                Style="{StaticResource TitleBarActionButtonStyle}"
+                                ToolTip="{Binding RestartProxyTooltip}">
                                 <TextBlock
-                                    Margin="4,0,0,0"
                                     FontSize="11"
                                     FontWeight="Medium"
-                                    Text="{DynamicResource Ui_PinLabel}" />
-                            </StackPanel>
-                        </Button>
+                                    Text="{Binding RestartProxyLabel}" />
+                            </Button>
 
-                        <!-- Quick Restart Proxy / Apply Core -->
-                        <Button
-                            Command="{Binding ApplyPendingRestartCommand}"
-                            Style="{StaticResource TitleBarActionButtonStyle}"
-                            ToolTip="{Binding RestartProxyTooltip}">
-                            <TextBlock
-                                FontSize="11"
-                                FontWeight="Medium"
-                                Text="{Binding RestartProxyLabel}" />
-                        </Button>
+                            <!-- Quick Test Proxies -->
+                            <Button
+                                Command="{Binding CheckAllProxiesCommand}"
+                                Style="{StaticResource TitleBarActionButtonStyle}"
+                                ToolTip="{DynamicResource Ui_QuickPingTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontSize="11" Text="⚡" />
+                                    <TextBlock
+                                        Margin="4,0,0,0"
+                                        FontSize="11"
+                                        FontWeight="Medium"
+                                        Text="{Binding PingAllButtonText}" />
+                                </StackPanel>
+                            </Button>
 
-                        <!-- Quick Test Proxies -->
-                        <Button
-                            Command="{Binding CheckAllProxiesCommand}"
-                            Style="{StaticResource TitleBarActionButtonStyle}"
-                            ToolTip="{DynamicResource Ui_QuickPingTooltip}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock FontSize="11" Text="⚡" />
+                            <!-- Quick Dark/Light Theme Toggle -->
+                            <Button
+                                x:Name="ThemeToggleButton"
+                                Click="ThemeToggleButton_Click"
+                                Style="{StaticResource TitleBarActionButtonStyle}"
+                                Padding="8,0"
+                                ToolTip="{DynamicResource Header_ToggleThemeTooltip}">
                                 <TextBlock
-                                    Margin="4,0,0,0"
-                                    FontSize="11"
-                                    FontWeight="Medium"
-                                    Text="{Binding PingAllButtonText}" />
-                            </StackPanel>
-                        </Button>
+                                    x:Name="ThemeToggleGlyph"
+                                    FontSize="12"
+                                    Text="🌙" />
+                            </Button>
 
-                        <!-- Minimize to Tray -->
-                        <Button
-                            Click="TrayButton_Click"
-                            Style="{StaticResource TitleBarActionButtonStyle}"
-                            ToolTip="{DynamicResource Ui_ToTrayTooltip}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock FontSize="11" Text="📥" />
+                            <!-- Minimize to Tray -->
+                            <Button
+                                Click="TrayButton_Click"
+                                Style="{StaticResource TitleBarActionButtonStyle}"
+                                ToolTip="{DynamicResource Ui_ToTrayTooltip}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontSize="11" Text="📥" />
+                                    <TextBlock
+                                        Margin="4,0,0,0"
+                                        FontSize="11"
+                                        FontWeight="Medium"
+                                        Text="{DynamicResource Ui_ToTrayLabel}" />
+                                </StackPanel>
+                            </Button>
+
+                            <!-- Subtle Divider -->
+                            <Rectangle
+                                Width="1"
+                                Height="16"
+                                Margin="5,0,4,0"
+                                VerticalAlignment="Center"
+                                Fill="{DynamicResource SmoothGlassRimBrush}" />
+
+                            <!-- Minimize Button -->
+                            <Button
+                                Click="MinimizeButton_Click"
+                                Style="{StaticResource TitleBarButtonStyle}"
+                                ToolTip="{DynamicResource Ui_MinimizeTooltip}">
                                 <TextBlock
-                                    Margin="4,0,0,0"
                                     FontSize="11"
-                                    FontWeight="Medium"
-                                    Text="{DynamicResource Ui_ToTrayLabel}" />
-                            </StackPanel>
-                        </Button>
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="🗕" />
+                            </Button>
 
-                        <!-- Subtle Divider -->
-                        <Rectangle
-                            Width="1"
-                            Height="18"
-                            Margin="6,0,4,0"
-                            VerticalAlignment="Center"
-                            Fill="{DynamicResource BorderBrush}" />
+                            <!-- Maximize / Restore Button -->
+                            <Button
+                                x:Name="MaximizeButton"
+                                Click="MaximizeButton_Click"
+                                Style="{StaticResource TitleBarButtonStyle}"
+                                ToolTip="{DynamicResource Ui_MaximizeTooltip}">
+                                <TextBlock
+                                    x:Name="MaximizeGlyph"
+                                    FontSize="11"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="🗖" />
+                            </Button>
 
-                        <!-- Minimize Button -->
-                        <Button
-                            Click="MinimizeButton_Click"
-                            Style="{StaticResource TitleBarButtonStyle}"
-                            ToolTip="{DynamicResource Ui_MinimizeTooltip}">
-                            <TextBlock
-                                FontSize="12"
-                                Foreground="{DynamicResource ForegroundBrush}"
-                                Text="🗕" />
-                        </Button>
-
-                        <!-- Maximize / Restore Button -->
-                        <Button
-                            x:Name="MaximizeButton"
-                            Click="MaximizeButton_Click"
-                            Style="{StaticResource TitleBarButtonStyle}"
-                            ToolTip="{DynamicResource Ui_MaximizeTooltip}">
-                            <TextBlock
-                                x:Name="MaximizeGlyph"
-                                FontSize="12"
-                                Foreground="{DynamicResource ForegroundBrush}"
-                                Text="🗖" />
-                        </Button>
-
-                        <!-- Close Button -->
-                        <Button
-                            Click="CloseButton_Click"
-                            Style="{StaticResource TitleBarCloseButtonStyle}"
-                            ToolTip="{DynamicResource Ui_CloseTooltip}">
-                            <TextBlock FontSize="12" Text="✕" />
-                        </Button>
-                    </StackPanel>
+                            <!-- Close Button -->
+                            <Button
+                                Click="CloseButton_Click"
+                                Style="{StaticResource TitleBarCloseButtonStyle}"
+                                ToolTip="{DynamicResource Ui_CloseTooltip}">
+                                <TextBlock FontSize="11" Text="✕" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
                 </Grid>
             </Border>
 
@@ -1772,9 +1868,11 @@
             <Border
                 Grid.Column="0"
                 Width="{Binding ProxyPanelWidth}"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="#27272A"
-                BorderThickness="0,0,1,0">
+                Margin="8,8,0,8"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                BorderThickness="1"
+                CornerRadius="16">
                 <Grid Margin="12">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -2316,25 +2414,34 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!--  Navigation Bar  -->
+                <!--  Central Smooth Dynamic Navigation Pill (46px)  -->
                 <Border
                     Grid.Row="0"
-                    Margin="0,0,0,16"
-                    Padding="4"
+                    Height="46"
+                    Margin="0,0,0,14"
+                    Padding="5,0"
                     HorizontalAlignment="Center"
-                    Background="{DynamicResource SurfaceMediumBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+                    Background="{DynamicResource SmoothGlassIslandBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                     BorderThickness="1"
-                    CornerRadius="10">
-                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                        <WrapPanel.Resources>
-                            <Style BasedOn="{StaticResource {x:Type ToggleButton}}" TargetType="RadioButton">
-                                <Setter Property="Width" Value="112" />
-                                <Setter Property="Height" Value="34" />
-                                <Setter Property="Margin" Value="2,2" />
+                    CornerRadius="23"
+                    Effect="{StaticResource SmoothPillShadowEffect}">
+                    <Grid x:Name="NavPillGrid" SizeChanged="NavPillGrid_SizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="116" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.Resources>
+                            <Style TargetType="RadioButton">
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Height" Value="36" />
+                                <Setter Property="Margin" Value="2,0" />
                                 <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="1" />
-                                <Setter Property="BorderBrush" Value="Transparent" />
+                                <Setter Property="BorderThickness" Value="0" />
                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
                                 <Setter Property="Cursor" Value="Hand" />
                                 <Setter Property="Template">
@@ -2343,9 +2450,7 @@
                                             <Border
                                                 x:Name="PillBorder"
                                                 Background="{TemplateBinding Background}"
-                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                BorderThickness="{TemplateBinding BorderThickness}"
-                                                CornerRadius="7">
+                                                CornerRadius="18">
                                                 <ContentPresenter
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Center"
@@ -2357,8 +2462,6 @@
                                 </Setter>
                                 <Style.Triggers>
                                     <Trigger Property="IsChecked" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
                                         <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                                     </Trigger>
                                     <MultiTrigger>
@@ -2366,50 +2469,75 @@
                                             <Condition Property="IsMouseOver" Value="True" />
                                             <Condition Property="IsChecked" Value="False" />
                                         </MultiTrigger.Conditions>
-                                        <Setter Property="Background" Value="#1A1C25" />
+                                        <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                                         <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                                     </MultiTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </WrapPanel.Resources>
+                        </Grid.Resources>
+
+                        <!-- Sliding Lavender Active Capsule -->
+                        <Border
+                            x:Name="NavActiveIndicator"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="5"
+                            Width="112"
+                            Height="36"
+                            Margin="2,0,0,0"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource SmoothAccentSoftBrush}"
+                            BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            IsHitTestVisible="False">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="NavIndicatorTransform" X="0" />
+                            </Border.RenderTransform>
+                        </Border>
 
                         <RadioButton
+                            Grid.Column="0"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="Rules"
                             Content="{DynamicResource Tab_Rules}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Rules', Mode=OneWay}" />
                         <RadioButton
+                            Grid.Column="1"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="Monitor"
                             Content="{DynamicResource Tab_Monitor}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Monitor', Mode=OneWay}" />
                         <RadioButton
+                            Grid.Column="2"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="Logs"
                             Content="{DynamicResource Tab_Logs}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Logs', Mode=OneWay}" />
                         <RadioButton
+                            Grid.Column="3"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="FirewallMonitor"
                             Content="{DynamicResource Tab_Firewall}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='FirewallMonitor', Mode=OneWay}" />
                         <RadioButton
+                            Grid.Column="4"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="Settings"
                             Content="{DynamicResource Tab_Settings}"
                             IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Settings', Mode=OneWay}" />
-                    </WrapPanel>
+                    </Grid>
                 </Border>
 
                 <!--  PendingRestart Banner (visible on any tab when Direct/Proxy changes await apply)  -->
                 <Border
                     Grid.Row="1"
                     Margin="0,0,0,12"
-                    Padding="12,8"
+                    Padding="14,9"
                     Background="#2A2111"
-                    BorderBrush="#F59E0B"
+                    BorderBrush="{DynamicResource WarningBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="14"
                     Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -2442,10 +2570,12 @@
                 </Border>
 
                 <TabControl
+                    x:Name="MainTabControl"
                     Grid.Row="2"
                     helpers:TabContentCache.IsCached="True"
                     Background="Transparent"
                     BorderThickness="0"
+                    SelectionChanged="MainTabControl_SelectionChanged"
                     SelectedValue="{Binding CurrentView}"
                     SelectedValuePath="Tag">
                     <TabControl.ItemContainerStyle>
@@ -2470,10 +2600,10 @@
                                 Grid.Row="0"
                                 Margin="0,0,0,10"
                                 Padding="12,8,4,2"
-                                Background="{DynamicResource SurfaceMediumBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
+                                Background="{DynamicResource SmoothGlassIslandBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                 BorderThickness="1"
-                                CornerRadius="10">
+                                CornerRadius="16">
                                 <WrapPanel Orientation="Horizontal">
 
                                     <!-- Card 1: Routing Mode -->
@@ -2482,10 +2612,10 @@
                                         Height="68"
                                         Padding="12,7"
                                         VerticalAlignment="Center"
-                                        Background="{DynamicResource SurfaceLightBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="8">
+                                        CornerRadius="12">
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock
                                                 FontSize="11"
@@ -2556,10 +2686,10 @@
                                         Height="68"
                                         Padding="12,7"
                                         VerticalAlignment="Center"
-                                        Background="{DynamicResource SurfaceLightBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="8">
+                                        CornerRadius="12">
                                         <Border.ToolTip>
                                             <ToolTip Content="{Binding TunModeStatus}" />
                                         </Border.ToolTip>
@@ -2657,10 +2787,10 @@
                                         Height="68"
                                         Padding="12,7"
                                         VerticalAlignment="Center"
-                                        Background="{DynamicResource SurfaceLightBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="8"
+                                        CornerRadius="12"
                                         ToolTip="{DynamicResource Rules_ProxyServiceTooltip}">
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock
@@ -2702,10 +2832,10 @@
                                         Height="68"
                                         Padding="12,7"
                                         VerticalAlignment="Center"
-                                        Background="{DynamicResource SurfaceLightBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="8"
+                                        CornerRadius="12"
                                         ToolTip="{DynamicResource Rules_LiveNetworkTooltip}">
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock
@@ -2717,15 +2847,16 @@
                                                 Height="28"
                                                 Margin="0,5,0,0"
                                                 Padding="8,0"
-                                                Background="#1B1F29"
-                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                Background="{DynamicResource SmoothGlassIslandBrush}"
+                                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                 BorderThickness="1"
-                                                CornerRadius="6">
+                                                CornerRadius="8">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <TextBlock
                                                         FontSize="11"
                                                         FontWeight="SemiBold"
                                                         Foreground="#10B981"
+                                                        Typography.NumeralAlignment="Tabular"
                                                         Text="{Binding HeaderDownloadSpeedText}" />
                                                     <TextBlock
                                                         Margin="6,0"
@@ -2736,6 +2867,7 @@
                                                         FontSize="11"
                                                         FontWeight="SemiBold"
                                                         Foreground="#60A5FA"
+                                                        Typography.NumeralAlignment="Tabular"
                                                         Text="{Binding HeaderUploadSpeedText}" />
                                                     <TextBlock
                                                         Margin="6,0"
@@ -2746,6 +2878,7 @@
                                                         FontSize="11"
                                                         FontWeight="SemiBold"
                                                         Foreground="#F59E0B"
+                                                        Typography.NumeralAlignment="Tabular"
                                                         Text="{Binding HeaderActiveConnectionsText}" />
                                                 </StackPanel>
                                             </Border>
@@ -2758,10 +2891,10 @@
                                         Height="68"
                                         Padding="12,7"
                                         VerticalAlignment="Center"
-                                        Background="{DynamicResource SurfaceLightBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="8">
+                                        CornerRadius="12">
                                         <Grid VerticalAlignment="Center">
                                             <!-- BlackList Mode: Default Proxy dropdown -->
                                             <StackPanel
@@ -2918,7 +3051,7 @@
                                     </Grid>
 
                                     <!-- Presets Group -->
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock
                                             Margin="0,0,8,0"
                                             VerticalAlignment="Center"
@@ -2996,15 +3129,15 @@
                                             Height="30"
                                             Margin="0"
                                             Padding="12,0"
-                                            Background="#6366F1"
-                                            BorderBrush="#818CF8"
+                                            Background="{DynamicResource SmoothAccentBrush}"
+                                            BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
                                             Foreground="#FFFFFF"
                                             Command="{Binding SavePresetCommand}"
                                             Content="{DynamicResource Rules_SavePresetButton}"
                                             FontSize="12"
                                             Style="{StaticResource AccentBtn}"
                                             ToolTip="{DynamicResource Rules_SavePresetTooltip}" />
-                                    </StackPanel>
+                                    </WrapPanel>
                                 </Grid>
                             </Border>
 
@@ -3818,10 +3951,10 @@
                                     <Border
                                         Margin="0,0,0,16"
                                         Padding="16,14"
-                                        Background="{DynamicResource SurfaceMediumBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Background="{DynamicResource SmoothGlassIslandBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="10">
+                                        CornerRadius="16">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
@@ -3833,7 +3966,7 @@
                                                 VerticalAlignment="Center"
                                                 FontFamily="Segoe UI Emoji"
                                                 FontSize="24"
-                                                Foreground="#94A3B8"
+                                                Foreground="{DynamicResource SmoothAccentBrush}"
                                                 Text="⚙️" />
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock
@@ -3854,22 +3987,23 @@
                                                 <Border
                                                     Margin="0,0,8,0"
                                                     Padding="8,3"
-                                                    Background="{DynamicResource SurfaceLightBrush}"
-                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    Background="{DynamicResource SmoothAccentSoftBrush}"
+                                                    BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    CornerRadius="8">
                                                     <TextBlock
                                                         FontSize="11"
                                                         FontWeight="SemiBold"
-                                                        Foreground="{DynamicResource PrimaryAccentBrush}"
+                                                        Foreground="{DynamicResource SmoothAccentBrush}"
+                                                        Typography.NumeralAlignment="Tabular"
                                                         Text="{Binding CurrentVersion, StringFormat='v{0}'}" />
                                                 </Border>
                                                 <Border
                                                     Padding="8,3"
-                                                    Background="{DynamicResource SurfaceLightBrush}"
-                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    CornerRadius="8">
                                                     <TextBlock
                                                         FontSize="11"
                                                         FontWeight="SemiBold"
@@ -3880,14 +4014,155 @@
                                         </Grid>
                                     </Border>
 
+                                    <!--  Section: Appearance (Smooth UI Theme, Surface & Motion)  -->
+                                    <Border
+                                        Margin="0,0,0,14"
+                                        Padding="16,14"
+                                        Background="{DynamicResource SmoothGlassIslandBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="16">
+                                        <StackPanel>
+                                            <TextBlock
+                                                FontSize="12"
+                                                FontWeight="Bold"
+                                                Foreground="{DynamicResource SmoothAccentBrush}"
+                                                Text="{DynamicResource Settings_AppearanceHeader}" />
+                                            <Grid Margin="0,12,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="10" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="10" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+
+                                                <!-- Theme: Dark / Light -->
+                                                <TextBlock
+                                                    Grid.Row="0"
+                                                    Grid.Column="0"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="13"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{DynamicResource Settings_AppearanceThemeLabel}" />
+                                                <Border
+                                                    Grid.Row="0"
+                                                    Grid.Column="1"
+                                                    Padding="3"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="14">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button
+                                                            x:Name="AppearanceDarkBtn"
+                                                            Click="AppearanceDarkBtn_Click"
+                                                            Content="{DynamicResource Settings_AppearanceThemeDark}"
+                                                            Padding="12,5"
+                                                            FontSize="12"
+                                                            BorderThickness="1"
+                                                            Style="{StaticResource SmoothPillBtn}" />
+                                                        <Button
+                                                            x:Name="AppearanceLightBtn"
+                                                            Margin="3,0,0,0"
+                                                            Click="AppearanceLightBtn_Click"
+                                                            Content="{DynamicResource Settings_AppearanceThemeLight}"
+                                                            Padding="12,5"
+                                                            FontSize="12"
+                                                            BorderThickness="1"
+                                                            Style="{StaticResource SmoothPillBtn}" />
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- Surface: Glass / Solid -->
+                                                <TextBlock
+                                                    Grid.Row="2"
+                                                    Grid.Column="0"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="13"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{DynamicResource Settings_AppearanceSurfaceLabel}" />
+                                                <Border
+                                                    Grid.Row="2"
+                                                    Grid.Column="1"
+                                                    Padding="3"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="14">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button
+                                                            x:Name="AppearanceGlassBtn"
+                                                            Click="AppearanceGlassBtn_Click"
+                                                            Content="{DynamicResource Settings_AppearanceSurfaceGlass}"
+                                                            Padding="12,5"
+                                                            FontSize="12"
+                                                            BorderThickness="1"
+                                                            Style="{StaticResource SmoothPillBtn}" />
+                                                        <Button
+                                                            x:Name="AppearanceSolidBtn"
+                                                            Margin="3,0,0,0"
+                                                            Click="AppearanceSolidBtn_Click"
+                                                            Content="{DynamicResource Settings_AppearanceSurfaceSolid}"
+                                                            Padding="12,5"
+                                                            FontSize="12"
+                                                            BorderThickness="1"
+                                                            Style="{StaticResource SmoothPillBtn}" />
+                                                    </StackPanel>
+                                                </Border>
+
+                                                <!-- Motion: Smooth / Reduced -->
+                                                <TextBlock
+                                                    Grid.Row="4"
+                                                    Grid.Column="0"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="13"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{DynamicResource Settings_AppearanceMotionLabel}" />
+                                                <Border
+                                                    Grid.Row="4"
+                                                    Grid.Column="1"
+                                                    Padding="3"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="14">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button
+                                                            x:Name="AppearanceMotionSmoothBtn"
+                                                            Click="AppearanceMotionSmoothBtn_Click"
+                                                            Content="{DynamicResource Settings_AppearanceMotionSmooth}"
+                                                            Padding="12,5"
+                                                            FontSize="12"
+                                                            BorderThickness="1"
+                                                            Style="{StaticResource SmoothPillBtn}" />
+                                                        <Button
+                                                            x:Name="AppearanceMotionReducedBtn"
+                                                            Margin="3,0,0,0"
+                                                            Click="AppearanceMotionReducedBtn_Click"
+                                                            Content="{DynamicResource Settings_AppearanceMotionReduced}"
+                                                            Padding="12,5"
+                                                            FontSize="12"
+                                                            BorderThickness="1"
+                                                            Style="{StaticResource SmoothPillBtn}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
                                     <!--  Section 0: Active Network Core (Happ Mode)  -->
                                     <Border
                                         Margin="0,0,0,14"
                                         Padding="16,14"
-                                        Background="{DynamicResource SurfaceLightBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Background="{DynamicResource SmoothGlassIslandBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="8">
+                                        CornerRadius="16">
                                         <StackPanel>
                                             <TextBlock
                                                 FontSize="13.5"
@@ -5267,6 +5542,7 @@
                                                     FontSize="10"
                                                     FontWeight="SemiBold"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Typography.NumeralAlignment="Tabular"
                                                     Text="{Binding MonitoredProcesses.Count, StringFormat='{}{0} apps'}" />
                                             </Border>
                                         </Grid>
@@ -6037,6 +6313,7 @@
                                                 FontSize="10"
                                                 FontWeight="SemiBold"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Typography.NumeralAlignment="Tabular"
                                                 Text="{Binding Logs.Count, StringFormat='{}{0} entries'}" />
                                         </Border>
                                         <Button
@@ -6826,17 +7103,11 @@
                 Padding="28"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="#27272A"
+                Background="{DynamicResource SmoothGlassOverBrush}"
+                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1"
-                CornerRadius="16">
-                <Border.Effect>
-                    <DropShadowEffect
-                        BlurRadius="40"
-                        Opacity="0.6"
-                        ShadowDepth="0"
-                        Color="Black" />
-                </Border.Effect>
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -7308,17 +7579,11 @@
                 Padding="26"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="#27272A"
+                Background="{DynamicResource SmoothGlassOverBrush}"
+                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1"
-                CornerRadius="16">
-                <Border.Effect>
-                    <DropShadowEffect
-                        BlurRadius="40"
-                        Opacity="0.6"
-                        ShadowDepth="0"
-                        Color="Black" />
-                </Border.Effect>
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -7622,17 +7887,11 @@
                 Padding="26"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Background="{DynamicResource SmoothGlassOverBrush}"
+                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1"
-                CornerRadius="14">
-                <Border.Effect>
-                    <DropShadowEffect
-                        BlurRadius="35"
-                        Opacity="0.6"
-                        ShadowDepth="0"
-                        Color="Black" />
-                </Border.Effect>
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -7800,17 +8059,11 @@
                 Padding="24"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Background="{DynamicResource SmoothGlassOverBrush}"
+                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1"
-                CornerRadius="16">
-                <Border.Effect>
-                    <DropShadowEffect
-                        BlurRadius="40"
-                        Opacity="0.6"
-                        ShadowDepth="0"
-                        Color="Black" />
-                </Border.Effect>
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -7905,17 +8158,11 @@
                 Padding="32,28"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Background="{DynamicResource SmoothGlassOverBrush}"
+                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1"
-                CornerRadius="16">
-                <Border.Effect>
-                    <DropShadowEffect
-                        BlurRadius="40"
-                        Opacity="0.6"
-                        ShadowDepth="0"
-                        Color="Black" />
-                </Border.Effect>
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -7999,17 +8246,11 @@
                 Padding="24"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="{DynamicResource PrimaryAccentBrush}"
+                Background="{DynamicResource SmoothGlassOverBrush}"
+                BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
                 BorderThickness="1"
-                CornerRadius="12">
-                <Border.Effect>
-                    <DropShadowEffect
-                        BlurRadius="35"
-                        Opacity="0.6"
-                        ShadowDepth="8"
-                        Color="Black" />
-                </Border.Effect>
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -8221,17 +8462,11 @@
                 Padding="24"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="{DynamicResource PrimaryAccentBrush}"
+                Background="{DynamicResource SmoothGlassOverBrush}"
+                BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
                 BorderThickness="1"
-                CornerRadius="12">
-                <Border.Effect>
-                    <DropShadowEffect
-                        BlurRadius="35"
-                        Opacity="0.6"
-                        ShadowDepth="8"
-                        Color="Black" />
-                </Border.Effect>
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -8437,10 +8672,11 @@
                 VerticalAlignment="Center"
                 Background="{DynamicResource SurfaceMediumBrush}"
                 BorderThickness="1"
-                CornerRadius="14">
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Border.Style>
                     <Style TargetType="Border">
-                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsExitWfpCleanupWarningMode}" Value="True">
                                 <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
@@ -8448,13 +8684,6 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <Border.Effect>
-                    <DropShadowEffect
-                        BlurRadius="40"
-                        Opacity="0.65"
-                        ShadowDepth="6"
-                        Color="Black" />
-                </Border.Effect>
                 <Grid>
                     <!--  Mode 1: WFP Exit Choice  -->
                     <StackPanel Visibility="{Binding IsExitWfpCleanupWarningMode, Converter={StaticResource InvBoolToVis}}">
@@ -8685,13 +8914,14 @@
             Visibility="{Binding IsConfirmModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
                 Width="400"
-                Padding="20"
+                Padding="22"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Background="{DynamicResource SmoothGlassOverBrush}"
+                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1"
-                CornerRadius="8">
+                CornerRadius="20"
+                Effect="{DynamicResource SmoothCardShadowEffect}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />

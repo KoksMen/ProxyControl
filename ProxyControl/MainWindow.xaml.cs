@@ -1,3 +1,5 @@
+using ProxyControl.Helpers;
+using ProxyControl.Services;
 using ProxyControl.ViewModels;
 using System;
 using System.ComponentModel;
@@ -7,6 +9,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace ProxyControl
 {
@@ -95,11 +99,240 @@ namespace ProxyControl
             }
 
             IsVisibleChanged += (_, _) => UpdateUiPauseState();
+            Loaded += OnMainWindowLoaded;
+            Closed += OnMainWindowClosed;
+            ThemeService.ThemeChanged += OnThemeChanged;
             if (DataContext is MainViewModel initialVm)
             {
                 initialVm.SetHiddenTabUiPauseEnabled(true);
             }
             UpdateUiPauseState();
+        }
+
+        private void OnMainWindowLoaded(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyDwmAttributes(this);
+            UpdateAppearanceUiState();
+            UpdateAmbientOrbsAnimation();
+            UpdateNavIndicator(animate: false);
+
+            if (RootLayoutGrid != null && !ThemeService.IsReducedMotionEffective)
+            {
+                RootLayoutGrid.RenderTransformOrigin = new Point(0.5, 0.5);
+                RootLayoutGrid.RenderTransform = new ScaleTransform(0.975, 0.975);
+                SmoothMotionHelper.AnimateFadeIn(RootLayoutGrid, SmoothMotionHelper.MediumDuration);
+                SmoothMotionHelper.AnimateScale(RootLayoutGrid, 1.0, SmoothMotionHelper.MediumDuration);
+            }
+
+            if (PinButton != null) SmoothMotionHelper.AttachButtonPressFeedback(PinButton);
+            if (ThemeToggleButton != null) SmoothMotionHelper.AttachButtonPressFeedback(ThemeToggleButton);
+            if (AppearanceDarkBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceDarkBtn);
+            if (AppearanceLightBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceLightBtn);
+            if (AppearanceGlassBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceGlassBtn);
+            if (AppearanceSolidBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceSolidBtn);
+            if (AppearanceMotionSmoothBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceMotionSmoothBtn);
+            if (AppearanceMotionReducedBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceMotionReducedBtn);
+        }
+
+        private void OnMainWindowClosed(object? sender, EventArgs e)
+        {
+            ThemeService.ThemeChanged -= OnThemeChanged;
+        }
+
+        private void OnThemeChanged(object? sender, EventArgs e)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.Invoke(() => OnThemeChanged(sender, e));
+                return;
+            }
+
+            ThemeService.ApplyDwmAttributes(this);
+            UpdateAppearanceUiState();
+            UpdateAmbientOrbsAnimation();
+        }
+
+        private void UpdateAppearanceUiState()
+        {
+            if (ThemeToggleGlyph != null)
+            {
+                ThemeToggleGlyph.Text = ThemeService.IsDark ? "🌙" : "☀️";
+            }
+
+            SetSegmentButtonActive(AppearanceDarkBtn, ThemeService.IsDark);
+            SetSegmentButtonActive(AppearanceLightBtn, !ThemeService.IsDark);
+            SetSegmentButtonActive(AppearanceGlassBtn, ThemeService.IsGlassEnabled);
+            SetSegmentButtonActive(AppearanceSolidBtn, !ThemeService.IsGlassEnabled);
+            SetSegmentButtonActive(AppearanceMotionSmoothBtn, !ThemeService.IsReducedMotion);
+            SetSegmentButtonActive(AppearanceMotionReducedBtn, ThemeService.IsReducedMotion);
+        }
+
+        private void SetSegmentButtonActive(Button? button, bool isActive)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            if (isActive)
+            {
+                button.SetResourceReference(Control.BackgroundProperty, "SmoothAccentSoftBrush");
+                button.SetResourceReference(Control.BorderBrushProperty, "SmoothAccentOutlineBrush");
+                button.SetResourceReference(Control.ForegroundProperty, "ForegroundBrush");
+            }
+            else
+            {
+                button.Background = Brushes.Transparent;
+                button.BorderBrush = Brushes.Transparent;
+                button.SetResourceReference(Control.ForegroundProperty, "ForegroundMutedBrush");
+            }
+        }
+
+        private void UpdateAmbientOrbsAnimation()
+        {
+            if (AmbientOrbsLayer == null)
+            {
+                return;
+            }
+
+            bool showOrbs = ThemeService.IsGlassEnabled;
+            AmbientOrbsLayer.Visibility = showOrbs ? Visibility.Visible : Visibility.Collapsed;
+
+            if (!showOrbs || ThemeService.IsReducedMotionEffective)
+            {
+                StopOrbDrift(Orb1Transform);
+                StopOrbDrift(Orb2Transform);
+                StopOrbDrift(Orb3Transform);
+                return;
+            }
+
+            StartOrbDrift(Orb1Transform, 36, 24, TimeSpan.FromSeconds(14));
+            StartOrbDrift(Orb2Transform, -32, 28, TimeSpan.FromSeconds(18));
+            StartOrbDrift(Orb3Transform, 28, -22, TimeSpan.FromSeconds(16));
+        }
+
+        private static void StartOrbDrift(TranslateTransform? transform, double dx, double dy, TimeSpan duration)
+        {
+            if (transform == null)
+            {
+                return;
+            }
+
+            var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+            var animX = new DoubleAnimation(0, dx, duration)
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = ease
+            };
+            var animY = new DoubleAnimation(0, dy, duration)
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = ease
+            };
+            transform.BeginAnimation(TranslateTransform.XProperty, animX);
+            transform.BeginAnimation(TranslateTransform.YProperty, animY);
+        }
+
+        private static void StopOrbDrift(TranslateTransform? transform)
+        {
+            if (transform == null)
+            {
+                return;
+            }
+
+            transform.BeginAnimation(TranslateTransform.XProperty, null);
+            transform.BeginAnimation(TranslateTransform.YProperty, null);
+            transform.X = 0;
+            transform.Y = 0;
+        }
+
+        private void NavPillGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateNavIndicator(animate: false);
+        }
+
+        private void MainTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!ReferenceEquals(e.OriginalSource, MainTabControl))
+            {
+                return;
+            }
+
+            UpdateNavIndicator(animate: true);
+            if (IsLoaded && MainTabControl != null)
+            {
+                SmoothMotionHelper.AnimateFadeSlideIn(MainTabControl, 8, SmoothMotionHelper.TabDuration);
+            }
+        }
+
+        private void UpdateNavIndicator(bool animate)
+        {
+            if (NavActiveIndicator == null || NavPillGrid == null || DataContext is not MainViewModel vm)
+            {
+                return;
+            }
+
+            int index = vm.CurrentView switch
+            {
+                "Rules" => 0,
+                "Monitor" => 1,
+                "Logs" => 2,
+                "FirewallMonitor" => 3,
+                "Settings" => 4,
+                _ => 0
+            };
+
+            double colWidth = NavPillGrid.ActualWidth > 0
+                ? NavPillGrid.ActualWidth / 5.0
+                : 116.0;
+            double targetX = index * colWidth;
+
+            if (animate)
+            {
+                SmoothMotionHelper.AnimateTranslateX(NavActiveIndicator, targetX, SmoothMotionHelper.TabDuration);
+            }
+            else if (NavIndicatorTransform != null)
+            {
+                NavIndicatorTransform.BeginAnimation(TranslateTransform.XProperty, null);
+                NavIndicatorTransform.X = targetX;
+            }
+        }
+
+        private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ToggleDarkLight();
+        }
+
+        private void AppearanceDarkBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(true, ThemeService.IsGlassEnabled, ThemeService.IsReducedMotion);
+        }
+
+        private void AppearanceLightBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(false, ThemeService.IsGlassEnabled, ThemeService.IsReducedMotion);
+        }
+
+        private void AppearanceGlassBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, true, ThemeService.IsReducedMotion);
+        }
+
+        private void AppearanceSolidBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, false, ThemeService.IsReducedMotion);
+        }
+
+        private void AppearanceMotionSmoothBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, ThemeService.IsGlassEnabled, false);
+        }
+
+        private void AppearanceMotionReducedBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, ThemeService.IsGlassEnabled, true);
         }
 
         private void UpdateUiPauseState()
@@ -116,6 +349,7 @@ namespace ProxyControl
             base.OnSourceInitialized(e);
             IntPtr handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(WindowProc);
+            ThemeService.ApplyDwmAttributes(this);
             EnsureWindowFitsOnScreen();
         }
 
