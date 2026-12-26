@@ -1,26 +1,26 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!--  Modern Fluent Color Palette (Dark)  -->
-    <Color x:Key="PrimaryAccent">#6366F1</Color>
-    <Color x:Key="SecondaryAccent">#8B5CF6</Color>
+    <!--  Smooth UI Glass Dark Palette  -->
+    <Color x:Key="PrimaryAccent">#8B7CFF</Color>
+    <Color x:Key="SecondaryAccent">#6E5EE8</Color>
     <Color x:Key="SuccessColor">#10B981</Color>
-    <Color x:Key="WarningColor">#F59E0B</Color>
-    <Color x:Key="ErrorColor">#EF4444</Color>
+    <Color x:Key="WarningColor">#F5A524</Color>
+    <Color x:Key="ErrorColor">#F25F5C</Color>
 
     <!--  Elevated Layer Surfaces  -->
-    <Color x:Key="SurfaceDark">#0C0D11</Color>
-    <Color x:Key="SurfaceMedium">#14151B</Color>
-    <Color x:Key="SurfaceLight">#1D1F28</Color>
-    <Color x:Key="BorderColor">#2B2E3C</Color>
+    <Color x:Key="SurfaceDark">#0B0E18</Color>
+    <Color x:Key="SurfaceMedium">#141827</Color>
+    <Color x:Key="SurfaceLight">#1D2236</Color>
+    <Color x:Key="BorderColor">#24FFFFFF</Color>
 
     <!--  Refined Text & Icon Colors  -->
-    <Color x:Key="Foreground">#F3F4F6</Color>
-    <Color x:Key="ForegroundMuted">#7E8398</Color>
-    <Color x:Key="ForegroundSubtle">#9CA1B7</Color>
-    <Color x:Key="ForegroundDisabled">#4B4F63</Color>
-    <Color x:Key="IconColor">#9CA1B7</Color>
+    <Color x:Key="Foreground">#F4F5FA</Color>
+    <Color x:Key="ForegroundMuted">#9298B2</Color>
+    <Color x:Key="ForegroundSubtle">#B4B9D0</Color>
+    <Color x:Key="ForegroundDisabled">#585E78</Color>
+    <Color x:Key="IconColor">#B4B9D0</Color>
 
-    <!--  Brushes  -->
+    <!--  Compatibility Brushes  -->
     <SolidColorBrush x:Key="PrimaryAccentBrush" Color="{StaticResource PrimaryAccent}" />
     <SolidColorBrush x:Key="SecondaryAccentBrush" Color="{StaticResource SecondaryAccent}" />
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
@@ -37,26 +37,243 @@
     <SolidColorBrush x:Key="ForegroundDisabledBrush" Color="{StaticResource ForegroundDisabled}" />
     <SolidColorBrush x:Key="IconBrush" Color="{StaticResource IconColor}" />
 
+    <!--  Smooth UI Glass Tokens (Dark)  -->
+    <SolidColorBrush x:Key="SmoothGlassBgBrush" Color="#D80B0E18" />
+    <SolidColorBrush x:Key="SmoothGlassIslandBrush" Color="#A8141827" />
+    <SolidColorBrush x:Key="SmoothGlassOverBrush" Color="#E61A1E30" />
+    <SolidColorBrush x:Key="SmoothRecessedBgBrush" Color="#70090B12" />
+    <SolidColorBrush x:Key="SmoothGlassRimBrush" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="SmoothGlassRimActiveBrush" Color="#708B7CFF" />
+    <SolidColorBrush x:Key="SmoothAccentBrush" Color="#8B7CFF" />
+    <SolidColorBrush x:Key="SmoothAccentSoftBrush" Color="#268B7CFF" />
+    <SolidColorBrush x:Key="SmoothAccentOutlineBrush" Color="#598B7CFF" />
+    <SolidColorBrush x:Key="SmoothScrollThumbBrush" Color="#3DFFFFFF" />
+    <SolidColorBrush x:Key="SmoothHoverOverlayBrush" Color="#18FFFFFF" />
+
     <!--  Modern Gradients  -->
     <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Offset="0" Color="#6366F1" />
-        <GradientStop Offset="1" Color="#7C3AED" />
+        <GradientStop Offset="0" Color="#8B7CFF" />
+        <GradientStop Offset="1" Color="#6E5EE8" />
     </LinearGradientBrush>
 
     <LinearGradientBrush x:Key="SidebarGradient" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Offset="0" Color="#14151B" />
-        <GradientStop Offset="1" Color="#0C0D11" />
+        <GradientStop Offset="0" Color="#B8141827" />
+        <GradientStop Offset="1" Color="#D80B0E18" />
     </LinearGradientBrush>
 
-    <!--  Clean Minimal ScrollBar  -->
+    <!--  Soft Glass Effects  -->
+    <DropShadowEffect
+        x:Key="SmoothCardShadowEffect"
+        BlurRadius="20"
+        Color="#000000"
+        Opacity="0.32"
+        ShadowDepth="6" />
+
+    <DropShadowEffect
+        x:Key="SmoothPillShadowEffect"
+        BlurRadius="16"
+        Color="#000000"
+        Opacity="0.38"
+        ShadowDepth="4" />
+
+    <!--  Typography  -->
+    <Style x:Key="SmoothTabularText" TargetType="{x:Type TextBlock}">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
+        <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+    </Style>
+
+    <!--  Smooth Glass Containers  -->
+    <Style x:Key="SmoothIslandBorder" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="{DynamicResource SmoothGlassIslandBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Effect" Value="{StaticResource SmoothCardShadowEffect}" />
+    </Style>
+
+    <Style x:Key="SmoothGlassOverBorder" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="{DynamicResource SmoothGlassOverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="Effect" Value="{StaticResource SmoothPillShadowEffect}" />
+    </Style>
+
+    <Style x:Key="SmoothCardBorder" TargetType="{x:Type Border}">
+        <Setter Property="Background" Value="{DynamicResource SmoothGlassIslandBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="14" />
+    </Style>
+
+    <!--  Smooth Controls  -->
+    <Style x:Key="SmoothPillBtn" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
+        <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SmoothGlassIslandBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border
+                        x:Name="Bd"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="14">
+                        <Border
+                            x:Name="HoverOverlay"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="13">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HoverOverlay" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.86" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SmoothTabPillRadio" TargetType="{x:Type RadioButton}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
+        <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RadioButton}">
+                    <Border
+                        x:Name="PillBd"
+                        Padding="{TemplateBinding Padding}"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="Transparent"
+                        BorderThickness="1"
+                        CornerRadius="14">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PillBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="PillBd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                            <Setter TargetName="PillBd" Property="BorderBrush" Value="{DynamicResource SmoothAccentOutlineBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="AccentBtn" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="{DynamicResource AccentGradient}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border
+                        x:Name="border"
+                        Background="{TemplateBinding Background}"
+                        BorderThickness="0"
+                        CornerRadius="12">
+                        <ContentPresenter
+                            Margin="{TemplateBinding Padding}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="border" Property="Opacity" Value="0.92" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="border" Property="Opacity" Value="0.82" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="border" Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="DangerBtn" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Background" Value="#F25F5C" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border
+                        x:Name="border"
+                        Background="{TemplateBinding Background}"
+                        BorderThickness="0"
+                        CornerRadius="12">
+                        <ContentPresenter
+                            Margin="{TemplateBinding Padding}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="border" Property="Opacity" Value="0.92" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="border" Property="Opacity" Value="0.82" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="border" Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--  Smooth Thin Pill ScrollBar (7px, no OS arrows)  -->
     <SolidColorBrush x:Key="ScrollBarTrackBrush" Color="Transparent" />
-    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#34384A" />
-    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#4E536B" />
-    <SolidColorBrush x:Key="ScrollBarThumbDragBrush" Color="#676E8E" />
+    <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#3DFFFFFF" />
+    <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#668B7CFF" />
+    <SolidColorBrush x:Key="ScrollBarThumbDragBrush" Color="#AA8B7CFF" />
     <SolidColorBrush x:Key="ScrollBarTrackBorderBrush" Color="Transparent" />
 
     <Style x:Key="MinimalScrollRepeatButtonStyle" TargetType="{x:Type RepeatButton}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Opacity" Value="0" />
         <Setter Property="OverridesDefaultStyle" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
@@ -68,18 +285,19 @@
     </Style>
 
     <Style x:Key="MinimalScrollThumbStyle" TargetType="{x:Type Thumb}">
-        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="OverridesDefaultStyle" Value="True" />
-        <Setter Property="Background" Value="{DynamicResource ScrollBarThumbBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SmoothScrollThumbBrush}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Thumb}">
                     <Border
                         x:Name="ThumbVisual"
-                        Margin="2,1"
+                        Margin="1,2,1,2"
                         Background="{TemplateBinding Background}"
-                        CornerRadius="4" />
+                        CornerRadius="3" />
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="ThumbVisual" Property="Background" Value="{DynamicResource ScrollBarThumbHoverBrush}" />
@@ -95,25 +313,20 @@
 
     <ControlTemplate x:Key="VerticalMinimalScrollBarTemplate" TargetType="{x:Type ScrollBar}">
         <Grid Width="{TemplateBinding Width}" Background="Transparent" SnapsToDevicePixels="True">
-            <Border
-                Margin="0"
-                Background="{DynamicResource ScrollBarTrackBrush}"
-                BorderThickness="0"
-                Opacity="1" />
             <Track
                 x:Name="PART_Track"
-                Margin="1,0"
+                Margin="0"
                 Focusable="False"
                 IsDirectionReversed="True"
                 Orientation="Vertical">
                 <Track.DecreaseRepeatButton>
-                    <RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
+                    <RepeatButton Command="ScrollBar.LineUpCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
                 </Track.DecreaseRepeatButton>
                 <Track.Thumb>
                     <Thumb MinHeight="24" Style="{StaticResource MinimalScrollThumbStyle}" />
                 </Track.Thumb>
                 <Track.IncreaseRepeatButton>
-                    <RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
+                    <RepeatButton Command="ScrollBar.LineDownCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
                 </Track.IncreaseRepeatButton>
             </Track>
         </Grid>
@@ -121,69 +334,66 @@
 
     <ControlTemplate x:Key="HorizontalMinimalScrollBarTemplate" TargetType="{x:Type ScrollBar}">
         <Grid Height="{TemplateBinding Height}" Background="Transparent" SnapsToDevicePixels="True">
-            <Border
-                Margin="0"
-                Background="{DynamicResource ScrollBarTrackBrush}"
-                BorderThickness="0"
-                Opacity="1" />
             <Track
                 x:Name="PART_Track"
-                Margin="0,1"
+                Margin="0"
                 Focusable="False"
                 IsDirectionReversed="False"
                 Orientation="Horizontal">
                 <Track.DecreaseRepeatButton>
-                    <RepeatButton Command="ScrollBar.PageLeftCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
+                    <RepeatButton Command="ScrollBar.LineLeftCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
                 </Track.DecreaseRepeatButton>
                 <Track.Thumb>
                     <Thumb MinWidth="24" Style="{StaticResource MinimalScrollThumbStyle}" />
                 </Track.Thumb>
                 <Track.IncreaseRepeatButton>
-                    <RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
+                    <RepeatButton Command="ScrollBar.LineRightCommand" Style="{StaticResource MinimalScrollRepeatButtonStyle}" />
                 </Track.IncreaseRepeatButton>
             </Track>
         </Grid>
     </ControlTemplate>
 
     <Style TargetType="{x:Type ScrollBar}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="OverridesDefaultStyle" Value="True" />
-        <Setter Property="MinWidth" Value="8" />
-        <Setter Property="MinHeight" Value="8" />
+        <Setter Property="MinWidth" Value="7" />
+        <Setter Property="MinHeight" Value="7" />
         <Setter Property="Background" Value="{DynamicResource ScrollBarTrackBrush}" />
         <Setter Property="Template" Value="{StaticResource VerticalMinimalScrollBarTemplate}" />
         <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
         <Style.Triggers>
             <Trigger Property="Orientation" Value="Vertical">
-                <Setter Property="Width" Value="10" />
+                <Setter Property="Width" Value="7" />
                 <Setter Property="Cursor" Value="SizeNS" />
                 <Setter Property="Template" Value="{StaticResource VerticalMinimalScrollBarTemplate}" />
             </Trigger>
             <Trigger Property="Orientation" Value="Horizontal">
-                <Setter Property="Height" Value="10" />
+                <Setter Property="Height" Value="7" />
                 <Setter Property="Cursor" Value="SizeWE" />
                 <Setter Property="Template" Value="{StaticResource HorizontalMinimalScrollBarTemplate}" />
             </Trigger>
         </Style.Triggers>
     </Style>
 
-    <!--  Modern ToolTip Style  -->
+    <!--  Smooth Glass ToolTip Style  -->
     <Style TargetType="{x:Type ToolTip}">
-        <Setter Property="Background" Value="#171821" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
+        <Setter Property="Background" Value="{DynamicResource SmoothGlassOverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="9,5" />
+        <Setter Property="Padding" Value="10,6" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="HasDropShadow" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ToolTip}">
                     <Border
+                        Padding="{TemplateBinding Padding}"
                         Background="{TemplateBinding Background}"
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
-                        CornerRadius="6"
-                        Padding="{TemplateBinding Padding}">
+                        CornerRadius="10">
                         <ContentPresenter />
                     </Border>
                 </ControlTemplate>

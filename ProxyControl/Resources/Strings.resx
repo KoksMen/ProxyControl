@@ -792,4 +792,15 @@ Restart application as Administrator?</value></data>
   <data name="Rule_InheritToChildren" xml:space="preserve"><value>Inherit to child processes</value></data>
   <data name="Modal_LanOnlyTooltip" xml:space="preserve"><value>Allow local network (LAN) addresses only without bypassing other rules</value></data>
   <data name="Modal_ExpirationLabel" xml:space="preserve"><value>RULE EXPIRATION</value></data>
+  <data name="Settings_AppearanceHeader" xml:space="preserve"><value>APPEARANCE</value></data>
+  <data name="Settings_AppearanceThemeLabel" xml:space="preserve"><value>Theme</value></data>
+  <data name="Settings_AppearanceThemeDark" xml:space="preserve"><value>Dark</value></data>
+  <data name="Settings_AppearanceThemeLight" xml:space="preserve"><value>Light</value></data>
+  <data name="Settings_AppearanceSurfaceLabel" xml:space="preserve"><value>Surface</value></data>
+  <data name="Settings_AppearanceSurfaceGlass" xml:space="preserve"><value>Glass</value></data>
+  <data name="Settings_AppearanceSurfaceSolid" xml:space="preserve"><value>Solid</value></data>
+  <data name="Settings_AppearanceMotionLabel" xml:space="preserve"><value>Animations</value></data>
+  <data name="Settings_AppearanceMotionSmooth" xml:space="preserve"><value>Smooth</value></data>
+  <data name="Settings_AppearanceMotionReduced" xml:space="preserve"><value>Calm mode</value></data>
+  <data name="Header_ToggleThemeTooltip" xml:space="preserve"><value>Switch Dark / Light theme</value></data>
 </root>

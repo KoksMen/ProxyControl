@@ -792,4 +792,15 @@
   <data name="Rule_InheritToChildren" xml:space="preserve"><value>Распространять на дочерние процессы</value></data>
   <data name="Modal_LanOnlyTooltip" xml:space="preserve"><value>Разрешить только локальные адреса (LAN) без обхода остальных правил</value></data>
   <data name="Modal_ExpirationLabel" xml:space="preserve"><value>ВРЕМЯ ДЕЙСТВИЯ ПРАВИЛА</value></data>
+  <data name="Settings_AppearanceHeader" xml:space="preserve"><value>ВНЕШНИЙ ВИД</value></data>
+  <data name="Settings_AppearanceThemeLabel" xml:space="preserve"><value>Тема</value></data>
+  <data name="Settings_AppearanceThemeDark" xml:space="preserve"><value>Тёмная</value></data>
+  <data name="Settings_AppearanceThemeLight" xml:space="preserve"><value>Светлая</value></data>
+  <data name="Settings_AppearanceSurfaceLabel" xml:space="preserve"><value>Поверхность</value></data>
+  <data name="Settings_AppearanceSurfaceGlass" xml:space="preserve"><value>Стекло</value></data>
+  <data name="Settings_AppearanceSurfaceSolid" xml:space="preserve"><value>Плотная</value></data>
+  <data name="Settings_AppearanceMotionLabel" xml:space="preserve"><value>Анимации</value></data>
+  <data name="Settings_AppearanceMotionSmooth" xml:space="preserve"><value>Плавные</value></data>
+  <data name="Settings_AppearanceMotionReduced" xml:space="preserve"><value>Спокойный режим</value></data>
+  <data name="Header_ToggleThemeTooltip" xml:space="preserve"><value>Переключить тёмную / светлую тему</value></data>
 </root>

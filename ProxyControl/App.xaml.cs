@@ -99,6 +99,7 @@ namespace ProxyControl
                 }
             };
 
+            ThemeService.Initialize(this);
             LoadLocalizationResources();
 
             var mainWindow = new MainWindow();
