@@ -1,0 +1,486 @@
+<UserControl
+    x:Class="ProxyControl.Views.Smooth.SmoothProxyDeck"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:ProxyControl.Views.Smooth"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Focusable="True"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    Foreground="{DynamicResource ForegroundBrush}"
+    PreviewKeyDown="OnPreviewKeyDown"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:ProxyIsSelectedConverter x:Key="ProxyIsSelectedConverter" />
+
+        <Style x:Key="DeckIconBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundSubtleBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DeckCloseBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="16">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DeckStatusDot" TargetType="Ellipse">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="Height" Value="8" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{DynamicResource ForegroundDisabledBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="Online">
+                    <Setter Property="Fill" Value="{DynamicResource SuccessBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Offline">
+                    <Setter Property="Fill" Value="{DynamicResource ErrorBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Checking...">
+                    <Setter Property="Fill" Value="{DynamicResource WarningBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="ProxyNodeCardTemplate">
+            <Border
+                x:Name="CardBd"
+                Margin="0,0,0,8"
+                Padding="14,12"
+                Cursor="Hand"
+                CornerRadius="16"
+                BorderThickness="1.5"
+                MouseLeftButtonUp="NodeCard_MouseLeftButtonUp">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <DataTrigger Value="True">
+                                <DataTrigger.Binding>
+                                    <MultiBinding Converter="{StaticResource ProxyIsSelectedConverter}">
+                                        <Binding />
+                                        <Binding Path="DataContext.SelectedProxy" RelativeSource="{RelativeSource AncestorType=local:SmoothProxyDeck}" />
+                                    </MultiBinding>
+                                </DataTrigger.Binding>
+                                <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Ellipse
+                        Grid.Column="0"
+                        Margin="0,0,12,0"
+                        Style="{StaticResource DeckStatusDot}" />
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock
+                                MaxWidth="280"
+                                FontSize="13.5"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                Text="{Binding Name}"
+                                TextTrimming="CharacterEllipsis" />
+                            <Border
+                                Margin="8,0,0,0"
+                                Padding="7,2"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SmoothAccentSoftBrush}"
+                                CornerRadius="7">
+                                <TextBlock
+                                    FontSize="10"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource SmoothAccentBrush}"
+                                    Text="{Binding ProtocolBadge}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock
+                            Margin="0,3,0,0"
+                            FontSize="11.5"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Style="{DynamicResource SmoothTabularText}"
+                            Text="{Binding Endpoint}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <StackPanel
+                        Grid.Column="2"
+                        Margin="12,0,8,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center">
+                        <TextBlock
+                            HorizontalAlignment="Right"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Text="{Binding PingFormatted}">
+                            <TextBlock.Style>
+                                <Style BasedOn="{StaticResource SmoothTabularText}" TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Status}" Value="Online">
+                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Status}" Value="Offline">
+                                            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            HorizontalAlignment="Right"
+                            FontSize="11"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Style="{DynamicResource SmoothTabularText}"
+                            Text="{Binding SpeedFormatted}" />
+                    </StackPanel>
+
+                    <!--  Compact Hover Action Icons  -->
+                    <StackPanel
+                        x:Name="ActionIcons"
+                        Grid.Column="3"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Opacity" Value="0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=CardBd}" Value="True">
+                                        <Setter Property="Opacity" Value="1" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                        <Setter Property="Opacity" Value="0.85" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+
+                        <Button
+                            Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=local:SmoothProxyDeck}}"
+                            CommandParameter="{Binding}"
+                            Content="★"
+                            ToolTip="Pin">
+                            <Button.Style>
+                                <Style BasedOn="{StaticResource DeckIconBtn}" TargetType="Button">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button
+                            Command="{Binding DataContext.CheckSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=local:SmoothProxyDeck}}"
+                            CommandParameter="{Binding}"
+                            Content="↻"
+                            ToolTip="Check"
+                            Style="{StaticResource DeckIconBtn}" />
+
+                        <Button
+                            Command="{Binding DataContext.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=local:SmoothProxyDeck}}"
+                            CommandParameter="{Binding}"
+                            Content="✎"
+                            ToolTip="Edit"
+                            Style="{StaticResource DeckIconBtn}" />
+
+                        <Button
+                            Command="{Binding DataContext.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=local:SmoothProxyDeck}}"
+                            CommandParameter="{Binding}"
+                            Content="🗑"
+                            ToolTip="Remove"
+                            Style="{StaticResource DeckIconBtn}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!--  Floating Glass::over Deck Container  -->
+    <Border
+        Padding="20"
+        Background="{DynamicResource SmoothGlassOverBrush}"
+        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+        BorderThickness="1"
+        CornerRadius="24"
+        Effect="{DynamicResource SmoothPillShadowEffect}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!--  Top Header Bar  -->
+            <Grid Grid.Row="0" Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock
+                        FontSize="19"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource ForegroundBrush}"
+                        Text="{DynamicResource ProxyPill_OpenDeck}" />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        FontSize="12"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        Text="{Binding ProxyCheckSummary}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <Button
+                        Padding="12,6"
+                        Command="{Binding OpenAddProxyModalCommand}"
+                        Content="Add Proxy"
+                        FontSize="12.5"
+                        Style="{DynamicResource SmoothPillBtn}" />
+                    <Button
+                        Margin="8,0,0,0"
+                        Padding="12,6"
+                        Command="{Binding PasteProxyCommand}"
+                        Content="Paste"
+                        FontSize="12.5"
+                        Style="{DynamicResource SmoothPillBtn}" />
+                    <Button
+                        Margin="8,0,0,0"
+                        Padding="12,6"
+                        Command="{Binding CheckAllProxiesCommand}"
+                        Content="Check All"
+                        FontSize="12.5"
+                        Style="{DynamicResource SmoothPillBtn}" />
+                    <Button
+                        Margin="10,0,0,0"
+                        Click="CloseButton_Click"
+                        Content="×"
+                        Style="{StaticResource DeckCloseBtn}" />
+                </StackPanel>
+            </Grid>
+
+            <!--  Check Progress Indicator  -->
+            <StackPanel
+                Grid.Row="1"
+                Margin="0,0,0,12"
+                Visibility="{Binding IsProxyCheckInProgress, Converter={StaticResource BoolToVis}}">
+                <ProgressBar
+                    Height="3"
+                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                    BorderThickness="0"
+                    Foreground="{DynamicResource SmoothAccentBrush}"
+                    IsIndeterminate="True" />
+                <TextBlock
+                    Margin="0,6,0,0"
+                    FontSize="11.5"
+                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                    Text="{Binding ProxyCheckStatus}" />
+            </StackPanel>
+
+            <!--  Spacious Scrollable List of Nodes & Subscriptions  -->
+            <ScrollViewer
+                Grid.Row="2"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Proxies}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <!--  Regular Proxy Node  -->
+                                <ContentControl
+                                    Content="{Binding}"
+                                    ContentTemplate="{StaticResource ProxyNodeCardTemplate}">
+                                    <ContentControl.Style>
+                                        <Style TargetType="ContentControl">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSubscription}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ContentControl.Style>
+                                </ContentControl>
+
+                                <!--  Subscription Accordion  -->
+                                <Border
+                                    Margin="0,0,0,10"
+                                    Padding="12,10"
+                                    Background="{DynamicResource SmoothGlassIslandBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="16">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSubscription}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+
+                                    <StackPanel>
+                                        <ToggleButton
+                                            HorizontalContentAlignment="Stretch"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            FocusVisualStyle="{x:Null}"
+                                            IsChecked="{Binding IsExpanded, Mode=TwoWay}">
+                                            <ToggleButton.Template>
+                                                <ControlTemplate TargetType="ToggleButton">
+                                                    <Border
+                                                        x:Name="SubHdr"
+                                                        Padding="6,6"
+                                                        Background="Transparent"
+                                                        CornerRadius="10">
+                                                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="SubHdr" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </ToggleButton.Template>
+
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock
+                                                    Grid.Column="0"
+                                                    Margin="0,0,10,0"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="10"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="{Binding ExpandGlyph}" />
+                                                <StackPanel
+                                                    Grid.Column="1"
+                                                    VerticalAlignment="Center"
+                                                    Orientation="Horizontal">
+                                                    <TextBlock
+                                                        FontSize="13.5"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding Name}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <Border
+                                                        Margin="8,0,0,0"
+                                                        Padding="7,2"
+                                                        Background="{DynamicResource SmoothAccentSoftBrush}"
+                                                        CornerRadius="7">
+                                                        <TextBlock
+                                                            FontSize="10"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource SmoothAccentBrush}"
+                                                            Text="{Binding ProtocolBadge}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock
+                                                    Grid.Column="2"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="11.5"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Style="{DynamicResource SmoothTabularText}"
+                                                    Text="{Binding SubscriptionServers.Count}" />
+                                            </Grid>
+                                        </ToggleButton>
+
+                                        <ItemsControl
+                                            Margin="8,8,0,0"
+                                            ItemTemplate="{StaticResource ProxyNodeCardTemplate}"
+                                            ItemsSource="{Binding VisibleSubscriptionServers}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

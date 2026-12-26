@@ -102,7 +102,7 @@ namespace ProxyControl
             ThemeService.Initialize(this);
             LoadLocalizationResources();
 
-            var mainWindow = new MainWindow();
+            var mainWindow = new Views.Smooth.SmoothShellWindow();
             bool isAutostart = e.Args.Contains("--autostart");
 
             if (!isAutostart)
@@ -176,7 +176,7 @@ namespace ProxyControl
                 _mutex.Dispose();
             }
             // --- TUN Cleanup ---
-            if (MainWindow is MainWindow mw && mw.DataContext is MainViewModel vm)
+            if (MainWindow?.DataContext is MainViewModel vm)
             {
                 vm.Cleanup();
             }

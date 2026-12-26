@@ -1,0 +1,393 @@
+<UserControl
+    x:Class="ProxyControl.Views.Smooth.SmoothHistoryView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:ProxyControl"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    Foreground="{DynamicResource ForegroundBrush}"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <local:BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:NullToBooleanConverter x:Key="NullToBool" />
+
+        <Style x:Key="CleanListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FilterPillCombo" TargetType="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="GhostPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundSubtleBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PillTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!--  Unified Floating Filter Bar  -->
+        <Border
+            Grid.Row="0"
+            Margin="0,0,0,12"
+            Padding="12,9"
+            Background="{DynamicResource SmoothGlassIslandBrush}"
+            CornerRadius="20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="180" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!--  Search Pill  -->
+                <Border
+                    Grid.Column="0"
+                    Height="36"
+                    Margin="0,0,12,0"
+                    Padding="14,0"
+                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                    CornerRadius="999">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            FontFamily="Segoe MDL2 Assets"
+                            FontSize="12"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="&#xE721;" />
+                        <TextBox
+                            Grid.Column="1"
+                            Style="{StaticResource PillTextBox}"
+                            Text="{Binding LogSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="2,0,0,0"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            IsHitTestVisible="False"
+                            Text="Search connection logs...">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LogSearchText}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding LogSearchText}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Border>
+
+                <!--  Filters & Actions  -->
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                    <ComboBox
+                        Width="88"
+                        Margin="0,0,6,0"
+                        ItemsSource="{Binding LogTypeFilters}"
+                        SelectedItem="{Binding LogTypeFilter}"
+                        Style="{StaticResource FilterPillCombo}"
+                        ToolTip="Protocol filter" />
+                    <ComboBox
+                        Width="90"
+                        Margin="0,0,6,0"
+                        ItemsSource="{Binding LogResultFilters}"
+                        SelectedItem="{Binding LogResultFilter}"
+                        Style="{StaticResource FilterPillCombo}"
+                        ToolTip="Result filter" />
+                    <ComboBox
+                        Width="100"
+                        Margin="0,0,10,0"
+                        ItemsSource="{Binding LogDirectionFilters}"
+                        SelectedItem="{Binding LogDirectionFilter}"
+                        Style="{StaticResource FilterPillCombo}"
+                        ToolTip="Direction filter" />
+
+                    <CheckBox
+                        Margin="0,0,10,0"
+                        VerticalAlignment="Center"
+                        Content="WFP only"
+                        FontSize="11.5"
+                        Foreground="{DynamicResource ForegroundSubtleBrush}"
+                        IsChecked="{Binding ShowWfpBlockedOnly}" />
+                    <CheckBox
+                        Margin="0,0,10,0"
+                        VerticalAlignment="Center"
+                        Content="Unique"
+                        FontSize="11.5"
+                        Foreground="{DynamicResource ForegroundSubtleBrush}"
+                        IsChecked="{Binding HideDuplicates}" />
+
+                    <Button
+                        Command="{Binding RefreshWfpBlockedEventsCommand}"
+                        Content="&#xE72C;"
+                        FontFamily="Segoe MDL2 Assets"
+                        Style="{StaticResource GhostPillBtn}"
+                        ToolTip="Refresh WFP blocked events" />
+                    <Button
+                        Command="{Binding ClearLogFiltersCommand}"
+                        Content="Reset"
+                        Style="{StaticResource GhostPillBtn}"
+                        ToolTip="Clear log filters" />
+                    <Button
+                        Command="{Binding ClearLogsCommand}"
+                        Content="Clear"
+                        Foreground="{DynamicResource ErrorBrush}"
+                        Style="{StaticResource GhostPillBtn}"
+                        ToolTip="Clear all logs" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!--  Spacious Logs Island  -->
+        <Border
+            Grid.Row="1"
+            Padding="16,12"
+            Background="{DynamicResource SmoothGlassIslandBrush}"
+            CornerRadius="20">
+            <ListBox
+                Background="Transparent"
+                BorderThickness="0"
+                ItemContainerStyle="{StaticResource CleanListItem}"
+                ItemsSource="{Binding LogsView}"
+                ScrollViewer.CanContentScroll="True"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                VirtualizingPanel.CacheLength="2,2"
+                VirtualizingPanel.CacheLengthUnit="Page"
+                VirtualizingPanel.IsVirtualizing="True"
+                VirtualizingPanel.ScrollUnit="Pixel"
+                VirtualizingPanel.VirtualizationMode="Recycling">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border
+                            x:Name="LogRow"
+                            Padding="10,9"
+                            Background="Transparent"
+                            BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="68" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <!--  Time  -->
+                                <TextBlock
+                                    Grid.Column="0"
+                                    VerticalAlignment="Center"
+                                    FontSize="11"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{Binding Time}"
+                                    Typography.NumeralAlignment="Tabular" />
+
+                                <!--  App Icon  -->
+                                <Border
+                                    Grid.Column="1"
+                                    Width="28"
+                                    Height="28"
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    CornerRadius="8">
+                                    <Image
+                                        Width="18"
+                                        Height="18"
+                                        Source="{Binding AppIcon}"
+                                        Stretch="Uniform" />
+                                </Border>
+
+                                <!--  Process  -->
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="{Binding ProcessName}"
+                                    TextTrimming="CharacterEllipsis" />
+
+                                <!--  Host + Block Reason + Repeat  -->
+                                <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock
+                                            FontSize="12.5"
+                                            Foreground="{DynamicResource ForegroundBrush}"
+                                            Text="{Binding HostDisplay}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip="{Binding Host}" />
+                                        <TextBlock
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="10.5"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="{Binding RepeatCountDisplay}"
+                                            Typography.NumeralAlignment="Tabular"
+                                            Visibility="{Binding HasMultipleOccurrences, Converter={StaticResource BoolToVis}}" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        FontSize="10.5"
+                                        Foreground="{DynamicResource ErrorBrush}"
+                                        Text="{Binding BlockReason}"
+                                        TextTrimming="CharacterEllipsis"
+                                        Visibility="{Binding IsWfpBlocked, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+
+                                <!--  Direction badge  -->
+                                <Border
+                                    Grid.Column="4"
+                                    Margin="8,0"
+                                    Padding="8,3"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    CornerRadius="999">
+                                    <TextBlock
+                                        FontSize="10"
+                                        FontWeight="Medium"
+                                        Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                        Text="{Binding DirectionStr}" />
+                                </Border>
+
+                                <!--  Result pill  -->
+                                <Border
+                                    Grid.Column="5"
+                                    Margin="0,0,8,0"
+                                    Padding="10,3"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    CornerRadius="999">
+                                    <TextBlock
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Foreground="{Binding Color}"
+                                        Text="{Binding Result}" />
+                                </Border>
+
+                                <!--  Hover Quick Actions  -->
+                                <StackPanel
+                                    x:Name="LogActions"
+                                    Grid.Column="6"
+                                    VerticalAlignment="Center"
+                                    Opacity="0"
+                                    Orientation="Horizontal">
+                                    <Button
+                                        Padding="8,4"
+                                        Command="{Binding DataContext.QuickAllowDirectFromLogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Content="Direct"
+                                        FontSize="10.5"
+                                        Foreground="{DynamicResource SuccessBrush}"
+                                        Style="{StaticResource GhostPillBtn}"
+                                        ToolTip="Quick allow direct" />
+                                    <Button
+                                        Padding="8,4"
+                                        Command="{Binding DataContext.QuickAllowProxyFromLogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Content="Proxy"
+                                        FontSize="10.5"
+                                        Foreground="{DynamicResource SmoothAccentBrush}"
+                                        Style="{StaticResource GhostPillBtn}"
+                                        ToolTip="Quick allow via proxy" />
+                                    <Button
+                                        Padding="7,4"
+                                        Command="{Binding DataContext.HideProcessFromFeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Content="&#xED1A;"
+                                        FontFamily="Segoe MDL2 Assets"
+                                        FontSize="10.5"
+                                        Style="{StaticResource GhostPillBtn}"
+                                        ToolTip="Hide process from feed" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <Trigger SourceName="LogRow" Property="IsMouseOver" Value="True">
+                                <Setter TargetName="LogRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="LogActions" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+    </Grid>
+</UserControl>
