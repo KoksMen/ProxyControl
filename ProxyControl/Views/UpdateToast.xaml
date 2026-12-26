@@ -4,15 +4,17 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Width="320"
-    Height="100"
+    Width="340"
+    MinHeight="96"
     Background="Transparent"
     BorderThickness="0"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
     mc:Ignorable="d">
 
     <UserControl.Resources>
         <Style x:Key="ToastBtn" TargetType="Button">
-            <Setter Property="Background" Value="#6366F1" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Background" Value="{DynamicResource AccentGradient}" />
             <Setter Property="Foreground" Value="White" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="12,6" />
@@ -21,32 +23,39 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10">
+                            <ContentPresenter
+                                Margin="{TemplateBinding Padding}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center" />
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.92" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#4F46E5" />
-                </Trigger>
-            </Style.Triggers>
         </Style>
 
         <Style x:Key="DismissBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#71717A" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="10">
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                FontSize="14"
+                                FontSize="13"
                                 Text="✕" />
                         </Border>
                     </ControlTemplate>
@@ -54,25 +63,21 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="Background" Value="#27272A" />
+                    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
     <Border
+        x:Name="ToastRoot"
         Padding="16"
-        Background="#1F1F23"
-        BorderBrush="#3F3F46"
+        Background="{DynamicResource SmoothGlassOverBrush}"
+        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
-        CornerRadius="12">
-        <Border.Effect>
-            <DropShadowEffect
-                BlurRadius="15"
-                Opacity="0.4"
-                ShadowDepth="2" />
-        </Border.Effect>
+        CornerRadius="18"
+        Effect="{DynamicResource SmoothCardShadowEffect}">
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -85,7 +90,9 @@
                 Width="40"
                 Height="40"
                 VerticalAlignment="Center"
-                Background="#2E1065"
+                Background="{DynamicResource SmoothAccentSoftBrush}"
+                BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
+                BorderThickness="1"
                 CornerRadius="20">
                 <TextBlock
                     HorizontalAlignment="Center"
@@ -98,18 +105,19 @@
             <!--  Text Content  -->
             <StackPanel
                 Grid.Column="1"
-                Margin="12,0,0,0"
+                Margin="12,0,8,0"
                 VerticalAlignment="Center">
                 <TextBlock
                     FontSize="14"
                     FontWeight="Bold"
-                    Foreground="White"
+                    Foreground="{DynamicResource ForegroundBrush}"
                     Text="{DynamicResource Update_ToastAvailableTitle}" />
                 <TextBlock
                     Margin="0,2,0,0"
                     FontSize="12"
-                    Foreground="#A1A1AA"
-                    Text="{Binding UpdateToastVersionText}" />
+                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                    Text="{Binding UpdateToastVersionText}"
+                    Typography.NumeralAlignment="Tabular" />
             </StackPanel>
 
             <!--  Actions  -->

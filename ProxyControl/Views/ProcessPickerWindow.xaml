@@ -7,13 +7,14 @@
     Height="520"
     MinWidth="520"
     MinHeight="380"
-    Background="#161922"
-    Foreground="#F1F5F9"
+    Background="{DynamicResource SmoothGlassBgBrush}"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    Foreground="{DynamicResource ForegroundBrush}"
     ResizeMode="CanResize"
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner">
 
-    <Grid Margin="16">
+    <Grid x:Name="RootGrid" Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -23,45 +24,56 @@
 
         <TextBlock
             Grid.Row="0"
-            Margin="0,0,0,10"
+            Margin="0,0,0,12"
             FontSize="16"
             FontWeight="SemiBold"
-            Foreground="#F8FAFC"
+            Foreground="{DynamicResource ForegroundBrush}"
             Text="{DynamicResource ProcessPicker_Title}" />
 
-        <TextBox
-            x:Name="SearchBox"
+        <!--  Search Pill  -->
+        <Border
             Grid.Row="1"
             Margin="0,0,0,12"
-            Padding="10,8"
-            Background="#1E2230"
-            BorderBrush="#2A2F42"
+            Background="{DynamicResource SmoothRecessedBgBrush}"
+            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
             BorderThickness="1"
-            CaretBrush="#F1F5F9"
-            FontSize="13"
-            Foreground="#F1F5F9"
-            TextChanged="SearchBox_TextChanged" />
+            CornerRadius="16">
+            <TextBox
+                x:Name="SearchBox"
+                Padding="14,9"
+                Background="Transparent"
+                BorderThickness="0"
+                CaretBrush="{DynamicResource ForegroundBrush}"
+                FontSize="13"
+                Foreground="{DynamicResource ForegroundBrush}"
+                TextChanged="SearchBox_TextChanged" />
+        </Border>
 
+        <!--  Process List Island  -->
         <Border
             Grid.Row="2"
-            Background="#1E2230"
-            BorderBrush="#2A2F42"
+            Padding="6"
+            Background="{DynamicResource SmoothGlassIslandBrush}"
+            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
             BorderThickness="1"
-            CornerRadius="6">
+            CornerRadius="16"
+            Effect="{DynamicResource SmoothCardShadowEffect}">
             <ListView
                 x:Name="ProcessListView"
                 Background="Transparent"
                 BorderThickness="0"
-                Foreground="#F1F5F9"
+                Foreground="{DynamicResource ForegroundBrush}"
                 MouseDoubleClick="ProcessListView_MouseDoubleClick"
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                 SelectionChanged="ProcessListView_SelectionChanged"
                 SelectionMode="Single">
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="Padding" Value="8,6" />
-                        <Setter Property="Foreground" Value="#F1F5F9" />
+                        <Setter Property="Padding" Value="10,7" />
+                        <Setter Property="Margin" Value="0,1" />
+                        <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                         <Setter Property="Background" Value="Transparent" />
                         <Setter Property="Template">
                             <Setter.Value>
@@ -70,15 +82,18 @@
                                         x:Name="ItemBorder"
                                         Padding="{TemplateBinding Padding}"
                                         Background="{TemplateBinding Background}"
-                                        CornerRadius="4">
+                                        BorderBrush="Transparent"
+                                        BorderThickness="1"
+                                        CornerRadius="10">
                                         <ContentPresenter />
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="ItemBorder" Property="Background" Value="#252A3B" />
+                                            <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                                         </Trigger>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="ItemBorder" Property="Background" Value="#2A3248" />
+                                            <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                            <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource SmoothAccentOutlineBrush}" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -103,11 +118,11 @@
                                 <TextBlock
                                     FontSize="13"
                                     FontWeight="Medium"
-                                    Foreground="#F8FAFC"
+                                    Foreground="{DynamicResource ForegroundBrush}"
                                     Text="{Binding ProcessName}" />
                                 <TextBlock
                                     FontSize="11"
-                                    Foreground="#94A3B8"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
                                     Text="{Binding FilePath}"
                                     TextTrimming="CharacterEllipsis"
                                     ToolTip="{Binding FilePath}" />
@@ -130,32 +145,29 @@
                 Grid.Column="0"
                 VerticalAlignment="Center"
                 FontSize="12"
-                Foreground="#94A3B8" />
+                Foreground="{DynamicResource ForegroundMutedBrush}"
+                Typography.NumeralAlignment="Tabular" />
 
             <Button
                 x:Name="OkButton"
                 Grid.Column="1"
                 MinWidth="96"
                 Margin="0,0,8,0"
-                Padding="14,7"
-                Background="#2563EB"
-                BorderThickness="0"
+                Padding="16,8"
                 Click="OkButton_Click"
                 Content="OK"
-                Foreground="White"
                 IsDefault="True"
-                IsEnabled="False" />
+                IsEnabled="False"
+                Style="{DynamicResource AccentBtn}" />
 
             <Button
                 Grid.Column="2"
                 MinWidth="96"
-                Padding="14,7"
-                Background="#2A2F42"
-                BorderThickness="0"
+                Padding="16,8"
                 Click="CancelButton_Click"
                 Content="{DynamicResource Common_Cancel}"
-                Foreground="#F1F5F9"
-                IsCancel="True" />
+                IsCancel="True"
+                Style="{DynamicResource SmoothPillBtn}" />
         </Grid>
     </Grid>
 </Window>

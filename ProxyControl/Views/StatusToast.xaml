@@ -8,22 +8,24 @@
     MinHeight="84"
     Background="Transparent"
     BorderThickness="0"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
     mc:Ignorable="d">
 
     <UserControl.Resources>
         <Style x:Key="DismissBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#71717A" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="10">
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                FontSize="14"
+                                FontSize="13"
                                 Text="✕" />
                         </Border>
                     </ControlTemplate>
@@ -31,25 +33,21 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="Background" Value="#27272A" />
+                    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
     <Border
+        x:Name="ToastRoot"
         Padding="14"
-        Background="#1F1F23"
-        BorderBrush="#3F3F46"
+        Background="{DynamicResource SmoothGlassOverBrush}"
+        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
-        CornerRadius="12">
-        <Border.Effect>
-            <DropShadowEffect
-                BlurRadius="15"
-                Opacity="0.4"
-                ShadowDepth="2" />
-        </Border.Effect>
+        CornerRadius="18"
+        Effect="{DynamicResource SmoothCardShadowEffect}">
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -61,7 +59,9 @@
                 Width="36"
                 Height="36"
                 VerticalAlignment="Center"
-                Background="#1E3A8A"
+                Background="{DynamicResource SmoothAccentSoftBrush}"
+                BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
+                BorderThickness="1"
                 CornerRadius="18">
                 <TextBlock
                     HorizontalAlignment="Center"
@@ -78,14 +78,16 @@
                     x:Name="TitleText"
                     FontSize="13"
                     FontWeight="Bold"
-                    Foreground="White"
-                    TextTrimming="CharacterEllipsis" />
+                    Foreground="{DynamicResource ForegroundBrush}"
+                    TextTrimming="CharacterEllipsis"
+                    Typography.NumeralAlignment="Tabular" />
                 <TextBlock
                     x:Name="MessageText"
                     Margin="0,3,0,0"
                     FontSize="11.5"
-                    Foreground="#CBD5E1"
-                    TextWrapping="Wrap" />
+                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                    TextWrapping="Wrap"
+                    Typography.NumeralAlignment="Tabular" />
             </StackPanel>
 
             <Button

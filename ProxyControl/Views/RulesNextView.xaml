@@ -5,10 +5,52 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:vm="clr-namespace:ProxyControl.ViewModels"
              mc:Ignorable="d"
+             FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
              Foreground="{DynamicResource ForegroundBrush}"
+             Typography.NumeralAlignment="Tabular"
              d:DesignHeight="640" d:DesignWidth="960">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+
+        <DropShadowEffect x:Key="LocalCardShadow"
+                          BlurRadius="20"
+                          Color="#000000"
+                          Opacity="0.22"
+                          ShadowDepth="6" />
+
+        <Style x:Key="SmoothAccentCtaBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderThickness="0"
+                                CornerRadius="12">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.90" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.80" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <DataTemplate x:Key="ZoneComboBoxItemTemplate">
             <TextBlock>
@@ -46,11 +88,35 @@
             </TextBlock>
         </DataTemplate>
 
-        <Style x:Key="DarkListBoxItemStyle" TargetType="ListBoxItem">
+        <Style x:Key="SmoothConflictListBoxItemStyle" TargetType="ListBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Padding" Value="6,4" />
-            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothAccentOutlineBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -64,11 +130,11 @@
 
         <!-- Compact Immediate Mode Toggle Header -->
         <Border Grid.Row="0"
-                Margin="0,0,0,8"
-                Padding="10,6"
-                CornerRadius="8"
-                Background="{DynamicResource SurfaceMediumBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
+                Margin="0,0,0,10"
+                Padding="14,9"
+                CornerRadius="16"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -78,11 +144,12 @@
                 <TextBlock Grid.Column="0"
                            Text="{DynamicResource RulesNext_TabHeader}"
                            Foreground="{DynamicResource ForegroundBrush}"
-                           FontSize="13"
+                           FontSize="13.5"
                            FontWeight="SemiBold"
                            TextWrapping="Wrap"
                            VerticalAlignment="Center"/>
                 <CheckBox Grid.Column="1"
+                          FocusVisualStyle="{x:Null}"
                           Margin="10,0,0,0"
                           Content="{DynamicResource RulesNext_ImmediateReapply}"
                           IsChecked="{Binding IsImmediateMode}"
@@ -94,17 +161,18 @@
         <!-- PendingRestart Banner -->
         <Border Grid.Row="1"
                 Margin="0,0,0,10"
-                Padding="12,8"
-                CornerRadius="8"
-                Background="#2DF59E0B"
-                BorderBrush="#F59E0B"
+                Padding="14,10"
+                CornerRadius="14"
+                Background="#26F5A524"
+                BorderBrush="#80F5A524"
                 BorderThickness="1"
                 Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right"
                         Content="{DynamicResource RulesNext_ApplyChangesButton}"
                         Command="{Binding ApplyPendingChangesCommand}"
-                        Padding="12,6"
+                        Style="{StaticResource SmoothAccentCtaBtn}"
+                        Padding="14,7"
                         Margin="12,0,0,0"
                         FontWeight="SemiBold"/>
                 <StackPanel>
@@ -127,15 +195,18 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left: Simulator: Why this decision? -->
-            <Border Grid.Column="0" Padding="12" CornerRadius="8"
-                    Background="{DynamicResource SurfaceMediumBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+            <Border Grid.Column="0"
+                    Padding="14"
+                    CornerRadius="16"
+                    Background="{DynamicResource SmoothGlassIslandBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                     BorderThickness="1"
+                    Effect="{StaticResource LocalCardShadow}"
                     VerticalAlignment="Top">
                 <StackPanel>
                     <TextBlock Text="{DynamicResource RulesNext_SimulatorHeader}"
                                Foreground="{DynamicResource ForegroundBrush}"
-                               FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                               FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -146,27 +217,31 @@
                             <TextBlock Text="{DynamicResource RulesNext_SimulatorAppLabel}"
                                        FontSize="11"
                                        Foreground="{DynamicResource ForegroundMutedBrush}"
-                                       Margin="0,0,0,3"/>
+                                       Margin="0,0,0,4"/>
                             <TextBox Text="{Binding SimulatorAppId, UpdateSourceTrigger=PropertyChanged}"
-                                     Background="{DynamicResource SurfaceDarkBrush}"
+                                     Background="{DynamicResource SmoothRecessedBgBrush}"
                                      Foreground="{DynamicResource ForegroundBrush}"
-                                     BorderBrush="{DynamicResource BorderBrush}"
-                                     Padding="8,5"/>
+                                     CaretBrush="{DynamicResource ForegroundBrush}"
+                                     BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                     BorderThickness="1"
+                                     Padding="10,6"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="{DynamicResource RulesNext_SimulatorDestinationLabel}"
                                        FontSize="11"
                                        Foreground="{DynamicResource ForegroundMutedBrush}"
-                                       Margin="0,0,0,3"/>
+                                       Margin="0,0,0,4"/>
                             <TextBox Text="{Binding SimulatorDestination, UpdateSourceTrigger=PropertyChanged}"
-                                     Background="{DynamicResource SurfaceDarkBrush}"
+                                     Background="{DynamicResource SmoothRecessedBgBrush}"
                                      Foreground="{DynamicResource ForegroundBrush}"
-                                     BorderBrush="{DynamicResource BorderBrush}"
-                                     Padding="8,5"/>
+                                     CaretBrush="{DynamicResource ForegroundBrush}"
+                                     BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                     BorderThickness="1"
+                                     Padding="10,6"/>
                         </StackPanel>
                     </Grid>
 
-                    <WrapPanel Margin="0,8,0,0">
+                    <WrapPanel Margin="0,10,0,0">
                         <ComboBox ItemsSource="{Binding AvailableZones}"
                                   ItemTemplate="{StaticResource ZoneComboBoxItemTemplate}"
                                   SelectedItem="{Binding SimulatorZone}"
@@ -178,22 +253,26 @@
                                   ToolTip="{DynamicResource RulesNext_SimulatorDirectionLabel}"
                                   Width="125"
                                   Margin="0,0,10,4"/>
-                        <CheckBox Content="{DynamicResource RulesNext_SimulatorViaLocalProxy}"
+                        <CheckBox FocusVisualStyle="{x:Null}"
+                                  Content="{DynamicResource RulesNext_SimulatorViaLocalProxy}"
                                   Foreground="{DynamicResource ForegroundMutedBrush}"
                                   IsChecked="{Binding SimulatorViaLocalProxyEndpoint}"
                                   VerticalAlignment="Center"
                                   Margin="0,0,10,4"/>
                         <Button Content="{DynamicResource RulesNext_SimulatorCheckButton}"
                                 Command="{Binding SimulateCommand}"
-                                Padding="12,5"
+                                Style="{StaticResource SmoothAccentCtaBtn}"
+                                Padding="14,6"
                                 Margin="0,0,0,4"/>
                     </WrapPanel>
 
-                    <Border Margin="0,8,0,0" Padding="10" CornerRadius="6"
-                            Background="{DynamicResource SurfaceDarkBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
+                    <Border Margin="0,10,0,0"
+                            Padding="12"
+                            CornerRadius="12"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1">
-                        <StackPanel>
+                        <StackPanel Typography.NumeralAlignment="Tabular">
                             <TextBlock Text="{Binding SimulationRouteText}"
                                        Foreground="{DynamicResource ForegroundBrush}"
                                        FontWeight="SemiBold"/>
@@ -221,52 +300,61 @@
             </Border>
 
             <!-- Right: Conflicts Panel -->
-            <Border Grid.Column="2" Padding="12" CornerRadius="8"
-                    Background="{DynamicResource SurfaceMediumBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1">
+            <Border Grid.Column="2"
+                    Padding="14"
+                    CornerRadius="16"
+                    Background="{DynamicResource SmoothGlassIslandBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                    BorderThickness="1"
+                    Effect="{StaticResource LocalCardShadow}">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top"
                                Text="{DynamicResource RulesNext_ConflictsHeader}"
                                Foreground="{DynamicResource ForegroundBrush}"
-                               FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                               FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
                     <Grid>
-                        <ListBox ItemsSource="{Binding Conflicts}"
-                                 Background="{DynamicResource SurfaceDarkBrush}"
-                                 Foreground="{DynamicResource ForegroundBrush}"
-                                 BorderBrush="{DynamicResource BorderBrush}"
-                                 BorderThickness="1"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                 ScrollViewer.CanContentScroll="True"
-                                 VirtualizingPanel.IsVirtualizing="True"
-                                 VirtualizingPanel.VirtualizationMode="Recycling"
-                                 VirtualizingPanel.ScrollUnit="Pixel"
-                                 ItemContainerStyle="{StaticResource DarkListBoxItemStyle}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:PolicyConflictItemViewModel}">
-                                    <StackPanel Margin="4">
-                                        <TextBlock Text="{Binding LocalizedCode}"
-                                                   Foreground="{DynamicResource ForegroundBrush}"
-                                                   FontWeight="SemiBold"/>
-                                        <TextBlock Text="{Binding LocalizedDescription}"
-                                                   Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                   TextWrapping="Wrap"
-                                                   Margin="0,2,0,4"/>
-                                        <WrapPanel Orientation="Horizontal">
-                                            <ComboBox ItemsSource="{Binding ConflictingRuleIds}"
-                                                      SelectedItem="{Binding ManualWinnerRuleId}"
-                                                      Width="150"
-                                                      Margin="0,2,8,2"/>
-                                            <Button Content="{DynamicResource RulesNext_SelectWinnerButton}"
-                                                    Command="{Binding DataContext.ResolveConflictCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}"
-                                                    Margin="0,2,0,2"
-                                                    Padding="10,4"/>
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                        <Border Background="{DynamicResource SmoothRecessedBgBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="4">
+                            <ListBox ItemsSource="{Binding Conflicts}"
+                                     Background="Transparent"
+                                     Foreground="{DynamicResource ForegroundBrush}"
+                                     BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.CanContentScroll="True"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
+                                     ItemContainerStyle="{StaticResource SmoothConflictListBoxItemStyle}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:PolicyConflictItemViewModel}">
+                                        <StackPanel Margin="2">
+                                            <TextBlock Text="{Binding LocalizedCode}"
+                                                       Foreground="{DynamicResource ForegroundBrush}"
+                                                       FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding LocalizedDescription}"
+                                                       Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,2,0,6"/>
+                                            <WrapPanel Orientation="Horizontal">
+                                                <ComboBox ItemsSource="{Binding ConflictingRuleIds}"
+                                                          SelectedItem="{Binding ManualWinnerRuleId}"
+                                                          Width="150"
+                                                          Margin="0,2,8,2"/>
+                                                <Button Content="{DynamicResource RulesNext_SelectWinnerButton}"
+                                                        Command="{Binding DataContext.ResolveConflictCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Style="{StaticResource SmoothAccentCtaBtn}"
+                                                        Margin="0,2,0,2"
+                                                        Padding="12,5"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
 
                         <TextBlock Text="{DynamicResource RulesNext_NoConflicts}"
                                    Foreground="{DynamicResource ForegroundMutedBrush}"
@@ -284,6 +372,7 @@
         <TextBlock Grid.Row="3"
                    Text="{Binding StatusMessage}"
                    Foreground="{DynamicResource ForegroundMutedBrush}"
-                   Margin="0,8,0,0"/>
+                   Typography.NumeralAlignment="Tabular"
+                   Margin="2,8,0,0"/>
     </Grid>
 </UserControl>
