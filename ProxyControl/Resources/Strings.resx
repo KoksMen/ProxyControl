@@ -803,4 +803,29 @@ Restart application as Administrator?</value></data>
   <data name="Settings_AppearanceMotionSmooth" xml:space="preserve"><value>Smooth</value></data>
   <data name="Settings_AppearanceMotionReduced" xml:space="preserve"><value>Calm mode</value></data>
   <data name="Header_ToggleThemeTooltip" xml:space="preserve"><value>Switch Dark / Light theme</value></data>
+  <data name="Nav_Overview" xml:space="preserve"><value>Overview</value></data>
+  <data name="Overview_Title" xml:space="preserve"><value>Control Center</value></data>
+  <data name="Overview_Subtitle" xml:space="preserve"><value>Live network protection &amp; routing</value></data>
+  <data name="Overview_HeroStatus" xml:space="preserve"><value>Protection Status</value></data>
+  <data name="Overview_ActiveNode" xml:space="preserve"><value>Active Proxy Node</value></data>
+  <data name="Overview_QuickActions" xml:space="preserve"><value>Quick Controls</value></data>
+  <data name="Overview_CheckpointsTitle" xml:space="preserve"><value>Security Checkpoints</value></data>
+  <data name="Overview_Kpp1Title" xml:space="preserve"><value>Checkpoint 1 · FireWall</value></data>
+  <data name="Overview_Kpp2Title" xml:space="preserve"><value>Checkpoint 2 · Proxy</value></data>
+  <data name="Overview_TopProcesses" xml:space="preserve"><value>Active Processes</value></data>
+  <data name="Overview_OpenMonitor" xml:space="preserve"><value>Open Monitor</value></data>
+  <data name="Overview_OpenRules" xml:space="preserve"><value>Open Rules</value></data>
+  <data name="Overview_OpenFirewall" xml:space="preserve"><value>Open FireWall</value></data>
+  <data name="Overview_OpenSimulator" xml:space="preserve"><value>Policy Simulator</value></data>
+  <data name="Overview_OpenProxyDeck" xml:space="preserve"><value>Switch Node</value></data>
+  <data name="Overview_NoActiveProcesses" xml:space="preserve"><value>No active traffic yet</value></data>
+  <data name="ProxyPill_SwitchHint" xml:space="preserve"><value>Click to switch proxy node or manage subscriptions</value></data>
+  <data name="ProxyPill_NoNode" xml:space="preserve"><value>Direct / No Proxy</value></data>
+  <data name="ProxyPill_OpenDeck" xml:space="preserve"><value>Proxies</value></data>
+  <data name="Settings_Cat_All" xml:space="preserve"><value>All</value></data>
+  <data name="Settings_Cat_Core" xml:space="preserve"><value>Core &amp; Network</value></data>
+  <data name="Settings_Cat_Dns" xml:space="preserve"><value>DNS &amp; Privacy</value></data>
+  <data name="Settings_Cat_Security" xml:space="preserve"><value>FireWall &amp; Hosts</value></data>
+  <data name="Settings_Cat_Appearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="Settings_Cat_System" xml:space="preserve"><value>Data &amp; Updates</value></data>
 </root>

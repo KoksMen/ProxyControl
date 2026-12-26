@@ -803,4 +803,29 @@
   <data name="Settings_AppearanceMotionSmooth" xml:space="preserve"><value>Плавные</value></data>
   <data name="Settings_AppearanceMotionReduced" xml:space="preserve"><value>Спокойный режим</value></data>
   <data name="Header_ToggleThemeTooltip" xml:space="preserve"><value>Переключить тёмную / светлую тему</value></data>
+  <data name="Nav_Overview" xml:space="preserve"><value>Обзор</value></data>
+  <data name="Overview_Title" xml:space="preserve"><value>Центр управления</value></data>
+  <data name="Overview_Subtitle" xml:space="preserve"><value>Защита и маршрутизация трафика</value></data>
+  <data name="Overview_HeroStatus" xml:space="preserve"><value>Статус защиты</value></data>
+  <data name="Overview_ActiveNode" xml:space="preserve"><value>Активный узел</value></data>
+  <data name="Overview_QuickActions" xml:space="preserve"><value>Быстрое управление</value></data>
+  <data name="Overview_CheckpointsTitle" xml:space="preserve"><value>Контрольные пункты (КПП)</value></data>
+  <data name="Overview_Kpp1Title" xml:space="preserve"><value>КПП 1 · FireWall</value></data>
+  <data name="Overview_Kpp2Title" xml:space="preserve"><value>КПП 2 · Proxy</value></data>
+  <data name="Overview_TopProcesses" xml:space="preserve"><value>Активные процессы</value></data>
+  <data name="Overview_OpenMonitor" xml:space="preserve"><value>Открыть монитор</value></data>
+  <data name="Overview_OpenRules" xml:space="preserve"><value>Открыть правила</value></data>
+  <data name="Overview_OpenFirewall" xml:space="preserve"><value>Открыть FireWall</value></data>
+  <data name="Overview_OpenSimulator" xml:space="preserve"><value>Симулятор правил</value></data>
+  <data name="Overview_OpenProxyDeck" xml:space="preserve"><value>Выбрать узел</value></data>
+  <data name="Overview_NoActiveProcesses" xml:space="preserve"><value>Пока нет активного трафика</value></data>
+  <data name="ProxyPill_SwitchHint" xml:space="preserve"><value>Нажмите, чтобы сменить узел или подписку</value></data>
+  <data name="ProxyPill_NoNode" xml:space="preserve"><value>Напрямую / без прокси</value></data>
+  <data name="ProxyPill_OpenDeck" xml:space="preserve"><value>Прокси</value></data>
+  <data name="Settings_Cat_All" xml:space="preserve"><value>Все</value></data>
+  <data name="Settings_Cat_Core" xml:space="preserve"><value>Ядро и сеть</value></data>
+  <data name="Settings_Cat_Dns" xml:space="preserve"><value>DNS и защита</value></data>
+  <data name="Settings_Cat_Security" xml:space="preserve"><value>FireWall и Hosts</value></data>
+  <data name="Settings_Cat_Appearance" xml:space="preserve"><value>Внешний вид</value></data>
+  <data name="Settings_Cat_System" xml:space="preserve"><value>Данные и обновления</value></data>
 </root>
