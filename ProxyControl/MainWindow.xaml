@@ -24,7 +24,7 @@
 
     <WindowChrome.WindowChrome>
         <WindowChrome
-            CaptionHeight="40"
+            CaptionHeight="60"
             CornerRadius="0"
             GlassFrameThickness="-1"
             ResizeBorderThickness="6"
@@ -1129,7 +1129,7 @@
         BorderThickness="1">
         <Grid x:Name="RootLayoutGrid">
             <Grid.RowDefinitions>
-                <RowDefinition Height="40" />
+                <RowDefinition Height="60" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -1200,36 +1200,38 @@
                 </Ellipse>
             </Grid>
 
-            <!--  Custom Smooth Floating Glass TitleBar Islands (40px slot)  -->
+            <!--  Unified Smooth Floating 3-Island Top Bar (60px slot)  -->
             <Border
                 Grid.Row="0"
-                Height="40"
+                Height="60"
                 Background="Transparent"
                 BorderThickness="0">
-                <Grid Margin="10,4,10,2">
+                <Grid Margin="10,6,10,4">
                     <Grid.ColumnDefinitions>
-                        <!-- Left: Brand, Title, Version, Status Badges -->
+                        <!-- Left: Brand, Version & Checkpoint Status Island (40px) -->
                         <ColumnDefinition Width="Auto" />
-                        <!-- Center: Draggable Caption Area -->
+                        <!-- Center: Living Proxy & Traffic Pill (46px, taller than neighbors!) -->
                         <ColumnDefinition Width="*" />
-                        <!-- Right: Actions & Window Controls -->
+                        <!-- Right: Utility & Window Controls Island (40px) -->
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Left Glass Island: Logo, Title, Version Tag, Quick Status -->
+                    <!-- Left Glass Island: Brand, Version, KPP 1 & KPP 2 Status Dots (40px) -->
                     <Border
                         Grid.Column="0"
+                        Height="40"
                         Padding="12,0"
                         VerticalAlignment="Center"
-                        Height="34"
                         Background="{DynamicResource SmoothGlassIslandBrush}"
                         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                         BorderThickness="1"
-                        CornerRadius="17">
+                        CornerRadius="20"
+                        Effect="{StaticResource SmoothCardShadowEffect}"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
                         <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
                             <Image
-                                Width="18"
-                                Height="18"
+                                Width="20"
+                                Height="20"
                                 VerticalAlignment="Center"
                                 RenderOptions.BitmapScalingMode="HighQuality"
                                 Source="pack://application:,,,/proxy.ico" />
@@ -1239,7 +1241,7 @@
                                 FontSize="13"
                                 FontWeight="Bold"
                                 Foreground="{DynamicResource ForegroundBrush}"
-                                Text="Proxy Control" />
+                                Text="ProxyControl" />
 
                             <!-- Version Tag -->
                             <Border
@@ -1249,7 +1251,7 @@
                                 Background="{DynamicResource SmoothAccentSoftBrush}"
                                 BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8">
+                                CornerRadius="9">
                                 <TextBlock
                                     FontSize="10"
                                     FontWeight="SemiBold"
@@ -1258,94 +1260,218 @@
                                     Text="{Binding CurrentVersion, StringFormat='v{0}'}" />
                             </Border>
 
-                            <!-- Service Status Indicator -->
+                            <Rectangle
+                                Width="1"
+                                Height="16"
+                                Margin="10,0,8,0"
+                                VerticalAlignment="Center"
+                                Fill="{DynamicResource SmoothGlassRimBrush}" />
+
+                            <!-- KPP 1 FireWall Status Dot -->
                             <Border
-                                Margin="8,0,0,0"
-                                Padding="9,3"
+                                Padding="7,3"
                                 VerticalAlignment="Center"
                                 Background="{DynamicResource SmoothRecessedBgBrush}"
                                 BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                 BorderThickness="1"
-                                CornerRadius="12">
+                                CornerRadius="10"
+                                ToolTip="{Binding FirewallServiceStatusText}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Ellipse
-                                        Width="6"
-                                        Height="6"
+                                        Width="7"
+                                        Height="7"
+                                        Margin="0,0,5,0"
+                                        VerticalAlignment="Center"
+                                        Fill="#38BDF8" />
+                                    <TextBlock
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                        Text="КПП 1" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- KPP 2 Proxy Status Dot -->
+                            <Border
+                                Margin="5,0,0,0"
+                                Padding="7,3"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                ToolTip="{Binding ProxyStatusText}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse
+                                        Width="7"
+                                        Height="7"
                                         Margin="0,0,5,0"
                                         VerticalAlignment="Center"
                                         Fill="{Binding ProxyStatusColor}" />
                                     <TextBlock
-                                        FontSize="10.5"
+                                        FontSize="10"
                                         FontWeight="SemiBold"
                                         VerticalAlignment="Center"
                                         Foreground="{DynamicResource ForegroundBrush}"
-                                        Text="{Binding ProxyStatusText}" />
+                                        Text="КПП 2" />
                                 </StackPanel>
-                            </Border>
-
-                            <!-- Mode Badge -->
-                            <Border
-                                Margin="6,0,0,0"
-                                Padding="8,3"
-                                VerticalAlignment="Center"
-                                Background="{DynamicResource SmoothRecessedBgBrush}"
-                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                BorderThickness="1"
-                                CornerRadius="10">
-                                <TextBlock FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundMutedBrush}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="🛡️ BlackList" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsBlackListMode}" Value="False">
-                                                    <Setter Property="Text" Value="🛡️ WhiteList" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
                             </Border>
                         </StackPanel>
                     </Border>
 
-                    <!-- Center: Native Draggable Caption Area -->
-                    <Grid Grid.Column="1" Background="Transparent" />
+                    <!-- Center Living Proxy / Traffic Pill (46px, elevated above neighbors) -->
+                    <Button
+                        x:Name="CentralProxyPillButton"
+                        Grid.Column="1"
+                        Margin="10,0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Click="CentralProxyPillButton_Click"
+                        Effect="{StaticResource SmoothPillShadowEffect}"
+                        Style="{StaticResource SmoothCentralPillBtn}"
+                        ToolTip="{DynamicResource ProxyPill_SwitchHint}"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
+                        <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                            <Ellipse
+                                Width="8"
+                                Height="8"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                Fill="{Binding ProxyStatusColor}" />
 
-                    <!-- Right Glass Island: Quick Actions, Theme Toggle & Window Controls -->
+                            <!-- Active Node Name (with honest fallback) -->
+                            <TextBlock
+                                MaxWidth="190"
+                                VerticalAlignment="Center"
+                                FontSize="12.5"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="{Binding SelectedProxy.Name}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedProxy}" Value="{x:Null}">
+                                                <Setter Property="Text" Value="{DynamicResource ProxyPill_NoNode}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <!-- Ping Badge -->
+                            <Border
+                                Margin="8,0,0,0"
+                                Padding="7,2"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                CornerRadius="8">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedProxy}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="#38BDF8"
+                                    Typography.NumeralAlignment="Tabular"
+                                    Text="{Binding SelectedProxy.PingFormatted}" />
+                            </Border>
+
+                            <Rectangle
+                                Width="1"
+                                Height="18"
+                                Margin="10,0"
+                                VerticalAlignment="Center"
+                                Fill="{DynamicResource SmoothGlassRimBrush}" />
+
+                            <!-- Live Download / Upload Speeds -->
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="11.5"
+                                FontWeight="SemiBold"
+                                Foreground="#10B981"
+                                Typography.NumeralAlignment="Tabular"
+                                Text="{Binding HeaderDownloadSpeedText}" />
+                            <TextBlock
+                                Margin="8,0,0,0"
+                                VerticalAlignment="Center"
+                                FontSize="11.5"
+                                FontWeight="SemiBold"
+                                Foreground="#60A5FA"
+                                Typography.NumeralAlignment="Tabular"
+                                Text="{Binding HeaderUploadSpeedText}" />
+
+                            <Rectangle
+                                Width="1"
+                                Height="18"
+                                Margin="10,0"
+                                VerticalAlignment="Center"
+                                Fill="{DynamicResource SmoothGlassRimBrush}" />
+
+                            <!-- Open Deck Chevron Pill -->
+                            <Border
+                                Padding="8,3"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SmoothAccentSoftBrush}"
+                                BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock
+                                        FontSize="10.5"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource SmoothAccentBrush}"
+                                        Text="{DynamicResource ProxyPill_OpenDeck}" />
+                                    <TextBlock
+                                        Margin="4,0,0,0"
+                                        FontSize="10"
+                                        Foreground="{DynamicResource SmoothAccentBrush}"
+                                        Text="▾" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Right Glass Island: Quick Actions, Theme Toggle & Window Controls (40px) -->
                     <Border
                         Grid.Column="2"
+                        Height="40"
                         Padding="6,0"
                         VerticalAlignment="Center"
-                        Height="34"
                         Background="{DynamicResource SmoothGlassIslandBrush}"
                         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                         BorderThickness="1"
-                        CornerRadius="17">
+                        CornerRadius="20"
+                        Effect="{StaticResource SmoothCardShadowEffect}"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
                         <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-                            <!-- Pin on Top -->
-                            <Button
-                                x:Name="PinButton"
-                                Click="PinButton_Click"
-                                Style="{StaticResource TitleBarActionButtonStyle}"
-                                ToolTip="{DynamicResource Ui_PinTooltip}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontSize="11" Text="📌" />
-                                    <TextBlock
-                                        Margin="4,0,0,0"
-                                        FontSize="11"
-                                        FontWeight="Medium"
-                                        Text="{DynamicResource Ui_PinLabel}" />
-                                </StackPanel>
-                            </Button>
-
-                            <!-- Quick Restart Proxy / Apply Core -->
+                            <!-- Apply / Restart Proxy (amber highlight when PendingRestart) -->
                             <Button
                                 Command="{Binding ApplyPendingRestartCommand}"
-                                Style="{StaticResource TitleBarActionButtonStyle}"
                                 ToolTip="{Binding RestartProxyTooltip}">
+                                <Button.Style>
+                                    <Style BasedOn="{StaticResource TitleBarActionButtonStyle}" TargetType="Button">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasPendingRestart}" Value="True">
+                                                <Setter Property="Background" Value="#3D2B0D" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+                                                <Setter Property="Foreground" Value="#FDE68A" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <TextBlock
                                     FontSize="11"
-                                    FontWeight="Medium"
+                                    FontWeight="SemiBold"
                                     Text="{Binding RestartProxyLabel}" />
                             </Button>
 
@@ -1364,12 +1490,22 @@
                                 </StackPanel>
                             </Button>
 
+                            <!-- Pin on Top -->
+                            <Button
+                                x:Name="PinButton"
+                                Click="PinButton_Click"
+                                Style="{StaticResource TitleBarActionButtonStyle}"
+                                Padding="7,0"
+                                ToolTip="{DynamicResource Ui_PinTooltip}">
+                                <TextBlock FontSize="11" Text="📌" />
+                            </Button>
+
                             <!-- Quick Dark/Light Theme Toggle -->
                             <Button
                                 x:Name="ThemeToggleButton"
                                 Click="ThemeToggleButton_Click"
                                 Style="{StaticResource TitleBarActionButtonStyle}"
-                                Padding="8,0"
+                                Padding="7,0"
                                 ToolTip="{DynamicResource Header_ToggleThemeTooltip}">
                                 <TextBlock
                                     x:Name="ThemeToggleGlyph"
@@ -1381,22 +1517,16 @@
                             <Button
                                 Click="TrayButton_Click"
                                 Style="{StaticResource TitleBarActionButtonStyle}"
+                                Padding="7,0"
                                 ToolTip="{DynamicResource Ui_ToTrayTooltip}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontSize="11" Text="📥" />
-                                    <TextBlock
-                                        Margin="4,0,0,0"
-                                        FontSize="11"
-                                        FontWeight="Medium"
-                                        Text="{DynamicResource Ui_ToTrayLabel}" />
-                                </StackPanel>
+                                <TextBlock FontSize="11" Text="📥" />
                             </Button>
 
                             <!-- Subtle Divider -->
                             <Rectangle
                                 Width="1"
                                 Height="16"
-                                Margin="5,0,4,0"
+                                Margin="4,0,3,0"
                                 VerticalAlignment="Center"
                                 Fill="{DynamicResource SmoothGlassRimBrush}" />
 
@@ -1871,672 +2001,231 @@
                 </tb:TaskbarIcon.ContextMenu>
             </tb:TaskbarIcon>
 
+            <!--  Floating Left Glass Dock Rail (84px)  -->
             <Border
                 Grid.Column="0"
-                Width="{Binding ProxyPanelWidth}"
-                Margin="8,8,0,8"
+                Width="84"
+                Margin="10,2,0,10"
+                Padding="6,10"
                 Background="{DynamicResource SmoothGlassIslandBrush}"
                 BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1"
-                CornerRadius="16">
-                <Grid Margin="12">
+                CornerRadius="22"
+                Effect="{StaticResource SmoothCardShadowEffect}">
+                <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!--  Header  -->
-                    <Grid Grid.Row="0" Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                            FontSize="11"
-                            FontWeight="SemiBold"
-                            Foreground="{DynamicResource ForegroundMutedBrush}"
-                            Text="{DynamicResource Proxies_Header}"
-                            Visibility="{Binding IsProxyPanelExpanded, Converter={StaticResource BoolToVis}}" />
-                        <Button
-                            Grid.Column="1"
-                            Width="36"
-                            Height="28"
-                            Padding="0"
-                            HorizontalAlignment="Right"
-                            FontWeight="Bold"
-                            Command="{Binding ToggleProxyPanelCommand}"
-                            Content="{Binding ProxyPanelToggleGlyph}"
-                            FontSize="13"
-                            ToolTip="{DynamicResource Proxies_ToggleSidebarTooltip}" />
-                    </Grid>
-
-                    <ListBox
-                        Grid.Row="2"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Foreground="White"
-                        ItemsSource="{Binding Proxies}"
-                        SelectedItem="{Binding SelectedProxy}"
-                        ScrollViewer.CanContentScroll="True"
-                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                        VirtualizingPanel.IsVirtualizing="True"
-                        VirtualizingPanel.VirtualizationMode="Recycling"
-                        VirtualizingPanel.ScrollUnit="Pixel"
-                        Visibility="{Binding IsProxyPanelExpanded, Converter={StaticResource BoolToVis}}">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Padding" Value="0" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="0" />
-                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <ContentPresenter
-                                                HorizontalAlignment="Stretch"
-                                                VerticalAlignment="Center"
-                                                SnapsToDevicePixels="True" />
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Border Margin="0,4" Padding="10" CornerRadius="8"
-                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
-                                    <Border.ContextMenu>
-                                        <ContextMenu>
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxCheckPing}"
-                                                Command="{Binding PlacementTarget.Tag.CheckSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxEdit}"
-                                                Command="{Binding PlacementTarget.Tag.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                            <Separator />
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxSetMain}"
-                                                Command="{Binding PlacementTarget.Tag.SetAsMainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxSetTun}"
-                                                Command="{Binding PlacementTarget.Tag.SetAsTunProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                            <Separator />
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxCopyEndpoint}"
-                                                Command="{Binding PlacementTarget.Tag.CopyProxyEndpointCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxCopyIp}"
-                                                Command="{Binding PlacementTarget.Tag.CopyProxyIpCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxCopyUrl}"
-                                                Command="{Binding PlacementTarget.Tag.CopyProxyFullCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                            <Separator />
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxToggle}"
-                                                Command="{Binding PlacementTarget.Tag.ToggleProxyEnabledCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                            <MenuItem
-                                                Header="{DynamicResource Proxies_CtxDelete}"
-                                                Command="{Binding PlacementTarget.Tag.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                CommandParameter="{Binding}" />
-                                        </ContextMenu>
-                                    </Border.ContextMenu>
-                                    <Border.InputBindings>
-                                        <MouseBinding
-                                            Command="{Binding DataContext.SelectProxyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            CommandParameter="{Binding}"
-                                            MouseAction="RightClick" />
-                                    </Border.InputBindings>
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-                                            <Setter Property="BorderThickness" Value="1" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource ForegroundDisabledBrush}" />
-                                                    <Setter Property="Background" Value="#202330" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                                    <Setter Property="Background" Value="#1B1E2B" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
-                                                    <Setter Property="BorderThickness" Value="1.5" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <ToggleButton
-                                        Margin="0,0,6,0"
-                                        Padding="4,2"
-                                        VerticalAlignment="Center"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Cursor="Hand"
-                                        FontSize="12"
-                                        Foreground="{DynamicResource ForegroundMutedBrush}"
-                                        IsChecked="{Binding IsExpanded, Mode=TwoWay}"
-                                        Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}">
-                                        <ToggleButton.Template>
-                                            <ControlTemplate TargetType="ToggleButton">
-                                                <Border Background="Transparent" Padding="{TemplateBinding Padding}">
-                                                    <TextBlock Text="{Binding ExpandGlyph}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center" />
-                                                </Border>
-                                            </ControlTemplate>
-                                        </ToggleButton.Template>
-                                    </ToggleButton>
-
-                                    <CheckBox
-                                        Margin="0,0,5,0"
-                                        VerticalAlignment="Center"
-                                        IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}">
-                                        <CheckBox.Style>
-                                            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSubscription}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </CheckBox.Style>
-                                    </CheckBox>
-
-                                    <Image
-                                        Grid.Column="1"
-                                        Width="20"
-                                        Height="15"
-                                        Margin="0,0,5,0"
-                                        VerticalAlignment="Center"
-                                        RenderOptions.BitmapScalingMode="HighQuality"
-                                        Source="{Binding FlagUrl}" />
-
-                                    <StackPanel Grid.Column="2">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" MinWidth="0" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border
-                                                Margin="0,0,6,0"
-                                                Padding="5,1"
-                                                VerticalAlignment="Center"
-                                                Background="{DynamicResource SurfaceDarkBrush}"
-                                                BorderBrush="{DynamicResource BorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="4">
-                                                <TextBlock
-                                                    FontSize="9"
-                                                    FontWeight="Bold"
-                                                    Foreground="{DynamicResource PrimaryAccentBrush}"
-                                                    Text="{Binding ProtocolBadge}" />
-                                            </Border>
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                FontWeight="Bold"
-                                                Text="{Binding Name}"
-                                                TextTrimming="CharacterEllipsis"
-                                                ToolTip="{Binding Name}" />
-                                        </Grid>
-                                        <Grid Visibility="{Binding IsSubscription, Converter={StaticResource InvBoolToVis}}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" MinWidth="0" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="70" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock
-                                                FontSize="10"
-                                                Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="{Binding Endpoint}"
-                                                TextTrimming="CharacterEllipsis"
-                                                ToolTip="{Binding Endpoint}" />
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                Margin="6,0,0,0"
-                                                FontSize="10"
-                                                Foreground="#38BDF8"
-                                                Text="{Binding PingFormatted}" />
-                                            <Grid
-                                                Grid.Column="2"
-                                                Margin="6,0,0,0"
-                                                VerticalAlignment="Center">
-                                                <TextBlock
-                                                    FontSize="10"
-                                                    Foreground="#34D399"
-                                                    Text="{Binding SpeedFormatted}"
-                                                    Visibility="{Binding IsSpeedChecking, Converter={StaticResource InvBoolToVis}}" />
-                                                <TextBlock
-                                                    HorizontalAlignment="Left"
-                                                    VerticalAlignment="Center"
-                                                    Width="64"
-                                                    FontFamily="Segoe UI"
-                                                    FontSize="10"
-                                                    FontWeight="SemiBold"
-                                                    Foreground="#55FF55"
-                                                    Text="●  ●  ●  MB/s"
-                                                    ToolTip="{DynamicResource MainWin_MeasuringProxySpeed}">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsSpeedChecking}" Value="True">
-                                                                    <Setter Property="Visibility" Value="Visible" />
-                                                                    <DataTrigger.EnterActions>
-                                                                        <BeginStoryboard x:Name="ProxySpeedSpinner">
-                                                                            <Storyboard RepeatBehavior="Forever">
-                                                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Text">
-                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:0" Value="●  ●  ●  MB/s" />
-                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.3" Value="●  ●  ·  MB/s" />
-                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.6" Value="●  ·  ·  MB/s" />
-                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.9" Value="·  ·  ·  MB/s" />
-                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:1.2" Value="●  ●  ●  MB/s" />
-                                                                                </ObjectAnimationUsingKeyFrames>
-                                                                            </Storyboard>
-                                                                        </BeginStoryboard>
-                                                                    </DataTrigger.EnterActions>
-                                                                    <DataTrigger.ExitActions>
-                                                                        <StopStoryboard BeginStoryboardName="ProxySpeedSpinner" />
-                                                                    </DataTrigger.ExitActions>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </Grid>
-                                        </Grid>
-                                    </StackPanel>
-
-
-                                    <Border
-                                        Grid.Column="3"
-                                        Margin="5,0"
-                                        Padding="4,1"
-                                        VerticalAlignment="Center"
-                                        Background="#333"
-                                        CornerRadius="3">
-                                        <TextBlock
-                                            FontSize="9"
-                                            Foreground="{Binding Status, Converter={StaticResource StatusColor}}"
-                                            Text="{Binding Status}" />
-                                    </Border>
-
-                                </Grid>
-
-                                <!-- Subscription Servers (all when expanded, pinned only when collapsed) -->
-                                <ItemsControl
-                                    Margin="0,8,0,0"
-                                    ItemsSource="{Binding VisibleSubscriptionServers}"
-                                    Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border
-                                                x:Name="SubServerRow"
-                                                Margin="0,4,0,0"
-                                                Padding="10,8"
-                                                CornerRadius="6"
-                                                Cursor="Hand">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="#131822" />
-                                                        <Setter Property="BorderBrush" Value="#262E3F" />
-                                                        <Setter Property="BorderThickness" Value="1" />
-                                                        <Style.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter Property="Background" Value="#1E2536" />
-                                                                <Setter Property="BorderBrush" Value="#3B4761" />
-                                                            </Trigger>
-                                                            <DataTrigger Value="True">
-                                                                <DataTrigger.Binding>
-                                                                    <MultiBinding Converter="{StaticResource EqualityConverter}">
-                                                                        <Binding Path="Id" />
-                                                                        <Binding Path="DataContext.SelectedProxy.Id" RelativeSource="{RelativeSource AncestorType=Window}" />
-                                                                    </MultiBinding>
-                                                                </DataTrigger.Binding>
-                                                                <Setter Property="Background" Value="#1B1E2B" />
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
-                                                                <Setter Property="BorderThickness" Value="1.5" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <Border.InputBindings>
-                                                    <MouseBinding
-                                                        Command="{Binding DataContext.SelectProxyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        MouseAction="LeftClick" />
-                                                </Border.InputBindings>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Border
-                                                        Margin="0,0,8,0"
-                                                        Padding="5,2"
-                                                        VerticalAlignment="Center"
-                                                        Background="{DynamicResource SurfaceDarkBrush}"
-                                                        CornerRadius="4">
-                                                        <TextBlock
-                                                            FontSize="9.5"
-                                                            FontWeight="Bold"
-                                                            Foreground="{DynamicResource PrimaryAccentBrush}"
-                                                            Text="{Binding ProtocolBadge}" />
-                                                    </Border>
-                                                    <TextBlock
-                                                        Grid.Column="1"
-                                                        VerticalAlignment="Center"
-                                                        FontSize="12"
-                                                        Foreground="{DynamicResource ForegroundBrush}"
-                                                        Text="{Binding Name}"
-                                                        TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock
-                                                        Grid.Column="2"
-                                                        Margin="6,0,0,0"
-                                                        VerticalAlignment="Center"
-                                                        FontSize="10"
-                                                        Foreground="#38BDF8"
-                                                        Text="{Binding PingFormatted}" />
-                                                    <TextBlock
-                                                        Grid.Column="3"
-                                                        Margin="6,0,0,0"
-                                                        VerticalAlignment="Center"
-                                                        FontSize="9.5"
-                                                        Foreground="{Binding Status, Converter={StaticResource StatusColor}}"
-                                                        Text="{Binding Status}" />
-                                                    <Button
-                                                        x:Name="PinButton"
-                                                        Grid.Column="4"
-                                                        Margin="6,0,0,0"
-                                                        Padding="5,2"
-                                                        Background="Transparent"
-                                                        BorderThickness="0"
-                                                        Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                        CommandParameter="{Binding}"
-                                                        Content="📌"
-                                                        Cursor="Hand"
-                                                        FontSize="12"
-                                                        ToolTip="{DynamicResource Proxies_PinServerTooltip}">
-                                                        <Button.Style>
-                                                            <Style TargetType="Button">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                                <Setter Property="Foreground" Value="#E2E8F0" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible" />
-                                                                        <Setter Property="Foreground" Value="#F59E0B" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=SubServerRow}" Value="True">
-                                                                        <Setter Property="Visibility" Value="Visible" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Button.Style>
-                                                    </Button>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <StackPanel
-                        Grid.Row="3"
-                        Margin="0,10,0,0"
-                        Visibility="{Binding IsProxyPanelExpanded, Converter={StaticResource BoolToVis}}">
+                    <!-- Navigation Stack + Vertically Sliding Active Capsule -->
+                    <Grid x:Name="NavRailGrid" Grid.Row="0" VerticalAlignment="Top">
+                        <!-- Sliding Lavender Active Capsule -->
                         <Border
-                            Margin="0,0,0,10"
-                            Padding="12"
-                            Background="{DynamicResource SurfaceLightBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
+                            x:Name="NavRailActiveIndicator"
+                            Height="52"
+                            VerticalAlignment="Top"
+                            Background="{DynamicResource SmoothAccentSoftBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimActiveBrush}"
                             BorderThickness="1"
-                            CornerRadius="8">
-                            <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Ellipse
-                                        Width="8"
-                                        Height="8"
-                                        Margin="0,0,8,0"
-                                        VerticalAlignment="Center"
-                                        Fill="{Binding ProxyCheckStatus, Converter={StaticResource StatusColor}}" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        FontSize="12"
-                                        FontWeight="SemiBold"
-                                        Foreground="{DynamicResource ForegroundBrush}"
-                                        Text="{Binding ProxyCheckSummary}"
-                                        TextTrimming="CharacterEllipsis" />
-                                    <TextBlock
-                                        Grid.Column="2"
-                                        Margin="8,0,0,0"
-                                        FontSize="10"
-                                        FontWeight="SemiBold"
-                                        Foreground="{Binding ProxyCheckStatus, Converter={StaticResource StatusColor}}"
-                                        Text="{Binding ProxyCheckStatus}" />
-                                </Grid>
-                                <TextBlock
-                                    Margin="16,5,0,0"
-                                    FontSize="10"
-                                    Foreground="{DynamicResource ForegroundMutedBrush}"
-                                    Text="{Binding ProxyCheckDetails}"
-                                    TextWrapping="Wrap" />
-                                <ProgressBar
-                                    Height="3"
-                                    Margin="0,10,0,0"
-                                    IsIndeterminate="True"
-                                    Visibility="{Binding IsProxyCheckInProgress, Converter={StaticResource BoolToVis}}" />
-                            </StackPanel>
+                            CornerRadius="14"
+                            IsHitTestVisible="False">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="NavRailIndicatorTransform" Y="0" />
+                            </Border.RenderTransform>
                         </Border>
 
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <RadioButton
+                                x:Name="NavRailOverview"
+                                Margin="0,0,0,4"
+                                Click="NavRailOverview_Click"
+                                GroupName="SmoothNavRail"
+                                IsChecked="True"
+                                Style="{StaticResource SmoothRailRadio}"
+                                ToolTip="{DynamicResource Overview_Title}">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="16"
+                                        Text="🏠" />
+                                    <TextBlock
+                                        Margin="0,3,0,0"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9.5"
+                                        FontWeight="SemiBold"
+                                        Text="{DynamicResource Nav_Overview}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton
+                                x:Name="NavRailRules"
+                                Margin="0,0,0,4"
+                                Click="NavRailTab_Click"
+                                GroupName="SmoothNavRail"
+                                Style="{StaticResource SmoothRailRadio}"
+                                Tag="Rules"
+                                ToolTip="{DynamicResource Tab_Rules}">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="16"
+                                        Text="🛡" />
+                                    <TextBlock
+                                        Margin="0,3,0,0"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9.5"
+                                        FontWeight="SemiBold"
+                                        Text="{DynamicResource Tab_Rules}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton
+                                x:Name="NavRailMonitor"
+                                Margin="0,0,0,4"
+                                Click="NavRailTab_Click"
+                                GroupName="SmoothNavRail"
+                                Style="{StaticResource SmoothRailRadio}"
+                                Tag="Monitor"
+                                ToolTip="{DynamicResource Tab_Monitor}">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="16"
+                                        Text="📊" />
+                                    <TextBlock
+                                        Margin="0,3,0,0"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9.5"
+                                        FontWeight="SemiBold"
+                                        Text="{DynamicResource Tab_Monitor}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton
+                                x:Name="NavRailLogs"
+                                Margin="0,0,0,4"
+                                Click="NavRailTab_Click"
+                                GroupName="SmoothNavRail"
+                                Style="{StaticResource SmoothRailRadio}"
+                                Tag="Logs"
+                                ToolTip="{DynamicResource Tab_Logs}">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="16"
+                                        Text="📜" />
+                                    <TextBlock
+                                        Margin="0,3,0,0"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9.5"
+                                        FontWeight="SemiBold"
+                                        Text="{DynamicResource Tab_Logs}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton
+                                x:Name="NavRailFirewall"
+                                Margin="0,0,0,4"
+                                Click="NavRailTab_Click"
+                                GroupName="SmoothNavRail"
+                                Style="{StaticResource SmoothRailRadio}"
+                                Tag="FirewallMonitor"
+                                ToolTip="{DynamicResource Tab_Firewall}">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="16"
+                                        Text="🧱" />
+                                    <TextBlock
+                                        Margin="0,3,0,0"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9.5"
+                                        FontWeight="SemiBold"
+                                        Text="{DynamicResource Tab_Firewall}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton
+                                x:Name="NavRailSettings"
+                                Click="NavRailTab_Click"
+                                GroupName="SmoothNavRail"
+                                Style="{StaticResource SmoothRailRadio}"
+                                Tag="Settings"
+                                ToolTip="{DynamicResource Tab_Settings}">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        FontSize="16"
+                                        Text="⚙" />
+                                    <TextBlock
+                                        Margin="0,3,0,0"
+                                        HorizontalAlignment="Center"
+                                        FontSize="9.5"
+                                        FontWeight="SemiBold"
+                                        Text="{DynamicResource Tab_Settings}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Bottom Quick Toggles: Glass/Solid & Dark/Light -->
+                    <StackPanel Grid.Row="1" Margin="0,8,0,0">
+                        <Rectangle
+                            Height="1"
+                            Margin="10,0,10,8"
+                            Fill="{DynamicResource SmoothGlassRimBrush}" />
+                        <UniformGrid Columns="2" HorizontalAlignment="Stretch">
                             <Button
-                                Margin="0,0,5,0"
-                                Command="{Binding OpenAddProxyModalCommand}"
-                                Content="{DynamicResource Proxies_AddButton}"
-                                Style="{StaticResource AccentBtn}"
-                                ToolTip="{DynamicResource Proxies_AddTooltip}" />
+                                x:Name="RailGlassToggleBtn"
+                                Height="30"
+                                Margin="2,0"
+                                Padding="0"
+                                Click="RailGlassToggleBtn_Click"
+                                Style="{StaticResource SmoothBentoTileBtn}"
+                                ToolTip="{DynamicResource Settings_AppearanceSurfaceGlass}">
+                                <TextBlock
+                                    x:Name="RailGlassGlyph"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Text="◈" />
+                            </Button>
                             <Button
-                                Grid.Column="1"
-                                Command="{Binding PasteProxyCommand}"
-                                Content="{DynamicResource Proxies_PasteButton}"
-                                ToolTip="{DynamicResource Proxies_PasteTooltip}" />
-                        </Grid>
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Button
-                                Margin="0,0,5,0"
-                                Command="{Binding OpenEditProxyModalCommand}"
-                                CommandParameter="{Binding SelectedProxy}"
-                                Content="{DynamicResource Proxies_EditSelectedButton}"
-                                IsEnabled="{Binding CanCheckSelectedProxy}"
-                                ToolTip="{DynamicResource Proxies_EditSelectedTooltip}" />
-                            <Button
-                                Grid.Column="1"
-                                Command="{Binding CheckProxyCommand}"
-                                Content="{Binding ProxyCheckButtonText}"
-                                IsEnabled="{Binding CanCheckSelectedProxy}"
-                                Style="{StaticResource AccentBtn}"
-                                ToolTip="{DynamicResource Proxies_CheckSelectedTooltip}" />
-                        </Grid>
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Button
-                                Margin="0,0,5,0"
-                                Command="{Binding CheckAllProxiesCommand}"
-                                Content="{DynamicResource Proxies_PingAllButton}"
-                                ToolTip="{DynamicResource Ui_QuickPingTooltip}" />
-                            <Button
-                                Grid.Column="1"
-                                Background="#7F1D1D"
-                                Command="{Binding RemoveProxyCommand}"
-                                Content="{DynamicResource Proxies_RemoveSelectedButton}"
-                                IsEnabled="{Binding CanCheckSelectedProxy}" />
-                        </Grid>
+                                x:Name="RailThemeToggleBtn"
+                                Height="30"
+                                Margin="2,0"
+                                Padding="0"
+                                Click="ThemeToggleButton_Click"
+                                Style="{StaticResource SmoothBentoTileBtn}"
+                                ToolTip="{DynamicResource Header_ToggleThemeTooltip}">
+                                <TextBlock
+                                    x:Name="RailThemeGlyph"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Text="🌙" />
+                            </Button>
+                        </UniformGrid>
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <Grid Grid.Column="1" Margin="10">
+            <Grid Grid.Column="1" Margin="10,2,10,10">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!--  Central Smooth Dynamic Navigation Pill (46px)  -->
-                <Border
-                    Grid.Row="0"
-                    Height="46"
-                    Margin="0,0,0,14"
-                    Padding="5,0"
-                    HorizontalAlignment="Center"
-                    Background="{DynamicResource SmoothGlassIslandBrush}"
-                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                    BorderThickness="1"
-                    CornerRadius="23"
-                    Effect="{StaticResource SmoothPillShadowEffect}">
-                    <Grid x:Name="NavPillGrid" SizeChanged="NavPillGrid_SizeChanged">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="116" />
-                            <ColumnDefinition Width="116" />
-                            <ColumnDefinition Width="116" />
-                            <ColumnDefinition Width="116" />
-                            <ColumnDefinition Width="116" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.Resources>
-                            <Style TargetType="RadioButton">
-                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                <Setter Property="Height" Value="36" />
-                                <Setter Property="Margin" Value="2,0" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="0" />
-                                <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
-                                <Setter Property="Cursor" Value="Hand" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="RadioButton">
-                                            <Border
-                                                x:Name="PillBorder"
-                                                Background="{TemplateBinding Background}"
-                                                CornerRadius="18">
-                                                <ContentPresenter
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    TextElement.FontSize="12.5"
-                                                    TextElement.FontWeight="SemiBold" />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                                <Style.Triggers>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-                                    </Trigger>
-                                    <MultiTrigger>
-                                        <MultiTrigger.Conditions>
-                                            <Condition Property="IsMouseOver" Value="True" />
-                                            <Condition Property="IsChecked" Value="False" />
-                                        </MultiTrigger.Conditions>
-                                        <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
-                                        <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-                                    </MultiTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Grid.Resources>
-
-                        <!-- Sliding Lavender Active Capsule -->
-                        <Border
-                            x:Name="NavActiveIndicator"
-                            Grid.Column="0"
-                            Grid.ColumnSpan="5"
-                            Width="112"
-                            Height="36"
-                            Margin="2,0,0,0"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            Background="{DynamicResource SmoothAccentSoftBrush}"
-                            BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
-                            BorderThickness="1"
-                            CornerRadius="18"
-                            IsHitTestVisible="False">
-                            <Border.RenderTransform>
-                                <TranslateTransform x:Name="NavIndicatorTransform" X="0" />
-                            </Border.RenderTransform>
-                        </Border>
-
-                        <RadioButton
-                            Grid.Column="0"
-                            Command="{Binding NavigateCommand}"
-                            CommandParameter="Rules"
-                            Content="{DynamicResource Tab_Rules}"
-                            IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Rules', Mode=OneWay}" />
-                        <RadioButton
-                            Grid.Column="1"
-                            Command="{Binding NavigateCommand}"
-                            CommandParameter="Monitor"
-                            Content="{DynamicResource Tab_Monitor}"
-                            IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Monitor', Mode=OneWay}" />
-                        <RadioButton
-                            Grid.Column="2"
-                            Command="{Binding NavigateCommand}"
-                            CommandParameter="Logs"
-                            Content="{DynamicResource Tab_Logs}"
-                            IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Logs', Mode=OneWay}" />
-                        <RadioButton
-                            Grid.Column="3"
-                            Command="{Binding NavigateCommand}"
-                            CommandParameter="FirewallMonitor"
-                            Content="{DynamicResource Tab_Firewall}"
-                            IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='FirewallMonitor', Mode=OneWay}" />
-                        <RadioButton
-                            Grid.Column="4"
-                            Command="{Binding NavigateCommand}"
-                            CommandParameter="Settings"
-                            Content="{DynamicResource Tab_Settings}"
-                            IsChecked="{Binding CurrentView, Converter={StaticResource StringEqualsConverter}, ConverterParameter='Settings', Mode=OneWay}" />
-                    </Grid>
-                </Border>
-
                 <!--  PendingRestart Banner (visible on any tab when Direct/Proxy changes await apply)  -->
                 <Border
-                    Grid.Row="1"
+                    Grid.Row="0"
                     Margin="0,0,0,12"
                     Padding="14,9"
                     Background="#2A2111"
@@ -2574,9 +2263,508 @@
                     </Grid>
                 </Border>
 
+                <!--  NEW SMOOTH BENTO CONTROL CENTER (Overview)  -->
+                <ScrollViewer
+                    x:Name="OverviewPanel"
+                    Grid.Row="1"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="2,0,2,12">
+                        <!-- Control Center Header -->
+                        <Grid Margin="4,2,4,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock
+                                    FontSize="22"
+                                    FontWeight="Bold"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="{DynamicResource Overview_Title}" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    FontSize="12.5"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{DynamicResource Overview_Subtitle}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                                <Border
+                                    Padding="10,5"
+                                    Background="{DynamicResource SmoothGlassIslandBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12">
+                                    <TextBlock
+                                        FontSize="11.5"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                        Text="{Binding ActiveProfileName}" />
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Top Bento Row: Hero Telemetry + Checkpoints (KPP 1 / KPP 2) -->
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.25*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Hero Telemetry Card -->
+                            <Border
+                                Grid.Column="0"
+                                Padding="20"
+                                Background="{DynamicResource SmoothGlassIslandBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="20"
+                                Effect="{StaticResource SmoothCardShadowEffect}">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock
+                                                FontSize="11"
+                                                FontWeight="SemiBold"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="{DynamicResource Overview_HeroStatus}" />
+                                            <StackPanel Margin="0,6,0,0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse
+                                                    Width="10"
+                                                    Height="10"
+                                                    Margin="0,0,8,0"
+                                                    VerticalAlignment="Center"
+                                                    Fill="{Binding ProxyStatusColor}" />
+                                                <TextBlock
+                                                    FontSize="20"
+                                                    FontWeight="Bold"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{Binding ProxyStatusText}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <Border
+                                            Grid.Column="1"
+                                            Padding="10,5"
+                                            VerticalAlignment="Top"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="10">
+                                            <TextBlock
+                                                FontSize="11"
+                                                FontWeight="SemiBold"
+                                                Foreground="{DynamicResource SmoothAccentBrush}"
+                                                Typography.NumeralAlignment="Tabular"
+                                                Text="{Binding HeaderActiveConnectionsText}" />
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Live Speed Readouts -->
+                                    <Grid Margin="0,16,0,16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border
+                                            Grid.Column="0"
+                                            Padding="14,10"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="14">
+                                            <TextBlock
+                                                FontSize="18"
+                                                FontWeight="Bold"
+                                                Foreground="#10B981"
+                                                Typography.NumeralAlignment="Tabular"
+                                                Text="{Binding HeaderDownloadSpeedText}" />
+                                        </Border>
+                                        <Border
+                                            Grid.Column="2"
+                                            Padding="14,10"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="14">
+                                            <TextBlock
+                                                FontSize="18"
+                                                FontWeight="Bold"
+                                                Foreground="#60A5FA"
+                                                Typography.NumeralAlignment="Tabular"
+                                                Text="{Binding HeaderUploadSpeedText}" />
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Active Node Row -->
+                                    <Border
+                                        Margin="0,0,0,14"
+                                        Padding="14,10"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="14">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock
+                                                    FontSize="10.5"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="{DynamicResource Overview_ActiveNode}" />
+                                                <TextBlock
+                                                    Margin="0,2,0,0"
+                                                    FontSize="13.5"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="{Binding SelectedProxy.Name}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedProxy}" Value="{x:Null}">
+                                                                    <Setter Property="Text" Value="{DynamicResource ProxyPill_NoNode}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <Border
+                                                Grid.Column="1"
+                                                Padding="9,4"
+                                                VerticalAlignment="Center"
+                                                Background="{DynamicResource SmoothAccentSoftBrush}"
+                                                CornerRadius="8">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SelectedProxy}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock
+                                                    FontSize="11.5"
+                                                    FontWeight="Bold"
+                                                    Foreground="#38BDF8"
+                                                    Typography.NumeralAlignment="Tabular"
+                                                    Text="{Binding SelectedProxy.PingFormatted}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Hero CTAs -->
+                                    <WrapPanel>
+                                        <Button
+                                            Margin="0,0,8,0"
+                                            Padding="14,8"
+                                            Click="CentralProxyPillButton_Click"
+                                            Content="{DynamicResource Overview_OpenProxyDeck}"
+                                            Style="{StaticResource AccentBtn}" />
+                                        <Button
+                                            Margin="0,0,8,0"
+                                            Padding="14,8"
+                                            Command="{Binding ApplyPendingRestartCommand}"
+                                            Content="{Binding RestartProxyLabel}"
+                                            Style="{StaticResource SmoothBentoTileBtn}" />
+                                        <Button
+                                            Padding="14,8"
+                                            Command="{Binding CheckAllProxiesCommand}"
+                                            Content="{Binding PingAllButtonText}"
+                                            Style="{StaticResource SmoothBentoTileBtn}" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Checkpoints Card (KPP 1 FireWall + KPP 2 Proxy) -->
+                            <Border
+                                Grid.Column="2"
+                                Padding="18"
+                                Background="{DynamicResource SmoothGlassIslandBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="20"
+                                Effect="{StaticResource SmoothCardShadowEffect}">
+                                <StackPanel>
+                                    <TextBlock
+                                        Margin="0,0,0,12"
+                                        FontSize="12"
+                                        FontWeight="Bold"
+                                        Foreground="{DynamicResource SmoothAccentBrush}"
+                                        Text="{DynamicResource Overview_CheckpointsTitle}" />
+
+                                    <!-- KPP 1 FireWall -->
+                                    <Border
+                                        Margin="0,0,0,10"
+                                        Padding="14"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="16">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse Width="8" Height="8" Margin="0,0,8,0" Fill="#38BDF8" />
+                                                <TextBlock
+                                                    FontSize="13.5"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{DynamicResource Overview_Kpp1Title}" />
+                                            </StackPanel>
+                                            <TextBlock
+                                                Margin="16,4,0,10"
+                                                FontSize="11.5"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="{Binding FirewallServiceStatusText}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <Button
+                                                HorizontalAlignment="Left"
+                                                Padding="12,6"
+                                                Click="OverviewGoFirewall_Click"
+                                                Content="{DynamicResource Overview_OpenFirewall}"
+                                                Style="{StaticResource SmoothBentoTileBtn}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- KPP 2 Proxy -->
+                                    <Border
+                                        Padding="14"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="16">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse Width="8" Height="8" Margin="0,0,8,0" Fill="{Binding ProxyStatusColor}" />
+                                                <TextBlock
+                                                    FontSize="13.5"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{DynamicResource Overview_Kpp2Title}" />
+                                            </StackPanel>
+                                            <TextBlock Margin="16,4,0,10" FontSize="11.5" Foreground="{DynamicResource ForegroundMutedBrush}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="BlackList · Selective Routing" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsBlackListMode}" Value="False">
+                                                                <Setter Property="Text" Value="WhiteList · Allowlist Routing" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button
+                                                    Margin="0,0,8,0"
+                                                    Padding="12,6"
+                                                    Click="OverviewGoRules_Click"
+                                                    Content="{DynamicResource Overview_OpenRules}"
+                                                    Style="{StaticResource SmoothBentoTileBtn}" />
+                                                <Button
+                                                    Padding="12,6"
+                                                    Click="OverviewGoMonitor_Click"
+                                                    Content="{DynamicResource Overview_OpenMonitor}"
+                                                    Style="{StaticResource SmoothBentoTileBtn}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Bottom Bento Row: Active Processes + 4x2 Quick Controls -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.25*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Active Processes Mini List -->
+                            <Border
+                                Grid.Column="0"
+                                Padding="18"
+                                Background="{DynamicResource SmoothGlassIslandBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="20"
+                                Effect="{StaticResource SmoothCardShadowEffect}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,12">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            FontWeight="Bold"
+                                            Foreground="{DynamicResource SmoothAccentBrush}"
+                                            Text="{DynamicResource Overview_TopProcesses}" />
+                                        <Button
+                                            HorizontalAlignment="Right"
+                                            Padding="10,4"
+                                            Click="OverviewGoMonitor_Click"
+                                            Content="{DynamicResource Overview_OpenMonitor}"
+                                            FontSize="11"
+                                            Style="{StaticResource SmoothBentoTileBtn}" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding MonitoredProcesses}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border
+                                                    Margin="0,0,0,6"
+                                                    Padding="10,7"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="12">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock
+                                                            VerticalAlignment="Center"
+                                                            FontSize="12"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{DynamicResource ForegroundBrush}"
+                                                            Text="{Binding ProcessName}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock
+                                                            Grid.Column="1"
+                                                            Margin="10,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            FontSize="11"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="#10B981"
+                                                            Typography.NumeralAlignment="Tabular"
+                                                            Text="{Binding DownloadSpeedFormatted, StringFormat='↓ {0}'}" />
+                                                        <TextBlock
+                                                            Grid.Column="2"
+                                                            Margin="10,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            FontSize="11"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="#60A5FA"
+                                                            Typography.NumeralAlignment="Tabular"
+                                                            Text="{Binding UploadSpeedFormatted, StringFormat='↑ {0}'}" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Quick Controls 4x2 Bento Grid -->
+                            <Border
+                                Grid.Column="2"
+                                Padding="18"
+                                Background="{DynamicResource SmoothGlassIslandBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                BorderThickness="1"
+                                CornerRadius="20"
+                                Effect="{StaticResource SmoothCardShadowEffect}">
+                                <StackPanel>
+                                    <TextBlock
+                                        Margin="0,0,0,12"
+                                        FontSize="12"
+                                        FontWeight="Bold"
+                                        Foreground="{DynamicResource SmoothAccentBrush}"
+                                        Text="{DynamicResource Overview_QuickActions}" />
+                                    <UniformGrid Columns="2">
+                                        <Button
+                                            Margin="0,0,6,8"
+                                            Command="{Binding ToggleProxyCommand}"
+                                            Style="{StaticResource SmoothBentoTileBtn}">
+                                            <StackPanel>
+                                                <TextBlock FontSize="15" Text="⏻" />
+                                                <TextBlock Margin="0,4,0,0" FontSize="11.5" FontWeight="SemiBold" Text="{Binding ToggleProxyMenuText}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="6,0,0,8"
+                                            Click="OverviewGoRules_Click"
+                                            Style="{StaticResource SmoothBentoTileBtn}">
+                                            <StackPanel>
+                                                <TextBlock FontSize="15" Text="🛡" />
+                                                <TextBlock Margin="0,4,0,0" FontSize="11.5" FontWeight="SemiBold" Text="{DynamicResource Tab_Rules}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="0,0,6,8"
+                                            Click="OverviewGoFirewall_Click"
+                                            Style="{StaticResource SmoothBentoTileBtn}">
+                                            <StackPanel>
+                                                <TextBlock FontSize="15" Text="🧱" />
+                                                <TextBlock Margin="0,4,0,0" FontSize="11.5" FontWeight="SemiBold" Text="{DynamicResource Tab_Firewall}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="6,0,0,8"
+                                            Click="OverviewGoLogs_Click"
+                                            Style="{StaticResource SmoothBentoTileBtn}">
+                                            <StackPanel>
+                                                <TextBlock FontSize="15" Text="📜" />
+                                                <TextBlock Margin="0,4,0,0" FontSize="11.5" FontWeight="SemiBold" Text="{DynamicResource Tab_Logs}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="0,0,6,8"
+                                            Click="ThemeToggleButton_Click"
+                                            Style="{StaticResource SmoothBentoTileBtn}">
+                                            <StackPanel>
+                                                <TextBlock FontSize="15" Text="🌗" />
+                                                <TextBlock Margin="0,4,0,0" FontSize="11.5" FontWeight="SemiBold" Text="{DynamicResource Settings_AppearanceThemeLabel}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="6,0,0,8"
+                                            Click="RailGlassToggleBtn_Click"
+                                            Style="{StaticResource SmoothBentoTileBtn}">
+                                            <StackPanel>
+                                                <TextBlock FontSize="15" Text="◈" />
+                                                <TextBlock Margin="0,4,0,0" FontSize="11.5" FontWeight="SemiBold" Text="{DynamicResource Settings_AppearanceSurfaceGlass}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="0,0,6,0"
+                                            Click="OverviewToggleMotion_Click"
+                                            Style="{StaticResource SmoothBentoTileBtn}">
+                                            <StackPanel>
+                                                <TextBlock FontSize="15" Text="✨" />
+                                                <TextBlock Margin="0,4,0,0" FontSize="11.5" FontWeight="SemiBold" Text="{DynamicResource Settings_AppearanceMotionLabel}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button
+                                            Margin="6,0,0,0"
+                                            Click="OverviewGoSettings_Click"
+                                            Style="{StaticResource SmoothBentoTileBtn}">
+                                            <StackPanel>
+                                                <TextBlock FontSize="15" Text="⚙" />
+                                                <TextBlock Margin="0,4,0,0" FontSize="11.5" FontWeight="SemiBold" Text="{DynamicResource Tab_Settings}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+
                 <TabControl
                     x:Name="MainTabControl"
-                    Grid.Row="2"
+                    Grid.Row="1"
+                    Visibility="Collapsed"
                     helpers:TabContentCache.IsCached="True"
                     Background="Transparent"
                     BorderThickness="0"
@@ -4019,8 +4207,65 @@
                                         </Grid>
                                     </Border>
 
+                                    <!--  Smooth Bento Category Filter Pills  -->
+                                    <Border
+                                        Margin="0,0,0,14"
+                                        Padding="8"
+                                        HorizontalAlignment="Left"
+                                        Background="{DynamicResource SmoothGlassIslandBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="20">
+                                        <WrapPanel>
+                                            <RadioButton
+                                                x:Name="SettingsCatAll"
+                                                Margin="0,0,6,0"
+                                                Checked="SettingsCategory_Checked"
+                                                Content="{DynamicResource Settings_Cat_All}"
+                                                GroupName="SettingsCategoryPills"
+                                                IsChecked="True"
+                                                Style="{StaticResource SmoothCategoryPillRadio}"
+                                                Tag="All" />
+                                            <RadioButton
+                                                Margin="0,0,6,0"
+                                                Checked="SettingsCategory_Checked"
+                                                Content="{DynamicResource Settings_Cat_Core}"
+                                                GroupName="SettingsCategoryPills"
+                                                Style="{StaticResource SmoothCategoryPillRadio}"
+                                                Tag="Core" />
+                                            <RadioButton
+                                                Margin="0,0,6,0"
+                                                Checked="SettingsCategory_Checked"
+                                                Content="{DynamicResource Settings_Cat_Dns}"
+                                                GroupName="SettingsCategoryPills"
+                                                Style="{StaticResource SmoothCategoryPillRadio}"
+                                                Tag="Dns" />
+                                            <RadioButton
+                                                Margin="0,0,6,0"
+                                                Checked="SettingsCategory_Checked"
+                                                Content="{DynamicResource Settings_Cat_Security}"
+                                                GroupName="SettingsCategoryPills"
+                                                Style="{StaticResource SmoothCategoryPillRadio}"
+                                                Tag="Security" />
+                                            <RadioButton
+                                                Margin="0,0,6,0"
+                                                Checked="SettingsCategory_Checked"
+                                                Content="{DynamicResource Settings_Cat_Appearance}"
+                                                GroupName="SettingsCategoryPills"
+                                                Style="{StaticResource SmoothCategoryPillRadio}"
+                                                Tag="Appearance" />
+                                            <RadioButton
+                                                Checked="SettingsCategory_Checked"
+                                                Content="{DynamicResource Settings_Cat_System}"
+                                                GroupName="SettingsCategoryPills"
+                                                Style="{StaticResource SmoothCategoryPillRadio}"
+                                                Tag="System" />
+                                        </WrapPanel>
+                                    </Border>
+
                                     <!--  Section: Appearance (Smooth UI Theme, Surface & Motion)  -->
                                     <Border
+                                        x:Name="SettingsCardAppearance"
                                         Margin="0,0,0,14"
                                         Padding="16,14"
                                         Background="{DynamicResource SmoothGlassIslandBrush}"
@@ -4162,6 +4407,7 @@
 
                                     <!--  Section 0: Active Network Core (Happ Mode)  -->
                                     <Border
+                                        x:Name="SettingsCardActiveCore"
                                         Margin="0,0,0,14"
                                         Padding="16,14"
                                         Background="{DynamicResource SmoothGlassIslandBrush}"
@@ -4197,6 +4443,7 @@
 
                                     <!--  Section 1: Profiles Management  -->
                                     <Border
+                                        x:Name="SettingsCardProfiles"
                                         Margin="0,0,0,14"
                                         Padding="16,14"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -4389,6 +4636,7 @@
 
                                     <!--  Section 2: General Preferences  -->
                                     <Border
+                                        x:Name="SettingsCardGeneral"
                                         Margin="0,0,0,14"
                                         Padding="16,14"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -4469,6 +4717,7 @@
 
                                     <!--  Section: Local Proxy & Rule Application  -->
                                     <Border
+                                        x:Name="SettingsCardLocalProxy"
                                         Margin="0,0,0,14"
                                         Padding="16,14"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -4559,6 +4808,7 @@
 
                                     <!--  Section: Proxy Connectivity & Speed Benchmark  -->
                                     <Border
+                                        x:Name="SettingsCardBenchmark"
                                         Margin="0,0,0,14"
                                         Padding="16,14"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -4704,6 +4954,7 @@
 
                                     <!--  Section 3: DNS Protection  -->
                                     <Border
+                                        x:Name="SettingsCardDns"
                                         Margin="0,0,0,14"
                                         Padding="16,14"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -5049,6 +5300,7 @@
 
                                     <!--  Section 4: Data & Backup  -->
                                     <Border
+                                        x:Name="SettingsCardBackup"
                                         Margin="0,0,0,14"
                                         Padding="16,14"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -5091,6 +5343,7 @@
 
                                     <!--  Firewall (WFP) Card  -->
                                     <Border
+                                        x:Name="SettingsCardFirewallHosts"
                                         Margin="0,12,0,12"
                                         Padding="16"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -5206,6 +5459,7 @@
 
                                     <!--  Hosts Card  -->
                                     <Border
+                                        x:Name="SettingsCardHostsProtection"
                                         Margin="0,0,0,12"
                                         Padding="16"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -5351,6 +5605,7 @@
 
                                     <!--  Section 5: Updates & What's New  -->
                                     <Border
+                                        x:Name="SettingsCardAbout"
                                         Margin="0,0,0,18"
                                         Padding="16,14"
                                         Background="{DynamicResource SurfaceLightBrush}"
@@ -7085,6 +7340,579 @@
                     </Grid>
                 </TabItem>-->
                 </TabControl>
+            </Grid>
+
+            <!--  Quick Proxy & Subscriptions Flyout Overlay (Glass::over, Z=800)  -->
+            <Grid
+                x:Name="ProxyFlyoutOverlay"
+                Grid.ColumnSpan="2"
+                Panel.ZIndex="800"
+                Visibility="Collapsed">
+                <Border
+                    Background="#7A07090F"
+                    MouseLeftButtonDown="ProxyFlyoutBackdrop_Click" />
+                <Border
+                    x:Name="ProxyFlyoutCard"
+                    Width="490"
+                    MaxHeight="600"
+                    Margin="0,8,0,16"
+                    Padding="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Background="{DynamicResource SmoothGlassOverBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                    BorderThickness="1"
+                    CornerRadius="22"
+                    Effect="{StaticResource SmoothCardShadowEffect}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse
+                                    Width="8"
+                                    Height="8"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Fill="{Binding ProxyStatusColor}" />
+                                <TextBlock
+                                    FontSize="14"
+                                    FontWeight="Bold"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="{DynamicResource Proxies_Header}" />
+                                <Border
+                                    Margin="10,0,0,0"
+                                    Padding="7,2"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    CornerRadius="8">
+                                    <TextBlock
+                                        FontSize="10.5"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                        Text="{Binding ProxyStatusText}" />
+                                </Border>
+                            </StackPanel>
+                            <Button
+                                Grid.Column="1"
+                                Width="30"
+                                Height="30"
+                                Padding="0"
+                                Click="CloseProxyFlyout_Click"
+                                Content="✕"
+                                FontSize="12"
+                                Style="{StaticResource SmoothBentoTileBtn}" />
+                        </Grid>
+
+                    <ListBox
+                        Grid.Row="2"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Foreground="White"
+                        ItemsSource="{Binding Proxies}"
+                        SelectedItem="{Binding SelectedProxy}"
+                        ScrollViewer.CanContentScroll="True"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        VirtualizingPanel.IsVirtualizing="True"
+                        VirtualizingPanel.VirtualizationMode="Recycling"
+                        VirtualizingPanel.ScrollUnit="Pixel"
+>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <ContentPresenter
+                                                HorizontalAlignment="Stretch"
+                                                VerticalAlignment="Center"
+                                                SnapsToDevicePixels="True" />
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="0,4" Padding="10" CornerRadius="8"
+                                        Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxCheckPing}"
+                                                Command="{Binding PlacementTarget.Tag.CheckSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxEdit}"
+                                                Command="{Binding PlacementTarget.Tag.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                            <Separator />
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxSetMain}"
+                                                Command="{Binding PlacementTarget.Tag.SetAsMainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxSetTun}"
+                                                Command="{Binding PlacementTarget.Tag.SetAsTunProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                            <Separator />
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxCopyEndpoint}"
+                                                Command="{Binding PlacementTarget.Tag.CopyProxyEndpointCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxCopyIp}"
+                                                Command="{Binding PlacementTarget.Tag.CopyProxyIpCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxCopyUrl}"
+                                                Command="{Binding PlacementTarget.Tag.CopyProxyFullCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                            <Separator />
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxToggle}"
+                                                Command="{Binding PlacementTarget.Tag.ToggleProxyEnabledCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                            <MenuItem
+                                                Header="{DynamicResource Proxies_CtxDelete}"
+                                                Command="{Binding PlacementTarget.Tag.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                CommandParameter="{Binding}" />
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                    <Border.InputBindings>
+                                        <MouseBinding
+                                            Command="{Binding DataContext.SelectProxyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding}"
+                                            MouseAction="RightClick" />
+                                    </Border.InputBindings>
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                                            <Setter Property="BorderThickness" Value="1" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource ForegroundDisabledBrush}" />
+                                                    <Setter Property="Background" Value="#202330" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                    <Setter Property="Background" Value="#1B1E2B" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
+                                                    <Setter Property="BorderThickness" Value="1.5" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <ToggleButton
+                                        Margin="0,0,6,0"
+                                        Padding="4,2"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Cursor="Hand"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                        IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                        Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                                                    <TextBlock Text="{Binding ExpandGlyph}" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center" />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+
+                                    <CheckBox
+                                        Margin="0,0,5,0"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}">
+                                        <CheckBox.Style>
+                                            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSubscription}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </CheckBox.Style>
+                                    </CheckBox>
+
+                                    <Image
+                                        Grid.Column="1"
+                                        Width="20"
+                                        Height="15"
+                                        Margin="0,0,5,0"
+                                        VerticalAlignment="Center"
+                                        RenderOptions.BitmapScalingMode="HighQuality"
+                                        Source="{Binding FlagUrl}" />
+
+                                    <StackPanel Grid.Column="2">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" MinWidth="0" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border
+                                                Margin="0,0,6,0"
+                                                Padding="5,1"
+                                                VerticalAlignment="Center"
+                                                Background="{DynamicResource SurfaceDarkBrush}"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="4">
+                                                <TextBlock
+                                                    FontSize="9"
+                                                    FontWeight="Bold"
+                                                    Foreground="{DynamicResource PrimaryAccentBrush}"
+                                                    Text="{Binding ProtocolBadge}" />
+                                            </Border>
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                FontWeight="Bold"
+                                                Text="{Binding Name}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTip="{Binding Name}" />
+                                        </Grid>
+                                        <Grid Visibility="{Binding IsSubscription, Converter={StaticResource InvBoolToVis}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" MinWidth="0" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="70" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                FontSize="10"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="{Binding Endpoint}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTip="{Binding Endpoint}" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Margin="6,0,0,0"
+                                                FontSize="10"
+                                                Foreground="#38BDF8"
+                                                Text="{Binding PingFormatted}" />
+                                            <Grid
+                                                Grid.Column="2"
+                                                Margin="6,0,0,0"
+                                                VerticalAlignment="Center">
+                                                <TextBlock
+                                                    FontSize="10"
+                                                    Foreground="#34D399"
+                                                    Text="{Binding SpeedFormatted}"
+                                                    Visibility="{Binding IsSpeedChecking, Converter={StaticResource InvBoolToVis}}" />
+                                                <TextBlock
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center"
+                                                    Width="64"
+                                                    FontFamily="Segoe UI"
+                                                    FontSize="10"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="#55FF55"
+                                                    Text="●  ●  ●  MB/s"
+                                                    ToolTip="{DynamicResource MainWin_MeasuringProxySpeed}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSpeedChecking}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                    <DataTrigger.EnterActions>
+                                                                        <BeginStoryboard x:Name="ProxySpeedSpinner">
+                                                                            <Storyboard RepeatBehavior="Forever">
+                                                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Text">
+                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:0" Value="●  ●  ●  MB/s" />
+                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.3" Value="●  ●  ·  MB/s" />
+                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.6" Value="●  ·  ·  MB/s" />
+                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:0.9" Value="·  ·  ·  MB/s" />
+                                                                                    <DiscreteObjectKeyFrame KeyTime="0:0:1.2" Value="●  ●  ●  MB/s" />
+                                                                                </ObjectAnimationUsingKeyFrames>
+                                                                            </Storyboard>
+                                                                        </BeginStoryboard>
+                                                                    </DataTrigger.EnterActions>
+                                                                    <DataTrigger.ExitActions>
+                                                                        <StopStoryboard BeginStoryboardName="ProxySpeedSpinner" />
+                                                                    </DataTrigger.ExitActions>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </Grid>
+                                    </StackPanel>
+
+
+                                    <Border
+                                        Grid.Column="3"
+                                        Margin="5,0"
+                                        Padding="4,1"
+                                        VerticalAlignment="Center"
+                                        Background="#333"
+                                        CornerRadius="3">
+                                        <TextBlock
+                                            FontSize="9"
+                                            Foreground="{Binding Status, Converter={StaticResource StatusColor}}"
+                                            Text="{Binding Status}" />
+                                    </Border>
+
+                                </Grid>
+
+                                <!-- Subscription Servers (all when expanded, pinned only when collapsed) -->
+                                <ItemsControl
+                                    Margin="0,8,0,0"
+                                    ItemsSource="{Binding VisibleSubscriptionServers}"
+                                    Visibility="{Binding IsSubscription, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border
+                                                x:Name="SubServerRow"
+                                                Margin="0,4,0,0"
+                                                Padding="10,8"
+                                                CornerRadius="6"
+                                                Cursor="Hand">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#131822" />
+                                                        <Setter Property="BorderBrush" Value="#262E3F" />
+                                                        <Setter Property="BorderThickness" Value="1" />
+                                                        <Style.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter Property="Background" Value="#1E2536" />
+                                                                <Setter Property="BorderBrush" Value="#3B4761" />
+                                                            </Trigger>
+                                                            <DataTrigger Value="True">
+                                                                <DataTrigger.Binding>
+                                                                    <MultiBinding Converter="{StaticResource EqualityConverter}">
+                                                                        <Binding Path="Id" />
+                                                                        <Binding Path="DataContext.SelectedProxy.Id" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                                    </MultiBinding>
+                                                                </DataTrigger.Binding>
+                                                                <Setter Property="Background" Value="#1B1E2B" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
+                                                                <Setter Property="BorderThickness" Value="1.5" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <Border.InputBindings>
+                                                    <MouseBinding
+                                                        Command="{Binding DataContext.SelectProxyCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        MouseAction="LeftClick" />
+                                                </Border.InputBindings>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border
+                                                        Margin="0,0,8,0"
+                                                        Padding="5,2"
+                                                        VerticalAlignment="Center"
+                                                        Background="{DynamicResource SurfaceDarkBrush}"
+                                                        CornerRadius="4">
+                                                        <TextBlock
+                                                            FontSize="9.5"
+                                                            FontWeight="Bold"
+                                                            Foreground="{DynamicResource PrimaryAccentBrush}"
+                                                            Text="{Binding ProtocolBadge}" />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="12"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding Name}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        Margin="6,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="10"
+                                                        Foreground="#38BDF8"
+                                                        Text="{Binding PingFormatted}" />
+                                                    <TextBlock
+                                                        Grid.Column="3"
+                                                        Margin="6,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="9.5"
+                                                        Foreground="{Binding Status, Converter={StaticResource StatusColor}}"
+                                                        Text="{Binding Status}" />
+                                                    <Button
+                                                        x:Name="PinButton"
+                                                        Grid.Column="4"
+                                                        Margin="6,0,0,0"
+                                                        Padding="5,2"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="📌"
+                                                        Cursor="Hand"
+                                                        FontSize="12"
+                                                        ToolTip="{DynamicResource Proxies_PinServerTooltip}">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Setter Property="Foreground" Value="#E2E8F0" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                        <Setter Property="Foreground" Value="#F59E0B" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=SubServerRow}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel
+                        Grid.Row="3"
+                        Margin="0,10,0,0"
+>
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="12"
+                            Background="{DynamicResource SurfaceLightBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Ellipse
+                                        Width="8"
+                                        Height="8"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        Fill="{Binding ProxyCheckStatus, Converter={StaticResource StatusColor}}" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource ForegroundBrush}"
+                                        Text="{Binding ProxyCheckSummary}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Margin="8,0,0,0"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{Binding ProxyCheckStatus, Converter={StaticResource StatusColor}}"
+                                        Text="{Binding ProxyCheckStatus}" />
+                                </Grid>
+                                <TextBlock
+                                    Margin="16,5,0,0"
+                                    FontSize="10"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{Binding ProxyCheckDetails}"
+                                    TextWrapping="Wrap" />
+                                <ProgressBar
+                                    Height="3"
+                                    Margin="0,10,0,0"
+                                    IsIndeterminate="True"
+                                    Visibility="{Binding IsProxyCheckInProgress, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                Margin="0,0,5,0"
+                                Command="{Binding OpenAddProxyModalCommand}"
+                                Content="{DynamicResource Proxies_AddButton}"
+                                Style="{StaticResource AccentBtn}"
+                                ToolTip="{DynamicResource Proxies_AddTooltip}" />
+                            <Button
+                                Grid.Column="1"
+                                Command="{Binding PasteProxyCommand}"
+                                Content="{DynamicResource Proxies_PasteButton}"
+                                ToolTip="{DynamicResource Proxies_PasteTooltip}" />
+                        </Grid>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                Margin="0,0,5,0"
+                                Command="{Binding OpenEditProxyModalCommand}"
+                                CommandParameter="{Binding SelectedProxy}"
+                                Content="{DynamicResource Proxies_EditSelectedButton}"
+                                IsEnabled="{Binding CanCheckSelectedProxy}"
+                                ToolTip="{DynamicResource Proxies_EditSelectedTooltip}" />
+                            <Button
+                                Grid.Column="1"
+                                Command="{Binding CheckProxyCommand}"
+                                Content="{Binding ProxyCheckButtonText}"
+                                IsEnabled="{Binding CanCheckSelectedProxy}"
+                                Style="{StaticResource AccentBtn}"
+                                ToolTip="{DynamicResource Proxies_CheckSelectedTooltip}" />
+                        </Grid>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                Margin="0,0,5,0"
+                                Command="{Binding CheckAllProxiesCommand}"
+                                Content="{DynamicResource Proxies_PingAllButton}"
+                                ToolTip="{DynamicResource Ui_QuickPingTooltip}" />
+                            <Button
+                                Grid.Column="1"
+                                Background="#7F1D1D"
+                                Command="{Binding RemoveProxyCommand}"
+                                Content="{DynamicResource Proxies_RemoveSelectedButton}"
+                                IsEnabled="{Binding CanCheckSelectedProxy}" />
+                        </Grid>
+                    </StackPanel>
+
+                    </Grid>
+                </Border>
             </Grid>
             </Grid>
         </Grid>
