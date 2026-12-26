@@ -262,7 +262,17 @@ public partial class SmoothShellWindow : Window
 
     private void UpdateRailIndicator(bool animate)
     {
-        if (RailIndicatorTransform == null) return;
+        if (RailIndicatorTransform == null || RailActiveIndicator == null) return;
+
+        RadioButton? targetRadio = _activeSection switch
+        {
+            "Routing" => NavRailRouting,
+            "Activity" => NavRailActivity,
+            "History" => NavRailHistory,
+            "FirewallMonitor" => NavRailFirewall,
+            "Settings" => NavRailSettings,
+            _ => NavRailHome
+        };
 
         int index = _activeSection switch
         {
@@ -274,7 +284,17 @@ public partial class SmoothShellWindow : Window
             _ => 0
         };
 
-        double targetY = index * 56.0;
+        double targetY;
+        if (targetRadio != null && RailNavContainer != null && targetRadio.ActualHeight > 0)
+        {
+            var pt = targetRadio.TranslatePoint(new Point(0, 0), RailNavContainer);
+            targetY = pt.Y + (targetRadio.ActualHeight - RailActiveIndicator.Height) / 2.0;
+        }
+        else
+        {
+            targetY = index * 56.0 + 11.0;
+        }
+
         if (animate && !ThemeService.IsReducedMotionEffective)
         {
             var anim = new DoubleAnimation(targetY, TimeSpan.FromMilliseconds(260))
@@ -305,10 +325,10 @@ public partial class SmoothShellWindow : Window
 
     private void UpdateAppearanceGlyphs()
     {
-        string themeGlyph = ThemeService.IsDark ? "🌙" : "☀️";
+        string themeGlyph = ThemeService.IsDark ? "\uE708" : "\uE706";
         if (ThemeToggleGlyph != null) ThemeToggleGlyph.Text = themeGlyph;
         if (RailThemeGlyph != null) RailThemeGlyph.Text = themeGlyph;
-        if (RailGlassGlyph != null) RailGlassGlyph.Text = ThemeService.IsGlassEnabled ? "◈" : "◇";
+        if (RailGlassGlyph != null) RailGlassGlyph.Text = ThemeService.IsGlassEnabled ? "\uE8B9" : "\uE7C8";
     }
 
     private void UpdateAmbientOrbsAnimation()
@@ -519,21 +539,23 @@ public partial class SmoothShellWindow : Window
         }
         else if (WindowState == WindowState.Maximized)
         {
+            if (OuterShadowFrame != null) OuterShadowFrame.Padding = new Thickness(0);
             if (WindowRootBorder != null)
             {
                 WindowRootBorder.BorderThickness = new Thickness(0);
                 WindowRootBorder.CornerRadius = new CornerRadius(0);
             }
-            if (MaximizeGlyph != null) MaximizeGlyph.Text = "🗗";
+            if (MaximizeGlyph != null) MaximizeGlyph.Text = "\uE923";
         }
         else
         {
+            if (OuterShadowFrame != null) OuterShadowFrame.Padding = new Thickness(10);
             if (WindowRootBorder != null)
             {
                 WindowRootBorder.BorderThickness = new Thickness(1);
                 WindowRootBorder.CornerRadius = new CornerRadius(20);
             }
-            if (MaximizeGlyph != null) MaximizeGlyph.Text = "🗖";
+            if (MaximizeGlyph != null) MaximizeGlyph.Text = "\uE922";
         }
 
         base.OnStateChanged(e);

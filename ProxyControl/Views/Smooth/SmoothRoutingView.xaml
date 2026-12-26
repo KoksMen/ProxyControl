@@ -188,16 +188,6 @@
             </Setter>
         </Style>
 
-        <!--  Clean borderless hairline ComboBox  -->
-        <Style x:Key="SoftComboBox" TargetType="ComboBox">
-            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Height" Value="34" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -844,11 +834,13 @@
 
                             <ComboBox
                                 Grid.Column="1"
+                                Height="34"
                                 Margin="0,0,8,0"
+                                Padding="10,6"
                                 DisplayMemberPath="Name"
+                                FontSize="12"
                                 ItemsSource="{Binding Presets}"
-                                SelectedItem="{Binding SelectedPreset}"
-                                Style="{StaticResource SoftComboBox}" />
+                                SelectedItem="{Binding SelectedPreset}" />
 
                             <Border
                                 Grid.Column="2"

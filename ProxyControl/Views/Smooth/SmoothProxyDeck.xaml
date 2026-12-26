@@ -231,7 +231,8 @@
                         <Button
                             Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=local:SmoothProxyDeck}}"
                             CommandParameter="{Binding}"
-                            Content="★"
+                            Content="&#xE734;"
+                            FontFamily="Segoe MDL2 Assets"
                             ToolTip="Pin">
                             <Button.Style>
                                 <Style BasedOn="{StaticResource DeckIconBtn}" TargetType="Button">
@@ -247,21 +248,24 @@
                         <Button
                             Command="{Binding DataContext.CheckSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=local:SmoothProxyDeck}}"
                             CommandParameter="{Binding}"
-                            Content="↻"
+                            Content="&#xE72C;"
+                            FontFamily="Segoe MDL2 Assets"
                             ToolTip="Check"
                             Style="{StaticResource DeckIconBtn}" />
 
                         <Button
                             Command="{Binding DataContext.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=local:SmoothProxyDeck}}"
                             CommandParameter="{Binding}"
-                            Content="✎"
+                            Content="&#xE70F;"
+                            FontFamily="Segoe MDL2 Assets"
                             ToolTip="Edit"
                             Style="{StaticResource DeckIconBtn}" />
 
                         <Button
                             Command="{Binding DataContext.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=local:SmoothProxyDeck}}"
                             CommandParameter="{Binding}"
-                            Content="🗑"
+                            Content="&#xE74D;"
+                            FontFamily="Segoe MDL2 Assets"
                             ToolTip="Remove"
                             Style="{StaticResource DeckIconBtn}" />
                     </StackPanel>

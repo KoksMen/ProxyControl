@@ -18,6 +18,7 @@
     FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
     Foreground="{DynamicResource ForegroundBrush}"
     ResizeMode="CanResize"
+    AllowsTransparency="True"
     SnapsToDevicePixels="True"
     UseLayoutRounding="True"
     WindowStartupLocation="CenterScreen"
@@ -28,7 +29,7 @@
         <WindowChrome
             CaptionHeight="54"
             CornerRadius="0"
-            GlassFrameThickness="-1"
+            GlassFrameThickness="0"
             ResizeBorderThickness="6"
             UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
@@ -163,13 +164,24 @@
     </Window.Resources>
 
     <Border
-        x:Name="WindowRootBorder"
-        Background="{DynamicResource SmoothGlassBgBrush}"
-        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-        BorderThickness="1"
-        ClipToBounds="True"
-        CornerRadius="20">
-        <Grid x:Name="RootLayoutGrid">
+        x:Name="OuterShadowFrame"
+        Padding="10"
+        Background="Transparent">
+        <Border
+            x:Name="WindowRootBorder"
+            Background="{DynamicResource SmoothGlassBgBrush}"
+            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+            BorderThickness="1"
+            ClipToBounds="True"
+            CornerRadius="20">
+            <Border.Effect>
+                <DropShadowEffect
+                    BlurRadius="18"
+                    Color="#000000"
+                    Opacity="0.35"
+                    ShadowDepth="4" />
+            </Border.Effect>
+            <Grid x:Name="RootLayoutGrid">
             <Grid.RowDefinitions>
                 <RowDefinition Height="62" />
                 <RowDefinition Height="*" />
@@ -620,7 +632,7 @@
                             Command="{Binding CheckAllProxiesCommand}"
                             Style="{StaticResource ShellIconBtn}"
                             ToolTip="{DynamicResource Ui_QuickPingTooltip}">
-                            <TextBlock FontSize="12" Text="⚡" />
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" Text="&#xE945;" />
                         </Button>
 
                         <Button
@@ -628,7 +640,7 @@
                             Click="PinButton_Click"
                             Style="{StaticResource ShellIconBtn}"
                             ToolTip="{DynamicResource Ui_PinTooltip}">
-                            <TextBlock FontSize="11" Text="📌" />
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="11" Text="&#xE718;" />
                         </Button>
 
                         <Button
@@ -636,14 +648,14 @@
                             Click="ThemeToggleButton_Click"
                             Style="{StaticResource ShellIconBtn}"
                             ToolTip="{DynamicResource Header_ToggleThemeTooltip}">
-                            <TextBlock x:Name="ThemeToggleGlyph" FontSize="12" Text="🌙" />
+                            <TextBlock x:Name="ThemeToggleGlyph" FontFamily="Segoe MDL2 Assets" FontSize="12" Text="&#xE708;" />
                         </Button>
 
                         <Button
                             Click="TrayButton_Click"
                             Style="{StaticResource ShellIconBtn}"
                             ToolTip="{DynamicResource Ui_ToTrayTooltip}">
-                            <TextBlock FontSize="11" Text="📥" />
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="11" Text="&#xE896;" />
                         </Button>
 
                         <Rectangle
@@ -657,7 +669,7 @@
                             Click="MinimizeButton_Click"
                             Style="{StaticResource ShellIconBtn}"
                             ToolTip="{DynamicResource Ui_MinimizeTooltip}">
-                            <TextBlock FontSize="11" Text="🗕" />
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="11" Text="&#xE921;" />
                         </Button>
 
                         <Button
@@ -665,14 +677,14 @@
                             Click="MaximizeButton_Click"
                             Style="{StaticResource ShellIconBtn}"
                             ToolTip="{DynamicResource Ui_MaximizeTooltip}">
-                            <TextBlock x:Name="MaximizeGlyph" FontSize="11" Text="🗖" />
+                            <TextBlock x:Name="MaximizeGlyph" FontFamily="Segoe MDL2 Assets" FontSize="11" Text="&#xE922;" />
                         </Button>
 
                         <Button
                             Click="CloseButton_Click"
                             Style="{StaticResource ShellCloseBtn}"
                             ToolTip="{DynamicResource Ui_CloseTooltip}">
-                            <TextBlock FontSize="11" Text="✕" />
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="11" Text="&#xE8BB;" />
                         </Button>
                     </StackPanel>
                 </Border>
@@ -702,13 +714,13 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0" VerticalAlignment="Top">
+                        <Grid x:Name="RailNavContainer" Grid.Row="0" VerticalAlignment="Top">
                             <!--  Sliding Lavender Capsule Indicator  -->
                             <Border
                                 x:Name="RailActiveIndicator"
                                 Width="4"
                                 Height="30"
-                                Margin="1,11,0,0"
+                                Margin="1,0,0,0"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Top"
                                 Panel.ZIndex="2"
@@ -730,7 +742,7 @@
                                     Style="{StaticResource SmoothRailRadio}"
                                     Tag="Home">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock HorizontalAlignment="Center" FontSize="16" Text="⌂" />
+                                        <TextBlock HorizontalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE80F;" />
                                         <TextBlock Margin="0,2,0,0" HorizontalAlignment="Center" FontSize="10.5" FontWeight="Medium" Text="Home" />
                                     </StackPanel>
                                 </RadioButton>
@@ -743,7 +755,7 @@
                                     Style="{StaticResource SmoothRailRadio}"
                                     Tag="Routing">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock HorizontalAlignment="Center" FontSize="16" Text="⇄" />
+                                        <TextBlock HorizontalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE8AB;" />
                                         <TextBlock Margin="0,2,0,0" HorizontalAlignment="Center" FontSize="10.5" FontWeight="Medium" Text="Routing" />
                                     </StackPanel>
                                 </RadioButton>
@@ -756,7 +768,7 @@
                                     Style="{StaticResource SmoothRailRadio}"
                                     Tag="Activity">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock HorizontalAlignment="Center" FontSize="16" Text="◎" />
+                                        <TextBlock HorizontalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE9D9;" />
                                         <TextBlock Margin="0,2,0,0" HorizontalAlignment="Center" FontSize="10.5" FontWeight="Medium" Text="Activity" />
                                     </StackPanel>
                                 </RadioButton>
@@ -769,7 +781,7 @@
                                     Style="{StaticResource SmoothRailRadio}"
                                     Tag="History">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock HorizontalAlignment="Center" FontSize="16" Text="☰" />
+                                        <TextBlock HorizontalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE8FD;" />
                                         <TextBlock Margin="0,2,0,0" HorizontalAlignment="Center" FontSize="10.5" FontWeight="Medium" Text="History" />
                                     </StackPanel>
                                 </RadioButton>
@@ -782,7 +794,7 @@
                                     Style="{StaticResource SmoothRailRadio}"
                                     Tag="FirewallMonitor">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock HorizontalAlignment="Center" FontSize="16" Text="🛡" />
+                                        <TextBlock HorizontalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xEA18;" />
                                         <TextBlock Margin="0,2,0,0" HorizontalAlignment="Center" FontSize="10.5" FontWeight="Medium" Text="FireWall" />
                                     </StackPanel>
                                 </RadioButton>
@@ -795,7 +807,7 @@
                                     Style="{StaticResource SmoothRailRadio}"
                                     Tag="Settings">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock HorizontalAlignment="Center" FontSize="16" Text="⚙" />
+                                        <TextBlock HorizontalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE713;" />
                                         <TextBlock Margin="0,2,0,0" HorizontalAlignment="Center" FontSize="10.5" FontWeight="Medium" Text="Settings" />
                                     </StackPanel>
                                 </RadioButton>
@@ -811,7 +823,7 @@
                                 Click="RailGlassToggleBtn_Click"
                                 Style="{StaticResource ShellIconBtn}"
                                 ToolTip="Glass / Solid">
-                                <TextBlock x:Name="RailGlassGlyph" FontSize="14" Text="◈" />
+                                <TextBlock x:Name="RailGlassGlyph" FontFamily="Segoe MDL2 Assets" FontSize="14" Text="&#xE8B9;" />
                             </Button>
                             <Button
                                 Width="42"
@@ -819,7 +831,7 @@
                                 Click="ThemeToggleButton_Click"
                                 Style="{StaticResource ShellIconBtn}"
                                 ToolTip="{DynamicResource Header_ToggleThemeTooltip}">
-                                <TextBlock x:Name="RailThemeGlyph" FontSize="13" Text="🌙" />
+                                <TextBlock x:Name="RailThemeGlyph" FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE708;" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -847,11 +859,9 @@
 
                     <Border
                         x:Name="FirewallViewHost"
-                        Background="{DynamicResource SmoothGlassIslandBrush}"
-                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                        BorderThickness="1"
-                        CornerRadius="22"
-                        Padding="8"
+                        Padding="12"
+                        Background="Transparent"
+                        BorderThickness="0"
                         Visibility="Collapsed">
                         <views:FirewallMonitorView DataContext="{Binding FirewallMonitorVm}" />
                     </Border>
@@ -1398,6 +1408,7 @@
                     </StackPanel>
                 </Border>
             </Grid>
-        </Grid>
+            </Grid>
+        </Border>
     </Border>
 </Window>

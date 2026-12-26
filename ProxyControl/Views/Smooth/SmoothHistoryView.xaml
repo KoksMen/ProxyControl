@@ -29,16 +29,6 @@
             </Setter>
         </Style>
 
-        <Style x:Key="FilterPillCombo" TargetType="ComboBox">
-            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Height" Value="34" />
-            <Setter Property="Padding" Value="10,4" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-
         <Style x:Key="GhostPillBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -156,24 +146,30 @@
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
                     <ComboBox
                         Width="88"
+                        Height="34"
                         Margin="0,0,6,0"
+                        Padding="10,4"
+                        FontSize="11.5"
                         ItemsSource="{Binding LogTypeFilters}"
                         SelectedItem="{Binding LogTypeFilter}"
-                        Style="{StaticResource FilterPillCombo}"
                         ToolTip="Protocol filter" />
                     <ComboBox
                         Width="90"
+                        Height="34"
                         Margin="0,0,6,0"
+                        Padding="10,4"
+                        FontSize="11.5"
                         ItemsSource="{Binding LogResultFilters}"
                         SelectedItem="{Binding LogResultFilter}"
-                        Style="{StaticResource FilterPillCombo}"
                         ToolTip="Result filter" />
                     <ComboBox
                         Width="100"
+                        Height="34"
                         Margin="0,0,10,0"
+                        Padding="10,4"
+                        FontSize="11.5"
                         ItemsSource="{Binding LogDirectionFilters}"
                         SelectedItem="{Binding LogDirectionFilter}"
-                        Style="{StaticResource FilterPillCombo}"
                         ToolTip="Direction filter" />
 
                     <CheckBox

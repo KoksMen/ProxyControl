@@ -104,17 +104,6 @@
             </Setter>
         </Style>
 
-        <Style x:Key="PrefCombo" TargetType="ComboBox">
-            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="MinWidth" Value="180" />
-            <Setter Property="Height" Value="34" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-
         <Style x:Key="SoftBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -494,10 +483,11 @@
                                 </StackPanel>
                                 <ComboBox
                                     Grid.Column="1"
+                                    MinWidth="180"
+                                    Height="34"
                                     VerticalAlignment="Center"
                                     ItemsSource="{Binding DnsProviders}"
-                                    SelectedItem="{Binding SelectedDnsProvider}"
-                                    Style="{StaticResource PrefCombo}" />
+                                    SelectedItem="{Binding SelectedDnsProvider}" />
                             </Grid>
                         </Border>
 
@@ -646,10 +636,11 @@
                                 </StackPanel>
                                 <ComboBox
                                     Grid.Column="1"
+                                    MinWidth="180"
+                                    Height="34"
                                     VerticalAlignment="Center"
                                     ItemsSource="{Binding FirewallModes}"
-                                    SelectedItem="{Binding SelectedFirewallMode}"
-                                    Style="{StaticResource PrefCombo}" />
+                                    SelectedItem="{Binding SelectedFirewallMode}" />
                             </Grid>
                         </Border>
 
@@ -759,10 +750,11 @@
                                 </StackPanel>
                                 <ComboBox
                                     Grid.Column="1"
+                                    MinWidth="180"
+                                    Height="34"
                                     VerticalAlignment="Center"
                                     ItemsSource="{Binding HostsPolicies}"
-                                    SelectedItem="{Binding SelectedHostsPolicy}"
-                                    Style="{StaticResource PrefCombo}" />
+                                    SelectedItem="{Binding SelectedHostsPolicy}" />
                             </Grid>
                         </Border>
 
@@ -921,11 +913,12 @@
                                 </StackPanel>
                                 <ComboBox
                                     Grid.Column="1"
+                                    MinWidth="180"
+                                    Height="34"
                                     VerticalAlignment="Center"
                                     DisplayMemberPath="Name"
                                     ItemsSource="{Binding Profiles}"
-                                    SelectedItem="{Binding SelectedProfile}"
-                                    Style="{StaticResource PrefCombo}" />
+                                    SelectedItem="{Binding SelectedProfile}" />
                             </Grid>
                         </Border>
 

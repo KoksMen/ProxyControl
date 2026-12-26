@@ -172,10 +172,7 @@
                 <ComboBox
                     MinWidth="120"
                     VerticalAlignment="Center"
-                    Background="Transparent"
-                    BorderThickness="0"
                     FontSize="12"
-                    Foreground="{DynamicResource ForegroundBrush}"
                     ItemsSource="{Binding TrafficPeriodModes}"
                     SelectedItem="{Binding SelectedPeriodMode}" />
             </Border>
