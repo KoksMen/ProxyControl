@@ -15,7 +15,7 @@
     Height="740"
     MinWidth="800"
     MinHeight="480"
-    Background="{DynamicResource SurfaceDarkBrush}"
+    Background="Transparent"
     Foreground="{DynamicResource ForegroundBrush}"
     WindowStartupLocation="CenterScreen"
     WindowStyle="None"
@@ -26,7 +26,7 @@
         <WindowChrome
             CaptionHeight="40"
             CornerRadius="0"
-            GlassFrameThickness="0"
+            GlassFrameThickness="-1"
             ResizeBorderThickness="6"
             UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
@@ -192,7 +192,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Separator">
-                        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" />
+                        <Border BorderBrush="{DynamicResource SmoothGlassRimBrush}" BorderThickness="1" />
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -208,11 +208,11 @@
                     <ControlTemplate TargetType="{x:Type ContextMenu}">
                         <Border
                             x:Name="Border"
-                            Padding="2"
-                            Background="{DynamicResource SurfaceMediumBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
+                            Padding="4"
+                            Background="{DynamicResource SmoothGlassOverBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
-                            CornerRadius="6">
+                            CornerRadius="12">
                             <Border.Effect>
                                 <DropShadowEffect
                                     BlurRadius="10"
@@ -244,11 +244,11 @@
                         VerticalOffset="0">
                         <Border
                             x:Name="SubmenuBorder"
-                            Padding="2"
-                            Background="{DynamicResource SurfaceMediumBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
+                            Padding="4"
+                            Background="{DynamicResource SmoothGlassOverBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
-                            CornerRadius="6"
+                            CornerRadius="12"
                             SnapsToDevicePixels="True">
                             <Border.Effect>
                                 <DropShadowEffect
@@ -267,12 +267,12 @@
                     <Setter TargetName="Popup" Property="PopupAnimation" Value="None" />
                 </Trigger>
                 <Trigger Property="IsHighlighted" Value="true">
-                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
-                    <Setter TargetName="Border" Property="CornerRadius" Value="4" />
+                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                    <Setter TargetName="Border" Property="CornerRadius" Value="8" />
                 </Trigger>
                 <Trigger SourceName="Popup" Property="AllowsTransparency" Value="True">
-                    <Setter TargetName="SubmenuBorder" Property="CornerRadius" Value="6" />
-                    <Setter TargetName="SubmenuBorder" Property="Padding" Value="0,3,0,3" />
+                    <Setter TargetName="SubmenuBorder" Property="CornerRadius" Value="12" />
+                    <Setter TargetName="SubmenuBorder" Property="Padding" Value="4" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground" Value="{DynamicResource ForegroundDisabledBrush}" />
@@ -291,8 +291,8 @@
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsHighlighted" Value="true">
-                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
-                    <Setter TargetName="Border" Property="CornerRadius" Value="4" />
+                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                    <Setter TargetName="Border" Property="CornerRadius" Value="8" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground" Value="{DynamicResource ForegroundDisabledBrush}" />
@@ -342,11 +342,11 @@
                         PopupAnimation="Fade">
                         <Border
                             x:Name="SubmenuBorder"
-                            Padding="2"
-                            Background="{DynamicResource SurfaceMediumBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
+                            Padding="4"
+                            Background="{DynamicResource SmoothGlassOverBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
-                            CornerRadius="6"
+                            CornerRadius="12"
                             SnapsToDevicePixels="True">
                             <Border.Effect>
                                 <DropShadowEffect
@@ -362,9 +362,8 @@
             </Border>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsHighlighted" Value="true">
-                    <Setter TargetName="Border" Property="Background" Value="#6366F1" />
-                    <Setter TargetName="Border" Property="CornerRadius" Value="4" />
-                    <Setter Property="Foreground" Value="White" />
+                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                    <Setter TargetName="Border" Property="CornerRadius" Value="8" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground" Value="{DynamicResource ForegroundDisabledBrush}" />
@@ -420,9 +419,8 @@
                     <Setter TargetName="Icon" Property="Visibility" Value="Hidden" />
                 </Trigger>
                 <Trigger Property="IsHighlighted" Value="true">
-                    <Setter TargetName="Border" Property="Background" Value="#6366F1" />
-                    <Setter TargetName="Border" Property="CornerRadius" Value="4" />
-                    <Setter Property="Foreground" Value="White" />
+                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                    <Setter TargetName="Border" Property="CornerRadius" Value="8" />
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground" Value="{DynamicResource ForegroundDisabledBrush}" />
@@ -1143,6 +1141,9 @@
                 Panel.ZIndex="-1"
                 ClipToBounds="True"
                 IsHitTestVisible="False">
+                <Grid.Effect>
+                    <BlurEffect KernelType="Gaussian" Radius="64" />
+                </Grid.Effect>
                 <Ellipse
                     Width="460"
                     Height="460"
@@ -1463,6 +1464,7 @@
                                                 x:Name="Border"
                                                 Padding="{TemplateBinding Padding}"
                                                 Background="Transparent"
+                                                CornerRadius="8"
                                                 SnapsToDevicePixels="True">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
@@ -1492,7 +1494,7 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsHighlighted" Value="True">
-                                                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+                                                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                                                 </Trigger>
                                                 <Trigger Property="IsChecked" Value="True">
                                                     <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
@@ -1512,7 +1514,7 @@
                                         <ControlTemplate TargetType="Separator">
                                             <Border
                                                 Margin="0,4"
-                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                 BorderThickness="0,1,0,0" />
                                         </ControlTemplate>
                                     </Setter.Value>
@@ -1524,10 +1526,10 @@
                             <ControlTemplate TargetType="ContextMenu">
                                 <Border
                                     Padding="4"
-                                    Background="{DynamicResource SurfaceMediumBrush}"
-                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    Background="{DynamicResource SmoothGlassOverBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="8">
+                                    CornerRadius="12">
                                     <Border.Effect>
                                         <DropShadowEffect
                                             BlurRadius="12"
@@ -1573,10 +1575,10 @@
                                                 <Border
                                                     Margin="4,0,0,0"
                                                     Padding="4"
-                                                    Background="{DynamicResource SurfaceMediumBrush}"
-                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    Background="{DynamicResource SmoothGlassOverBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="8">
+                                                    CornerRadius="12">
                                                     <StackPanel IsItemsHost="True" />
                                                 </Border>
                                             </Popup>
@@ -1584,7 +1586,8 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsHighlighted" Value="True">
-                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                            <Setter TargetName="Border" Property="CornerRadius" Value="8" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -1653,10 +1656,10 @@
                                                 <Border
                                                     Margin="4,0,0,0"
                                                     Padding="4"
-                                                    Background="{DynamicResource SurfaceMediumBrush}"
-                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    Background="{DynamicResource SmoothGlassOverBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="8">
+                                                    CornerRadius="12">
                                                     <StackPanel IsItemsHost="True" />
                                                 </Border>
                                             </Popup>
@@ -1664,7 +1667,8 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsHighlighted" Value="True">
-                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                            <Setter TargetName="Border" Property="CornerRadius" Value="8" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -1681,7 +1685,8 @@
                                                 <Border
                                                     x:Name="Border"
                                                     Padding="12,8"
-                                                    Background="Transparent">
+                                                    Background="Transparent"
+                                                    CornerRadius="8">
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto" />
@@ -1706,7 +1711,7 @@
                                                         <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
                                                     </Trigger>
                                                     <Trigger Property="IsHighlighted" Value="True">
-                                                        <Setter TargetName="Border" Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+                                                        <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -1757,10 +1762,10 @@
                                                 <Border
                                                     Margin="4,0,0,0"
                                                     Padding="4"
-                                                    Background="{DynamicResource SurfaceMediumBrush}"
-                                                    BorderBrush="{DynamicResource BorderBrush}"
+                                                    Background="{DynamicResource SmoothGlassOverBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="8">
+                                                    CornerRadius="12">
                                                     <StackPanel IsItemsHost="True" />
                                                 </Border>
                                             </Popup>
@@ -1768,7 +1773,8 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsHighlighted" Value="True">
-                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+                                            <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                            <Setter TargetName="Border" Property="CornerRadius" Value="8" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
