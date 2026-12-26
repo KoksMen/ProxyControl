@@ -432,16 +432,16 @@
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Padding" Value="10,6" />
             <Setter Property="Template" Value="{StaticResource {x:Static MenuItem.SubmenuItemTemplateKey}}" />
             <Style.Triggers>
                 <Trigger Property="Role" Value="TopLevelHeader">
                     <Setter Property="Template" Value="{StaticResource {x:Static MenuItem.TopLevelHeaderTemplateKey}}" />
-                    <Setter Property="Padding" Value="12,6" />
+                    <Setter Property="Padding" Value="14,7" />
                 </Trigger>
                 <Trigger Property="Role" Value="TopLevelItem">
                     <Setter Property="Template" Value="{StaticResource {x:Static MenuItem.TopLevelItemTemplateKey}}" />
-                    <Setter Property="Padding" Value="12,6" />
+                    <Setter Property="Padding" Value="14,7" />
                 </Trigger>
                 <Trigger Property="Role" Value="SubmenuHeader">
                     <Setter Property="Template" Value="{StaticResource {x:Static MenuItem.SubmenuHeaderTemplateKey}}" />
@@ -468,13 +468,13 @@
         </Style>
 
         <Style TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="CaretBrush" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="SelectionBrush" Value="{DynamicResource PrimaryAccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="Padding" Value="12,8" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
             <Setter Property="Template">
@@ -485,7 +485,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="6"
+                            CornerRadius="10"
                             SnapsToDevicePixels="True"
                             TextElement.Foreground="{TemplateBinding Foreground}">
                             <ScrollViewer
@@ -497,10 +497,10 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsFocused" Value="True">
                                 <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
-                                <Setter TargetName="border" Property="Background" Value="{DynamicResource SurfaceMediumBrush}" />
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource SmoothGlassIslandBrush}" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ForegroundDisabledBrush}" />
+                                <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -509,11 +509,11 @@
         </Style>
 
         <Style TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="Padding" Value="14,7" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
@@ -522,9 +522,9 @@
                         <Border
                             x:Name="border"
                             Background="{TemplateBinding Background}"
-                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
-                            CornerRadius="6">
+                            CornerRadius="10">
                             <ContentPresenter
                                 Margin="{TemplateBinding Padding}"
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -532,11 +532,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="{DynamicResource BorderBrush}" />
-                                <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ForegroundDisabledBrush}" />
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="{DynamicResource ForegroundDisabledBrush}" />
+                                <Setter TargetName="border" Property="Opacity" Value="0.82" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -545,14 +545,14 @@
         </Style>
 
         <Style x:Key="PresetPillBtn" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource SurfaceMediumBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="Height" Value="24" />
-            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="12,3" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -562,7 +562,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="4">
+                            CornerRadius="14">
                             <ContentPresenter
                                 Margin="{TemplateBinding Padding}"
                                 HorizontalAlignment="Center"
@@ -570,11 +570,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="{DynamicResource BorderBrush}" />
+                                <Setter TargetName="border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                                 <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="{DynamicResource ForegroundDisabledBrush}" />
+                                <Setter TargetName="border" Property="Opacity" Value="0.8" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -596,9 +596,9 @@
                             x:Name="border"
                             Background="{TemplateBinding Background}"
                             BorderThickness="0"
-                            CornerRadius="6">
+                            CornerRadius="10">
                             <ContentPresenter
-                                Margin="14,8"
+                                Margin="14,7"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center" />
                         </Border>
@@ -628,9 +628,9 @@
                             x:Name="border"
                             Background="{TemplateBinding Background}"
                             BorderThickness="0"
-                            CornerRadius="6">
+                            CornerRadius="10">
                             <ContentPresenter
-                                Margin="14,8"
+                                Margin="14,7"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center" />
                         </Border>
@@ -660,9 +660,9 @@
                             x:Name="border"
                             Background="{TemplateBinding Background}"
                             BorderThickness="0"
-                            CornerRadius="6">
+                            CornerRadius="10">
                             <ContentPresenter
-                                Margin="14,8"
+                                Margin="14,7"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center" />
                         </Border>
@@ -684,7 +684,7 @@
             <Setter Property="Foreground" Value="White" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="Padding" Value="14,6" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -693,7 +693,7 @@
                         <Border
                             x:Name="Border"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="6">
+                            CornerRadius="10">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -764,10 +764,10 @@
                             MinWidth="118"
                             Height="30"
                             Padding="12,0"
-                            Background="{DynamicResource SurfaceLightBrush}"
-                            BorderBrush="{DynamicResource BorderBrush}"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
-                            CornerRadius="7">
+                            CornerRadius="10">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -812,10 +812,10 @@
                 <Border
                     x:Name="Border"
                     Grid.ColumnSpan="2"
-                    Background="{DynamicResource SurfaceLightBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}"
+                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                     BorderThickness="1"
-                    CornerRadius="6" />
+                    CornerRadius="10" />
                 <Path
                     x:Name="Arrow"
                     Grid.Column="1"
@@ -828,8 +828,8 @@
             </Grid>
             <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource ForegroundDisabledBrush}" />
-                    <Setter TargetName="Border" Property="Background" Value="#2D2D32" />
+                    <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                    <Setter TargetName="Border" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                 </Trigger>
                 <Trigger Property="IsChecked" Value="True">
                     <Setter TargetName="Border" Property="BorderBrush" Value="{DynamicResource PrimaryAccentBrush}" />
@@ -838,11 +838,11 @@
         </ControlTemplate>
 
         <Style TargetType="ComboBox">
-            <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Padding" Value="12,7" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="MinHeight" Value="36" />
             <Setter Property="Template">
@@ -878,14 +878,14 @@
                                     SnapsToDevicePixels="True">
                                     <Border
                                         x:Name="DropDownBorder"
-                                        Margin="0,2,0,0"
-                                        Background="{DynamicResource SurfaceMediumBrush}"
-                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        Margin="0,4,0,0"
+                                        Background="{DynamicResource SmoothGlassOverBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="6">
+                                        CornerRadius="12">
                                         <Border.Effect>
                                             <DropShadowEffect
-                                                BlurRadius="12"
+                                                BlurRadius="14"
                                                 Opacity="0.4"
                                                 ShadowDepth="4"
                                                 Color="Black" />
@@ -905,7 +905,7 @@
         <Style TargetType="ComboBoxItem">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Padding" Value="10,6" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
@@ -913,7 +913,7 @@
                             x:Name="Border"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="4">
+                            CornerRadius="8">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -994,10 +994,10 @@
                                 x:Name="CheckBorder"
                                 Width="18"
                                 Height="18"
-                                Background="{DynamicResource SurfaceLightBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                 BorderThickness="1.2"
-                                CornerRadius="4"
+                                CornerRadius="6"
                                 Cursor="Hand">
                                 <Path
                                     x:Name="CheckMark"
@@ -1103,10 +1103,11 @@
                         <Grid Background="Transparent">
                             <Border
                                 x:Name="Grip"
-                                Width="2"
-                                Margin="3,8"
-                                Background="{DynamicResource BorderBrush}"
-                                CornerRadius="1" />
+                                Width="3"
+                                Margin="2.5,10"
+                                Background="{DynamicResource SmoothGlassRimBrush}"
+                                CornerRadius="2"
+                                Opacity="0.7" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -2662,6 +2663,26 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <Border
+                                        Padding="14,18"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        CornerRadius="12">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding MonitoredProcesses.Count}" Value="0">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="{DynamicResource Overview_NoActiveProcesses}" />
+                                    </Border>
                                 </StackPanel>
                             </Border>
 
@@ -3131,10 +3152,10 @@
                                                                     Margin="6,0,0,0"
                                                                     Padding="5,1"
                                                                     VerticalAlignment="Center"
-                                                                    Background="#252A36"
+                                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                     BorderBrush="{DynamicResource BorderBrush}"
                                                                     BorderThickness="1"
-                                                                    CornerRadius="4">
+                                                                    CornerRadius="8">
                                                                     <TextBlock
                                                                         FontSize="9"
                                                                         FontWeight="Bold"
@@ -3161,10 +3182,10 @@
                                                 <Border
                                                     Height="28"
                                                     Padding="8,0"
-                                                    Background="#1B1F29"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                     BorderBrush="{DynamicResource BorderBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    CornerRadius="12">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <TextBlock
                                                             FontSize="12"
@@ -3195,8 +3216,8 @@
                                 Grid.Row="1"
                                 Margin="0,0,0,10"
                                 Padding="10,8"
-                                Background="#0F172A"
-                                BorderBrush="#1E293B"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                 BorderThickness="1"
                                 CornerRadius="8">
                                 <Grid VerticalAlignment="Center">
@@ -3213,10 +3234,10 @@
                                             Height="30"
                                             Padding="10,0"
                                             VerticalContentAlignment="Center"
-                                            Background="#172033"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
                                             Foreground="#F1F5F9"
                                             CaretBrush="#F1F5F9"
-                                            BorderBrush="#1E293B"
+                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                             BorderThickness="1"
                                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                             ToolTip="{DynamicResource Rules_SearchTooltip}" />
@@ -3279,7 +3300,7 @@
                                             FontSize="11"
                                             ToolTip="{DynamicResource Rules_DeletePresetTooltip}" />
 
-                                        <Border Width="1" Background="#334155" Margin="8,4" />
+                                        <Border Width="1" Background="{DynamicResource SmoothGlassRimBrush}" Margin="8,4" />
 
                                         <Grid MinWidth="140" Height="30" Margin="0,0,6,0" VerticalAlignment="Center">
                                             <TextBox
@@ -3288,10 +3309,10 @@
                                                 Height="30"
                                                 Padding="10,0"
                                                 VerticalContentAlignment="Center"
-                                                Background="#172033"
+                                                Background="{DynamicResource SmoothRecessedBgBrush}"
                                                 Foreground="#F1F5F9"
                                                 CaretBrush="#F1F5F9"
-                                                BorderBrush="#1E293B"
+                                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                 BorderThickness="1"
                                                 Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}"
                                                 ToolTip="{DynamicResource Rules_NewPresetTooltip}" />
@@ -3356,9 +3377,9 @@
                                     Grid.Column="0"
                                     MinWidth="120"
                                     Padding="10"
-                                    Background="{DynamicResource SurfaceMediumBrush}"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                     BorderBrush="{DynamicResource BorderBrush}"
-                                    BorderThickness="1"
+                                    BorderThickness="0"
                                     CornerRadius="10">
                                     <Grid>
                                         <Grid.RowDefinitions>
@@ -3488,7 +3509,7 @@
                                                                     Margin="0,0,5,0"
                                                                     Padding="8,3"
                                                                     VerticalAlignment="Center"
-                                                                    Background="#333842"
+                                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                     BorderBrush="{DynamicResource BorderBrush}"
                                                                     BorderThickness="1"
                                                                     CornerRadius="10">
@@ -3549,9 +3570,9 @@
                                     Grid.Column="2"
                                     MinWidth="120"
                                     Padding="10"
-                                    Background="{DynamicResource SurfaceMediumBrush}"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                     BorderBrush="{DynamicResource BorderBrush}"
-                                    BorderThickness="1"
+                                    BorderThickness="0"
                                     CornerRadius="10">
                                     <Grid>
                                         <Grid.RowDefinitions>
@@ -3696,7 +3717,7 @@
                                                                     Margin="0,0,4,0"
                                                                     Padding="8,3"
                                                                     VerticalAlignment="Center"
-                                                                    Background="#333842"
+                                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                     BorderBrush="{DynamicResource BorderBrush}"
                                                                     BorderThickness="1"
                                                                     CornerRadius="10">
@@ -3784,9 +3805,9 @@
                                 <Border
                                     Grid.Column="4"
                                     Padding="10"
-                                    Background="{DynamicResource SurfaceMediumBrush}"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                     BorderBrush="{DynamicResource BorderBrush}"
-                                    BorderThickness="1"
+                                    BorderThickness="0"
                                     CornerRadius="10">
                                     <Grid>
                                         <Grid.RowDefinitions>
@@ -3960,10 +3981,10 @@
                                                                         <Border
                                                                             Margin="0,0,6,0"
                                                                             Padding="5,1"
-                                                                            Background="#1E293B"
-                                                                            BorderBrush="#334155"
+                                                                            Background="{DynamicResource SmoothGlassIslandBrush}"
+                                                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                                             BorderThickness="1"
-                                                                            CornerRadius="4">
+                                                                            CornerRadius="8">
                                                                             <TextBlock
                                                                                 FontSize="9"
                                                                                 FontWeight="SemiBold"
@@ -4084,9 +4105,9 @@
                                 Grid.Row="3"
                                 Margin="0,10,0,0"
                                 Padding="10,8"
-                                Background="{DynamicResource SurfaceMediumBrush}"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1"
+                                BorderThickness="0"
                                 CornerRadius="8">
                                 <StackPanel>
                                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -4137,7 +4158,7 @@
                             <Border Padding="16,14,16,28">
                                 <StackPanel
                                     Width="Auto"
-                                    MaxWidth="920"
+                                    MaxWidth="1160"
                                     HorizontalAlignment="Center">
 
                                     <!--  Header / Title Bar  -->
@@ -4462,10 +4483,10 @@
                                                     Width="34"
                                                     Height="34"
                                                     Margin="0,0,12,0"
-                                                    Background="#1E293B"
-                                                    BorderBrush="#334155"
+                                                    Background="{DynamicResource SmoothGlassIslandBrush}"
+                                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    CornerRadius="12">
                                                     <TextBlock
                                                         HorizontalAlignment="Center"
                                                         VerticalAlignment="Center"
@@ -4489,10 +4510,10 @@
                                                     Grid.Column="2"
                                                     Padding="10,4"
                                                     VerticalAlignment="Center"
-                                                    Background="#0F172A"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                     BorderBrush="{DynamicResource BorderBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    CornerRadius="12">
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Ellipse
                                                             Width="7"
@@ -4530,11 +4551,11 @@
                                                 <!-- Column 1: Switch Existing Profile -->
                                                 <Border
                                                     Grid.Column="0"
-                                                    Padding="12,12"
-                                                    Background="{DynamicResource SurfaceMediumBrush}"
+                                                    Padding="14,14"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                     BorderBrush="{DynamicResource BorderBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    BorderThickness="0"
+                                                    CornerRadius="12">
                                                     <StackPanel>
                                                         <TextBlock
                                                             Margin="0,0,0,8"
@@ -4568,8 +4589,8 @@
                                                             <Button
                                                                 Grid.Column="2"
                                                                 Height="32"
-                                                                Background="#3F1D1D"
-                                                                BorderBrush="#7F1D1D"
+                                                                Background="#22EF4444"
+                                                                BorderBrush="#55EF4444"
                                                                 BorderThickness="1"
                                                                 Command="{Binding DeleteProfileCommand}"
                                                                 Content="{DynamicResource Rules_DeleteShort}"
@@ -4584,11 +4605,11 @@
                                                 <!-- Column 2: Save / Create Profile -->
                                                 <Border
                                                     Grid.Column="2"
-                                                    Padding="12,12"
-                                                    Background="{DynamicResource SurfaceMediumBrush}"
+                                                    Padding="14,14"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                     BorderBrush="{DynamicResource BorderBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    BorderThickness="0"
+                                                    CornerRadius="12">
                                                     <StackPanel>
                                                         <TextBlock
                                                             Margin="0,0,0,8"
@@ -5015,10 +5036,10 @@
                                                 <Border
                                                     Margin="0,0,0,12"
                                                     Padding="12,10"
-                                                    Background="#1A202B"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                     BorderBrush="{DynamicResource BorderBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    CornerRadius="12">
                                                     <StackPanel>
                                                         <TextBlock
                                                             Margin="0,0,0,8"
@@ -5106,10 +5127,10 @@
                                                 <Border
                                                     Margin="0,0,0,10"
                                                     Padding="12,10"
-                                                    Background="#1A202B"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                     BorderBrush="{DynamicResource BorderBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="6">
+                                                    CornerRadius="12">
                                                     <StackPanel>
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
@@ -5226,10 +5247,10 @@
                                                     <Border
                                                         Margin="0,0,5,0"
                                                         Padding="10,8"
-                                                        Background="#1E2430"
+                                                        Background="{DynamicResource SmoothRecessedBgBrush}"
                                                         BorderBrush="{DynamicResource BorderBrush}"
                                                         BorderThickness="1"
-                                                        CornerRadius="6">
+                                                        CornerRadius="12">
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
@@ -5246,10 +5267,10 @@
                                                         Grid.Column="1"
                                                         Margin="5,0,0,0"
                                                         Padding="10,8"
-                                                        Background="#1E2430"
+                                                        Background="{DynamicResource SmoothRecessedBgBrush}"
                                                         BorderBrush="{DynamicResource BorderBrush}"
                                                         BorderThickness="1"
-                                                        CornerRadius="6">
+                                                        CornerRadius="12">
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
@@ -5531,7 +5552,7 @@
                                                 Background="#451A1A"
                                                 BorderBrush="#EF4444"
                                                 BorderThickness="1"
-                                                CornerRadius="6"
+                                                CornerRadius="12"
                                                 Visibility="{Binding HostsHasConflict, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock
                                                     FontSize="11"
@@ -5546,7 +5567,7 @@
                                                 Background="{DynamicResource SurfaceDarkBrush}"
                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                 BorderThickness="1"
-                                                CornerRadius="6"
+                                                CornerRadius="12"
                                                 Visibility="{Binding HasHostsHistory, Converter={StaticResource BoolToVis}}">
                                                 <StackPanel>
                                                     <TextBlock
@@ -5635,10 +5656,10 @@
                                                         Margin="8,0,0,0"
                                                         Padding="6,1"
                                                         VerticalAlignment="Center"
-                                                        Background="{DynamicResource SurfaceMediumBrush}"
+                                                        Background="{DynamicResource SmoothRecessedBgBrush}"
                                                         BorderBrush="{DynamicResource BorderBrush}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="4">
+                                                        BorderThickness="0"
+                                                        CornerRadius="8">
                                                         <TextBlock
                                                             FontSize="10.5"
                                                             FontWeight="SemiBold"
@@ -5698,7 +5719,7 @@
                                                                     x:Name="btnBorder"
                                                                     Background="{TemplateBinding Background}"
                                                                     BorderThickness="0"
-                                                                    CornerRadius="6">
+                                                                    CornerRadius="12">
                                                                     <ContentPresenter
                                                                         HorizontalAlignment="Center"
                                                                         VerticalAlignment="Center" />
@@ -5809,7 +5830,7 @@
                                         <Border
                                             Margin="0,12,0,0"
                                             Padding="8"
-                                            Background="#1B1F29"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
                                             BorderBrush="{DynamicResource BorderBrush}"
                                             BorderThickness="1"
                                             CornerRadius="8">
@@ -5982,10 +6003,10 @@
                                                                 <Border
                                                                     Padding="6,2"
                                                                     HorizontalAlignment="Right"
-                                                                    Background="#1B2234"
+                                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                     BorderBrush="{DynamicResource BorderBrush}"
                                                                     BorderThickness="1"
-                                                                    CornerRadius="5">
+                                                                    CornerRadius="10">
                                                                     <TextBlock
                                                                         FontSize="10.5"
                                                                         FontWeight="Bold"
@@ -6319,7 +6340,7 @@
                                                                 Height="34"
                                                                 Margin="0,0,11,0"
                                                                 VerticalAlignment="Center"
-                                                                Background="#1B1F29"
+                                                                Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="8">
@@ -6344,7 +6365,7 @@
                                                                     <Border
                                                                         Padding="6,2"
                                                                         Background="{DynamicResource BorderBrush}"
-                                                                        CornerRadius="4">
+                                                                        CornerRadius="10">
                                                                         <StackPanel Orientation="Horizontal">
                                                                             <TextBlock FontSize="9" Text="{Binding TypeIcon}" />
                                                                             <TextBlock
@@ -6381,7 +6402,7 @@
                                                                 Margin="12,0"
                                                                 Padding="10,7"
                                                                 VerticalAlignment="Center"
-                                                                Background="#1B1F29"
+                                                                Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="7">
@@ -6425,7 +6446,7 @@
                                     <!--  Monitor Connections Loading Overlay  -->
                                     <Border
                                         Grid.Row="2"
-                                        Background="#E60F0F12"
+                                        Background="#B00B0E18"
                                         CornerRadius="8"
                                         HorizontalAlignment="Stretch"
                                         VerticalAlignment="Stretch"
@@ -6463,7 +6484,7 @@
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
                                         Padding="24,18"
-                                        Background="#1B1F29"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
                                         BorderBrush="{DynamicResource BorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="10"
@@ -6493,7 +6514,7 @@
                             <Border
                                 Grid.Column="0"
                                 Grid.ColumnSpan="3"
-                                Background="#E60F0F12"
+                                Background="#B00B0E18"
                                 CornerRadius="8"
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Stretch"
@@ -6594,7 +6615,7 @@
                                                                 <Border
                                                                     Padding="{TemplateBinding Padding}"
                                                                     Background="{TemplateBinding Background}"
-                                                                    CornerRadius="6">
+                                                                    CornerRadius="12">
                                                                     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                                 </Border>
                                                             </ControlTemplate>
@@ -6650,9 +6671,9 @@
                                                         <ToggleButton
                                                             x:Name="LogsHiddenProcessesToggle"
                                                             Padding="9,4"
-                                                            Background="#1E293B"
+                                                            Background="{DynamicResource SmoothGlassIslandBrush}"
                                                             Foreground="#E2E8F0"
-                                                            BorderBrush="#334155"
+                                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                                             BorderThickness="1"
                                                             Cursor="Hand"
                                                             IsChecked="{Binding IsHiddenLogsPopupOpen, Mode=TwoWay}"
@@ -6664,7 +6685,7 @@
                                                             AllowsTransparency="True"
                                                             IsOpen="{Binding IsHiddenLogsPopupOpen, Mode=TwoWay}">
                                                             <Border
-                                                                Background="#18181B"
+                                                                Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="8"
@@ -6721,17 +6742,17 @@
                                                     Content="{DynamicResource Filter_ResetButton}" />
                                             </Grid>
                                         <WrapPanel Visibility="{Binding UseAdvancedLogFilters, Converter={StaticResource InvBoolToVis}}">
-                                            <StackPanel Width="280" Margin="0,0,8,8">
+                                            <StackPanel Width="320" Margin="0,0,8,8">
                                                 <TextBlock
                                                     Margin="0,0,0,3"
                                                     FontSize="10"
                                                     Foreground="{DynamicResource ForegroundMutedBrush}"
                                                     Text="{DynamicResource Filter_SearchLabel}" />
-                                                <Grid Width="280" Height="32">
+                                                <Grid Width="320" MinWidth="240" Height="34">
                                                     <TextBox
                                                         x:Name="LogSearchBox"
-                                                        Width="280"
-                                                        Height="32"
+                                                        Width="320" MinWidth="240"
+                                                        Height="34"
                                                         Padding="10,0"
                                                         VerticalContentAlignment="Center"
                                                         Text="{Binding LogSearchText, UpdateSourceTrigger=PropertyChanged, Delay=250}"
@@ -6992,7 +7013,7 @@
                                                                 Height="42"
                                                                 Margin="0,0,14,0"
                                                                 VerticalAlignment="Center"
-                                                                Background="#1B1F29"
+                                                                Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="8">
@@ -7016,10 +7037,10 @@
                                                                     <Border
                                                                         Margin="9,0,0,0"
                                                                         Padding="6,2"
-                                                                        Background="#1B1F29"
+                                                                        Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                         BorderBrush="{DynamicResource BorderBrush}"
                                                                         BorderThickness="1"
-                                                                        CornerRadius="5">
+                                                                        CornerRadius="10">
                                                                         <StackPanel Orientation="Horizontal">
                                                                             <TextBlock FontSize="10" Text="{Binding TypeIcon}" />
                                                                             <TextBlock
@@ -7034,10 +7055,10 @@
                                                                         Margin="6,0,0,0"
                                                                         Padding="6,2"
                                                                         BorderThickness="1"
-                                                                        CornerRadius="5">
+                                                                        CornerRadius="10">
                                                                         <Border.Style>
                                                                             <Style TargetType="Border">
-                                                                                <Setter Property="Background" Value="#0F172A" />
+                                                                                <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
                                                                                 <Setter Property="BorderBrush" Value="#38BDF8" />
                                                                                 <Style.Triggers>
                                                                                     <DataTrigger Binding="{Binding DirectionStr}" Value="Inbound">
@@ -7065,7 +7086,7 @@
                                                                         Background="#1E3A8A"
                                                                         BorderBrush="#3B82F6"
                                                                         BorderThickness="1"
-                                                                        CornerRadius="5"
+                                                                        CornerRadius="10"
                                                                         Visibility="{Binding HasMultipleOccurrences, Converter={StaticResource BoolToVis}}">
                                                                         <TextBlock
                                                                             FontSize="10"
@@ -7080,8 +7101,8 @@
                                                                         Height="24"
                                                                         Margin="0,0,8,0"
                                                                         VerticalAlignment="Center"
-                                                                        Background="#1B1F29"
-                                                                        CornerRadius="6">
+                                                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                                        CornerRadius="12">
                                                                         <Grid>
                                                                             <TextBlock
                                                                                 HorizontalAlignment="Center"
@@ -7122,7 +7143,7 @@
                                                                 Margin="12,0"
                                                                 Padding="11,8"
                                                                 VerticalAlignment="Center"
-                                                                Background="#1B1F29"
+                                                                Background="{DynamicResource SmoothRecessedBgBrush}"
                                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="7">
@@ -7182,7 +7203,7 @@
                                     <!--  Connection Logs Loading Overlay  -->
                                     <Border
                                         Grid.Row="2"
-                                        Background="#E60F0F12"
+                                        Background="#B00B0E18"
                                         CornerRadius="8"
                                         HorizontalAlignment="Stretch"
                                         VerticalAlignment="Stretch"
@@ -7274,7 +7295,7 @@
                                             Margin="0,0,0,4"
                                             Padding="8,6"
                                             Background="{DynamicResource SurfaceMediumBrush}"
-                                            CornerRadius="4">
+                                            CornerRadius="10">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="80" />
@@ -7353,10 +7374,10 @@
                     MouseLeftButtonDown="ProxyFlyoutBackdrop_Click" />
                 <Border
                     x:Name="ProxyFlyoutCard"
-                    Width="490"
-                    MaxHeight="600"
+                    Width="620"
+                    MaxHeight="640"
                     Margin="0,8,0,16"
-                    Padding="16"
+                    Padding="18"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Top"
                     Background="{DynamicResource SmoothGlassOverBrush}"
@@ -7576,12 +7597,12 @@
                                             </Grid.ColumnDefinitions>
                                             <Border
                                                 Margin="0,0,6,0"
-                                                Padding="5,1"
+                                                Padding="8,3"
                                                 VerticalAlignment="Center"
                                                 Background="{DynamicResource SurfaceDarkBrush}"
                                                 BorderBrush="{DynamicResource BorderBrush}"
                                                 BorderThickness="1"
-                                                CornerRadius="4">
+                                                CornerRadius="10">
                                                 <TextBlock
                                                     FontSize="9"
                                                     FontWeight="Bold"
@@ -7667,10 +7688,10 @@
                                     <Border
                                         Grid.Column="3"
                                         Margin="5,0"
-                                        Padding="4,1"
+                                        Padding="7,2"
                                         VerticalAlignment="Center"
                                         Background="#333"
-                                        CornerRadius="3">
+                                        CornerRadius="8">
                                         <TextBlock
                                             FontSize="9"
                                             Foreground="{Binding Status, Converter={StaticResource StatusColor}}"
@@ -7690,7 +7711,7 @@
                                                 x:Name="SubServerRow"
                                                 Margin="0,4,0,0"
                                                 Padding="10,8"
-                                                CornerRadius="6"
+                                                CornerRadius="12"
                                                 Cursor="Hand">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
@@ -7732,10 +7753,10 @@
                                                     </Grid.ColumnDefinitions>
                                                     <Border
                                                         Margin="0,0,8,0"
-                                                        Padding="5,2"
+                                                        Padding="8,3"
                                                         VerticalAlignment="Center"
                                                         Background="{DynamicResource SurfaceDarkBrush}"
-                                                        CornerRadius="4">
+                                                        CornerRadius="10">
                                                         <TextBlock
                                                             FontSize="9.5"
                                                             FontWeight="Bold"
@@ -7767,7 +7788,7 @@
                                                         x:Name="PinButton"
                                                         Grid.Column="4"
                                                         Margin="6,0,0,0"
-                                                        Padding="5,2"
+                                                        Padding="8,3"
                                                         Background="Transparent"
                                                         BorderThickness="0"
                                                         Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -7927,7 +7948,7 @@
             Visibility="{Binding IsModalVisible, Converter={StaticResource BoolToVis}}">
 
             <!--  Backdrop  -->
-            <Border Background="#DD0A0A0D" WindowChrome.IsHitTestVisibleInChrome="True" />
+            <Border Background="#7A070910" WindowChrome.IsHitTestVisibleInChrome="True" />
 
             <!--  Modal Card  -->
             <Border
@@ -7969,9 +7990,9 @@
                         <Grid Margin="0,0,0,16" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
                             <Grid.Resources>
                                 <Style TargetType="RadioButton">
-                                    <Setter Property="Background" Value="#0F172A" />
+                                    <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
                                     <Setter Property="Foreground" Value="#94A3B8" />
-                                    <Setter Property="BorderBrush" Value="#334155" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
                                     <Setter Property="BorderThickness" Value="1" />
                                     <Setter Property="Padding" Value="12,10" />
                                     <Setter Property="FontWeight" Value="SemiBold" />
@@ -8362,7 +8383,7 @@
                             Background="#450A0A"
                             BorderBrush="#EF4444"
                             BorderThickness="1"
-                            CornerRadius="6"
+                            CornerRadius="12"
                             Visibility="{Binding HasModalValidationError, Converter={StaticResource BoolToVis}}">
                             <TextBlock
                                 FontSize="12"
@@ -8405,7 +8426,7 @@
             WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
             Visibility="{Binding FirewallMonitorVm.IsPresetModalVisible, Converter={StaticResource BoolToVis}}">
-            <Border Background="#DD0A0A0D" WindowChrome.IsHitTestVisibleInChrome="True" />
+            <Border Background="#7A070910" WindowChrome.IsHitTestVisibleInChrome="True" />
             <Border
                 Width="560"
                 MaxHeight="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -8513,8 +8534,8 @@
                             <Border
                                 Margin="0,0,0,12"
                                 Padding="14"
-                                Background="#0F172A"
-                                BorderBrush="#334155"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                 BorderThickness="1"
                                 CornerRadius="10">
                                 <StackPanel>
@@ -8593,8 +8614,8 @@
                             <!-- Checkpoint 2 (Proxy) Section -->
                             <Border
                                 Padding="14"
-                                Background="#0F172A"
-                                BorderBrush="#334155"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                                 BorderThickness="1"
                                 CornerRadius="10">
                                 <StackPanel>
@@ -8680,7 +8701,7 @@
                             Background="#450A0A"
                             BorderBrush="#EF4444"
                             BorderThickness="1"
-                            CornerRadius="6"
+                            CornerRadius="12"
                             Visibility="{Binding FirewallMonitorVm.HasPresetValidationError, Converter={StaticResource BoolToVis}}">
                             <TextBlock
                                 FontSize="12"
@@ -8713,11 +8734,11 @@
             Panel.ZIndex="1000"
             WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
-            Background="#CC000000"
+            Background="#7A070910"
             Visibility="{Binding IsProxyModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
-                Width="420"
-                Padding="26"
+                Width="480"
+                Padding="24"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Background="{DynamicResource SmoothGlassOverBrush}"
@@ -8886,9 +8907,9 @@
             WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
             Visibility="{Binding IsDeleteModalVisible, Converter={StaticResource BoolToVis}}">
-            <Border Background="#DD0A0A0D" WindowChrome.IsHitTestVisibleInChrome="True" />
+            <Border Background="#7A070910" WindowChrome.IsHitTestVisibleInChrome="True" />
             <Border
-                Width="380"
+                Width="420"
                 Padding="24"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
@@ -8984,7 +9005,7 @@
             Panel.ZIndex="2000"
             WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
-            Background="#D9000000"
+            Background="#7A070910"
             Visibility="{Binding IsUpdateModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
                 Width="420"
@@ -9071,7 +9092,7 @@
             Grid.RowSpan="2"
             Panel.ZIndex="1900"
             WindowChrome.IsHitTestVisibleInChrome="True"
-            Background="#D9000000"
+            Background="#7A070910"
             Visibility="{Binding IsUpdateFoundModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
                 Width="560"
@@ -9102,7 +9123,7 @@
                         <Border
                             Width="44"
                             Height="44"
-                            Background="#1E293B"
+                            Background="{DynamicResource SmoothGlassIslandBrush}"
                             BorderBrush="{DynamicResource PrimaryAccentBrush}"
                             BorderThickness="1"
                             CornerRadius="10">
@@ -9123,7 +9144,7 @@
                                 <Border
                                     Padding="6,1.5"
                                     Background="#10B981"
-                                    CornerRadius="4">
+                                    CornerRadius="10">
                                     <TextBlock
                                         FontSize="11"
                                         FontWeight="Bold"
@@ -9164,7 +9185,7 @@
                         Background="{DynamicResource SurfaceLightBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="1"
-                        CornerRadius="6">
+                        CornerRadius="12">
                         <TextBlock
                             FontSize="13"
                             FontWeight="SemiBold"
@@ -9179,7 +9200,7 @@
                         MaxHeight="260"
                         Margin="0,0,0,20"
                         Padding="12"
-                        Background="#141820"
+                        Background="{DynamicResource SmoothRecessedBgBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8">
@@ -9187,7 +9208,7 @@
                             <ItemsControl ItemsSource="{Binding UpdateChangelogEntries}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Margin="0,0,0,8" Padding="0,0,0,6" BorderBrush="#252A36" BorderThickness="0,0,0,1">
+                                        <Border Margin="0,0,0,8" Padding="0,0,0,6" BorderBrush="{DynamicResource SmoothGlassRimBrush}" BorderThickness="0,0,0,1">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -9217,7 +9238,7 @@
                                                             Margin="8,0,0,0"
                                                             Padding="5,1"
                                                             VerticalAlignment="Top"
-                                                            CornerRadius="3">
+                                                            CornerRadius="8">
                                                             <Border.Style>
                                                                 <Style TargetType="Border">
                                                                     <Setter Property="Background" Value="#2563EB" />
@@ -9287,7 +9308,7 @@
             Grid.RowSpan="2"
             Panel.ZIndex="1900"
             WindowChrome.IsHitTestVisibleInChrome="True"
-            Background="#D9000000"
+            Background="#7A070910"
             Visibility="{Binding IsWhatsNewModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
                 Width="660"
@@ -9317,7 +9338,7 @@
                         <Border
                             Width="44"
                             Height="44"
-                            Background="#1E293B"
+                            Background="{DynamicResource SmoothGlassIslandBrush}"
                             BorderBrush="{DynamicResource PrimaryAccentBrush}"
                             BorderThickness="1"
                             CornerRadius="10">
@@ -9339,7 +9360,7 @@
                                     Margin="8,0,0,0"
                                     Padding="6,1.5"
                                     Background="{DynamicResource PrimaryAccentBrush}"
-                                    CornerRadius="4">
+                                    CornerRadius="10">
                                     <TextBlock
                                         FontSize="11"
                                         FontWeight="Bold"
@@ -9371,7 +9392,7 @@
                         MaxHeight="460"
                         Margin="0,0,0,18"
                         Padding="12"
-                        Background="#141820"
+                        Background="{DynamicResource SmoothRecessedBgBrush}"
                         BorderBrush="{DynamicResource BorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8">
@@ -9399,7 +9420,7 @@
                                                             Background="{DynamicResource SurfaceLightBrush}"
                                                             BorderBrush="{DynamicResource BorderBrush}"
                                                             BorderThickness="1"
-                                                            CornerRadius="6">
+                                                            CornerRadius="12">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="Auto" />
@@ -9429,7 +9450,7 @@
                                                                             Margin="8,0,0,0"
                                                                             Padding="5,1"
                                                                             VerticalAlignment="Top"
-                                                                            CornerRadius="3">
+                                                                            CornerRadius="8">
                                                                             <Border.Style>
                                                                                 <Style TargetType="Border">
                                                                                     <Setter Property="Background" Value="#2563EB" />
@@ -9496,7 +9517,7 @@
             Panel.ZIndex="2500"
             WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
-            Background="#DD0A0A0D"
+            Background="#7A070910"
             Visibility="{Binding IsExitPromptModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
                 Width="470"
@@ -9529,7 +9550,7 @@
                             <Border
                                 Width="44"
                                 Height="44"
-                                Background="#1E293B"
+                                Background="{DynamicResource SmoothGlassIslandBrush}"
                                 BorderBrush="{DynamicResource PrimaryAccentBrush}"
                                 BorderThickness="1"
                                 CornerRadius="10">
@@ -9648,7 +9669,7 @@
                             <Border
                                 Width="44"
                                 Height="44"
-                                Background="#2D1B10"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
                                 BorderBrush="{DynamicResource WarningBrush}"
                                 BorderThickness="1"
                                 CornerRadius="10">
@@ -9743,11 +9764,11 @@
             Panel.ZIndex="3000"
             WindowChrome.IsHitTestVisibleInChrome="True"
             d:IsHidden="True"
-            Background="#AA000000"
+            Background="#7A070910"
             Visibility="{Binding IsConfirmModalVisible, Converter={StaticResource BoolToVis}}">
             <Border
-                Width="400"
-                Padding="22"
+                Width="450"
+                Padding="24"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Background="{DynamicResource SmoothGlassOverBrush}"
