@@ -1,7 +1,13 @@
 <!-- autopilot:progress -->
 # ProxyControl NEXT — что осталось
 
-Последняя сборка: `.autopilot/2026-12-27-smooth-ui-redesign/` — редизайн всего интерфейса в стиле Smooth UI (ветка `feat/smooth-ui-redesign`, версия `4.0.0.55`): темы Dark/Light, `ThemeService` (DWM Acrylic/Mica + Solid fallback + `ui-theme.json`), `SmoothMotionHelper` (анимации 60 fps + Reduced Motion), плавающие островки `40px`, центральная пилюля навигации `46px` со скользящим индикатором, тонкий pill-скроллбар `7px` с `Page`-прокруткой, переработаны `MainWindow` (9 модалок `Glass::over`, карточка «Внешний вид», `BlurEffect` орбов, `ContextMenu`), `FirewallMonitorView`, `RulesNextView`, `ProcessPickerWindow`, `StatusToast` и `UpdateToast`. Release-сборка чистая, 52/52 UI/регрессионных тестов зелёные.
+Последняя сборка: `.autopilot/2026-12-27-smooth-ui-rearch/` — **полный архитектурный редизайн с нуля** в стиле `fursonek/smooth` (ветка `feat/smooth-ui-redesign`, версия **`4.0.0.57`**):
+- Единый 3-островковый парящий топ-бар (`40px` бренд/статус · **живая центральная пилюля `46px`** с узлом, пингом и скоростью ↓/↑ · `40px` действия/окно) вместо старых 3 этажей шапки.
+- Выдвижной **`ProxyFlyoutOverlay`** (`Glass::over`, `Panel.ZIndex="800"`) с подписками, карточками узлов, пингом, спиннером и всеми кнопками управления прокси.
+- Плавающий **левый стеклянный док-рейл (`84px`)** со скользящей вертикальной лавандовой капсулой (`Overview`, `Rules`, `Monitor`, `Logs`, `Firewall`, `Settings`).
+- Новый стартовый экран **`OverviewPanel` (Control Center)** в Bento-сетке: Hero-статус/трафик, карточки КПП 1 ↔ КПП 2, живой мини-список процессов и сетка `4×2` быстрых действий.
+- Категоризированный **Bento `Settings`** с пилюлями-фильтрами (`All`, `Core`, `Dns`, `Security`, `Appearance`, `System`).
+- Release-сборка чистая (`0 errors`), `52/52` UI/регрессионных тестов зелёные.
 
 ## Договорились — не пересматривать
 
@@ -13,19 +19,13 @@
 
 ## Не доделано
 
-- Из прошлой сборки (`2026-12-25-audit-remediation`, не бралось в этот прогон):
-  - `R07` — `FirewallPlanBuilder.cs`: проверка пути/хэша вместо имени файла.
-  - `R12` — `SingBoxConfigGenerator` / `XrayConfigGenerator` (`detour: "direct"` / `https+local://` для `ActiveEngine` DoH).
-  - `R14` — `NamedPipeIpcServer.CreateDefaultPipe` без `PipeSecurity`.
-  - `R16` — `FirewallServiceInstaller.cs`: проверка ACL/Authenticode и отказ от парсинга `sc.exe`.
-  - `R17` — `ExecutableHashHelper.cs`: ключ кэша с `LastWriteTimeUtc`.
+- Из прошлой сборки (`2026-12-25-audit-remediation`, не бралось): `R07` (`FirewallPlanBuilder.cs`), `R12` (`SingBox/Xray DoH`), `R14` (`CreateDefaultPipe`), `R16` (`FirewallServiceInstaller.cs`), `R17` (`ExecutableHashHelper.cs`).
 
 ## Известные баги
 
-- `SmoothUiThemeTests.cs:286-309` — в обычном режиме тест `SmoothValueAnimator` не проверяет фактическое схождение и авто-отписку (только `IsRunning` и `Stop()`).
-- `ProcessPickerWindow.xaml.cs:45-48` — `OnThemeChanged` вызывает `ApplyDwmAttributes` без проверки `Dispatcher.CheckAccess()` (безопасно при вызове с UI-потока).
-- Живой визуальный прогон DWM Acrylic/Mica, контраста Dark/Light и DPI 100–150% на Windows 11 не выполнялся автоматически (требуется ручная проверка).
-- Из прошлой сборки: `FirewallRuleEngine.cs:429`, `TrafficMonitorService.cs:157`, `DnsProxyService.cs:1708`, `dotnet test` с loopback/NamedPipe ACL требует запуска вне sandbox с правами администратора.
+- В `OverviewPanel` empty state для `Overview_NoActiveProcesses` не показан, когда список процессов пуст.
+- Рекомендуется ручная проверка: drag окна вокруг `60px` 3-островкового топ-бара, высота/скролл `ProxyFlyoutOverlay` на минимальном размере `800×480`, живой рендер DWM Acrylic/Mica и DPI 100–150%.
+- Из прошлых сборок: `SmoothUiThemeTests.cs` (проверка схождения `SmoothValueAnimator`), `ProcessPickerWindow.OnThemeChanged` (`Dispatcher.CheckAccess()`), `FirewallRuleEngine.cs:429`, `TrafficMonitorService.cs:157`, `DnsProxyService.cs:1708`.
 
 ## Правки без автопилота
 
