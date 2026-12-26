@@ -23,4 +23,4 @@
 | 2026-12-24 | `2026-12-24-ui-ux-screenshots-polish` | сдан | UI/UX доработан: ToolTip, placeholder'ы, выравнивание и иконки (4.0.0.31) |
 | 2026-12-25 | `2026-12-25-firewall-wfp-fixes` | сдан | Исправлены баги Firewall/WFP: UntilSystemReboot, Minimal, isSelfOrEssential, фоновый InheritToChildren, бейджи SHA-256/WFP, Проверить хэши и уведомления (4.0.0.38) |
 | 2026-12-25 | `2026-12-25-audit-remediation` | сдан с оговорками | Исправлены CRITICAL, основные HIGH, Perf/Memory, T01/T02/F1/F2 (4.0.0.47, AuditRemediationTests 34/34); 5 ограничений в PROGRESS.md |
-| 2026-12-27 | `2026-12-27-smooth-ui-redesign--wip` | в работе | — |
+| 2026-12-27 | `2026-12-27-smooth-ui-redesign` | сдан с оговорками | Редизайн интерфейса в стиле Smooth UI (ветка feat/smooth-ui-redesign, 4.0.0.55): стекло DWM Acrylic/Mica, темы Dark/Light, Solid fallback, плавные анимации, пилюля 46px, островки 40px, 52/52 UI-тестов зелёные |

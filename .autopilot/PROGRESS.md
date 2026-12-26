@@ -1,7 +1,7 @@
 <!-- autopilot:progress -->
 # ProxyControl NEXT — что осталось
 
-Последняя сборка: `.autopilot/2026-12-25-audit-remediation/` — исправлены CRITICAL, основные HIGH, Performance/Memory, часть Priority 4, инкрементальный child-process add в WFP (`T01` `acbd7f7`), `ValidateServiceBinaryPath`/PID IPC/лимиты `DnsProxyService` и `TrafficMonitorService` (`T02` `f7ecd4a`), подключение `TryGetClientProcessId` и быстрая остановка воркера `RealWfpEnforcer` (`F1` `8102d2c`), а также закрытие расхождений G4 (`F2` `36221df`: ручные редиректы + Authenticode в `GithubUpdateService`, хэш-проверка в `WindowsFirewallRuleSync`, idle timeout 5м в `BridgeStreams`, `_siteIconConcurrency.Dispose()` в `MainViewModel.Cleanup()`, тесты). Версия `4.0.0.47`, `AuditRemediationTests` — 34/34.
+Последняя сборка: `.autopilot/2026-12-27-smooth-ui-redesign/` — редизайн всего интерфейса в стиле Smooth UI (ветка `feat/smooth-ui-redesign`, версия `4.0.0.55`): темы Dark/Light, `ThemeService` (DWM Acrylic/Mica + Solid fallback + `ui-theme.json`), `SmoothMotionHelper` (анимации 60 fps + Reduced Motion), плавающие островки `40px`, центральная пилюля навигации `46px` со скользящим индикатором, тонкий pill-скроллбар `7px` с `Page`-прокруткой, переработаны `MainWindow` (9 модалок `Glass::over`, карточка «Внешний вид», `BlurEffect` орбов, `ContextMenu`), `FirewallMonitorView`, `RulesNextView`, `ProcessPickerWindow`, `StatusToast` и `UpdateToast`. Release-сборка чистая, 52/52 UI/регрессионных тестов зелёные.
 
 ## Договорились — не пересматривать
 
@@ -13,20 +13,19 @@
 
 ## Не доделано
 
-- `R07` — `FirewallPlanBuilder.cs`: проверка пути/хэша вместо имени файла (в `WfpFilterPlanCompiler.cs` спуфинг уже убран).
-- `R12` — `SingBoxConfigGenerator` / `XrayConfigGenerator` (`detour: "direct"` / `https+local://` для `ActiveEngine` DoH — закреплено контрактными тестами `Ticket13b`, `Ticket15d`, `Ticket17c`; требует opt-in решения); сужение портов `53/853` в `WfpFilterPlanCompiler.cs`.
-- `R14` — `NamedPipeIpcServer.CreateDefaultPipe` без `PipeSecurity` (`ProxyControl.Contracts` таргетит `netstandard2.0`; боевой `NetworkServiceHost.CreateSecuredPipe` уже с `PipeSecurity`); проверка PID/SID сервера клиентом.
-- `R16` — `FirewallServiceInstaller.cs`: проверка ACL/Authenticode и отказ от парсинга локализованного `sc.exe` (требует Win32 SCM-обёртки).
-- `R17` — `ExecutableHashHelper.cs`: ключ кэша всё ещё использует `LastWriteTimeUtc` (компромисс скорости; при `Verify` хэш читается заново через `FileShare.Read`).
+- Из прошлой сборки (`2026-12-25-audit-remediation`, не бралось в этот прогон):
+  - `R07` — `FirewallPlanBuilder.cs`: проверка пути/хэша вместо имени файла.
+  - `R12` — `SingBoxConfigGenerator` / `XrayConfigGenerator` (`detour: "direct"` / `https+local://` для `ActiveEngine` DoH).
+  - `R14` — `NamedPipeIpcServer.CreateDefaultPipe` без `PipeSecurity`.
+  - `R16` — `FirewallServiceInstaller.cs`: проверка ACL/Authenticode и отказ от парсинга `sc.exe`.
+  - `R17` — `ExecutableHashHelper.cs`: ключ кэша с `LastWriteTimeUtc`.
 
 ## Известные баги
 
-- `FirewallRuleEngine.cs:429` — `OnProcessStarted` перекомпилирует `emptyPlan` ради `baseline.Filters.Count`.
-- `TrafficMonitorService.cs:157` — у `ProcessTrafficData` нет `ActiveConnections`; вытеснение при лимите 512 идёт по нулевой скорости.
-- `DnsProxyService.cs:1708` — при `>= 2048` записях без просроченных кэш сбрасывается целиком.
-- `AuditRemediationTests.cs` — часть тестов на `net48` `Firewall.Service` и `GithubUpdateService`/`MainViewModel` проверяет исходный код из-за ограничений `net10` vs `net48` и WPF.
-- `dotnet test` в песочнице блокируется на loopback / NamedPipe ACL — полный прогон 664+ тестов нужно запускать вне sandbox с правами администратора.
-- Из прошлого прогона: `PendingCapture` считается вместе с `Mismatch` в «Проверить хэши»; `ExecutableHashHelper.cs` при >2048 записях сбрасывает кэш целиком.
+- `SmoothUiThemeTests.cs:286-309` — в обычном режиме тест `SmoothValueAnimator` не проверяет фактическое схождение и авто-отписку (только `IsRunning` и `Stop()`).
+- `ProcessPickerWindow.xaml.cs:45-48` — `OnThemeChanged` вызывает `ApplyDwmAttributes` без проверки `Dispatcher.CheckAccess()` (безопасно при вызове с UI-потока).
+- Живой визуальный прогон DWM Acrylic/Mica, контраста Dark/Light и DPI 100–150% на Windows 11 не выполнялся автоматически (требуется ручная проверка).
+- Из прошлой сборки: `FirewallRuleEngine.cs:429`, `TrafficMonitorService.cs:157`, `DnsProxyService.cs:1708`, `dotnet test` с loopback/NamedPipe ACL требует запуска вне sandbox с правами администратора.
 
 ## Правки без автопилота
 
