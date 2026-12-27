@@ -23,6 +23,9 @@ public partial class HubWindow : Window
     private MainViewModel? _subscribedVm;
     private TaskbarIcon? _trayIcon;
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
     public HubWindow()
     {
         InitializeComponent();
@@ -128,10 +131,10 @@ public partial class HubWindow : Window
                 if (TryFindResource("TrayContextMenu") is ContextMenu trayMenu)
                 {
                     trayMenu.DataContext = DataContext;
-                    trayMenu.StaysOpen = true;
-                    trayMenu.Placement = PlacementMode.MousePoint;
                     _trayIcon.ContextMenu = trayMenu;
                 }
+
+                _trayIcon.PreviewTrayContextMenuOpen += OnPreviewTrayContextMenuOpen;
             }
             else
             {
@@ -176,12 +179,33 @@ public partial class HubWindow : Window
         }
     }
 
+    private void OnPreviewTrayContextMenuOpen(object sender, RoutedEventArgs e)
+    {
+        if (IsVisible && WindowState != WindowState.Minimized)
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                _ = SetForegroundWindow(hwnd);
+            }
+        }
+
+        if (_trayIcon?.ContextMenu is { } menu)
+        {
+            menu.DataContext = DataContext;
+        }
+    }
+
     internal void DisposeTrayIcon()
     {
         try
         {
-            _trayIcon?.Dispose();
-            _trayIcon = null;
+            if (_trayIcon != null)
+            {
+                _trayIcon.PreviewTrayContextMenuOpen -= OnPreviewTrayContextMenuOpen;
+                _trayIcon.Dispose();
+                _trayIcon = null;
+            }
         }
         catch
         {
