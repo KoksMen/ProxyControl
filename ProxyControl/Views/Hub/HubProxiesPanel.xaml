@@ -311,6 +311,16 @@
                                 <DataTrigger.Binding>
                                     <MultiBinding Converter="{StaticResource HubProxySelectedConverter}">
                                         <Binding />
+                                        <Binding Path="FocusedProxy" RelativeSource="{RelativeSource AncestorType=local:HubProxiesPanel}" />
+                                    </MultiBinding>
+                                </DataTrigger.Binding>
+                                <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Value="True">
+                                <DataTrigger.Binding>
+                                    <MultiBinding Converter="{StaticResource HubProxySelectedConverter}">
+                                        <Binding />
                                         <Binding Path="DataContext.SelectedProxy" RelativeSource="{RelativeSource AncestorType=local:HubProxiesPanel}" />
                                     </MultiBinding>
                                 </DataTrigger.Binding>
@@ -506,8 +516,11 @@
                 Padding="0,10,0,0"
                 BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                 BorderThickness="0,1,0,0">
-                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Proxies}">
+                <ScrollViewer
+                    x:Name="ProxiesScrollViewer"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="ProxiesItemsControl" ItemsSource="{Binding Proxies}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Grid>
