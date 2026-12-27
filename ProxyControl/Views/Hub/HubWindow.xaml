@@ -2343,7 +2343,16 @@
                             Text="{DynamicResource Hub_Exit_ShuttingDownTitle}" />
 
                         <TextBlock
-                            Margin="0,6,0,14"
+                            Margin="0,6,0,2"
+                            HorizontalAlignment="Center"
+                            FontSize="11.5"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource SmoothAccentBrush}"
+                            Style="{StaticResource SmoothTabularText}"
+                            Text="{Binding ExitStepCounterText}" />
+
+                        <TextBlock
+                            Margin="0,2,0,14"
                             HorizontalAlignment="Center"
                             FontSize="12.5"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
@@ -2358,7 +2367,9 @@
                             Background="{DynamicResource SmoothRecessedBgBrush}"
                             BorderThickness="0"
                             Foreground="{DynamicResource SmoothAccentBrush}"
-                            IsIndeterminate="True" />
+                            Maximum="100"
+                            Minimum="0"
+                            Value="{Binding ExitProgressValue, Mode=OneWay}" />
                     </StackPanel>
                 </Border>
             </Grid>

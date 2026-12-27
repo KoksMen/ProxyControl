@@ -1122,4 +1122,5 @@
   <data name="Hub_Exit_StepDnsTun" xml:space="preserve"><value>Остановка DNS-прокси и TUN...</value></data>
   <data name="Hub_Exit_StepRestore" xml:space="preserve"><value>Восстановление системных настроек...</value></data>
   <data name="Hub_Exit_StepDone" xml:space="preserve"><value>Выход из приложения...</value></data>
+  <data name="Hub_Exit_StepCounter" xml:space="preserve"><value>Шаг {0} из {1}</value></data>
 </root>
