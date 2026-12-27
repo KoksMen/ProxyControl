@@ -75,6 +75,11 @@ public partial class HubWindow : Window
                 }
             }
 
+            if (TrayIcon.Icon == null)
+            {
+                TrayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+            }
+
             TrayIcon.Visibility = Visibility.Visible;
         }
         catch (Exception ex)

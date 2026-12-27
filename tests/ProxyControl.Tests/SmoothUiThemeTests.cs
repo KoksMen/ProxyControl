@@ -259,14 +259,14 @@ public sealed class SmoothUiThemeTests
 
             ThemeService.ApplySurfaceBrushes(resources, isDark: false, isGlassEnabled: true);
             var lightGlassBg = Assert.IsType<SolidColorBrush>(resources["SmoothGlassBgBrush"]);
-            Assert.Equal(Color.FromArgb(0xE8, 0xEE, 0xF2, 0xF9), lightGlassBg.Color);
+            Assert.Equal(Color.FromArgb(0xDC, 0xF2, 0xF4, 0xFB), lightGlassBg.Color);
             var lightThumb = Assert.IsType<SolidColorBrush>(resources["SmoothScrollThumbBrush"]);
-            Assert.Equal(Color.FromArgb(0x4A, 0x18, 0x16, 0x2A), lightThumb.Color);
+            Assert.Equal(Color.FromArgb(0x40, 0x18, 0x16, 0x2A), lightThumb.Color);
             Assert.Equal(lightThumb.Color, Assert.IsType<SolidColorBrush>(resources["ScrollBarThumbBrush"]).Color);
 
             ThemeService.ApplySurfaceBrushes(resources, isDark: false, isGlassEnabled: false);
             var lightSolidBg = Assert.IsType<SolidColorBrush>(resources["SmoothGlassBgBrush"]);
-            Assert.Equal(Color.FromArgb(0xFF, 0xEE, 0xF2, 0xF9), lightSolidBg.Color);
+            Assert.Equal(Color.FromArgb(0xFF, 0xF3, 0xF5, 0xFA), lightSolidBg.Color);
         });
     }
 

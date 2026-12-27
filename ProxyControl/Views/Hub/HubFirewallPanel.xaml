@@ -1499,39 +1499,20 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <!--  Кто → Куда (с полным путём в ToolTip)  -->
-                                        <StackPanel
+                                        <!--  Кто → Куда + компактные пилюли в одну строку  -->
+                                        <DockPanel
                                             Grid.Column="0"
                                             Margin="0,0,8,0"
                                             VerticalAlignment="Center"
-                                            Orientation="Vertical">
-                                            <TextBlock
-                                                FontSize="12"
-                                                TextTrimming="CharacterEllipsis">
-                                                <TextBlock.ToolTip>
-                                                    <TextBlock>
-                                                        <Run Text="{Binding Scope, Mode=OneWay}" />
-                                                        <Run Text=" → " />
-                                                        <Run Text="{Binding Pattern, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                </TextBlock.ToolTip>
-                                                <Run
-                                                    FontWeight="Medium"
-                                                    Foreground="{DynamicResource ForegroundBrush}"
-                                                    Text="{Binding ScopeDisplay, Mode=OneWay}" />
-                                                <Run
-                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text=" → " />
-                                                <Run
-                                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                                    Text="{Binding Pattern, Mode=OneWay}" />
-                                            </TextBlock>
-
-                                            <!--  Метаданные правила: наследование дочерним процессам и срок действия  -->
-                                            <WrapPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                            LastChildFill="True">
+                                            <StackPanel
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Center"
+                                                DockPanel.Dock="Right"
+                                                Orientation="Horizontal">
                                                 <Border
                                                     Height="20"
-                                                    Margin="0,0,5,0"
+                                                    Margin="0,0,4,0"
                                                     Padding="7,0"
                                                     VerticalAlignment="Center"
                                                     CornerRadius="10">
@@ -1553,11 +1534,11 @@
                                                         FontWeight="Medium">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="Text" Value="без дочерних" />
+                                                                <Setter Property="Text" Value="без доч." />
                                                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding InheritToChildren}" Value="True">
-                                                                        <Setter Property="Text" Value="+ дочерние" />
+                                                                        <Setter Property="Text" Value="+ доч." />
                                                                         <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
@@ -1591,8 +1572,31 @@
                                                         </TextBlock.Text>
                                                     </TextBlock>
                                                 </Border>
-                                            </WrapPanel>
-                                        </StackPanel>
+                                            </StackPanel>
+
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
+                                                TextTrimming="CharacterEllipsis">
+                                                <TextBlock.ToolTip>
+                                                    <TextBlock>
+                                                        <Run Text="{Binding Scope, Mode=OneWay}" />
+                                                        <Run Text=" → " />
+                                                        <Run Text="{Binding Pattern, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </TextBlock.ToolTip>
+                                                <Run
+                                                    FontWeight="Medium"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{Binding ScopeDisplay, Mode=OneWay}" />
+                                                <Run
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text=" → " />
+                                                <Run
+                                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                                    Text="{Binding Pattern, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </DockPanel>
 
                                         <!--  Бейдж хэша  -->
                                         <StackPanel

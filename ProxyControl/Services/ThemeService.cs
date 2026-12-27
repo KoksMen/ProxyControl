@@ -176,20 +176,20 @@ public static class ThemeService
         }
         else
         {
-            SetBrush(resources, "SmoothGlassBgBrush", isGlassEnabled ? 0xE8 : 0xFF, 0xEE, 0xF2, 0xF9);
-            SetBrush(resources, "SmoothGlassIslandBrush", isGlassEnabled ? 0xF5 : 0xFF, 0xFF, 0xFF, 0xFF);
-            SetBrush(resources, "SmoothGlassOverBrush", isGlassEnabled ? 0xFA : 0xFF, 0xFF, 0xFF, 0xFF);
-            SetBrush(resources, "SmoothRecessedBgBrush", isGlassEnabled ? 0xCC : 0xFF, 0xE3, 0xE8, 0xF3);
-            SetBrush(resources, "SmoothGlassRimBrush", 0x26, 0x18, 0x16, 0x2A);
-            SetBrush(resources, "SmoothGlassRimActiveBrush", 0x8F, 0x73, 0x63, 0xF0);
-            SetBrush(resources, "SmoothAccentBrush", 0xFF, 0x73, 0x63, 0xF0);
-            SetBrush(resources, "SmoothAccentSoftBrush", 0x2D, 0x73, 0x63, 0xF0);
-            SetBrush(resources, "SmoothAccentOutlineBrush", 0x66, 0x73, 0x63, 0xF0);
-            SetBrush(resources, "SmoothScrollThumbBrush", 0x4A, 0x18, 0x16, 0x2A);
-            SetBrush(resources, "ScrollBarThumbBrush", 0x4A, 0x18, 0x16, 0x2A);
-            SetBrush(resources, "ScrollBarThumbHoverBrush", 0x73, 0x73, 0x63, 0xF0);
-            SetBrush(resources, "ScrollBarThumbDragBrush", 0xAA, 0x73, 0x63, 0xF0);
-            SetBrush(resources, "SmoothHoverOverlayBrush", 0x16, 0x18, 0x16, 0x2A);
+            SetBrush(resources, "SmoothGlassBgBrush", isGlassEnabled ? 0xDC : 0xFF, isGlassEnabled ? 0xF2 : 0xF3, isGlassEnabled ? 0xF4 : 0xF5, isGlassEnabled ? 0xFB : 0xFA);
+            SetBrush(resources, "SmoothGlassIslandBrush", isGlassEnabled ? 0xC2 : 0xFF, 0xFF, 0xFF, 0xFF);
+            SetBrush(resources, "SmoothGlassOverBrush", isGlassEnabled ? 0xEE : 0xFF, 0xFF, 0xFF, 0xFF);
+            SetBrush(resources, "SmoothRecessedBgBrush", isGlassEnabled ? 0x66 : 0xFF, isGlassEnabled ? 0xE6 : 0xEA, isGlassEnabled ? 0xE9 : 0xED, isGlassEnabled ? 0xF4 : 0xF6);
+            SetBrush(resources, "SmoothGlassRimBrush", 0xB8, 0xFF, 0xFF, 0xFF);
+            SetBrush(resources, "SmoothGlassRimActiveBrush", 0x80, 0x7C, 0x6C, 0xF6);
+            SetBrush(resources, "SmoothAccentBrush", 0xFF, 0x7C, 0x6C, 0xF6);
+            SetBrush(resources, "SmoothAccentSoftBrush", 0x1F, 0x7C, 0x6C, 0xF6);
+            SetBrush(resources, "SmoothAccentOutlineBrush", 0x59, 0x7C, 0x6C, 0xF6);
+            SetBrush(resources, "SmoothScrollThumbBrush", 0x40, 0x18, 0x16, 0x2A);
+            SetBrush(resources, "ScrollBarThumbBrush", 0x40, 0x18, 0x16, 0x2A);
+            SetBrush(resources, "ScrollBarThumbHoverBrush", 0x73, 0x7C, 0x6C, 0xF6);
+            SetBrush(resources, "ScrollBarThumbDragBrush", 0xAA, 0x7C, 0x6C, 0xF6);
+            SetBrush(resources, "SmoothHoverOverlayBrush", 0x12, 0x18, 0x16, 0x2A);
         }
     }
 

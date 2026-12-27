@@ -478,7 +478,6 @@
                 x:Name="TrayIcon"
                 Grid.ColumnSpan="2"
                 DoubleClickCommand="{Binding ShowWindowCommand}"
-                IconSource="pack://application:,,,/proxy.ico"
                 LeftClickCommand="{Binding ShowWindowCommand}"
                 MenuActivation="RightClick"
                 ToolTipText="ProxyControl"
