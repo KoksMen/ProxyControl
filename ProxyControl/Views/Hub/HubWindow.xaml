@@ -349,10 +349,45 @@
             <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="22" />
-            <Setter Property="Padding" Value="22" />
+            <Setter Property="Padding" Value="20" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Effect" Value="{DynamicResource SmoothCardShadowEffect}" />
+        </Style>
+
+        <!--  Adaptive modal widths: stay strictly inside HubCardBorder (430px) when SidePanelHost is collapsed  -->
+        <Style x:Key="HubRuleModalCard" BasedOn="{StaticResource HubModalCard}" TargetType="Border">
+            <Setter Property="Width" Value="520" />
+            <Setter Property="MaxHeight" Value="580" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Visibility, ElementName=SidePanelHost}" Value="Collapsed">
+                    <Setter Property="Width" Value="396" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="HubProxyModalCard" BasedOn="{StaticResource HubModalCard}" TargetType="Border">
+            <Setter Property="Width" Value="480" />
+            <Setter Property="MaxHeight" Value="580" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Visibility, ElementName=SidePanelHost}" Value="Collapsed">
+                    <Setter Property="Width" Value="396" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="HubPresetModalCard" BasedOn="{StaticResource HubModalCard}" TargetType="Border">
+            <Setter Property="Width" Value="540" />
+            <Setter Property="MaxHeight" Value="580" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Visibility, ElementName=SidePanelHost}" Value="Collapsed">
+                    <Setter Property="Width" Value="396" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="HubCompactModalCard" BasedOn="{StaticResource HubModalCard}" TargetType="Border">
+            <Setter Property="Width" Value="390" />
+            <Setter Property="MaxHeight" Value="560" />
         </Style>
 
         <Style x:Key="HubModalLabel" TargetType="TextBlock">
@@ -769,10 +804,10 @@
                                                 TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="Весь трафик через этот узел" />
+                                                        <Setter Property="Text" Value="По умолчанию (если у правила не выбран свой)" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsBlackListMode}" Value="True">
-                                                                <Setter Property="Text" Value="Для правил «Прокси»" />
+                                                                <Setter Property="Text" Value="Для правил «Прокси» без своего узла" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -1214,32 +1249,40 @@
 
                                 <Grid VerticalAlignment="Center">
                                     <Button
-                                        Height="32"
-                                        Padding="14,0"
+                                        x:Name="ApplyPendingRestartButton"
+                                        Height="34"
+                                        Padding="18,0"
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Center"
                                         VerticalContentAlignment="Center"
-                                        Background="{DynamicResource WarningBrush}"
+                                        Background="#F5A524"
                                         BorderThickness="0"
+                                        Click="ApplyPendingRestart_Click"
                                         Command="{Binding ApplyPendingRestartCommand}"
                                         Content="Применить"
-                                        Foreground="#1A1305"
+                                        FontWeight="Bold"
+                                        Foreground="#1A1205"
+                                        PreviewMouseLeftButtonDown="ApplyPendingRestart_PreviewMouseLeftButtonDown"
+                                        RenderTransformOrigin="0.5,0.5"
                                         ToolTip="Применить ожидающие изменения"
                                         Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
+                                        <Button.RenderTransform>
+                                            <ScaleTransform ScaleX="1" ScaleY="1" />
+                                        </Button.RenderTransform>
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
                                                 <Border
                                                     x:Name="Bd"
                                                     Padding="{TemplateBinding Padding}"
                                                     Background="{TemplateBinding Background}"
-                                                    CornerRadius="16">
+                                                    CornerRadius="17">
                                                     <ContentPresenter
                                                         HorizontalAlignment="Center"
                                                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                                                         <ContentPresenter.Resources>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="FontSize" Value="11.5" />
-                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                                <Setter Property="FontSize" Value="12" />
+                                                                <Setter Property="FontWeight" Value="Bold" />
                                                                 <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                                             </Style>
                                                         </ContentPresenter.Resources>
@@ -1247,10 +1290,10 @@
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Bd" Property="Opacity" Value="0.90" />
+                                                        <Setter TargetName="Bd" Property="Background" Value="#FBBF24" />
                                                     </Trigger>
                                                     <Trigger Property="IsPressed" Value="True">
-                                                        <Setter TargetName="Bd" Property="Opacity" Value="0.80" />
+                                                        <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -1326,16 +1369,20 @@
                 </Grid>
             </Border>
 
-            <!--  ==================== 9 RUSSIAN SMOOTH MODALS (ZIndex 999..3000) ====================  -->
+            <!--  ==================== 9 RUSSIAN SMOOTH MODALS (clipped to visible panels) ====================  -->
+            <Grid
+                x:Name="ModalHost"
+                Grid.ColumnSpan="2"
+                Panel.ZIndex="999"
+                ClipToBounds="True">
 
             <!--  1. Rule Modal (999)  -->
             <Grid
                 x:Name="RuleModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="999"
                 Visibility="{Binding IsModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="520" MaxHeight="580" Style="{StaticResource HubModalCard}">
+                <Border Style="{StaticResource HubRuleModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1509,11 +1556,10 @@
             <!--  2. Proxy Modal (1000)  -->
             <Grid
                 x:Name="ProxyModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="1000"
                 Visibility="{Binding IsProxyModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="480" Style="{StaticResource HubModalCard}">
+                <Border Style="{StaticResource HubProxyModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1598,11 +1644,10 @@
             <!--  3. FireWall Monitor Preset Modal (1001)  -->
             <Grid
                 x:Name="MonitorPresetModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="1001"
                 Visibility="{Binding FirewallMonitorVm.IsPresetModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="540" MaxHeight="580" Style="{StaticResource HubModalCard}">
+                <Border Style="{StaticResource HubPresetModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1749,11 +1794,10 @@
             <!--  4. Delete Modal (1100)  -->
             <Grid
                 x:Name="DeleteModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="1100"
                 Visibility="{Binding IsDeleteModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="400" Style="{StaticResource HubModalCard}">
+                <Border Width="380" Style="{StaticResource HubModalCard}">
                     <StackPanel>
                         <TextBlock FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Удаление правил" />
                         <TextBlock Margin="0,4,0,16" FontSize="12" Foreground="{DynamicResource ForegroundMutedBrush}" Text="Выберите, что именно нужно удалить." />
@@ -1790,11 +1834,10 @@
             <!--  5. Update Found Modal (1900)  -->
             <Grid
                 x:Name="UpdateFoundModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="1900"
                 Visibility="{Binding IsUpdateFoundModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="480" MaxHeight="560" BorderBrush="{DynamicResource SmoothAccentOutlineBrush}" Style="{StaticResource HubModalCard}">
+                <Border BorderBrush="{DynamicResource SmoothAccentOutlineBrush}" Style="{StaticResource HubCompactModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1849,11 +1892,10 @@
             <!--  6. What's New Modal (1900)  -->
             <Grid
                 x:Name="WhatsNewModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="1900"
                 Visibility="{Binding IsWhatsNewModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="520" MaxHeight="560" BorderBrush="{DynamicResource SmoothAccentOutlineBrush}" Style="{StaticResource HubModalCard}">
+                <Border Width="390" MaxHeight="560" BorderBrush="{DynamicResource SmoothAccentOutlineBrush}" Style="{StaticResource HubModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1924,11 +1966,10 @@
             <!--  7. Update Progress Modal (2000)  -->
             <Grid
                 x:Name="UpdateModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="2000"
                 Visibility="{Binding IsUpdateModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="400" Style="{StaticResource HubModalCard}">
+                <Border Width="380" Style="{StaticResource HubModalCard}">
                     <StackPanel>
                         <TextBlock Margin="0,0,0,14" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Обновление" />
                         <ProgressBar
@@ -1948,11 +1989,10 @@
             <!--  8. Exit Prompt / WFP Cleanup Warning Modal (2500)  -->
             <Grid
                 x:Name="ExitPromptModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="2500"
                 Visibility="{Binding IsExitPromptModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="430" Style="{StaticResource HubModalCard}">
+                <Border Width="390" Style="{StaticResource HubModalCard}">
                     <Grid>
                         <StackPanel Visibility="{Binding IsExitWfpCleanupWarningMode, Converter={StaticResource InvBoolToVis}}">
                             <TextBlock FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Завершение работы" />
@@ -2019,11 +2059,10 @@
             <!--  9. Confirm Modal (3000)  -->
             <Grid
                 x:Name="ConfirmModalOverlay"
-                Grid.ColumnSpan="2"
                 Panel.ZIndex="3000"
                 Visibility="{Binding IsConfirmModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="420" Style="{StaticResource HubModalCard}">
+                <Border Width="390" Style="{StaticResource HubModalCard}">
                     <StackPanel>
                         <TextBlock Margin="0,0,0,10" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{Binding ConfirmTitle}" />
                         <TextBlock Margin="0,0,0,20" FontSize="13" Foreground="{DynamicResource ForegroundMutedBrush}" Text="{Binding ConfirmMessage}" TextWrapping="Wrap" />
@@ -2042,6 +2081,7 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+            </Grid>
             </Grid>
         </Grid>
     </Border>

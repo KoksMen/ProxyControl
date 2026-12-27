@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using ProxyControl.Contracts;
 using ProxyControl.Helpers;
 using ProxyControl.Services;
@@ -18,6 +19,7 @@ public partial class HubWindow : Window
 {
     private string? _activePanelKey;
     private MainViewModel? _subscribedVm;
+    private DispatcherTimer? _applyResetTimer;
 
     public HubWindow()
     {
@@ -56,6 +58,8 @@ public partial class HubWindow : Window
     private void OnHubClosed(object? sender, EventArgs e)
     {
         ThemeService.ThemeChanged -= OnThemeChanged;
+        _applyResetTimer?.Stop();
+        _applyResetTimer = null;
 
         ProxiesPanel.CloseRequested -= CloseSidePanel;
         RulesPanel.CloseRequested -= CloseSidePanel;
@@ -199,6 +203,41 @@ public partial class HubWindow : Window
         {
             vm.IsDnsProtectionEnabled = !vm.IsDnsProtectionEnabled;
         }
+    }
+
+    private void ApplyPendingRestart_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is Button btn)
+        {
+            SmoothMotionHelper.AnimateScale(btn, 0.94, TimeSpan.FromMilliseconds(90));
+        }
+    }
+
+    private void ApplyPendingRestart_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn)
+        {
+            return;
+        }
+
+        SmoothMotionHelper.AnimateScale(btn, 1.0, TimeSpan.FromMilliseconds(220));
+
+        if (!ThemeService.IsReducedMotionEffective)
+        {
+            var pulse = new DoubleAnimation(0.76, 1.0, TimeSpan.FromMilliseconds(240));
+            btn.BeginAnimation(UIElement.OpacityProperty, pulse);
+        }
+
+        btn.Content = "Применяется...";
+        _applyResetTimer?.Stop();
+        _applyResetTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+        _applyResetTimer.Tick += (_, _) =>
+        {
+            _applyResetTimer?.Stop();
+            _applyResetTimer = null;
+            btn.Content = "Применить";
+        };
+        _applyResetTimer.Start();
     }
 
     public void RestoreAndActivate()

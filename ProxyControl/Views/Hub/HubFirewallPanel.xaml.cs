@@ -28,6 +28,15 @@ public partial class HubFirewallPanel : UserControl
         }
     }
 
+    private void HiddenProcessesToggle_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (HiddenProcessesPopup.IsOpen)
+        {
+            HiddenProcessesPopup.IsOpen = false;
+            e.Handled = true;
+        }
+    }
+
     private void OnSubTabChanged(object sender, RoutedEventArgs e)
     {
         if (EventsPanel == null || RulesPanel == null)
