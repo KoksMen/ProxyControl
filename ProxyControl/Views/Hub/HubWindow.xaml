@@ -535,7 +535,36 @@
             </ContextMenu.Template>
 
             <MenuItem Command="{Binding ShowWindowCommand}" Header="{DynamicResource Hub_Tray_Open}" />
-            <MenuItem Command="{Binding ToggleProxyCommand}" Header="{DynamicResource Hub_Tray_ToggleProxy}" />
+            <MenuItem Command="{Binding ToggleProxyCommand}">
+                <MenuItem.Icon>
+                    <Ellipse
+                        Width="8"
+                        Height="8"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="#94A3B8" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsProxyRunning}" Value="True">
+                                        <Setter Property="Fill" Value="#10B981" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                </MenuItem.Icon>
+                <MenuItem.Style>
+                    <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem">
+                        <Setter Property="Header" Value="{DynamicResource Hub_Tray_ProxyOff}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsProxyRunning}" Value="True">
+                                <Setter Property="Header" Value="{DynamicResource Hub_Tray_ProxyOn}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </MenuItem.Style>
+            </MenuItem>
             <Separator />
             <MenuItem
                 Command="{Binding TraySetBlackListModeCommand}"
@@ -574,12 +603,33 @@
                             CornerRadius="8">
                             <Grid>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <ContentPresenter VerticalAlignment="Center" ContentSource="Header" />
+                                <Ellipse
+                                    Grid.Column="0"
+                                    Width="8"
+                                    Height="8"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="#F25F5C" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
+                                                    <Setter Property="Fill" Value="#10B981" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding FirewallMonitorVm.SelectedProtectionMode}" Value="Disabled">
+                                                    <Setter Property="Fill" Value="#94A3B8" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" ContentSource="Header" />
                                 <Path
-                                    Grid.Column="1"
+                                    Grid.Column="2"
                                     Margin="10,0,0,0"
                                     VerticalAlignment="Center"
                                     Data="M0,0 L4,4 L0,8"
@@ -1617,10 +1667,22 @@
                                     </Grid>
 
                                     <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_DomainOrPattern}" />
-                                    <TextBox
-                                        Margin="0,0,0,12"
-                                        Style="{StaticResource HubModalInput}"
-                                        Text="{Binding ModalHost, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            Style="{StaticResource HubModalInput}"
+                                            Text="{Binding ModalHost, UpdateSourceTrigger=PropertyChanged}" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Margin="8,0,0,0"
+                                            Click="RuleModalAllDomains_Click"
+                                            Content="{DynamicResource Hub_Common_All}"
+                                            Style="{StaticResource HubSecondaryBtn}"
+                                            ToolTip="{DynamicResource Hub_Common_AllDomainsTip}" />
+                                    </Grid>
                                 </StackPanel>
 
                                 <StackPanel Visibility="{Binding IsModalProxyMode, Converter={StaticResource BoolToVis}}">
@@ -1861,10 +1923,22 @@
                                         ToolTip="{DynamicResource Hub_Common_PickRunningProcessTip}" />
                                 </Grid>
                                 <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_DomainOrAddress}" />
-                                <TextBox
-                                    Margin="0,0,0,12"
-                                    Style="{StaticResource HubModalInput}"
-                                    Text="{Binding FirewallMonitorVm.PresetDestination, UpdateSourceTrigger=PropertyChanged}" />
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        Style="{StaticResource HubModalInput}"
+                                        Text="{Binding FirewallMonitorVm.PresetDestination, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Margin="8,0,0,0"
+                                        Command="{Binding FirewallMonitorVm.SetPresetAllDestinationsCommand}"
+                                        Content="{DynamicResource Hub_Common_All}"
+                                        Style="{StaticResource HubSecondaryBtn}"
+                                        ToolTip="{DynamicResource Hub_Common_AllDomainsTip}" />
+                                </Grid>
 
                                 <Border
                                     Margin="0,0,0,10"

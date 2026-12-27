@@ -131,19 +131,10 @@ public partial class HubWindow : Window
                 if (TryFindResource("TrayContextMenu") is ContextMenu trayMenu)
                 {
                     trayMenu.DataContext = DataContext;
-                    trayMenu.StaysOpen = true;
-                    trayMenu.Opened += (_, _) =>
-                    {
-                        trayMenu.StaysOpen = false;
-                        if (PresentationSource.FromVisual(trayMenu) is System.Windows.Interop.HwndSource source)
-                        {
-                            _ = SetForegroundWindow(source.Handle);
-                        }
-                        trayMenu.Focus();
-                    };
-                    trayMenu.Closed += (_, _) => trayMenu.StaysOpen = true;
                     _trayIcon.ContextMenu = trayMenu;
                 }
+
+                _trayIcon.PreviewTrayContextMenuOpen += OnPreviewTrayContextMenuOpen;
             }
             else
             {
@@ -188,12 +179,68 @@ public partial class HubWindow : Window
         }
     }
 
+    private void OnPreviewTrayContextMenuOpen(object sender, RoutedEventArgs e)
+    {
+        if (_trayIcon?.ContextMenu is not { } menu)
+        {
+            return;
+        }
+
+        // Cancel Hardcodet's synchronous open during WM_RBUTTONUP (which loses focus when
+        // HubWindow is visible with AllowsTransparency=True) and open on the next dispatcher turn.
+        e.Handled = true;
+        menu.DataContext = DataContext;
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (_trayIcon?.ContextMenu is not { } ctx)
+            {
+                return;
+            }
+
+            if (ctx.IsOpen)
+            {
+                ctx.IsOpen = false;
+            }
+
+            bool isMainVisible = IsVisible && WindowState != WindowState.Minimized;
+            if (isMainVisible)
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                if (hwnd != IntPtr.Zero)
+                {
+                    _ = SetForegroundWindow(hwnd);
+                }
+
+                ctx.PlacementTarget = this;
+            }
+            else
+            {
+                ctx.PlacementTarget = null;
+            }
+
+            ctx.Placement = PlacementMode.MousePoint;
+            ctx.StaysOpen = false;
+            ctx.IsOpen = true;
+
+            if (!isMainVisible
+                && PresentationSource.FromVisual(ctx) is System.Windows.Interop.HwndSource source)
+            {
+                _ = SetForegroundWindow(source.Handle);
+            }
+        }));
+    }
+
     internal void DisposeTrayIcon()
     {
         try
         {
-            _trayIcon?.Dispose();
-            _trayIcon = null;
+            if (_trayIcon != null)
+            {
+                _trayIcon.PreviewTrayContextMenuOpen -= OnPreviewTrayContextMenuOpen;
+                _trayIcon.Dispose();
+                _trayIcon = null;
+            }
         }
         catch
         {
@@ -677,6 +724,14 @@ public partial class HubWindow : Window
             vm.FirewallMonitorVm.PresetProcessName = !string.IsNullOrWhiteSpace(proc.FilePath)
                 ? proc.FilePath
                 : proc.ProcessName;
+        }
+    }
+
+    private void RuleModalAllDomains_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            vm.ModalHost = "*";
         }
     }
 

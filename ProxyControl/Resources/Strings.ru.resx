@@ -1123,4 +1123,8 @@
   <data name="Hub_Exit_StepRestore" xml:space="preserve"><value>Восстановление системных настроек...</value></data>
   <data name="Hub_Exit_StepDone" xml:space="preserve"><value>Выход из приложения...</value></data>
   <data name="Hub_Exit_StepCounter" xml:space="preserve"><value>Шаг {0} из {1}</value></data>
+  <data name="Hub_Common_All" xml:space="preserve"><value>Все</value></data>
+  <data name="Hub_Common_AllDomainsTip" xml:space="preserve"><value>Все домены (*)</value></data>
+  <data name="Hub_Tray_ProxyOn" xml:space="preserve"><value>Прокси: ВКЛ</value></data>
+  <data name="Hub_Tray_ProxyOff" xml:space="preserve"><value>Прокси: ВЫКЛ</value></data>
 </root>
