@@ -141,7 +141,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassOverBrush}"
+        Background="{DynamicResource SmoothGlassBgBrush}"
         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
         CornerRadius="24"
@@ -269,6 +269,7 @@
                                 Style="{DynamicResource SmoothToggleSwitch}" />
                         </StackPanel>
                         <Button
+                            Margin="0,0,6,0"
                             Command="{Binding ClearLogFiltersCommand}"
                             Content="Сброс"
                             Style="{StaticResource GhostPillBtn}" />
@@ -341,7 +342,7 @@
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="136" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="166" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
@@ -375,18 +376,24 @@
 
                                 <Border
                                     Grid.Column="3"
+                                    Width="158"
                                     Height="22"
                                     Margin="0,0,8,0"
                                     Padding="8,0"
+                                    HorizontalAlignment="Center"
                                     VerticalAlignment="Center"
                                     Background="{DynamicResource SmoothRecessedBgBrush}"
-                                    CornerRadius="11">
+                                    CornerRadius="11"
+                                    ToolTip="{Binding Result}">
                                     <TextBlock
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
                                         FontSize="10.5"
                                         FontWeight="SemiBold"
                                         Foreground="{Binding Color}"
-                                        Text="{Binding Result}" />
+                                        Text="{Binding Result}"
+                                        TextAlignment="Center"
+                                        TextTrimming="CharacterEllipsis" />
                                 </Border>
 
                                 <TextBlock

@@ -765,7 +765,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassOverBrush}"
+        Background="{DynamicResource SmoothGlassBgBrush}"
         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
         CornerRadius="24"
@@ -1159,7 +1159,7 @@
                                             <ColumnDefinition Width="52" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="124" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
@@ -1249,11 +1249,14 @@
                                         <!--  Пилюля результата  -->
                                         <Border
                                             Grid.Column="3"
+                                            MinWidth="112"
                                             Height="22"
                                             Margin="0,0,8,0"
                                             Padding="8,0"
+                                            HorizontalAlignment="Stretch"
                                             VerticalAlignment="Center"
-                                            CornerRadius="11">
+                                            CornerRadius="11"
+                                            ToolTip="{Binding DecisionDisplay}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
@@ -1271,10 +1274,13 @@
                                                 </Style>
                                             </Border.Style>
                                             <TextBlock
+                                                HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"
                                                 FontSize="10.5"
                                                 FontWeight="SemiBold"
-                                                Text="{Binding DecisionDisplay}">
+                                                Text="{Binding DecisionDisplay}"
+                                                TextAlignment="Center"
+                                                TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
@@ -1430,42 +1436,27 @@
                         Style="{StaticResource HubPrimaryPill}" />
                 </Grid>
 
-                <!--  Ряд 2: тумблер Из Proxy + компактные кнопки  -->
-                <Grid Grid.Row="1" Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <CheckBox
-                        Grid.Column="0"
-                        VerticalAlignment="Center"
-                        Content="Из Proxy"
-                        FontSize="11.5"
-                        IsChecked="{Binding ShowProxySyncedRules}"
-                        Style="{DynamicResource SmoothToggleSwitch}" />
-
-                    <StackPanel
-                        Grid.Column="2"
-                        VerticalAlignment="Center"
-                        Orientation="Horizontal">
-                        <Button
-                            Margin="0,0,6,0"
-                            Command="{Binding ImportProxyToFirewallCommand}"
-                            Content="Импорт из Proxy"
-                            Style="{StaticResource HubCompactPill}" />
-                        <Button
-                            Margin="0,0,6,0"
-                            Command="{Binding VerifyAllHashesCommand}"
-                            Content="Проверить хэши"
-                            Style="{StaticResource HubCompactPill}" />
-                        <Button
-                            Command="{Binding DeleteAllFirewallRulesCommand}"
-                            Content="Удалить все"
-                            Style="{StaticResource HubCompactDangerPill}" />
-                    </StackPanel>
-                </Grid>
+                <!--  Ряд 2: компактные кнопки  -->
+                <StackPanel
+                    Grid.Row="1"
+                    Margin="0,0,0,10"
+                    HorizontalAlignment="Left"
+                    Orientation="Horizontal">
+                    <Button
+                        Margin="0,0,6,0"
+                        Command="{Binding ImportProxyToFirewallCommand}"
+                        Content="Импорт из Proxy"
+                        Style="{StaticResource HubCompactPill}" />
+                    <Button
+                        Margin="0,0,6,0"
+                        Command="{Binding VerifyAllHashesCommand}"
+                        Content="Проверить хэши"
+                        Style="{StaticResource HubCompactPill}" />
+                    <Button
+                        Command="{Binding DeleteAllFirewallRulesCommand}"
+                        Content="Удалить все"
+                        Style="{StaticResource HubCompactDangerPill}" />
+                </StackPanel>
 
                 <Border
                     Grid.Row="2"

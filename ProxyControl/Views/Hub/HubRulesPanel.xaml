@@ -432,7 +432,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassOverBrush}"
+        Background="{DynamicResource SmoothGlassBgBrush}"
         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
         CornerRadius="24"

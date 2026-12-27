@@ -229,6 +229,7 @@
                             Text="{Binding Name}"
                             TextTrimming="CharacterEllipsis" />
                         <Border
+                            MinWidth="52"
                             Height="22"
                             Margin="8,0,0,0"
                             Padding="8,0"
@@ -236,11 +237,13 @@
                             Background="{DynamicResource SmoothRecessedBgBrush}"
                             CornerRadius="11">
                             <TextBlock
+                                HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 FontSize="10"
                                 FontWeight="SemiBold"
                                 Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                Text="{Binding ProtocolBadge}" />
+                                Text="{Binding ProtocolBadge}"
+                                TextAlignment="Center" />
                         </Border>
                     </StackPanel>
 
@@ -307,7 +310,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassOverBrush}"
+        Background="{DynamicResource SmoothGlassBgBrush}"
         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
         CornerRadius="24"

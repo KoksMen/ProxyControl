@@ -108,7 +108,7 @@
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Height" Value="28" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="8,0" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
@@ -213,7 +213,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassOverBrush}"
+        Background="{DynamicResource SmoothGlassBgBrush}"
         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
         CornerRadius="24"
@@ -271,11 +271,13 @@
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
+                                        Width="204"
                                         Padding="3"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Background="{DynamicResource SmoothRecessedBgBrush}"
                                         CornerRadius="17">
-                                        <StackPanel Orientation="Horizontal">
+                                        <UniformGrid Columns="2">
                                             <RadioButton
                                                 x:Name="ThemeDarkRadio"
                                                 Click="OnThemeChoiceClick"
@@ -288,7 +290,7 @@
                                                 Content="Светлая"
                                                 GroupName="HubThemeGroup"
                                                 Style="{StaticResource SegToggle}" />
-                                        </StackPanel>
+                                        </UniformGrid>
                                     </Border>
                                 </Grid>
                             </Border>
@@ -305,11 +307,13 @@
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
+                                        Width="204"
                                         Padding="3"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Background="{DynamicResource SmoothRecessedBgBrush}"
                                         CornerRadius="17">
-                                        <StackPanel Orientation="Horizontal">
+                                        <UniformGrid Columns="2">
                                             <RadioButton
                                                 x:Name="SurfaceGlassRadio"
                                                 Click="OnSurfaceChoiceClick"
@@ -322,7 +326,7 @@
                                                 Content="Плотная"
                                                 GroupName="HubSurfaceGroup"
                                                 Style="{StaticResource SegToggle}" />
-                                        </StackPanel>
+                                        </UniformGrid>
                                     </Border>
                                 </Grid>
                             </Border>
@@ -339,11 +343,13 @@
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
+                                        Width="204"
                                         Padding="3"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Background="{DynamicResource SmoothRecessedBgBrush}"
                                         CornerRadius="17">
-                                        <StackPanel Orientation="Horizontal">
+                                        <UniformGrid Columns="2">
                                             <RadioButton
                                                 x:Name="MotionSmoothRadio"
                                                 Click="OnMotionChoiceClick"
@@ -356,7 +362,7 @@
                                                 Content="Спокойные"
                                                 GroupName="HubMotionGroup"
                                                 Style="{StaticResource SegToggle}" />
-                                        </StackPanel>
+                                        </UniformGrid>
                                     </Border>
                                 </Grid>
                             </Border>
@@ -379,11 +385,13 @@
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
+                                        Width="204"
                                         Padding="3"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Background="{DynamicResource SmoothRecessedBgBrush}"
                                         CornerRadius="17">
-                                        <StackPanel Orientation="Horizontal">
+                                        <UniformGrid Columns="2">
                                             <RadioButton
                                                 Content="sing-box"
                                                 GroupName="HubCoreEngineGroup"
@@ -394,7 +402,7 @@
                                                 GroupName="HubCoreEngineGroup"
                                                 IsChecked="{Binding IsXrayCoreSelected, Mode=TwoWay}"
                                                 Style="{StaticResource SegToggle}" />
-                                        </StackPanel>
+                                        </UniformGrid>
                                     </Border>
                                 </Grid>
                             </Border>
@@ -411,7 +419,9 @@
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
-                                        Width="96"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Style="{StaticResource PrefInput}"
                                         Text="{Binding LocalProxyPort, UpdateSourceTrigger=PropertyChanged}"
@@ -467,7 +477,9 @@
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
-                                        Width="220"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Style="{StaticResource PrefInput}"
                                         Text="{Binding ProxyCheckUrl, UpdateSourceTrigger=PropertyChanged}" />
@@ -486,7 +498,9 @@
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
-                                        Width="220"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Style="{StaticResource PrefInput}"
                                         Text="{Binding ProxySpeedTestUrl, UpdateSourceTrigger=PropertyChanged}" />
@@ -537,8 +551,10 @@
                                     </StackPanel>
                                     <ComboBox
                                         Grid.Column="1"
-                                        MinWidth="160"
+                                        Width="204"
+                                        MinWidth="204"
                                         Height="34"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         ItemsSource="{Binding DnsProviders}"
                                         SelectedItem="{Binding SelectedDnsProvider}" />
@@ -557,7 +573,9 @@
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
-                                        Width="180"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Style="{StaticResource PrefInput}"
                                         Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" />
@@ -576,7 +594,9 @@
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
-                                        Width="180"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Style="{StaticResource PrefInput}"
                                         Text="{Binding DnsFallbackHost, UpdateSourceTrigger=PropertyChanged}" />
@@ -649,7 +669,9 @@
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
-                                        Width="220"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Style="{StaticResource PrefInput}"
                                         Text="{Binding DohEndpointInput, UpdateSourceTrigger=PropertyChanged}" />
@@ -825,8 +847,10 @@
                                     </StackPanel>
                                     <ComboBox
                                         Grid.Column="1"
-                                        MinWidth="160"
+                                        Width="204"
+                                        MinWidth="204"
                                         Height="34"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         ItemsSource="{Binding HostsPolicies}"
                                         SelectedItem="{Binding SelectedHostsPolicy}" />
@@ -893,8 +917,10 @@
                                     </StackPanel>
                                     <ComboBox
                                         Grid.Column="1"
-                                        MinWidth="180"
+                                        Width="204"
+                                        MinWidth="204"
                                         Height="34"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         DisplayMemberPath="Name"
                                         ItemsSource="{Binding Profiles}"
@@ -932,7 +958,9 @@
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
-                                        Width="180"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Style="{StaticResource PrefInput}"
                                         Text="{Binding ProfileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />

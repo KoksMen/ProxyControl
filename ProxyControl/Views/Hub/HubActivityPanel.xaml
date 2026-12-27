@@ -174,7 +174,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassOverBrush}"
+        Background="{DynamicResource SmoothGlassBgBrush}"
         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
         CornerRadius="24"
@@ -490,7 +490,7 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="116" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
@@ -512,18 +512,24 @@
 
                                         <Border
                                             Grid.Column="1"
+                                            MinWidth="96"
                                             Height="22"
                                             Margin="10,0"
                                             Padding="8,0"
+                                            HorizontalAlignment="Stretch"
                                             VerticalAlignment="Center"
                                             Background="{DynamicResource SmoothRecessedBgBrush}"
-                                            CornerRadius="11">
+                                            CornerRadius="11"
+                                            ToolTip="{Binding Status}">
                                             <TextBlock
+                                                HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"
                                                 FontSize="10.5"
                                                 FontWeight="SemiBold"
                                                 Foreground="{Binding Color}"
-                                                Text="{Binding Status}" />
+                                                Text="{Binding Status}"
+                                                TextAlignment="Center"
+                                                TextTrimming="CharacterEllipsis" />
                                         </Border>
 
                                         <Button
