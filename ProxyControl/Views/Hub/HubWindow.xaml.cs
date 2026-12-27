@@ -23,6 +23,9 @@ public partial class HubWindow : Window
     private MainViewModel? _subscribedVm;
     private TaskbarIcon? _trayIcon;
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
     public HubWindow()
     {
         InitializeComponent();
@@ -32,7 +35,7 @@ public partial class HubWindow : Window
             _subscribedVm = vm;
             vm.RequestShowNotification += OnRequestShowNotification;
             vm.PropertyChanged += OnViewModelPropertyChanged;
-            vm.SetHiddenTabUiPauseEnabled(true);
+            vm.SetHiddenTabUiPauseEnabled(false);
         }
 
         ProxiesPanel.CloseRequested += CloseSidePanel;
@@ -128,6 +131,17 @@ public partial class HubWindow : Window
                 if (TryFindResource("TrayContextMenu") is ContextMenu trayMenu)
                 {
                     trayMenu.DataContext = DataContext;
+                    trayMenu.StaysOpen = true;
+                    trayMenu.Opened += (_, _) =>
+                    {
+                        trayMenu.StaysOpen = false;
+                        if (PresentationSource.FromVisual(trayMenu) is System.Windows.Interop.HwndSource source)
+                        {
+                            _ = SetForegroundWindow(source.Handle);
+                        }
+                        trayMenu.Focus();
+                    };
+                    trayMenu.Closed += (_, _) => trayMenu.StaysOpen = true;
                     _trayIcon.ContextMenu = trayMenu;
                 }
             }

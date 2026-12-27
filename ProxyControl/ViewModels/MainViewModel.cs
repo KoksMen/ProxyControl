@@ -2552,6 +2552,19 @@ namespace ProxyControl.ViewModels
             : (SelectedFirewallMode != FirewallMode.Disabled ? "#F59E0B" : "#6B7280");
 
         private bool _isAutoStart;
+        private bool _autoStartProxyOnLaunch = true;
+
+        public bool AutoStartProxyOnLaunch
+        {
+            get => _autoStartProxyOnLaunch;
+            set
+            {
+                if (_autoStartProxyOnLaunch == value) return;
+                _autoStartProxyOnLaunch = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
+        }
         public bool IsAutoStart
         {
             get => _isAutoStart;
@@ -8154,6 +8167,7 @@ namespace ProxyControl.ViewModels
             return new AppSettings
             {
                 IsAutoStart = IsAutoStart,
+                AutoStartProxyOnLaunch = AutoStartProxyOnLaunch,
                 IsProxyRunning = IsProxyRunning,
                 CheckUpdateOnStartup = CheckUpdateOnStartup,
                 LastSeenVersion = _lastSeenVersion,
@@ -9305,7 +9319,8 @@ namespace ProxyControl.ViewModels
                 _proxyService?.UpdateConfig(initialRuntimeConfig, initialProxies);
                 _dnsProxyService?.UpdateConfig(initialRuntimeConfig, initialProxies);
 
-                IsProxyRunning = d.IsProxyRunning;
+                AutoStartProxyOnLaunch = d.AutoStartProxyOnLaunch;
+                IsProxyRunning = d.AutoStartProxyOnLaunch && d.IsProxyRunning;
             }
             finally
             {

@@ -450,7 +450,8 @@
         </Style>
         <ContextMenu x:Key="TrayContextMenu">
             <ContextMenu.Resources>
-                <Style TargetType="MenuItem">
+                <Style x:Key="TrayGlassMenuItem" TargetType="MenuItem">
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                     <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                     <Setter Property="FontSize" Value="13" />
                     <Setter Property="Padding" Value="12,8" />
@@ -505,6 +506,7 @@
                         </Setter.Value>
                     </Setter>
                 </Style>
+                <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem" />
                 <Style TargetType="Separator">
                     <Setter Property="Template">
                         <Setter.Value>
@@ -625,7 +627,7 @@
                     Header="{DynamicResource Fw_Mode_Normal}"
                     IsCheckable="True">
                     <MenuItem.Style>
-                        <Style TargetType="MenuItem">
+                        <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="Normal">
                                     <Setter Property="IsChecked" Value="True" />
@@ -640,7 +642,7 @@
                     Header="{DynamicResource Fw_Mode_Minimal}"
                     IsCheckable="True">
                     <MenuItem.Style>
-                        <Style TargetType="MenuItem">
+                        <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="Minimal">
                                     <Setter Property="IsChecked" Value="True" />
@@ -655,7 +657,7 @@
                     Header="{DynamicResource Fw_Mode_AllowOutgoing}"
                     IsCheckable="True">
                     <MenuItem.Style>
-                        <Style TargetType="MenuItem">
+                        <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="AllowOutgoing">
                                     <Setter Property="IsChecked" Value="True" />
@@ -670,7 +672,7 @@
                     Header="{DynamicResource Fw_Mode_BlockAll}"
                     IsCheckable="True">
                     <MenuItem.Style>
-                        <Style TargetType="MenuItem">
+                        <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="BlockAll">
                                     <Setter Property="IsChecked" Value="True" />
@@ -685,7 +687,7 @@
                     Header="{DynamicResource Fw_Mode_Disabled}"
                     IsCheckable="True">
                     <MenuItem.Style>
-                        <Style TargetType="MenuItem">
+                        <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="Disabled">
                                     <Setter Property="IsChecked" Value="True" />

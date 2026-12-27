@@ -28,6 +28,10 @@
             </Setter>
         </Style>
 
+        <Style x:Key="ConnListItem" BasedOn="{StaticResource CleanListItem}" TargetType="ListBoxItem">
+            <EventSetter Event="MouseDoubleClick" Handler="ConnectionListItem_MouseDoubleClick" />
+        </Style>
+
         <Style x:Key="QuietIconBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -540,7 +544,7 @@
                         Grid.Row="1"
                         Background="Transparent"
                         BorderThickness="0"
-                        ItemContainerStyle="{StaticResource CleanListItem}"
+                        ItemContainerStyle="{StaticResource ConnListItem}"
                         ItemsSource="{Binding MonitorConnectionsView}"
                         ScrollViewer.CanContentScroll="True"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"

@@ -1109,4 +1109,6 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Common_RestartProxy" xml:space="preserve"><value>Restart proxy</value></data>
   <data name="Hub_Common_RestartFirewall" xml:space="preserve"><value>Restart FireWall</value></data>
   <data name="Hub_Fw_StatusDisabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Hub_Settings_AutoStartProxy" xml:space="preserve"><value>Enable proxy on startup</value></data>
+  <data name="Hub_Settings_AutoStartProxyDesc" xml:space="preserve"><value>Automatically start proxy when ProxyControl launches</value></data>
 </root>

@@ -1109,4 +1109,6 @@
   <data name="Hub_Common_RestartProxy" xml:space="preserve"><value>Перезагрузить прокси</value></data>
   <data name="Hub_Common_RestartFirewall" xml:space="preserve"><value>Перезагрузить FireWall</value></data>
   <data name="Hub_Fw_StatusDisabled" xml:space="preserve"><value>Выключен</value></data>
+  <data name="Hub_Settings_AutoStartProxy" xml:space="preserve"><value>Включать прокси при старте</value></data>
+  <data name="Hub_Settings_AutoStartProxyDesc" xml:space="preserve"><value>Автоматически запускать прокси при открытии приложения</value></data>
 </root>

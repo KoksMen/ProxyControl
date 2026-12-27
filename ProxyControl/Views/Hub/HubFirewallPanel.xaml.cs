@@ -329,6 +329,29 @@ public partial class HubFirewallPanel : UserControl
         }
     }
 
+    private void EventListItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        if (e.OriginalSource is DependencyObject dep && IsInsideInteractiveControl(dep))
+        {
+            return;
+        }
+
+        if (sender is ListBoxItem { DataContext: { } item })
+        {
+            var cmdProp = DataContext?.GetType().GetProperty("ConfigureRuleCommand");
+            if (cmdProp?.GetValue(DataContext) is ICommand cmd && cmd.CanExecute(item))
+            {
+                cmd.Execute(item);
+                e.Handled = true;
+            }
+        }
+    }
+
     private static bool IsInsideInteractiveControl(DependencyObject element)
     {
         DependencyObject? current = element;

@@ -656,6 +656,13 @@
             <EventSetter Event="MouseDoubleClick" Handler="RuleListItem_MouseDoubleClick" />
         </Style>
 
+        <Style
+            x:Key="HubFwEventListItem"
+            BasedOn="{StaticResource HubCleanListItem}"
+            TargetType="ListBoxItem">
+            <EventSetter Event="MouseDoubleClick" Handler="EventListItem_MouseDoubleClick" />
+        </Style>
+
         <Style x:Key="HubCtxMenuItem" TargetType="MenuItem">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -1216,7 +1223,7 @@
                     <ListBox
                         Background="Transparent"
                         BorderThickness="0"
-                        ItemContainerStyle="{StaticResource HubCleanListItem}"
+                        ItemContainerStyle="{StaticResource HubFwEventListItem}"
                         ItemsSource="{Binding FilteredEvents}"
                         ScrollViewer.CanContentScroll="True"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
