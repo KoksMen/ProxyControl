@@ -503,6 +503,7 @@
             <Grid x:Name="RulesMainGrid" Grid.Row="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
@@ -570,8 +571,112 @@
                         Style="{StaticResource HubPrimaryPill}" />
                 </Grid>
 
+                <!--  Полоса пресетов правил  -->
+                <Border
+                    Grid.Row="1"
+                    Margin="0,0,0,10"
+                    Padding="10,6"
+                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock
+                            Grid.Column="0"
+                            Margin="2,0,8,0"
+                            VerticalAlignment="Center"
+                            FontSize="11.5"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{DynamicResource Hub_Rules_Presets}" />
+
+                        <ComboBox
+                            Grid.Column="1"
+                            Height="28"
+                            VerticalAlignment="Center"
+                            ItemsSource="{Binding Presets}"
+                            SelectedItem="{Binding SelectedPreset}"
+                            Style="{StaticResource SmoothCompactComboBox}" />
+
+                        <Button
+                            Grid.Column="2"
+                            Height="28"
+                            Margin="6,0,0,0"
+                            Padding="10,0"
+                            Command="{Binding LoadPresetCommand}"
+                            Content="{DynamicResource Hub_Rules_LoadPreset}"
+                            FontSize="11.5"
+                            Style="{StaticResource HubPrimaryPill}" />
+
+                        <Button
+                            Grid.Column="3"
+                            Margin="4,0,0,0"
+                            Command="{Binding DeletePresetCommand}"
+                            CommandParameter="{Binding SelectedPreset}"
+                            Content="&#xE74D;"
+                            Foreground="{DynamicResource ErrorBrush}"
+                            Style="{StaticResource HubIconBtn}"
+                            ToolTip="{DynamicResource Hub_Rules_DeletePreset}" />
+
+                        <Border
+                            Grid.Column="4"
+                            Height="28"
+                            Margin="10,0,6,0"
+                            Padding="10,0"
+                            Background="{DynamicResource SmoothGlassBgBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14">
+                            <Grid>
+                                <TextBox
+                                    x:Name="HubPresetNameBox"
+                                    Style="{StaticResource HubSearchTextBox}"
+                                    Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    IsHitTestVisible="False"
+                                    Text="{DynamicResource Hub_Rules_PresetNamePlaceholder}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=HubPresetNameBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Text, ElementName=HubPresetNameBox}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+
+                        <Button
+                            Grid.Column="5"
+                            Height="28"
+                            Padding="10,0"
+                            Command="{Binding SavePresetCommand}"
+                            Content="{DynamicResource Hub_Rules_SavePreset}"
+                            FontSize="11.5"
+                            Style="{StaticResource HubPrimaryPill}" />
+                    </Grid>
+                </Border>
+
                 <!--  3-колоночный вертикальный layout  -->
-                <Grid Grid.Row="1">
+                <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="150" />
                         <ColumnDefinition Width="10" />

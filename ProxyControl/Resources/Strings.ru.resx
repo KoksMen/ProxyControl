@@ -1111,4 +1111,9 @@
   <data name="Hub_Fw_StatusDisabled" xml:space="preserve"><value>Выключен</value></data>
   <data name="Hub_Settings_AutoStartProxy" xml:space="preserve"><value>Включать прокси при старте</value></data>
   <data name="Hub_Settings_AutoStartProxyDesc" xml:space="preserve"><value>Автоматически запускать прокси при открытии приложения</value></data>
+  <data name="Hub_Rules_Presets" xml:space="preserve"><value>Пресеты</value></data>
+  <data name="Hub_Rules_PresetNamePlaceholder" xml:space="preserve"><value>Имя пресета...</value></data>
+  <data name="Hub_Rules_LoadPreset" xml:space="preserve"><value>Загрузить</value></data>
+  <data name="Hub_Rules_SavePreset" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="Hub_Rules_DeletePreset" xml:space="preserve"><value>Удалить пресет</value></data>
 </root>

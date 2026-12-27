@@ -3873,20 +3873,30 @@ namespace ProxyControl.ViewModels
 
         internal async Task LoadSubscriptionsOnStartupAsync()
         {
-            try
+            int[] delaysMs = { 1000, 2000, 3000, 5000 };
+            for (int attempt = 0; attempt <= delaysMs.Length; attempt++)
             {
-                PolicyStateEnvelopeDto state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
-                await RunOnUiThreadAsync(() =>
+                try
                 {
-                    SubscriptionsVm.ApplyState(state);
-                    SyncSubscriptionsToProxies();
-                    OnPropertyChanged(nameof(AvailableRuleProxies));
-                    OnPropertyChanged(nameof(CanEnableTunMode));
-                }).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                AppLoggerService.Instance.Debug("Subscriptions", SecretSanitizer.Sanitize($"Startup subscription reload deferred: {ex.Message}", GetKnownSubscriptionUrls()));
+                    PolicyStateEnvelopeDto state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
+                    await RunOnUiThreadAsync(() =>
+                    {
+                        SubscriptionsVm.ApplyState(state);
+                        SyncSubscriptionsToProxies();
+                        OnPropertyChanged(nameof(AvailableRuleProxies));
+                        OnPropertyChanged(nameof(CanEnableTunMode));
+                    }).ConfigureAwait(false);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("Subscriptions", SecretSanitizer.Sanitize($"Startup subscription reload deferred (attempt {attempt + 1}): {ex.Message}", GetKnownSubscriptionUrls()));
+                    if (attempt < delaysMs.Length)
+                    {
+                        try { await Task.Delay(delaysMs[attempt], _connectionIconCts.Token).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { return; }
+                    }
+                }
             }
         }
 
@@ -6853,16 +6863,29 @@ namespace ProxyControl.ViewModels
                 bool needsCoreStopOnly = keepWfp;
                 if (!keepWfp)
                 {
-                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                    var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                    try
                     {
-                        KeepWfpPolicy = false,
-                        FullCleanup = true
-                    }, cancellationToken: cleanupCts.Token).ConfigureAwait(true);
+                        var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                        {
+                            KeepWfpPolicy = false,
+                            FullCleanup = true
+                        }, cancellationToken: cleanupCts.Token).ConfigureAwait(true);
 
-                    if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                        if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                        {
+                            if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
+                            {
+                                shouldShutdown = false;
+                                return;
+                            }
+                            needsCoreStopOnly = true;
+                        }
+                    }
+                    catch (OperationCanceledException)
                     {
-                        if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
+                        AppLoggerService.Instance.Warning("Lifecycle", "Exit WFP cleanup timed out after 25s.");
+                        if (await ShouldAbortExitOnWfpCleanupFailureAsync("Таймаут снятия правил FireWall (служба не ответила за 25 сек).").ConfigureAwait(true))
                         {
                             shouldShutdown = false;
                             return;
