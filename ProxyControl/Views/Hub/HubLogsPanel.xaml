@@ -137,6 +137,81 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         </Style>
+
+        <Style x:Key="QuickActionPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="MinWidth" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="7,0" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="QuickActionIconBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Border
@@ -332,17 +407,19 @@
                     <DataTemplate>
                         <Border
                             x:Name="LogRow"
-                            Padding="10,9"
+                            MinHeight="40"
+                            Padding="10,6"
                             Background="Transparent"
                             BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                             BorderThickness="0,0,0,1"
-                            CornerRadius="14">
-                            <Grid>
+                            CornerRadius="12">
+                            <Grid VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="64" />
-                                    <ColumnDefinition Width="136" />
+                                    <ColumnDefinition Width="128" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="166" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
@@ -398,20 +475,53 @@
 
                                 <TextBlock
                                     Grid.Column="4"
+                                    Margin="0,0,8,0"
                                     VerticalAlignment="Center"
                                     FontSize="11"
                                     Foreground="{DynamicResource ForegroundMutedBrush}"
                                     Style="{DynamicResource SmoothTabularText}"
                                     Text="{Binding RepeatCountDisplay}"
                                     Visibility="{Binding HasMultipleOccurrences, Converter={StaticResource BoolToVis}}" />
+
+                                <StackPanel
+                                    x:Name="QuickActions"
+                                    Grid.Column="5"
+                                    VerticalAlignment="Center"
+                                    Opacity="0.6"
+                                    Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,4,0"
+                                        Command="{Binding DataContext.QuickAllowDirectFromLogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Content="D"
+                                        Foreground="{DynamicResource SuccessBrush}"
+                                        Style="{StaticResource QuickActionPillBtn}"
+                                        ToolTip="Разрешить напрямую" />
+                                    <Button
+                                        Margin="0,0,4,0"
+                                        Command="{Binding DataContext.QuickAllowProxyFromLogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Content="P"
+                                        Foreground="{DynamicResource SmoothAccentBrush}"
+                                        Style="{StaticResource QuickActionPillBtn}"
+                                        ToolTip="Направить через прокси" />
+                                    <Button
+                                        Command="{Binding DataContext.HideProcessFromFeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Content="&#xE890;"
+                                        Style="{StaticResource QuickActionIconBtn}"
+                                        ToolTip="Скрыть процесс из ленты" />
+                                </StackPanel>
                             </Grid>
                         </Border>
                         <DataTemplate.Triggers>
                             <Trigger SourceName="LogRow" Property="IsMouseOver" Value="True">
                                 <Setter TargetName="LogRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="QuickActions" Property="Opacity" Value="1" />
                             </Trigger>
                             <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                                 <Setter TargetName="LogRow" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter TargetName="QuickActions" Property="Opacity" Value="1" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>

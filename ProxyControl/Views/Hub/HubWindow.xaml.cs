@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Hardcodet.Wpf.TaskbarNotification;
 using ProxyControl.Contracts;
 using ProxyControl.Helpers;
 using ProxyControl.Services;
@@ -21,6 +22,7 @@ public partial class HubWindow : Window
     private string? _activePanelKey;
     private MainViewModel? _subscribedVm;
     private DispatcherTimer? _applyResetTimer;
+    private TaskbarIcon? _trayIcon;
 
     public HubWindow()
     {
@@ -41,6 +43,7 @@ public partial class HubWindow : Window
         SettingsPanel.CloseRequested += CloseSidePanel;
 
         IsVisibleChanged += (_, _) => UpdateUiPauseState();
+        HubCardBorder.SizeChanged += (_, _) => UpdateAmbientOrbsClip();
         Loaded += OnHubLoaded;
         Closed += OnHubClosed;
         PreviewKeyDown += OnHubPreviewKeyDown;
@@ -48,21 +51,60 @@ public partial class HubWindow : Window
         UpdateUiPauseState();
     }
 
+    private void UpdateAmbientOrbsClip()
+    {
+        if (AmbientOrbsLayer == null || HubCardBorder == null)
+        {
+            return;
+        }
+
+        double width = HubCardBorder.ActualWidth;
+        double height = HubCardBorder.ActualHeight;
+        if (width > 0 && height > 0)
+        {
+            AmbientOrbsLayer.Clip = new RectangleGeometry(new Rect(0, 0, width, height), 24, 24);
+        }
+    }
+
     private void OnHubLoaded(object sender, RoutedEventArgs e)
     {
         ThemeService.ApplyDwmAttributes(this);
         UpdateAppearanceVisuals();
+        UpdateAmbientOrbsClip();
         UpdateAmbientOrbsAnimation();
         UpdateActiveRowHighlight();
 
         try
         {
-            if (TrayIcon.Icon == null)
+            if (_trayIcon == null)
+            {
+                _trayIcon = new TaskbarIcon
+                {
+                    ToolTipText = "ProxyControl",
+                    DataContext = DataContext,
+                    MenuActivation = PopupActivationMode.RightClick,
+                    Visibility = Visibility.Visible
+                };
+
+                if (DataContext is MainViewModel vm)
+                {
+                    _trayIcon.LeftClickCommand = vm.ShowWindowCommand;
+                    _trayIcon.DoubleClickCommand = vm.ShowWindowCommand;
+                }
+
+                if (TryFindResource("TrayContextMenu") is ContextMenu trayMenu)
+                {
+                    trayMenu.DataContext = DataContext;
+                    _trayIcon.ContextMenu = trayMenu;
+                }
+            }
+
+            if (_trayIcon.Icon == null)
             {
                 string diskIconPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "proxy.ico");
                 if (System.IO.File.Exists(diskIconPath))
                 {
-                    TrayIcon.Icon = new System.Drawing.Icon(diskIconPath);
+                    _trayIcon.Icon = new System.Drawing.Icon(diskIconPath);
                 }
                 else
                 {
@@ -70,17 +112,17 @@ public partial class HubWindow : Window
                     if (streamInfo?.Stream != null)
                     {
                         using var stream = streamInfo.Stream;
-                        TrayIcon.Icon = new System.Drawing.Icon(stream);
+                        _trayIcon.Icon = new System.Drawing.Icon(stream);
                     }
                 }
             }
 
-            if (TrayIcon.Icon == null)
+            if (_trayIcon.Icon == null)
             {
-                TrayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+                _trayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
             }
 
-            TrayIcon.Visibility = Visibility.Visible;
+            _trayIcon.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
         {
@@ -96,7 +138,8 @@ public partial class HubWindow : Window
 
         try
         {
-            TrayIcon?.Dispose();
+            _trayIcon?.Dispose();
+            _trayIcon = null;
         }
         catch
         {
@@ -569,12 +612,12 @@ public partial class HubWindow : Window
             {
                 _subscribedVm.LatestVersion = tag;
                 var toast = new UpdateToast { DataContext = _subscribedVm };
-                TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 8000);
+                _trayIcon?.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 8000);
             }
             else
             {
                 var toast = new StatusToast(tag, url);
-                TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 5000);
+                _trayIcon?.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 5000);
             }
         });
     }

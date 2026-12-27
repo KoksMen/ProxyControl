@@ -42,6 +42,7 @@
     <SolidColorBrush x:Key="SmoothGlassIslandBrush" Color="#7A141827" />
     <SolidColorBrush x:Key="SmoothGlassOverBrush" Color="#CC1A1E30" />
     <SolidColorBrush x:Key="SmoothRecessedBgBrush" Color="#4D090B12" />
+    <SolidColorBrush x:Key="SmoothModalBackdropBrush" Color="#B8070910" />
     <SolidColorBrush x:Key="SmoothGlassRimBrush" Color="#1CFFFFFF" />
     <SolidColorBrush x:Key="SmoothGlassRimActiveBrush" Color="#598B7CFF" />
     <SolidColorBrush x:Key="SmoothAccentBrush" Color="#8B7CFF" />
@@ -750,6 +751,7 @@
                                 Margin="6,4,6,12"
                                 SnapsToDevicePixels="True">
                                 <Border
+                                    MinHeight="34"
                                     Padding="5"
                                     Background="{DynamicResource SmoothGlassOverBrush}"
                                     BorderBrush="{DynamicResource SmoothGlassRimBrush}"
@@ -762,18 +764,34 @@
                                             Opacity="0.22"
                                             ShadowDepth="4" />
                                     </Border.Effect>
-                                    <ScrollViewer
-                                        MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                                        HorizontalScrollBarVisibility="Auto"
-                                        SnapsToDevicePixels="True"
-                                        VerticalScrollBarVisibility="Auto">
-                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
-                                    </ScrollViewer>
+                                    <Grid>
+                                        <ScrollViewer
+                                            x:Name="PART_DropDownScrollViewer"
+                                            MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                            HorizontalScrollBarVisibility="Auto"
+                                            SnapsToDevicePixels="True"
+                                            VerticalScrollBarVisibility="Auto">
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                        </ScrollViewer>
+                                        <TextBlock
+                                            x:Name="EmptyPlaceholder"
+                                            Margin="10,7"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            FontSize="11.5"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="Нет элементов"
+                                            Visibility="Collapsed" />
+                                    </Grid>
                                 </Border>
                             </Grid>
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="False">
+                            <Setter TargetName="PART_DropDownScrollViewer" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="EmptyPlaceholder" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="TemplateRoot" Property="Opacity" Value="0.45" />
                         </Trigger>

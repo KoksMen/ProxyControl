@@ -1198,6 +1198,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="52" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="124" />
                                             <ColumnDefinition Width="Auto" />
@@ -1260,9 +1261,28 @@
                                             </TextBlock>
                                         </Border>
 
+                                        <!--  Иконка процесса  -->
+                                        <Border
+                                            Grid.Column="2"
+                                            Width="26"
+                                            Height="26"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                                            CornerRadius="7">
+                                            <Image
+                                                Width="18"
+                                                Height="18"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                RenderOptions.BitmapScalingMode="HighQuality"
+                                                Source="{Binding AppIcon}"
+                                                Stretch="Uniform" />
+                                        </Border>
+
                                         <!--  Кто → Куда  -->
                                         <TextBlock
-                                            Grid.Column="2"
+                                            Grid.Column="3"
                                             Margin="0,0,8,0"
                                             VerticalAlignment="Center"
                                             FontSize="12"
@@ -1288,7 +1308,7 @@
 
                                         <!--  Пилюля результата  -->
                                         <Border
-                                            Grid.Column="3"
+                                            Grid.Column="4"
                                             MinWidth="112"
                                             Height="22"
                                             Margin="0,0,8,0"
@@ -1341,7 +1361,7 @@
                                         </Border>
 
                                         <StackPanel
-                                            Grid.Column="4"
+                                            Grid.Column="5"
                                             VerticalAlignment="Center"
                                             Orientation="Horizontal">
                                             <StackPanel.Style>

@@ -3466,11 +3466,11 @@ namespace ProxyControl.ViewModels
             if (dispatcher != null)
             {
                 dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-                    _ = RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token)));
+                    _ = Task.Run(() => RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token), _startupCts.Token)));
             }
             else
             {
-                _ = RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token);
+                _ = Task.Run(() => RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token), _startupCts.Token);
             }
         }
 
@@ -3560,11 +3560,7 @@ namespace ProxyControl.ViewModels
                         await Task.Delay(2000, token).ConfigureAwait(false);
                         if (CheckUpdateOnStartup)
                         {
-                            var dispatcher = Application.Current?.Dispatcher;
-                            if (dispatcher != null)
-                            {
-                                await await dispatcher.InvokeAsync(() => PerformUpdateCheck(silent: true));
-                            }
+                            await PerformUpdateCheck(silent: true).ConfigureAwait(false);
                         }
                     }
                     catch (OperationCanceledException ex)
@@ -3734,6 +3730,13 @@ namespace ProxyControl.ViewModels
 
         private void HandleUpdateAvailableWithInfo(UpdateReleaseInfo info)
         {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                dispatcher.Invoke(() => HandleUpdateAvailableWithInfo(info));
+                return;
+            }
+
             PendingUpdateInfo = info;
             PendingUpdateUrl = info.DownloadUrl;
             PendingUpdateSize = info.FileSize;
@@ -3855,13 +3858,14 @@ namespace ProxyControl.ViewModels
         {
             try
             {
-                await SubscriptionsVm.ReloadAsync();
+                PolicyStateEnvelopeDto state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
                 await RunOnUiThreadAsync(() =>
                 {
+                    SubscriptionsVm.ApplyState(state);
                     SyncSubscriptionsToProxies();
                     OnPropertyChanged(nameof(AvailableRuleProxies));
                     OnPropertyChanged(nameof(CanEnableTunMode));
-                });
+                }).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -4586,12 +4590,17 @@ namespace ProxyControl.ViewModels
                 PolicyApplyResponseDto applyResp;
                 if (currentState.IsInitialSetupRequired)
                 {
-                    await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
+                    List<ProxyItem> proxiesSnapshot = new();
+                    await RunOnUiThreadAsync(() => proxiesSnapshot = Proxies.ToList()).ConfigureAwait(false);
+                    await SyncUiPolicyToCoordinatorAsync(_config, proxiesSnapshot);
                     applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
                     if (applyResp.State != null)
                     {
-                        HasPendingRestart = applyResp.State.HasPendingRestart;
-                        SyncUiIndicatorsFromEnvelope(applyResp.State);
+                        await RunOnUiThreadAsync(() =>
+                        {
+                            HasPendingRestart = applyResp.State.HasPendingRestart;
+                            SyncUiIndicatorsFromEnvelope(applyResp.State);
+                        }).ConfigureAwait(false);
                     }
                 }
                 else
@@ -10094,8 +10103,8 @@ namespace ProxyControl.ViewModels
                 });
                 if (state.AutoRestoredOnStartup && !IsProxyRunning)
                 {
-                    IsProxyRunning = true;
-                    _proxyService.Start();
+                    await Task.Run(() => _proxyService.Start(), _startupCts.Token).ConfigureAwait(false);
+                    await RunOnUiThreadAsync(() => IsProxyRunning = true).ConfigureAwait(false);
                     UpdateDnsServiceState();
                 }
                 await RulesNextVm.LoadAsync();

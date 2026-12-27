@@ -64,20 +64,20 @@
         <Style x:Key="AddRuleBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
             <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="10.5" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border
                             x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="14">
+                            CornerRadius="13">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -482,41 +482,37 @@
                             <DataTemplate>
                                 <Border
                                     x:Name="ConnRow"
-                                    Padding="10,9"
+                                    Height="42"
+                                    Margin="0,0,0,4"
+                                    Padding="12,0"
                                     Background="Transparent"
                                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                                     BorderThickness="0,0,0,1"
-                                    CornerRadius="14">
-                                    <Grid>
+                                    CornerRadius="12">
+                                    <Grid VerticalAlignment="Center">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="116" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock
-                                                FontSize="12.5"
-                                                FontWeight="Medium"
-                                                Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="{Binding HostDisplay}"
-                                                TextTrimming="CharacterEllipsis"
-                                                ToolTip="{Binding Host}" />
-                                            <TextBlock
-                                                Margin="0,2,0,0"
-                                                FontSize="11"
-                                                Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="{Binding Details}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12.5"
+                                            FontWeight="Medium"
+                                            Foreground="{DynamicResource ForegroundBrush}"
+                                            Text="{Binding HostDisplay}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip="{Binding Host}" />
 
                                         <Border
                                             Grid.Column="1"
-                                            MinWidth="96"
+                                            MinWidth="84"
                                             Height="22"
-                                            Margin="10,0"
+                                            Margin="10,0,8,0"
                                             Padding="8,0"
-                                            HorizontalAlignment="Stretch"
+                                            HorizontalAlignment="Right"
                                             VerticalAlignment="Center"
                                             Background="{DynamicResource SmoothRecessedBgBrush}"
                                             CornerRadius="11"

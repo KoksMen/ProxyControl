@@ -6,7 +6,6 @@
     xmlns:hub="clr-namespace:ProxyControl.Views.Hub"
     xmlns:local="clr-namespace:ProxyControl"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:tb="http://www.hardcodet.net/taskbar"
     xmlns:vm="clr-namespace:ProxyControl.ViewModels"
     Title="ProxyControl"
     AllowsTransparency="True"
@@ -354,35 +353,20 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!--  Adaptive modal widths: stay strictly inside HubCardBorder (430px) when SidePanelHost is collapsed  -->
+        <!--  Adaptive modal widths: stay strictly inside HubCardBorder (430px)  -->
         <Style x:Key="HubRuleModalCard" BasedOn="{StaticResource HubModalCard}" TargetType="Border">
-            <Setter Property="Width" Value="520" />
+            <Setter Property="Width" Value="396" />
             <Setter Property="MaxHeight" Value="580" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Visibility, ElementName=SidePanelHost}" Value="Collapsed">
-                    <Setter Property="Width" Value="396" />
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
 
         <Style x:Key="HubProxyModalCard" BasedOn="{StaticResource HubModalCard}" TargetType="Border">
-            <Setter Property="Width" Value="480" />
+            <Setter Property="Width" Value="396" />
             <Setter Property="MaxHeight" Value="580" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Visibility, ElementName=SidePanelHost}" Value="Collapsed">
-                    <Setter Property="Width" Value="396" />
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
 
         <Style x:Key="HubPresetModalCard" BasedOn="{StaticResource HubModalCard}" TargetType="Border">
-            <Setter Property="Width" Value="540" />
+            <Setter Property="Width" Value="396" />
             <Setter Property="MaxHeight" Value="580" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Visibility, ElementName=SidePanelHost}" Value="Collapsed">
-                    <Setter Property="Width" Value="396" />
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
 
         <Style x:Key="HubCompactModalCard" BasedOn="{StaticResource HubModalCard}" TargetType="Border">
@@ -463,6 +447,122 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <ContextMenu x:Key="TrayContextMenu">
+            <ContextMenu.Resources>
+                <Style TargetType="MenuItem">
+                    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="Padding" Value="12,8" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="MenuItem">
+                                <Border
+                                    x:Name="Bd"
+                                    Padding="{TemplateBinding Padding}"
+                                    Background="Transparent"
+                                    CornerRadius="8"
+                                    SnapsToDevicePixels="True">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" SharedSizeGroup="Icon" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <ContentPresenter
+                                            x:Name="Icon"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            ContentSource="Icon" />
+                                        <Path
+                                            x:Name="CheckMark"
+                                            Margin="0,0,8,0"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Data="M0,4 L3,7 L8,0"
+                                            Stroke="{DynamicResource SuccessBrush}"
+                                            StrokeThickness="2"
+                                            Visibility="Collapsed" />
+                                        <ContentPresenter
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            ContentSource="Header"
+                                            RecognizesAccessKey="True" />
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsHighlighted" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource ForegroundDisabledBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <Style TargetType="Separator">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Separator">
+                                <Border
+                                    Margin="6,4"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="0,1,0,0" />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ContextMenu.Resources>
+            <ContextMenu.Template>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border
+                        Padding="5"
+                        Background="{DynamicResource SmoothGlassOverBrush}"
+                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                        BorderThickness="1"
+                        CornerRadius="14"
+                        Effect="{DynamicResource SmoothPillShadowEffect}">
+                        <StackPanel IsItemsHost="True" />
+                    </Border>
+                </ControlTemplate>
+            </ContextMenu.Template>
+
+            <MenuItem Command="{Binding ShowWindowCommand}" Header="Открыть" />
+            <MenuItem Command="{Binding ToggleProxyCommand}" Header="Вкл / Выкл прокси" />
+            <Separator />
+            <MenuItem
+                Command="{Binding TraySetBlackListModeCommand}"
+                Header="Чёрный список"
+                IsCheckable="True"
+                IsChecked="{Binding IsBlackListMode, Mode=OneWay}" />
+            <MenuItem
+                Command="{Binding TraySetWhiteListModeCommand}"
+                Header="Белый список"
+                IsCheckable="True"
+                IsChecked="{Binding IsBlackListMode, Converter={StaticResource InvBool}, Mode=OneWay}" />
+            <Separator />
+            <MenuItem
+                Command="{Binding TraySetSystemProxyModeCommand}"
+                Header="Прокси"
+                IsCheckable="True"
+                IsChecked="{Binding IsSystemProxyMode, Mode=OneWay}" />
+            <MenuItem
+                Command="{Binding TraySetTunModeCommand}"
+                Header="TUN"
+                IsCheckable="True"
+                IsChecked="{Binding IsTunOnlyMode, Mode=OneWay}" />
+            <MenuItem
+                Command="{Binding TraySetMixedModeCommand}"
+                Header="Смешанный"
+                IsCheckable="True"
+                IsChecked="{Binding IsMixedMode, Mode=OneWay}" />
+            <Separator />
+            <MenuItem Command="{Binding ExitAppCommand}" Header="Выход" />
+        </ContextMenu>
     </Window.Resources>
 
     <!--  Outer transparent margin for soft window shadow  -->
@@ -472,135 +572,6 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-
-            <!--  Tray Icon (Russian Glass::over menu)  -->
-            <tb:TaskbarIcon
-                x:Name="TrayIcon"
-                Grid.ColumnSpan="2"
-                DoubleClickCommand="{Binding ShowWindowCommand}"
-                LeftClickCommand="{Binding ShowWindowCommand}"
-                MenuActivation="RightClick"
-                ToolTipText="ProxyControl"
-                Visibility="Visible">
-                <tb:TaskbarIcon.ContextMenu>
-                    <ContextMenu>
-                        <ContextMenu.Resources>
-                            <Style TargetType="MenuItem">
-                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-                                <Setter Property="FontSize" Value="13" />
-                                <Setter Property="Padding" Value="12,8" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="MenuItem">
-                                            <Border
-                                                x:Name="Bd"
-                                                Padding="{TemplateBinding Padding}"
-                                                Background="Transparent"
-                                                CornerRadius="8"
-                                                SnapsToDevicePixels="True">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="Icon" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <ContentPresenter
-                                                        x:Name="Icon"
-                                                        Margin="0,0,8,0"
-                                                        VerticalAlignment="Center"
-                                                        ContentSource="Icon" />
-                                                    <Path
-                                                        x:Name="CheckMark"
-                                                        Margin="0,0,8,0"
-                                                        HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center"
-                                                        Data="M0,4 L3,7 L8,0"
-                                                        Stroke="{DynamicResource SuccessBrush}"
-                                                        StrokeThickness="2"
-                                                        Visibility="Collapsed" />
-                                                    <ContentPresenter
-                                                        Grid.Column="1"
-                                                        VerticalAlignment="Center"
-                                                        ContentSource="Header"
-                                                        RecognizesAccessKey="True" />
-                                                </Grid>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsHighlighted" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
-                                                </Trigger>
-                                                <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
-                                                    <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
-                                                </Trigger>
-                                                <Trigger Property="IsEnabled" Value="False">
-                                                    <Setter Property="Foreground" Value="{DynamicResource ForegroundDisabledBrush}" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                            <Style TargetType="Separator">
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="Separator">
-                                            <Border
-                                                Margin="6,4"
-                                                BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                                BorderThickness="0,1,0,0" />
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ContextMenu.Resources>
-                        <ContextMenu.Template>
-                            <ControlTemplate TargetType="ContextMenu">
-                                <Border
-                                    Padding="5"
-                                    Background="{DynamicResource SmoothGlassOverBrush}"
-                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="14"
-                                    Effect="{DynamicResource SmoothPillShadowEffect}">
-                                    <StackPanel IsItemsHost="True" />
-                                </Border>
-                            </ControlTemplate>
-                        </ContextMenu.Template>
-
-                        <MenuItem Command="{Binding ShowWindowCommand}" Header="Открыть" />
-                        <MenuItem Command="{Binding ToggleProxyCommand}" Header="Вкл / Выкл прокси" />
-                        <Separator />
-                        <MenuItem
-                            Command="{Binding TraySetBlackListModeCommand}"
-                            Header="Чёрный список"
-                            IsCheckable="True"
-                            IsChecked="{Binding IsBlackListMode, Mode=OneWay}" />
-                        <MenuItem
-                            Command="{Binding TraySetWhiteListModeCommand}"
-                            Header="Белый список"
-                            IsCheckable="True"
-                            IsChecked="{Binding IsBlackListMode, Converter={StaticResource InvBool}, Mode=OneWay}" />
-                        <Separator />
-                        <MenuItem
-                            Command="{Binding TraySetSystemProxyModeCommand}"
-                            Header="Прокси"
-                            IsCheckable="True"
-                            IsChecked="{Binding IsSystemProxyMode, Mode=OneWay}" />
-                        <MenuItem
-                            Command="{Binding TraySetTunModeCommand}"
-                            Header="TUN"
-                            IsCheckable="True"
-                            IsChecked="{Binding IsTunOnlyMode, Mode=OneWay}" />
-                        <MenuItem
-                            Command="{Binding TraySetMixedModeCommand}"
-                            Header="Смешанный"
-                            IsCheckable="True"
-                            IsChecked="{Binding IsMixedMode, Mode=OneWay}" />
-                        <Separator />
-                        <MenuItem Command="{Binding ExitAppCommand}" Header="Выход" />
-                    </ContextMenu>
-                </tb:TaskbarIcon.ContextMenu>
-            </tb:TaskbarIcon>
 
             <!--  Column 0: Compact Floating Glass Hub (430×650)  -->
             <Border
@@ -1173,12 +1144,34 @@
                                                 FontSize="15"
                                                 Foreground="{DynamicResource ForegroundSubtleBrush}"
                                                 Text="&#xEA18;" />
-                                            <TextBlock
+                                            <StackPanel
                                                 Grid.Column="1"
                                                 Margin="8,0,140,0"
-                                                FontSize="13"
-                                                FontWeight="Medium"
-                                                Text="FireWall" />
+                                                VerticalAlignment="Center"
+                                                Orientation="Horizontal">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontSize="13"
+                                                    FontWeight="Medium"
+                                                    Text="FireWall" />
+                                                <Ellipse
+                                                    Width="7"
+                                                    Height="7"
+                                                    Margin="7,1,0,0"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip="{Binding FirewallMonitorVm.FirewallServiceStatusText}">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="#F25F5C" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
+                                                                    <Setter Property="Fill" Value="#10B981" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                            </StackPanel>
                                             <TextBlock
                                                 Grid.Column="2"
                                                 FontFamily="Segoe MDL2 Assets"
@@ -1374,10 +1367,10 @@
                 </Grid>
             </Border>
 
-            <!--  ==================== 9 RUSSIAN SMOOTH MODALS (clipped to visible panels) ====================  -->
+            <!--  ==================== 9 RUSSIAN SMOOTH MODALS (always over HubCardBorder) ====================  -->
             <Grid
                 x:Name="ModalHost"
-                Grid.ColumnSpan="2"
+                Grid.Column="0"
                 Panel.ZIndex="999"
                 ClipToBounds="True">
 
@@ -1386,7 +1379,7 @@
                 x:Name="RuleModalOverlay"
                 Panel.ZIndex="999"
                 Visibility="{Binding IsModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border Style="{StaticResource HubRuleModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -1563,7 +1556,7 @@
                 x:Name="ProxyModalOverlay"
                 Panel.ZIndex="1000"
                 Visibility="{Binding IsProxyModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border Style="{StaticResource HubProxyModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -1651,7 +1644,7 @@
                 x:Name="MonitorPresetModalOverlay"
                 Panel.ZIndex="1001"
                 Visibility="{Binding FirewallMonitorVm.IsPresetModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border Style="{StaticResource HubPresetModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -1668,10 +1661,34 @@
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource HubModalLabel}" Text="Имя процесса" />
-                                <TextBox
-                                    Margin="0,0,0,10"
-                                    Style="{StaticResource HubModalInput}"
-                                    Text="{Binding FirewallMonitorVm.PresetProcessName, UpdateSourceTrigger=PropertyChanged}" />
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        Style="{StaticResource HubModalInput}"
+                                        Text="{Binding FirewallMonitorVm.PresetProcessName, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Margin="8,0,0,0"
+                                        Command="{Binding FirewallMonitorVm.BrowsePresetAppCommand}"
+                                        Style="{StaticResource HubSecondaryBtn}"
+                                        ToolTip="Выбрать процесс или исполняемый файл">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                FontFamily="Segoe MDL2 Assets"
+                                                FontSize="12"
+                                                Text="&#xE721;" />
+                                            <TextBlock
+                                                Margin="6,0,0,0"
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
+                                                Text="Выбрать процесс" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
                                 <TextBlock Style="{StaticResource HubModalLabel}" Text="Домен или адрес" />
                                 <TextBox
                                     Margin="0,0,0,12"
@@ -1801,7 +1818,7 @@
                 x:Name="DeleteModalOverlay"
                 Panel.ZIndex="1100"
                 Visibility="{Binding IsDeleteModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border Width="380" Style="{StaticResource HubModalCard}">
                     <StackPanel>
                         <TextBlock FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Удаление правил" />
@@ -1841,8 +1858,8 @@
                 x:Name="UpdateFoundModalOverlay"
                 Panel.ZIndex="1900"
                 Visibility="{Binding IsUpdateFoundModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
-                <Border BorderBrush="{DynamicResource SmoothAccentOutlineBrush}" Style="{StaticResource HubCompactModalCard}">
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
+                <Border Width="390" Height="500" BorderBrush="{DynamicResource SmoothAccentOutlineBrush}" Style="{StaticResource HubModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1899,8 +1916,8 @@
                 x:Name="WhatsNewModalOverlay"
                 Panel.ZIndex="1900"
                 Visibility="{Binding IsWhatsNewModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
-                <Border Width="390" MaxHeight="560" BorderBrush="{DynamicResource SmoothAccentOutlineBrush}" Style="{StaticResource HubModalCard}">
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
+                <Border Width="390" Height="500" BorderBrush="{DynamicResource SmoothAccentOutlineBrush}" Style="{StaticResource HubModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1973,7 +1990,7 @@
                 x:Name="UpdateModalOverlay"
                 Panel.ZIndex="2000"
                 Visibility="{Binding IsUpdateModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border Width="380" Style="{StaticResource HubModalCard}">
                     <StackPanel>
                         <TextBlock Margin="0,0,0,14" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Обновление" />
@@ -1996,7 +2013,7 @@
                 x:Name="ExitPromptModalOverlay"
                 Panel.ZIndex="2500"
                 Visibility="{Binding IsExitPromptModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border Width="390" Style="{StaticResource HubModalCard}">
                     <Grid>
                         <StackPanel Visibility="{Binding IsExitWfpCleanupWarningMode, Converter={StaticResource InvBoolToVis}}">
@@ -2066,7 +2083,7 @@
                 x:Name="ConfirmModalOverlay"
                 Panel.ZIndex="3000"
                 Visibility="{Binding IsConfirmModalVisible, Converter={StaticResource BoolToVis}}">
-                <Border Background="#7A070910" CornerRadius="24" />
+                <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border Width="390" Style="{StaticResource HubModalCard}">
                     <StackPanel>
                         <TextBlock Margin="0,0,0,10" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{Binding ConfirmTitle}" />
