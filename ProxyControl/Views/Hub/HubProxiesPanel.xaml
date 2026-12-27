@@ -175,6 +175,83 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="GlassMenuSeparator" TargetType="Separator">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Margin" Value="8,4" />
+            <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="{TemplateBinding Background}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GlassMenuItem" TargetType="MenuItem">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="8">
+                            <ContentPresenter
+                                VerticalAlignment="Center"
+                                ContentSource="Header"
+                                RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GlassContextMenu" TargetType="ContextMenu">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="HasDropShadow" Value="True" />
+            <Setter Property="Background" Value="{DynamicResource SmoothGlassOverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border
+                            Margin="6"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12">
+                            <Border.Effect>
+                                <DropShadowEffect
+                                    BlurRadius="16"
+                                    Opacity="0.22"
+                                    ShadowDepth="4"
+                                    Color="#000000" />
+                            </Border.Effect>
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="HubProxyRowTemplate">
             <Border
                 x:Name="RowBd"
@@ -183,7 +260,45 @@
                 BorderThickness="1"
                 CornerRadius="14"
                 Cursor="Hand"
-                MouseLeftButtonUp="ProxyRow_MouseLeftButtonUp">
+                MouseLeftButtonUp="ProxyRow_MouseLeftButtonUp"
+                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=local:HubProxiesPanel}}">
+                <Border.ContextMenu>
+                    <ContextMenu Placement="MousePoint" Style="{StaticResource GlassContextMenu}">
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.SelectProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="Выбрать узел"
+                            Style="{StaticResource GlassMenuItem}" />
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.CheckSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="Проверить скорость"
+                            Style="{StaticResource GlassMenuItem}" />
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="Закрепить / открепить"
+                            Style="{StaticResource GlassMenuItem}" />
+                        <Separator Style="{StaticResource GlassMenuSeparator}" />
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="Изменить"
+                            Style="{StaticResource GlassMenuItem}" />
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.CopyProxyEndpointCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Header="Копировать адрес"
+                            Style="{StaticResource GlassMenuItem}" />
+                        <Separator Style="{StaticResource GlassMenuSeparator}" />
+                        <MenuItem
+                            Command="{Binding PlacementTarget.Tag.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                            CommandParameter="{Binding}"
+                            Foreground="{DynamicResource ErrorBrush}"
+                            Header="Удалить"
+                            Style="{StaticResource GlassMenuItem}" />
+                    </ContextMenu>
+                </Border.ContextMenu>
                 <Border.Style>
                     <Style TargetType="Border">
                         <Setter Property="Background" Value="Transparent" />

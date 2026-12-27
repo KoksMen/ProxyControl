@@ -1367,9 +1367,9 @@
                 </Grid>
             </Border>
 
-            <!--  ==================== 9 RUSSIAN SMOOTH MODALS (always over HubCardBorder) ====================  -->
+            <!--  ==================== PANEL MODALS (over SidePanelHost when open, else HubCardBorder) ====================  -->
             <Grid
-                x:Name="ModalHost"
+                x:Name="PanelModalHost"
                 Grid.Column="0"
                 Panel.ZIndex="999"
                 ClipToBounds="True">
@@ -1380,7 +1380,7 @@
                 Panel.ZIndex="999"
                 Visibility="{Binding IsModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
-                <Border Style="{StaticResource HubRuleModalCard}">
+                <Border x:Name="RuleModalCard" Style="{StaticResource HubRuleModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1434,9 +1434,9 @@
                                             Grid.Column="2"
                                             Margin="6,0,0,0"
                                             Command="{Binding OpenProcessPickerModalCommand}"
-                                            Content="…"
+                                            Content="Процессы"
                                             Style="{StaticResource HubSecondaryBtn}"
-                                            ToolTip="Запущенные процессы" />
+                                            ToolTip="Выбрать из запущенных процессов" />
                                     </Grid>
 
                                     <TextBlock Style="{StaticResource HubModalLabel}" Text="Домен или шаблон адреса" />
@@ -1557,7 +1557,7 @@
                 Panel.ZIndex="1000"
                 Visibility="{Binding IsProxyModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
-                <Border Style="{StaticResource HubProxyModalCard}">
+                <Border x:Name="ProxyModalCard" Style="{StaticResource HubProxyModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1645,7 +1645,7 @@
                 Panel.ZIndex="1001"
                 Visibility="{Binding FirewallMonitorVm.IsPresetModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
-                <Border Style="{StaticResource HubPresetModalCard}">
+                <Border x:Name="MonitorPresetModalCard" Style="{StaticResource HubPresetModalCard}">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -1665,6 +1665,7 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox
                                         Style="{StaticResource HubModalInput}"
@@ -1673,21 +1674,16 @@
                                         Grid.Column="1"
                                         Margin="8,0,0,0"
                                         Command="{Binding FirewallMonitorVm.BrowsePresetAppCommand}"
+                                        Content="Обзор"
                                         Style="{StaticResource HubSecondaryBtn}"
-                                        ToolTip="Выбрать процесс или исполняемый файл">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                FontFamily="Segoe MDL2 Assets"
-                                                FontSize="12"
-                                                Text="&#xE721;" />
-                                            <TextBlock
-                                                Margin="6,0,0,0"
-                                                VerticalAlignment="Center"
-                                                FontSize="12"
-                                                Text="Выбрать процесс" />
-                                        </StackPanel>
-                                    </Button>
+                                        ToolTip="Выбрать исполняемый файл" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Margin="6,0,0,0"
+                                        Click="PresetProcessPickerButton_Click"
+                                        Content="Процессы"
+                                        Style="{StaticResource HubSecondaryBtn}"
+                                        ToolTip="Выбрать из запущенных процессов" />
                                 </Grid>
                                 <TextBlock Style="{StaticResource HubModalLabel}" Text="Домен или адрес" />
                                 <TextBox
@@ -1819,7 +1815,7 @@
                 Panel.ZIndex="1100"
                 Visibility="{Binding IsDeleteModalVisible, Converter={StaticResource BoolToVis}}">
                 <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
-                <Border Width="380" Style="{StaticResource HubModalCard}">
+                <Border x:Name="DeleteModalCard" Width="380" Style="{StaticResource HubModalCard}">
                     <StackPanel>
                         <TextBlock FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Удаление правил" />
                         <TextBlock Margin="0,4,0,16" FontSize="12" Foreground="{DynamicResource ForegroundMutedBrush}" Text="Выберите, что именно нужно удалить." />
@@ -1852,6 +1848,14 @@
                     </StackPanel>
                 </Border>
             </Grid>
+            </Grid>
+
+            <!--  ==================== HUB MODALS (always over HubCardBorder) ====================  -->
+            <Grid
+                x:Name="ModalHost"
+                Grid.Column="0"
+                Panel.ZIndex="1000"
+                ClipToBounds="True">
 
             <!--  5. Update Found Modal (1900)  -->
             <Grid

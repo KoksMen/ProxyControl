@@ -7,13 +7,21 @@
     Height="520"
     MinWidth="520"
     MinHeight="380"
-    Background="{DynamicResource SmoothGlassBgBrush}"
+    AllowsTransparency="True"
+    Background="Transparent"
     FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
     Foreground="{DynamicResource ForegroundBrush}"
-    ResizeMode="CanResize"
+    ResizeMode="NoResize"
     ShowInTaskbar="False"
-    WindowStartupLocation="CenterOwner">
+    WindowStartupLocation="CenterOwner"
+    WindowStyle="None">
 
+    <Border
+        Background="{DynamicResource SmoothGlassBgBrush}"
+        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+        BorderThickness="1"
+        CornerRadius="20"
+        SnapsToDevicePixels="True">
     <Grid x:Name="RootGrid" Margin="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -170,4 +178,5 @@
                 Style="{DynamicResource SmoothPillBtn}" />
         </Grid>
     </Grid>
+    </Border>
 </Window>

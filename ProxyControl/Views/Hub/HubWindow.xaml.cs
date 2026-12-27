@@ -424,6 +424,7 @@ public partial class HubWindow : Window
         SettingsPanel.Visibility = ReferenceEquals(activePanel, SettingsPanel) ? Visibility.Visible : Visibility.Collapsed;
 
         SidePanelHost.Visibility = Visibility.Visible;
+        UpdatePanelModalHostPosition();
         UpdateActiveRowHighlight();
         SmoothMotionHelper.AnimateFadeSlideIn(activePanel, 10, SmoothMotionHelper.TabDuration);
 
@@ -456,6 +457,7 @@ public partial class HubWindow : Window
     {
         _activePanelKey = null;
         SidePanelHost.Visibility = Visibility.Collapsed;
+        UpdatePanelModalHostPosition();
         ProxiesPanel.Visibility = Visibility.Collapsed;
         RulesPanel.Visibility = Visibility.Collapsed;
         ActivityPanel.Visibility = Visibility.Collapsed;
@@ -463,6 +465,60 @@ public partial class HubWindow : Window
         FirewallPanel.Visibility = Visibility.Collapsed;
         SettingsPanel.Visibility = Visibility.Collapsed;
         UpdateActiveRowHighlight();
+    }
+
+    private void UpdatePanelModalHostPosition()
+    {
+        if (PanelModalHost == null || SidePanelHost == null)
+        {
+            return;
+        }
+
+        bool isSidePanelOpen = SidePanelHost.Visibility == Visibility.Visible;
+        Grid.SetColumn(PanelModalHost, isSidePanelOpen ? 1 : 0);
+        PanelModalHost.Margin = isSidePanelOpen ? new Thickness(12, 0, 0, 0) : new Thickness(0);
+
+        if (RuleModalCard != null)
+        {
+            RuleModalCard.Width = isSidePanelOpen ? 520 : 396;
+        }
+
+        if (ProxyModalCard != null)
+        {
+            ProxyModalCard.Width = isSidePanelOpen ? 480 : 396;
+        }
+
+        if (MonitorPresetModalCard != null)
+        {
+            MonitorPresetModalCard.Width = isSidePanelOpen ? 540 : 396;
+        }
+
+        if (DeleteModalCard != null)
+        {
+            DeleteModalCard.Width = isSidePanelOpen ? 480 : 380;
+        }
+    }
+
+    private void PresetProcessPickerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || vm.FirewallMonitorVm == null)
+        {
+            return;
+        }
+
+        var picker = new Views.ProcessPickerWindow
+        {
+            Owner = this,
+            DataContext = DataContext
+        };
+
+        if (picker.ShowDialog() == true && picker.SelectedProcess != null)
+        {
+            var proc = picker.SelectedProcess;
+            vm.FirewallMonitorVm.PresetProcessName = !string.IsNullOrWhiteSpace(proc.FilePath)
+                ? proc.FilePath
+                : proc.ProcessName;
+        }
     }
 
     private void UpdateActiveRowHighlight()
