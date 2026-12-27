@@ -59,11 +59,19 @@ public partial class HubWindow : Window
         {
             if (TrayIcon.Icon == null)
             {
-                var streamInfo = Application.GetResourceStream(new Uri("pack://application:,,,/proxy.ico"));
-                if (streamInfo?.Stream != null)
+                string diskIconPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "proxy.ico");
+                if (System.IO.File.Exists(diskIconPath))
                 {
-                    using var stream = streamInfo.Stream;
-                    TrayIcon.Icon = new System.Drawing.Icon(stream);
+                    TrayIcon.Icon = new System.Drawing.Icon(diskIconPath);
+                }
+                else
+                {
+                    var streamInfo = Application.GetResourceStream(new Uri("pack://application:,,,/proxy.ico"));
+                    if (streamInfo?.Stream != null)
+                    {
+                        using var stream = streamInfo.Stream;
+                        TrayIcon.Icon = new System.Drawing.Icon(stream);
+                    }
                 }
             }
 
