@@ -277,7 +277,7 @@
                     FontSize="17"
                     FontWeight="SemiBold"
                     Foreground="{DynamicResource ForegroundBrush}"
-                    Text="Активность" />
+                    Text="{DynamicResource Hub_Common_Activity}" />
 
                 <StackPanel
                     Grid.Column="2"
@@ -305,7 +305,7 @@
                     Click="OnCloseClick"
                     Content="&#xE8BB;"
                     Style="{StaticResource QuietIconBtn}"
-                    ToolTip="Закрыть" />
+                    ToolTip="{DynamicResource Hub_Common_Close}" />
             </Grid>
 
             <!--  Search & Filters Row  -->
@@ -346,7 +346,7 @@
                             FontSize="12"
                             Foreground="{DynamicResource ForegroundMutedBrush}"
                             IsHitTestVisible="False"
-                            Text="Поиск по процессам или хостам...">
+                            Text="{DynamicResource Hub_Activity_SearchPlaceholder}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -375,15 +375,15 @@
                         VerticalContentAlignment="Center"
                         ItemsSource="{Binding TrafficPeriodModes}"
                         SelectedItem="{Binding SelectedPeriodMode}"
-                        ToolTip="Период статистики" />
+                        ToolTip="{DynamicResource Hub_Activity_StatsPeriodTip}" />
                     <Button
                         Margin="0,0,6,0"
                         Command="{Binding ApplyFilterCommand}"
-                        Content="Применить"
+                        Content="{DynamicResource Hub_Common_Apply}"
                         Style="{StaticResource SoftPillBtn}" />
                     <Button
                         Command="{Binding ClearMonitorFiltersCommand}"
-                        Content="Сброс"
+                        Content="{DynamicResource Hub_Common_Reset}"
                         Style="{StaticResource GhostPillBtn}" />
                 </StackPanel>
             </Grid>
@@ -485,7 +485,7 @@
                         VerticalAlignment="Center"
                         FontSize="12.5"
                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                        Text="Выберите процесс слева, чтобы увидеть соединения"
+                        Text="{DynamicResource Hub_Activity_EmptyPrompt}"
                         TextWrapping="Wrap"
                         Visibility="{Binding SelectedMonitorProcess, Converter={StaticResource NullToBool}, ConverterParameter=InverseVisible}" />
 
@@ -522,7 +522,7 @@
                                     FontWeight="Medium"
                                     Foreground="{DynamicResource ForegroundSubtleBrush}"
                                     Style="{DynamicResource SmoothTabularText}"
-                                    Text="{Binding SelectedMonitorProcess.TotalTrafficFormatted, StringFormat='Всего: {0}'}" />
+                                    ><Run Text="{DynamicResource Hub_Activity_TotalLabel}" /><Run Text=" " /><Run Text="{Binding SelectedMonitorProcess.TotalTrafficFormatted, Mode=OneWay}" /></TextBlock>
                                 <TextBlock
                                     Margin="0,0,10,0"
                                     FontSize="11.5"
@@ -570,12 +570,12 @@
                                         <ContextMenu Placement="MousePoint" Style="{StaticResource GlassContextMenu}">
                                             <MenuItem
                                                 Command="{Binding PlacementTarget.Tag.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                Header="Создать правило..."
+                                                Header="{DynamicResource Hub_Common_CreateRuleEllipsis}"
                                                 Style="{StaticResource GlassMenuItem}" />
                                             <MenuItem
                                                 Command="{Binding PlacementTarget.Tag.CopyTextCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                 CommandParameter="{Binding HostDisplay}"
-                                                Header="Копировать хост"
+                                                Header="{DynamicResource Hub_Activity_CopyHost}"
                                                 Style="{StaticResource GlassMenuItem}" />
                                         </ContextMenu>
                                     </Border.ContextMenu>
@@ -625,7 +625,7 @@
                                             CommandParameter="{Binding}"
                                             Content="&#xE710;"
                                             Style="{StaticResource AddRuleBtn}"
-                                            ToolTip="Добавить правило" />
+                                            ToolTip="{DynamicResource Hub_Activity_AddRuleTip}" />
                                     </Grid>
                                 </Border>
                                 <DataTemplate.Triggers>

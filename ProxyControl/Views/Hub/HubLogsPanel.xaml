@@ -317,7 +317,7 @@
                     FontSize="17"
                     FontWeight="SemiBold"
                     Foreground="{DynamicResource ForegroundBrush}"
-                    Text="Логи" />
+                    Text="{DynamicResource Hub_Common_Logs}" />
 
                 <Button
                     Grid.Column="1"
@@ -325,7 +325,7 @@
                     Click="OnCloseClick"
                     Content="&#xE8BB;"
                     Style="{StaticResource QuietIconBtn}"
-                    ToolTip="Закрыть" />
+                    ToolTip="{DynamicResource Hub_Common_Close}" />
             </Grid>
 
             <!--  Filter Controls  -->
@@ -367,7 +367,7 @@
                                 FontSize="12"
                                 Foreground="{DynamicResource ForegroundMutedBrush}"
                                 IsHitTestVisible="False"
-                                Text="Поиск по логам...">
+                                Text="{DynamicResource Hub_Logs_SearchPlaceholder}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -398,7 +398,7 @@
                                 VerticalAlignment="Center"
                                 FontSize="11.5"
                                 Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                Text="Только блок" />
+                                Text="{DynamicResource Hub_Common_BlockOnly}" />
                             <CheckBox
                                 VerticalAlignment="Center"
                                 IsChecked="{Binding ShowWfpBlockedOnly}"
@@ -413,7 +413,7 @@
                                 VerticalAlignment="Center"
                                 FontSize="11.5"
                                 Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                Text="Уникальные" />
+                                Text="{DynamicResource Hub_Common_Unique}" />
                             <CheckBox
                                 VerticalAlignment="Center"
                                 IsChecked="{Binding HideDuplicates}"
@@ -422,11 +422,11 @@
                         <Button
                             Margin="0,0,6,0"
                             Command="{Binding ClearLogFiltersCommand}"
-                            Content="Сброс"
+                            Content="{DynamicResource Hub_Common_Reset}"
                             Style="{StaticResource GhostPillBtn}" />
                         <Button
                             Command="{Binding ClearLogsCommand}"
-                            Content="Очистить"
+                            Content="{DynamicResource Hub_Common_Clear}"
                             Foreground="{DynamicResource ErrorBrush}"
                             Style="{StaticResource GhostPillBtn}" />
                     </StackPanel>
@@ -440,7 +440,7 @@
                         VerticalContentAlignment="Center"
                         ItemsSource="{Binding LogTypeFilters}"
                         SelectedItem="{Binding LogTypeFilter}"
-                        ToolTip="Тип записи" />
+                        ToolTip="{DynamicResource Hub_Logs_EntryTypeTip}" />
                     <ComboBox
                         MinWidth="116"
                         Height="34"
@@ -448,7 +448,7 @@
                         VerticalContentAlignment="Center"
                         ItemsSource="{Binding LogResultFilters}"
                         SelectedItem="{Binding LogResultFilter}"
-                        ToolTip="Результат" />
+                        ToolTip="{DynamicResource Hub_Logs_ResultTip}" />
                     <ComboBox
                         MinWidth="116"
                         Height="34"
@@ -456,12 +456,12 @@
                         VerticalContentAlignment="Center"
                         ItemsSource="{Binding LogDirectionFilters}"
                         SelectedItem="{Binding LogDirectionFilter}"
-                        ToolTip="Направление" />
+                        ToolTip="{DynamicResource Hub_Common_TrafficDirection}" />
                     <Button
                         Command="{Binding RefreshWfpBlockedEventsCommand}"
-                        Content="Обновить WFP"
+                        Content="{DynamicResource Hub_Logs_RefreshWfp}"
                         Style="{StaticResource SoftPillBtn}"
-                        ToolTip="Обновить события блокировок WFP" />
+                        ToolTip="{DynamicResource Hub_Logs_RefreshWfpTip}" />
                 </WrapPanel>
             </StackPanel>
 
@@ -495,22 +495,22 @@
                                     <MenuItem
                                         Command="{Binding PlacementTarget.Tag.QuickAllowDirectFromLogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                         CommandParameter="{Binding}"
-                                        Header="Разрешить напрямую"
+                                        Header="{DynamicResource Hub_Common_AllowDirect}"
                                         Style="{StaticResource GlassMenuItem}" />
                                     <MenuItem
                                         Command="{Binding PlacementTarget.Tag.QuickAllowProxyFromLogCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                         CommandParameter="{Binding}"
-                                        Header="Направить через прокси"
+                                        Header="{DynamicResource Hub_Common_RouteViaProxy}"
                                         Style="{StaticResource GlassMenuItem}" />
                                     <MenuItem
                                         Command="{Binding PlacementTarget.Tag.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                        Header="Создать правило..."
+                                        Header="{DynamicResource Hub_Common_CreateRuleEllipsis}"
                                         Style="{StaticResource GlassMenuItem}" />
                                     <Separator Style="{StaticResource GlassMenuSeparator}" />
                                     <MenuItem
                                         Command="{Binding PlacementTarget.Tag.HideProcessFromFeedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                         CommandParameter="{Binding}"
-                                        Header="Скрыть процесс из ленты"
+                                        Header="{DynamicResource Hub_Common_HideProcessFromFeed}"
                                         Style="{StaticResource GlassMenuItem}" />
                                 </ContextMenu>
                             </Border.ContextMenu>
@@ -597,7 +597,7 @@
                                         Content="D"
                                         Foreground="{DynamicResource SuccessBrush}"
                                         Style="{StaticResource QuickActionPillBtn}"
-                                        ToolTip="Разрешить напрямую" />
+                                        ToolTip="{DynamicResource Hub_Common_AllowDirect}" />
                                     <Button
                                         Margin="0,0,4,0"
                                         Command="{Binding DataContext.QuickAllowProxyFromLogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -605,13 +605,13 @@
                                         Content="P"
                                         Foreground="{DynamicResource SmoothAccentBrush}"
                                         Style="{StaticResource QuickActionPillBtn}"
-                                        ToolTip="Направить через прокси" />
+                                        ToolTip="{DynamicResource Hub_Common_RouteViaProxy}" />
                                     <Button
                                         Command="{Binding DataContext.HideProcessFromFeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="{Binding}"
                                         Content="&#xE890;"
                                         Style="{StaticResource QuickActionIconBtn}"
-                                        ToolTip="Скрыть процесс из ленты" />
+                                        ToolTip="{DynamicResource Hub_Common_HideProcessFromFeed}" />
                                 </StackPanel>
                             </Grid>
                         </Border>

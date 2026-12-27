@@ -267,35 +267,35 @@
                         <MenuItem
                             Command="{Binding PlacementTarget.Tag.SelectProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                             CommandParameter="{Binding}"
-                            Header="Выбрать узел"
+                            Header="{DynamicResource Hub_Proxies_SelectNode}"
                             Style="{StaticResource GlassMenuItem}" />
                         <MenuItem
                             Command="{Binding PlacementTarget.Tag.CheckSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                             CommandParameter="{Binding}"
-                            Header="Проверить скорость"
+                            Header="{DynamicResource Hub_Proxies_TestSpeed}"
                             Style="{StaticResource GlassMenuItem}" />
                         <MenuItem
                             Command="{Binding PlacementTarget.Tag.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                             CommandParameter="{Binding}"
-                            Header="Закрепить / открепить"
+                            Header="{DynamicResource Hub_Proxies_PinUnpin}"
                             Style="{StaticResource GlassMenuItem}" />
                         <Separator Style="{StaticResource GlassMenuSeparator}" />
                         <MenuItem
                             Command="{Binding PlacementTarget.Tag.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                             CommandParameter="{Binding}"
-                            Header="Изменить"
+                            Header="{DynamicResource Hub_Common_Edit}"
                             Style="{StaticResource GlassMenuItem}" />
                         <MenuItem
                             Command="{Binding PlacementTarget.Tag.CopyProxyEndpointCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                             CommandParameter="{Binding}"
-                            Header="Копировать адрес"
+                            Header="{DynamicResource Hub_Proxies_CopyAddress}"
                             Style="{StaticResource GlassMenuItem}" />
                         <Separator Style="{StaticResource GlassMenuSeparator}" />
                         <MenuItem
                             Command="{Binding PlacementTarget.Tag.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                             CommandParameter="{Binding}"
                             Foreground="{DynamicResource ErrorBrush}"
-                            Header="Удалить"
+                            Header="{DynamicResource Hub_Common_Delete}"
                             Style="{StaticResource GlassMenuItem}" />
                     </ContextMenu>
                 </Border.ContextMenu>
@@ -418,7 +418,7 @@
                             CommandParameter="{Binding}"
                             Content="&#xE70F;"
                             Style="{StaticResource HubIconBtn}"
-                            ToolTip="Изменить" />
+                            ToolTip="{DynamicResource Hub_Common_Edit}" />
 
                         <Button
                             Command="{Binding DataContext.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=local:HubProxiesPanel}}"
@@ -426,7 +426,7 @@
                             Content="&#xE74D;"
                             Foreground="{DynamicResource ErrorBrush}"
                             Style="{StaticResource HubIconBtn}"
-                            ToolTip="Удалить" />
+                            ToolTip="{DynamicResource Hub_Common_Delete}" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -461,14 +461,14 @@
                     FontSize="17"
                     FontWeight="SemiBold"
                     Foreground="{DynamicResource ForegroundBrush}"
-                    Text="Узлы прокси" />
+                    Text="{DynamicResource Hub_Proxies_Title}" />
 
                 <Button
                     Grid.Column="1"
                     Click="CloseButton_Click"
                     Content="&#xE8BB;"
                     Style="{StaticResource HubCloseBtn}"
-                    ToolTip="Закрыть" />
+                    ToolTip="{DynamicResource Hub_Common_Close}" />
             </Grid>
 
             <!--  Компактная строка действий  -->
@@ -478,17 +478,17 @@
                 Orientation="Horizontal">
                 <Button
                     Command="{Binding OpenAddProxyModalCommand}"
-                    Content="+ Добавить"
+                    Content="{DynamicResource Hub_Proxies_Add}"
                     Style="{StaticResource HubPrimaryPill}" />
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding PasteProxyCommand}"
-                    Content="Вставить"
+                    Content="{DynamicResource Hub_Proxies_Paste}"
                     Style="{StaticResource HubActionPill}" />
                 <Button
                     Margin="8,0,0,0"
                     Command="{Binding CheckAllProxiesCommand}"
-                    Content="Проверить"
+                    Content="{DynamicResource Hub_Proxies_Check}"
                     Style="{StaticResource HubActionPill}" />
             </StackPanel>
 

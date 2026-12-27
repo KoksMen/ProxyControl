@@ -48,6 +48,7 @@ public partial class HubWindow : Window
         Closed += OnHubClosed;
         PreviewKeyDown += OnHubPreviewKeyDown;
         ThemeService.ThemeChanged += OnThemeChanged;
+        App.LocalizationReloaded += OnLocalizationReloaded;
         InitializeTrayIcon();
         UpdateUiPauseState();
     }
@@ -170,6 +171,7 @@ public partial class HubWindow : Window
     private void OnHubClosed(object? sender, EventArgs e)
     {
         ThemeService.ThemeChanged -= OnThemeChanged;
+        App.LocalizationReloaded -= OnLocalizationReloaded;
         DisposeTrayIcon();
 
         ProxiesPanel.CloseRequested -= CloseSidePanel;
@@ -281,6 +283,25 @@ public partial class HubWindow : Window
         UpdateActiveRowHighlight();
     }
 
+    private void OnLocalizationReloaded()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(OnLocalizationReloaded);
+            return;
+        }
+
+        UpdateAppearanceVisuals();
+        if (ApplyPendingRestartButton != null)
+        {
+            ApplyPendingRestartButton.InvalidateProperty(ContentControl.ContentProperty);
+            ApplyPendingRestartButton.InvalidateProperty(FrameworkElement.ToolTipProperty);
+        }
+    }
+
+    private static string GetLocalized(string key, string fallback)
+        => Application.Current?.TryFindResource(key) as string ?? fallback;
+
     private void UpdateAppearanceVisuals()
     {
         if (ThemeToggleGlyph != null)
@@ -295,7 +316,9 @@ public partial class HubWindow : Window
 
         if (GlassTileStatusText != null)
         {
-            GlassTileStatusText.Text = ThemeService.IsGlassEnabled ? "Вкл" : "Плотный";
+            GlassTileStatusText.Text = ThemeService.IsGlassEnabled
+                ? GetLocalized("Hub_Status_On", "On")
+                : GetLocalized("Hub_Surface_Solid", "Solid");
         }
 
         if (MotionTileGlyph != null)
@@ -305,7 +328,9 @@ public partial class HubWindow : Window
 
         if (MotionTileStatusText != null)
         {
-            MotionTileStatusText.Text = ThemeService.IsReducedMotion ? "Спокойные" : "Плавные";
+            MotionTileStatusText.Text = ThemeService.IsReducedMotion
+                ? GetLocalized("Hub_Motion_Reduced", "Reduced")
+                : GetLocalized("Hub_Motion_Smooth", "Smooth");
         }
     }
 
@@ -827,22 +852,25 @@ public partial class HubWindow : Window
 
 public sealed class HubFirewallModeTextConverter : IValueConverter
 {
+    private static string GetLocalized(string key, string fallback)
+        => Application.Current?.TryFindResource(key) as string ?? fallback;
+
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is FirewallMode mode)
         {
             return mode switch
             {
-                FirewallMode.Normal => "Обычный",
-                FirewallMode.BlockAll => "Блок всего",
-                FirewallMode.AllowOutgoing => "Исходящие",
-                FirewallMode.Disabled => "Выключен",
-                FirewallMode.Minimal => "Минимальный",
+                FirewallMode.Normal => GetLocalized("Hub_FwMode_Normal", "Normal"),
+                FirewallMode.BlockAll => GetLocalized("Hub_FwMode_BlockAll", "Block All"),
+                FirewallMode.AllowOutgoing => GetLocalized("Hub_FwMode_AllowOutgoing", "Allow Outgoing"),
+                FirewallMode.Disabled => GetLocalized("Hub_FwMode_Disabled", "Disabled"),
+                FirewallMode.Minimal => GetLocalized("Hub_FwMode_Minimal", "Minimal"),
                 _ => mode.ToString()
             };
         }
 
-        return value?.ToString() ?? "Выключен";
+        return value?.ToString() ?? GetLocalized("Hub_FwMode_Disabled", "Disabled");
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

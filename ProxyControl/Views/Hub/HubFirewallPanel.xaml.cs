@@ -13,6 +13,9 @@ namespace ProxyControl.Views.Hub;
 
 public sealed class RuleExpirationConverter : IMultiValueConverter
 {
+    private static string GetLocalized(string key, string fallback)
+        => Application.Current?.TryFindResource(key) as string ?? fallback;
+
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         bool isTooltip = string.Equals(parameter as string, "tooltip", StringComparison.OrdinalIgnoreCase);
@@ -32,44 +35,44 @@ public sealed class RuleExpirationConverter : IMultiValueConverter
             if (isTooltip)
             {
                 return remaining <= TimeSpan.Zero
-                    ? $"Истекло: {localText}"
-                    : $"Действует до: {localText}";
+                    ? string.Format(culture, GetLocalized("Hub_Fw_Exp_ExpiredAt", "Expired: {0}"), localText)
+                    : string.Format(culture, GetLocalized("Hub_Fw_Exp_ValidUntil", "Valid until: {0}"), localText);
             }
 
             if (remaining <= TimeSpan.Zero)
             {
-                return "Истекло";
+                return GetLocalized("Hub_Fw_Exp_Expired", "Expired");
             }
 
             if (remaining.TotalDays >= 1)
             {
-                return $"Осталось: {(int)remaining.TotalDays} д {remaining.Hours} ч";
+                return string.Format(culture, GetLocalized("Hub_Fw_Exp_DaysHours", "Left: {0}d {1}h"), (int)remaining.TotalDays, remaining.Hours);
             }
 
             if (remaining.TotalHours >= 1)
             {
-                return $"Осталось: {(int)remaining.TotalHours} ч {remaining.Minutes} мин";
+                return string.Format(culture, GetLocalized("Hub_Fw_Exp_HoursMinutes", "Left: {0}h {1}m"), (int)remaining.TotalHours, remaining.Minutes);
             }
 
             if (remaining.TotalMinutes >= 1)
             {
-                return $"Осталось: {(int)remaining.TotalMinutes} мин";
+                return string.Format(culture, GetLocalized("Hub_Fw_Exp_Minutes", "Left: {0}m"), (int)remaining.TotalMinutes);
             }
 
-            return $"Осталось: {Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))} с";
+            return string.Format(culture, GetLocalized("Hub_Fw_Exp_Seconds", "Left: {0}s"), Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds)));
         }
 
         return mode switch
         {
             RuleExpirationMode.UntilAppRestart => isTooltip
-                ? "Действует до перезапуска приложения"
-                : "До перезапуска",
+                ? GetLocalized("Hub_Fw_Exp_UntilRestartTip", "Valid until application restart")
+                : GetLocalized("Hub_Fw_Exp_UntilRestart", "Until restart"),
             RuleExpirationMode.UntilSystemReboot => isTooltip
-                ? "Действует до перезагрузки системы"
-                : "До перезагрузки",
+                ? GetLocalized("Hub_Fw_Exp_UntilRebootTip", "Valid until system reboot")
+                : GetLocalized("Hub_Fw_Exp_UntilReboot", "Until reboot"),
             _ => isTooltip
-                ? "Без ограничения срока действия"
-                : "Навсегда"
+                ? GetLocalized("Hub_Fw_Exp_PermanentTip", "No expiration limit")
+                : GetLocalized("Hub_Fw_Exp_Permanent", "Permanent")
         };
     }
 
@@ -86,6 +89,53 @@ public partial class HubFirewallPanel : UserControl
     public HubFirewallPanel()
     {
         InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        App.LocalizationReloaded -= OnLocalizationReloaded;
+        App.LocalizationReloaded += OnLocalizationReloaded;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        App.LocalizationReloaded -= OnLocalizationReloaded;
+    }
+
+    private void OnLocalizationReloaded()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(OnLocalizationReloaded);
+            return;
+        }
+
+        // Refresh rule expiration MultiBindings so converter strings update immediately.
+        if (RulesPanel != null)
+        {
+            RefreshRuleExpirationBindings(RulesPanel);
+        }
+    }
+
+    private static void RefreshRuleExpirationBindings(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock tb)
+            {
+                BindingOperations.GetMultiBindingExpression(tb, TextBlock.TextProperty)?.UpdateTarget();
+            }
+            else if (child is FrameworkElement fe)
+            {
+                BindingOperations.GetMultiBindingExpression(fe, FrameworkElement.ToolTipProperty)?.UpdateTarget();
+            }
+
+            RefreshRuleExpirationBindings(child);
+        }
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)

@@ -828,4 +828,279 @@ Restart application as Administrator?</value></data>
   <data name="Settings_Cat_Security" xml:space="preserve"><value>FireWall &amp; Hosts</value></data>
   <data name="Settings_Cat_Appearance" xml:space="preserve"><value>Appearance</value></data>
   <data name="Settings_Cat_System" xml:space="preserve"><value>Data &amp; Updates</value></data>
+
+  <!-- Hub UI Localization -->
+  <data name="Hub_Common_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Hub_Common_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Hub_Common_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Hub_Common_Ok" xml:space="preserve"><value>OK</value></data>
+  <data name="Hub_Common_Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Hub_Common_Applying" xml:space="preserve"><value>Applying...</value></data>
+  <data name="Hub_Common_Reset" xml:space="preserve"><value>Reset</value></data>
+  <data name="Hub_Common_Clear" xml:space="preserve"><value>Clear</value></data>
+  <data name="Hub_Common_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Hub_Common_Export" xml:space="preserve"><value>Export</value></data>
+  <data name="Hub_Common_Import" xml:space="preserve"><value>Import</value></data>
+  <data name="Hub_Common_Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Hub_Common_Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Hub_Common_AddRule" xml:space="preserve"><value>+ Rule</value></data>
+  <data name="Hub_Common_Browse" xml:space="preserve"><value>Browse</value></data>
+  <data name="Hub_Common_Processes" xml:space="preserve"><value>Processes</value></data>
+  <data name="Hub_Common_Proxy" xml:space="preserve"><value>Proxy</value></data>
+  <data name="Hub_Common_Mixed" xml:space="preserve"><value>Mixed</value></data>
+  <data name="Hub_Common_Rules" xml:space="preserve"><value>Rules</value></data>
+  <data name="Hub_Common_Logs" xml:space="preserve"><value>Logs</value></data>
+  <data name="Hub_Common_Activity" xml:space="preserve"><value>Activity</value></data>
+  <data name="Hub_Common_Settings" xml:space="preserve"><value>Settings</value></data>
+  <data name="Hub_Common_Show" xml:space="preserve"><value>Show</value></data>
+  <data name="Hub_Common_ShowAll" xml:space="preserve"><value>Show All</value></data>
+  <data name="Hub_Common_HideProcessFromFeed" xml:space="preserve"><value>Hide process from feed</value></data>
+  <data name="Hub_Common_CreateRuleEllipsis" xml:space="preserve"><value>Create rule...</value></data>
+  <data name="Hub_Common_AllowDirect" xml:space="preserve"><value>Allow direct</value></data>
+  <data name="Hub_Common_RouteViaProxy" xml:space="preserve"><value>Route via proxy</value></data>
+  <data name="Hub_Common_TrafficDirection" xml:space="preserve"><value>Traffic direction</value></data>
+  <data name="Hub_Common_Direction" xml:space="preserve"><value>Direction</value></data>
+  <data name="Hub_Common_ProcessName" xml:space="preserve"><value>Process name</value></data>
+  <data name="Hub_Common_PickRunningProcessTip" xml:space="preserve"><value>Select from running processes</value></data>
+  <data name="Hub_Common_BlockOnly" xml:space="preserve"><value>Blocked only</value></data>
+  <data name="Hub_Common_Unique" xml:space="preserve"><value>Unique</value></data>
+  <data name="Hub_Common_Duplicate" xml:space="preserve"><value>Duplicate</value></data>
+  <data name="Hub_Common_EnableDisable" xml:space="preserve"><value>Enable / Disable</value></data>
+  <data name="Hub_Common_Toggle" xml:space="preserve"><value>Toggle</value></data>
+  <data name="Hub_Status_On" xml:space="preserve"><value>On</value></data>
+  <data name="Hub_Status_Off" xml:space="preserve"><value>Off</value></data>
+  <data name="Hub_Status_Enabled" xml:space="preserve"><value>Enabled</value></data>
+  <data name="Hub_Status_Disabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Hub_Surface_Glass" xml:space="preserve"><value>Glass</value></data>
+  <data name="Hub_Surface_Solid" xml:space="preserve"><value>Solid</value></data>
+  <data name="Hub_Surface_SolidFem" xml:space="preserve"><value>Solid</value></data>
+  <data name="Hub_Motion_Smooth" xml:space="preserve"><value>Smooth</value></data>
+  <data name="Hub_Motion_Reduced" xml:space="preserve"><value>Reduced</value></data>
+  <data name="Hub_FwMode_Normal" xml:space="preserve"><value>Normal</value></data>
+  <data name="Hub_FwMode_BlockAll" xml:space="preserve"><value>Block All</value></data>
+  <data name="Hub_FwMode_AllowOutgoing" xml:space="preserve"><value>Allow Outgoing</value></data>
+  <data name="Hub_FwMode_Disabled" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Hub_FwMode_Minimal" xml:space="preserve"><value>Minimal</value></data>
+  <data name="Hub_Fw_Exp_ExpiredAt" xml:space="preserve"><value>Expired: {0}</value></data>
+  <data name="Hub_Fw_Exp_ValidUntil" xml:space="preserve"><value>Valid until: {0}</value></data>
+  <data name="Hub_Fw_Exp_Expired" xml:space="preserve"><value>Expired</value></data>
+  <data name="Hub_Fw_Exp_DaysHours" xml:space="preserve"><value>Left: {0}d {1}h</value></data>
+  <data name="Hub_Fw_Exp_HoursMinutes" xml:space="preserve"><value>Left: {0}h {1}m</value></data>
+  <data name="Hub_Fw_Exp_Minutes" xml:space="preserve"><value>Left: {0}m</value></data>
+  <data name="Hub_Fw_Exp_Seconds" xml:space="preserve"><value>Left: {0}s</value></data>
+  <data name="Hub_Fw_Exp_UntilRestartTip" xml:space="preserve"><value>Valid until application restart</value></data>
+  <data name="Hub_Fw_Exp_UntilRestart" xml:space="preserve"><value>Until restart</value></data>
+  <data name="Hub_Fw_Exp_UntilRebootTip" xml:space="preserve"><value>Valid until system reboot</value></data>
+  <data name="Hub_Fw_Exp_UntilReboot" xml:space="preserve"><value>Until reboot</value></data>
+  <data name="Hub_Fw_Exp_PermanentTip" xml:space="preserve"><value>No expiration limit</value></data>
+  <data name="Hub_Fw_Exp_Permanent" xml:space="preserve"><value>Permanent</value></data>
+  <data name="Hub_Tray_Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Hub_Tray_ToggleProxy" xml:space="preserve"><value>Toggle proxy</value></data>
+  <data name="Hub_Tray_BlackList" xml:space="preserve"><value>Black list</value></data>
+  <data name="Hub_Tray_WhiteList" xml:space="preserve"><value>White list</value></data>
+  <data name="Hub_Tray_Exit" xml:space="preserve"><value>Exit</value></data>
+  <data name="Hub_Tip_ToggleTheme" xml:space="preserve"><value>Switch theme</value></data>
+  <data name="Hub_Tip_MinimizeToTray" xml:space="preserve"><value>Minimize to tray</value></data>
+  <data name="Hub_Tip_CloseWindow" xml:space="preserve"><value>Close window</value></data>
+  <data name="Hub_Tip_OpenProxyList" xml:space="preserve"><value>Open proxy node list</value></data>
+  <data name="Hub_Proxy_NotSelected" xml:space="preserve"><value>Not selected</value></data>
+  <data name="Hub_Proxy_HintTooltip" xml:space="preserve"><value>If a rule specifies its own proxy, that proxy is used</value></data>
+  <data name="Hub_Proxy_NoRulesDirect" xml:space="preserve"><value>No rules — Direct</value></data>
+  <data name="Hub_Proxy_DefaultViaProxy" xml:space="preserve"><value>Default — via this proxy</value></data>
+  <data name="Hub_Tip_ToggleProxy" xml:space="preserve"><value>Turn proxy on or off</value></data>
+  <data name="Hub_Tip_ToggleFilterMode" xml:space="preserve"><value>Switch between Black list and White list</value></data>
+  <data name="Hub_Tile_Filter" xml:space="preserve"><value>Filter</value></data>
+  <data name="Hub_Tip_ToggleDnsProtection" xml:space="preserve"><value>Turn DNS protection on or off</value></data>
+  <data name="Hub_Tip_ToggleGlass" xml:space="preserve"><value>Switch between glass and solid surface</value></data>
+  <data name="Hub_Tip_ToggleMotion" xml:space="preserve"><value>Switch between smooth and reduced animations</value></data>
+  <data name="Hub_Tile_Animations" xml:space="preserve"><value>Animations</value></data>
+  <data name="Hub_Tip_ApplyPending" xml:space="preserve"><value>Apply pending changes</value></data>
+  <data name="Hub_Tip_PingAll" xml:space="preserve"><value>Ping all nodes</value></data>
+  <data name="Hub_Tip_ExitApp" xml:space="preserve"><value>Exit application</value></data>
+  <data name="Hub_Modal_DomainOrPattern" xml:space="preserve"><value>Domain or address pattern</value></data>
+  <data name="Hub_Modal_Group" xml:space="preserve"><value>Group</value></data>
+  <data name="Hub_Modal_Action" xml:space="preserve"><value>Action</value></data>
+  <data name="Hub_Modal_TargetList" xml:space="preserve"><value>Target list</value></data>
+  <data name="Hub_Modal_ProxyNode" xml:space="preserve"><value>Proxy node</value></data>
+  <data name="Hub_Modal_InheritChildren" xml:space="preserve"><value>Inherit for child processes</value></data>
+  <data name="Hub_Modal_TemporaryRule" xml:space="preserve"><value>Temporary rule</value></data>
+  <data name="Hub_Modal_Expiration" xml:space="preserve"><value>Expiration</value></data>
+  <data name="Hub_Modal_Type" xml:space="preserve"><value>Type</value></data>
+  <data name="Hub_Modal_SubscriptionUrl" xml:space="preserve"><value>Subscription URL</value></data>
+  <data name="Hub_Modal_Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Hub_Modal_AddressIpHost" xml:space="preserve"><value>Address (IP / host)</value></data>
+  <data name="Hub_Modal_Port" xml:space="preserve"><value>Port</value></data>
+  <data name="Hub_Modal_Username" xml:space="preserve"><value>Username</value></data>
+  <data name="Hub_Modal_Password" xml:space="preserve"><value>Password</value></data>
+  <data name="Hub_Modal_UseTls" xml:space="preserve"><value>Use TLS</value></data>
+  <data name="Hub_Modal_UseSsl" xml:space="preserve"><value>Use SSL</value></data>
+  <data name="Hub_Modal_CreateFromEventTitle" xml:space="preserve"><value>Create rule from event</value></data>
+  <data name="Hub_Modal_CreateFromEventDesc" xml:space="preserve"><value>Configure rules for Checkpoint 1 (FireWall) and Checkpoint 2 (Proxy).</value></data>
+  <data name="Hub_Modal_PickExecutableTip" xml:space="preserve"><value>Select executable file</value></data>
+  <data name="Hub_Modal_DomainOrAddress" xml:space="preserve"><value>Domain or address</value></data>
+  <data name="Hub_Modal_CreateFwRule" xml:space="preserve"><value>Create Checkpoint 1 rule (FireWall)</value></data>
+  <data name="Hub_Modal_FwAction" xml:space="preserve"><value>FireWall action</value></data>
+  <data name="Hub_Modal_CreateProxyRule" xml:space="preserve"><value>Create Checkpoint 2 rule (Proxy)</value></data>
+  <data name="Hub_Modal_ProxyAction" xml:space="preserve"><value>Proxy action</value></data>
+  <data name="Hub_Modal_CreateRuleBtn" xml:space="preserve"><value>Create rule</value></data>
+  <data name="Hub_Modal_DeleteRulesTitle" xml:space="preserve"><value>Delete rules</value></data>
+  <data name="Hub_Modal_DeleteRulesDesc" xml:space="preserve"><value>Choose what you want to delete.</value></data>
+  <data name="Hub_Modal_AppRules" xml:space="preserve"><value>Application rules</value></data>
+  <data name="Hub_Modal_GroupRules" xml:space="preserve"><value>Group rules</value></data>
+  <data name="Hub_Modal_UpdateAvailableTitle" xml:space="preserve"><value>Update available</value></data>
+  <data name="Hub_Modal_Later" xml:space="preserve"><value>Later</value></data>
+  <data name="Hub_Modal_DownloadAndUpdate" xml:space="preserve"><value>Download and update</value></data>
+  <data name="Hub_Modal_WhatsNewTitle" xml:space="preserve"><value>What's new</value></data>
+  <data name="Hub_Modal_GotIt" xml:space="preserve"><value>Got it</value></data>
+  <data name="Hub_Modal_UpdateTitle" xml:space="preserve"><value>Update</value></data>
+  <data name="Hub_Modal_ExitTitle" xml:space="preserve"><value>Exit</value></data>
+  <data name="Hub_Modal_ExitDesc" xml:space="preserve"><value>Keep FireWall (WFP) protection active after exiting or disable it?</value></data>
+  <data name="Hub_Modal_DontAskAgain" xml:space="preserve"><value>Don't ask again</value></data>
+  <data name="Hub_Modal_KeepFwAndExit" xml:space="preserve"><value>Keep FireWall and exit</value></data>
+  <data name="Hub_Modal_DisableFwAndExit" xml:space="preserve"><value>Disable FireWall and exit</value></data>
+  <data name="Hub_Modal_WfpFailTitle" xml:space="preserve"><value>Failed to remove FireWall rules</value></data>
+  <data name="Hub_Modal_WfpFailDesc" xml:space="preserve"><value>WFP cleanup failed. You can stay in the app or force exit.</value></data>
+  <data name="Hub_Modal_Stay" xml:space="preserve"><value>Stay</value></data>
+  <data name="Hub_Modal_ExitAnyway" xml:space="preserve"><value>Exit anyway</value></data>
+  <data name="Hub_Proxies_SelectNode" xml:space="preserve"><value>Select node</value></data>
+  <data name="Hub_Proxies_TestSpeed" xml:space="preserve"><value>Test speed</value></data>
+  <data name="Hub_Proxies_PinUnpin" xml:space="preserve"><value>Pin / unpin</value></data>
+  <data name="Hub_Proxies_CopyAddress" xml:space="preserve"><value>Copy address</value></data>
+  <data name="Hub_Proxies_Title" xml:space="preserve"><value>Proxy nodes</value></data>
+  <data name="Hub_Proxies_Add" xml:space="preserve"><value>+ Add</value></data>
+  <data name="Hub_Proxies_Paste" xml:space="preserve"><value>Paste</value></data>
+  <data name="Hub_Proxies_Check" xml:space="preserve"><value>Check</value></data>
+  <data name="Hub_Activity_SearchPlaceholder" xml:space="preserve"><value>Search processes or hosts...</value></data>
+  <data name="Hub_Activity_StatsPeriodTip" xml:space="preserve"><value>Statistics period</value></data>
+  <data name="Hub_Activity_EmptyPrompt" xml:space="preserve"><value>Select a process on the left to view connections</value></data>
+  <data name="Hub_Activity_TotalLabel" xml:space="preserve"><value>Total:</value></data>
+  <data name="Hub_Activity_CopyHost" xml:space="preserve"><value>Copy host</value></data>
+  <data name="Hub_Activity_AddRuleTip" xml:space="preserve"><value>Add rule</value></data>
+  <data name="Hub_Logs_SearchPlaceholder" xml:space="preserve"><value>Search logs...</value></data>
+  <data name="Hub_Logs_EntryTypeTip" xml:space="preserve"><value>Entry type</value></data>
+  <data name="Hub_Logs_ResultTip" xml:space="preserve"><value>Result</value></data>
+  <data name="Hub_Logs_RefreshWfp" xml:space="preserve"><value>Refresh WFP</value></data>
+  <data name="Hub_Logs_RefreshWfpTip" xml:space="preserve"><value>Refresh WFP block events</value></data>
+  <data name="Hub_Rules_SimulatorTab" xml:space="preserve"><value>Simulator &amp; conflicts</value></data>
+  <data name="Hub_Rules_SearchPlaceholder" xml:space="preserve"><value>Search rules, apps, or domains</value></data>
+  <data name="Hub_Rules_Groups" xml:space="preserve"><value>Groups</value></data>
+  <data name="Hub_Rules_Apps" xml:space="preserve"><value>Applications</value></data>
+  <data name="Hub_Rules_ActionProxy" xml:space="preserve"><value>Action: Proxy</value></data>
+  <data name="Hub_Rules_ActionDirect" xml:space="preserve"><value>Action: Direct</value></data>
+  <data name="Hub_Rules_ActionBlock" xml:space="preserve"><value>Action: Block</value></data>
+  <data name="Hub_Rules_CopyHosts" xml:space="preserve"><value>Copy hosts</value></data>
+  <data name="Hub_Rules_CopyApps" xml:space="preserve"><value>Copy apps</value></data>
+  <data name="Hub_Rules_ChangeActionTip" xml:space="preserve"><value>Change rule action</value></data>
+  <data name="Hub_Rules_SelectProxyTip" xml:space="preserve"><value>Select proxy for rule</value></data>
+  <data name="Hub_Fw_DomainProxy" xml:space="preserve"><value>Domain → Proxy</value></data>
+  <data name="Hub_Fw_DomainDirect" xml:space="preserve"><value>Domain → Direct</value></data>
+  <data name="Hub_Fw_WildcardProxy" xml:space="preserve"><value>*.Domain → Proxy</value></data>
+  <data name="Hub_Fw_WildcardDirect" xml:space="preserve"><value>*.Domain → Direct</value></data>
+  <data name="Hub_Fw_AppProxy" xml:space="preserve"><value>App → Proxy</value></data>
+  <data name="Hub_Fw_AppDirect" xml:space="preserve"><value>App → Direct</value></data>
+  <data name="Hub_Fw_LanOnly" xml:space="preserve"><value>Local network only (LAN)</value></data>
+  <data name="Hub_Fw_BlockForever" xml:space="preserve"><value>Block permanently</value></data>
+  <data name="Hub_Fw_ConfigureManually" xml:space="preserve"><value>Configure manually...</value></data>
+  <data name="Hub_Fw_StatusActive" xml:space="preserve"><value>Active</value></data>
+  <data name="Hub_Fw_StatusStopped" xml:space="preserve"><value>Stopped</value></data>
+  <data name="Hub_Fw_TabEvents" xml:space="preserve"><value>Events</value></data>
+  <data name="Hub_Fw_WfpNotRunning" xml:space="preserve"><value>FireWall (WFP) service is not running</value></data>
+  <data name="Hub_Fw_Start" xml:space="preserve"><value>Start</value></data>
+  <data name="Hub_Fw_SearchEvents" xml:space="preserve"><value>Search events</value></data>
+  <data name="Hub_Fw_Active" xml:space="preserve"><value>Active</value></data>
+  <data name="Hub_Fw_HiddenProcesses" xml:space="preserve"><value>Hidden processes</value></data>
+  <data name="Hub_Fw_NoHiddenProcesses" xml:space="preserve"><value>No hidden processes</value></data>
+  <data name="Hub_Fw_DirOut" xml:space="preserve"><value>↑ Out</value></data>
+  <data name="Hub_Fw_DirIn" xml:space="preserve"><value>↓ In</value></data>
+  <data name="Hub_Fw_DirBoth" xml:space="preserve"><value>↕ Both</value></data>
+  <data name="Hub_Fw_PickActionCreateTip" xml:space="preserve"><value>Choose action and create rule</value></data>
+  <data name="Hub_Fw_Block" xml:space="preserve"><value>Block</value></data>
+  <data name="Hub_Fw_SearchRules" xml:space="preserve"><value>Search FireWall rules</value></data>
+  <data name="Hub_Fw_ActionFilterTip" xml:space="preserve"><value>Filter by rule action</value></data>
+  <data name="Hub_Fw_ImportFromProxy" xml:space="preserve"><value>Import from Proxy</value></data>
+  <data name="Hub_Fw_CheckHashes" xml:space="preserve"><value>Check hashes</value></data>
+  <data name="Hub_Fw_DeleteAll" xml:space="preserve"><value>Delete all</value></data>
+  <data name="Hub_Fw_ToggleRuleTip" xml:space="preserve"><value>Enable or disable rule</value></data>
+  <data name="Hub_Fw_ProcessOnlyTip" xml:space="preserve"><value>Only for the specified process</value></data>
+  <data name="Hub_Fw_IncludeChildrenTip" xml:space="preserve"><value>Rule applies to child processes</value></data>
+  <data name="Hub_Fw_NoChildrenChip" xml:space="preserve"><value>no child</value></data>
+  <data name="Hub_Fw_WithChildrenChip" xml:space="preserve"><value>+ child</value></data>
+  <data name="Hub_Fw_AcceptHash" xml:space="preserve"><value>Accept hash</value></data>
+  <data name="Hub_Fw_RuleActionTip" xml:space="preserve"><value>Rule action</value></data>
+  <data name="Hub_Settings_SecAppearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="Hub_Settings_Theme" xml:space="preserve"><value>Theme</value></data>
+  <data name="Hub_Settings_ThemeDesc" xml:space="preserve"><value>Interface color palette</value></data>
+  <data name="Hub_Settings_Dark" xml:space="preserve"><value>Dark</value></data>
+  <data name="Hub_Settings_Light" xml:space="preserve"><value>Light</value></data>
+  <data name="Hub_Settings_Surface" xml:space="preserve"><value>Surface</value></data>
+  <data name="Hub_Settings_SurfaceDesc" xml:space="preserve"><value>Translucent glass or solid background</value></data>
+  <data name="Hub_Settings_AnimationsDesc" xml:space="preserve"><value>Interface transition intensity</value></data>
+  <data name="Hub_Settings_GlassOpacity" xml:space="preserve"><value>Glass opacity</value></data>
+  <data name="Hub_Settings_GlassOpacityDesc" xml:space="preserve"><value>Translucent background density</value></data>
+  <data name="Hub_Settings_Language" xml:space="preserve"><value>Interface language</value></data>
+  <data name="Hub_Settings_LanguageDesc" xml:space="preserve"><value>Language of labels and sections</value></data>
+  <data name="Hub_Settings_SecCore" xml:space="preserve"><value>Core &amp; network</value></data>
+  <data name="Hub_Settings_Core" xml:space="preserve"><value>Core</value></data>
+  <data name="Hub_Settings_CoreDesc" xml:space="preserve"><value>Active tunneling engine</value></data>
+  <data name="Hub_Settings_LocalPort" xml:space="preserve"><value>Local port</value></data>
+  <data name="Hub_Settings_LocalPortDesc" xml:space="preserve"><value>Port for local Proxy</value></data>
+  <data name="Hub_Settings_Autostart" xml:space="preserve"><value>Autostart</value></data>
+  <data name="Hub_Settings_AutostartDesc" xml:space="preserve"><value>Launch app on system sign-in</value></data>
+  <data name="Hub_Settings_ImmediateReapply" xml:space="preserve"><value>Immediate rule reapply</value></data>
+  <data name="Hub_Settings_ImmediateReapplyDesc" xml:space="preserve"><value>Apply rule changes right away without delay</value></data>
+  <data name="Hub_Settings_CheckUrl" xml:space="preserve"><value>Proxy check URL</value></data>
+  <data name="Hub_Settings_CheckUrlDesc" xml:space="preserve"><value>Address for node availability and ping checks</value></data>
+  <data name="Hub_Settings_SpeedUrl" xml:space="preserve"><value>Speed test URL</value></data>
+  <data name="Hub_Settings_SpeedUrlDesc" xml:space="preserve"><value>Address for throughput measurement</value></data>
+  <data name="Hub_Settings_SecDns" xml:space="preserve"><value>DNS &amp; protection</value></data>
+  <data name="Hub_Settings_DnsProtection" xml:space="preserve"><value>DNS protection</value></data>
+  <data name="Hub_Settings_DnsProtectionDesc" xml:space="preserve"><value>Protection against DNS leaks</value></data>
+  <data name="Hub_Settings_DnsProvider" xml:space="preserve"><value>DNS provider</value></data>
+  <data name="Hub_Settings_PrimaryDns" xml:space="preserve"><value>Primary DNS</value></data>
+  <data name="Hub_Settings_PrimaryDnsDesc" xml:space="preserve"><value>Primary DNS server address</value></data>
+  <data name="Hub_Settings_BackupDns" xml:space="preserve"><value>Secondary DNS</value></data>
+  <data name="Hub_Settings_BackupDnsDesc" xml:space="preserve"><value>Used when primary DNS is unavailable</value></data>
+  <data name="Hub_Settings_DnsPriority" xml:space="preserve"><value>Primary DNS priority</value></data>
+  <data name="Hub_Settings_DnsPriorityDesc" xml:space="preserve"><value>Prefer primary server after recovery</value></data>
+  <data name="Hub_Settings_DisableIpv6Dns" xml:space="preserve"><value>Disable IPv6 DNS</value></data>
+  <data name="Hub_Settings_DisableIpv6DnsDesc" xml:space="preserve"><value>Block AAAA queries bypassing protection</value></data>
+  <data name="Hub_Settings_EnableDoh" xml:space="preserve"><value>Enable DoH</value></data>
+  <data name="Hub_Settings_EnableDohDesc" xml:space="preserve"><value>Encrypt DNS queries over HTTPS</value></data>
+  <data name="Hub_Settings_DohAddress" xml:space="preserve"><value>DoH address</value></data>
+  <data name="Hub_Settings_DohAddressDesc" xml:space="preserve"><value>Primary DNS over HTTPS server</value></data>
+  <data name="Hub_Settings_TestDns" xml:space="preserve"><value>Test DNS</value></data>
+  <data name="Hub_Settings_SecFwExit" xml:space="preserve"><value>FireWall &amp; exit</value></data>
+  <data name="Hub_Settings_AllowDhcp" xml:space="preserve"><value>Allow system DHCP</value></data>
+  <data name="Hub_Settings_AllowDhcpDesc" xml:space="preserve"><value>Do not block system IP address assignment</value></data>
+  <data name="Hub_Settings_AllowDns" xml:space="preserve"><value>Allow system DNS</value></data>
+  <data name="Hub_Settings_AllowDnsDesc" xml:space="preserve"><value>Allow system DNS requests</value></data>
+  <data name="Hub_Settings_ApplyExceptions" xml:space="preserve"><value>Apply exceptions</value></data>
+  <data name="Hub_Settings_KeepWfpOnExit" xml:space="preserve"><value>Keep WFP on exit</value></data>
+  <data name="Hub_Settings_KeepWfpOnExitDesc" xml:space="preserve"><value>Leave filtering rules active after closing</value></data>
+  <data name="Hub_Settings_AskOnExit" xml:space="preserve"><value>Ask on exit</value></data>
+  <data name="Hub_Settings_AskOnExitDesc" xml:space="preserve"><value>Confirm WFP action when closing the window</value></data>
+  <data name="Hub_Settings_ServiceStopped" xml:space="preserve"><value>Service stopped</value></data>
+  <data name="Hub_Settings_ServiceRunning" xml:space="preserve"><value>Service running</value></data>
+  <data name="Hub_Settings_InstallService" xml:space="preserve"><value>Install service</value></data>
+  <data name="Hub_Settings_RemoveService" xml:space="preserve"><value>Remove service</value></data>
+  <data name="Hub_Settings_FullCleanup" xml:space="preserve"><value>Full cleanup</value></data>
+  <data name="Hub_Settings_HostsPolicy" xml:space="preserve"><value>Hosts policy</value></data>
+  <data name="Hub_Settings_ApproveBaseline" xml:space="preserve"><value>Approve baseline</value></data>
+  <data name="Hub_Settings_Restore" xml:space="preserve"><value>Restore</value></data>
+  <data name="Hub_Settings_Lock" xml:space="preserve"><value>Lock</value></data>
+  <data name="Hub_Settings_TempUnlock" xml:space="preserve"><value>Temp unlock</value></data>
+  <data name="Hub_Settings_SecProfiles" xml:space="preserve"><value>Profiles</value></data>
+  <data name="Hub_Settings_SelectedProfile" xml:space="preserve"><value>Selected profile</value></data>
+  <data name="Hub_Settings_ActivePrefix" xml:space="preserve"><value>Active:</value></data>
+  <data name="Hub_Settings_Load" xml:space="preserve"><value>Load</value></data>
+  <data name="Hub_Settings_ProfileName" xml:space="preserve"><value>Profile name</value></data>
+  <data name="Hub_Settings_ProfileNameDesc" xml:space="preserve"><value>Name for saving or creating a new profile</value></data>
+  <data name="Hub_Settings_SaveProfile" xml:space="preserve"><value>Save profile</value></data>
+  <data name="Hub_Settings_CreateEmpty" xml:space="preserve"><value>Create empty</value></data>
+  <data name="Hub_Settings_SecDataUpdates" xml:space="preserve"><value>Data &amp; updates</value></data>
+  <data name="Hub_Settings_Config" xml:space="preserve"><value>Configuration</value></data>
+  <data name="Hub_Settings_ConfigDesc" xml:space="preserve"><value>Import or export settings</value></data>
+  <data name="Hub_Settings_CheckUpdates" xml:space="preserve"><value>Check for updates on startup</value></data>
+  <data name="Hub_Settings_VersionPrefix" xml:space="preserve"><value>Version:</value></data>
+  <data name="Hub_Settings_CheckUpdatesBtn" xml:space="preserve"><value>Check updates</value></data>
 </root>

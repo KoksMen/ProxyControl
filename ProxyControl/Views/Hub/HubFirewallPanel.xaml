@@ -729,56 +729,56 @@
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.AllowDomainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="Домен → Прокси"
+                Header="{DynamicResource Hub_Fw_DomainProxy}"
                 Style="{StaticResource HubCtxMenuItem}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.AllowDomainDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="Домен → Напрямую"
+                Header="{DynamicResource Hub_Fw_DomainDirect}"
                 Style="{StaticResource HubCtxMenuItem}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.AllowWildcardDomainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="*.Домен → Прокси"
+                Header="{DynamicResource Hub_Fw_WildcardProxy}"
                 Style="{StaticResource HubCtxMenuItem}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.AllowWildcardDomainDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="*.Домен → Напрямую"
+                Header="{DynamicResource Hub_Fw_WildcardDirect}"
                 Style="{StaticResource HubCtxMenuItem}" />
             <Separator Style="{StaticResource HubCtxSeparator}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.AllowAppProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="Приложение → Прокси"
+                Header="{DynamicResource Hub_Fw_AppProxy}"
                 Style="{StaticResource HubCtxMenuItem}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.AllowAppDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="Приложение → Напрямую"
+                Header="{DynamicResource Hub_Fw_AppDirect}"
                 Style="{StaticResource HubCtxMenuItem}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.AllowLanOnlyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="Только локальная сеть (LAN)"
+                Header="{DynamicResource Hub_Fw_LanOnly}"
                 Style="{StaticResource HubCtxMenuItem}" />
             <Separator Style="{StaticResource HubCtxSeparator}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="Заблокировать навсегда"
+                Header="{DynamicResource Hub_Fw_BlockForever}"
                 Style="{StaticResource HubCtxDangerMenuItem}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.ConfigureRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 FontWeight="SemiBold"
-                Header="Настроить вручную..."
+                Header="{DynamicResource Hub_Fw_ConfigureManually}"
                 Style="{StaticResource HubCtxMenuItem}" />
             <Separator Style="{StaticResource HubCtxSeparator}" />
             <MenuItem
                 Command="{Binding PlacementTarget.Tag.HideProcessCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                Header="Скрыть процесс из ленты"
+                Header="{DynamicResource Hub_Common_HideProcessFromFeed}"
                 Style="{StaticResource HubCtxMenuItem}" />
         </ContextMenu>
     </UserControl.Resources>
@@ -818,7 +818,7 @@
                     Click="CloseButton_Click"
                     Content="&#xE8BB;"
                     Style="{StaticResource HubCloseBtn}"
-                    ToolTip="Закрыть" />
+                    ToolTip="{DynamicResource Hub_Common_Close}" />
             </Grid>
 
             <!--  Полоса режима, статуса и подвкладок  -->
@@ -872,11 +872,11 @@
                             FontWeight="Medium">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="Активен" />
+                                    <Setter Property="Text" Value="{DynamicResource Hub_Fw_StatusActive}" />
                                     <Setter Property="Foreground" Value="#10B981" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsFirewallServiceRunning}" Value="False">
-                                            <Setter Property="Text" Value="Остановлен" />
+                                            <Setter Property="Text" Value="{DynamicResource Hub_Fw_StatusStopped}" />
                                             <Setter Property="Foreground" Value="#F25F5C" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -895,14 +895,14 @@
                         <RadioButton
                             x:Name="TabEventsRadio"
                             Checked="OnSubTabChanged"
-                            Content="События"
+                            Content="{DynamicResource Hub_Fw_TabEvents}"
                             GroupName="HubFwSubTabs"
                             IsChecked="True"
                             Style="{StaticResource HubSegRadio}" />
                         <RadioButton
                             x:Name="TabRulesRadio"
                             Checked="OnSubTabChanged"
-                            Content="Правила"
+                            Content="{DynamicResource Hub_Common_Rules}"
                             GroupName="HubFwSubTabs"
                             Style="{StaticResource HubSegRadio}" />
                     </StackPanel>
@@ -924,13 +924,13 @@
                     FontSize="12"
                     FontWeight="Medium"
                     Foreground="{DynamicResource WarningBrush}"
-                    Text="Служба FireWall (WFP) не запущена"
+                    Text="{DynamicResource Hub_Fw_WfpNotRunning}"
                     TextWrapping="Wrap" />
                 <Button
                     Grid.Column="1"
                     Margin="12,0,0,0"
                     Command="{Binding EnableFirewallServiceCommand}"
-                    Content="Запустить"
+                    Content="{DynamicResource Hub_Fw_Start}"
                     Style="{StaticResource HubActionPill}" />
             </Grid>
 
@@ -982,7 +982,7 @@
                                 FontSize="12"
                                 Foreground="{DynamicResource ForegroundMutedBrush}"
                                 IsHitTestVisible="False"
-                                Text="Поиск по событиям">
+                                Text="{DynamicResource Hub_Fw_SearchEvents}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -1007,7 +1007,7 @@
                         ItemsSource="{Binding AvailableDirectionFilters}"
                         SelectedItem="{Binding SelectedDirectionFilter, Mode=TwoWay}"
                         Style="{StaticResource HubPillCombo}"
-                        ToolTip="Направление трафика" />
+                        ToolTip="{DynamicResource Hub_Common_TrafficDirection}" />
                 </Grid>
 
                 <!--  Ряд 2: тумблеры фильтров  -->
@@ -1019,14 +1019,14 @@
                     <CheckBox
                         Margin="0,0,12,4"
                         VerticalAlignment="Center"
-                        Content="Только блок"
+                        Content="{DynamicResource Hub_Common_BlockOnly}"
                         FontSize="11.5"
                         IsChecked="{Binding BlockedOnly}"
                         Style="{DynamicResource SmoothToggleSwitch}" />
                     <CheckBox
                         Margin="0,0,12,4"
                         VerticalAlignment="Center"
-                        Content="Активные"
+                        Content="{DynamicResource Hub_Fw_Active}"
                         FontSize="11.5"
                         IsChecked="{Binding ActiveOnly}"
                         Style="{DynamicResource SmoothToggleSwitch}" />
@@ -1054,7 +1054,7 @@
                     <CheckBox
                         Margin="0,0,0,4"
                         VerticalAlignment="Center"
-                        Content="Уникальные"
+                        Content="{DynamicResource Hub_Common_Unique}"
                         FontSize="11.5"
                         IsChecked="{Binding HideDuplicates}"
                         Style="{DynamicResource SmoothToggleSwitch}" />
@@ -1068,22 +1068,22 @@
                     <Button
                         Margin="0,0,6,0"
                         Command="{Binding RefreshCommand}"
-                        Content="Обновить"
+                        Content="{DynamicResource Hub_Common_Refresh}"
                         Style="{StaticResource HubCompactPill}" />
                     <Button
                         Margin="0,0,6,0"
                         Command="{Binding ClearCommand}"
-                        Content="Очистить"
+                        Content="{DynamicResource Hub_Common_Clear}"
                         Style="{StaticResource HubCompactPill}" />
                     <Button
                         Margin="0,0,6,0"
                         Command="{Binding ExportHistoryCommand}"
-                        Content="Экспорт"
+                        Content="{DynamicResource Hub_Common_Export}"
                         Style="{StaticResource HubCompactPill}" />
                     <Button
                         Margin="0,0,6,0"
                         Command="{Binding OpenLogsFolderCommand}"
-                        Content="Логи"
+                        Content="{DynamicResource Hub_Common_Logs}"
                         Style="{StaticResource HubCompactPill}" />
                     <ToggleButton
                         x:Name="HiddenProcessesToggle"
@@ -1091,7 +1091,7 @@
                         IsChecked="{Binding IsHiddenProcessesPopupOpen, Mode=TwoWay}"
                         PreviewMouseLeftButtonDown="HiddenProcessesToggle_PreviewMouseLeftButtonDown"
                         Style="{StaticResource HubCompactTogglePill}"
-                        ToolTip="Скрытые процессы" />
+                        ToolTip="{DynamicResource Hub_Fw_HiddenProcesses}" />
                     <Popup
                         x:Name="HiddenProcessesPopup"
                         AllowsTransparency="True"
@@ -1116,13 +1116,13 @@
                                     FontSize="12"
                                     FontWeight="SemiBold"
                                     Foreground="{DynamicResource ForegroundBrush}"
-                                    Text="Скрытые процессы" />
+                                    Text="{DynamicResource Hub_Fw_HiddenProcesses}" />
 
                                 <TextBlock
                                     Margin="2,2,2,8"
                                     FontSize="11.5"
                                     Foreground="{DynamicResource ForegroundMutedBrush}"
-                                    Text="Нет скрытых процессов">
+                                    Text="{DynamicResource Hub_Fw_NoHiddenProcesses}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Visibility" Value="Visible" />
@@ -1164,7 +1164,7 @@
                                                             Grid.Column="1"
                                                             Command="{Binding DataContext.UnhideProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}"
-                                                            Content="Показать"
+                                                            Content="{DynamicResource Hub_Common_Show}"
                                                             Style="{StaticResource HubEventQuickPill}" />
                                                     </Grid>
                                                 </Border>
@@ -1181,7 +1181,7 @@
                                     <Button
                                         HorizontalAlignment="Stretch"
                                         Command="{Binding ClearHiddenProcessesCommand}"
-                                        Content="Показать все"
+                                        Content="{DynamicResource Hub_Common_ShowAll}"
                                         IsEnabled="{Binding HasHiddenProcesses}"
                                         Style="{StaticResource HubCompactPill}" />
                                 </Border>
@@ -1264,15 +1264,15 @@
                                                         <Setter Property="Text" Value="{Binding DirectionDisplay}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding Direction}" Value="Outbound">
-                                                                <Setter Property="Text" Value="↑ Выход" />
+                                                                <Setter Property="Text" Value="{DynamicResource Hub_Fw_DirOut}" />
                                                                 <Setter Property="Foreground" Value="#38BDF8" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding Direction}" Value="Inbound">
-                                                                <Setter Property="Text" Value="↓ Вход" />
+                                                                <Setter Property="Text" Value="{DynamicResource Hub_Fw_DirIn}" />
                                                                 <Setter Property="Foreground" Value="#C084FC" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding Direction}" Value="Both">
-                                                                <Setter Property="Text" Value="↕ Оба" />
+                                                                <Setter Property="Text" Value="{DynamicResource Hub_Fw_DirBoth}" />
                                                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
@@ -1401,18 +1401,18 @@
                                             <Button
                                                 Margin="0,0,4,0"
                                                 Click="EventRuleMenuButton_Click"
-                                                Content="+ Правило"
+                                                Content="{DynamicResource Hub_Common_AddRule}"
                                                 ContextMenu="{StaticResource HubEventRuleContextMenu}"
                                                 Style="{StaticResource HubEventQuickPill}"
                                                 Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                ToolTip="Выбрать действие и создать правило" />
+                                                ToolTip="{DynamicResource Hub_Fw_PickActionCreateTip}" />
                                             <Button
                                                 Margin="0,0,2,0"
                                                 Command="{Binding DataContext.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}"
-                                                Content="Блок"
+                                                Content="{DynamicResource Hub_Fw_Block}"
                                                 Style="{StaticResource HubEventQuickDangerPill}"
-                                                ToolTip="Заблокировать навсегда" />
+                                                ToolTip="{DynamicResource Hub_Fw_BlockForever}" />
                                             <Button
                                                 Width="24"
                                                 Height="24"
@@ -1420,7 +1420,7 @@
                                                 CommandParameter="{Binding}"
                                                 Content="&#xE890;"
                                                 Style="{StaticResource HubIconBtn}"
-                                                ToolTip="Скрыть процесс из ленты" />
+                                                ToolTip="{DynamicResource Hub_Common_HideProcessFromFeed}" />
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -1482,7 +1482,7 @@
                                 FontSize="12"
                                 Foreground="{DynamicResource ForegroundMutedBrush}"
                                 IsHitTestVisible="False"
-                                Text="Поиск по правилам FireWall">
+                                Text="{DynamicResource Hub_Fw_SearchRules}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -1507,12 +1507,12 @@
                         ItemsSource="{Binding AvailableFirewallActionFilters}"
                         SelectedItem="{Binding SelectedFirewallActionFilter, Mode=TwoWay}"
                         Style="{StaticResource HubPillCombo}"
-                        ToolTip="Фильтр по действию правила" />
+                        ToolTip="{DynamicResource Hub_Fw_ActionFilterTip}" />
 
                     <Button
                         Grid.Column="4"
                         Click="AddRuleButton_Click"
-                        Content="+ Правило"
+                        Content="{DynamicResource Hub_Common_AddRule}"
                         Style="{StaticResource HubPrimaryPill}" />
                 </Grid>
 
@@ -1525,16 +1525,16 @@
                     <Button
                         Margin="0,0,6,0"
                         Command="{Binding ImportProxyToFirewallCommand}"
-                        Content="Импорт из Proxy"
+                        Content="{DynamicResource Hub_Fw_ImportFromProxy}"
                         Style="{StaticResource HubCompactPill}" />
                     <Button
                         Margin="0,0,6,0"
                         Command="{Binding VerifyAllHashesCommand}"
-                        Content="Проверить хэши"
+                        Content="{DynamicResource Hub_Fw_CheckHashes}"
                         Style="{StaticResource HubCompactPill}" />
                     <Button
                         Command="{Binding DeleteAllFirewallRulesCommand}"
-                        Content="Удалить все"
+                        Content="{DynamicResource Hub_Fw_DeleteAll}"
                         Style="{StaticResource HubCompactDangerPill}" />
                 </StackPanel>
 
@@ -1576,11 +1576,11 @@
                                             Grid.Column="0"
                                             Margin="0,0,8,0"
                                             VerticalAlignment="Center"
-                                            AutomationProperties.Name="Включить или выключить правило"
+                                            AutomationProperties.Name="{DynamicResource Hub_Fw_ToggleRuleTip}"
                                             Click="ActiveRuleEnabled_Click"
                                             IsChecked="{Binding IsEnabled, Mode=OneWay}"
                                             Style="{DynamicResource SmoothToggleSwitch}"
-                                            ToolTip="Включить или выключить правило">
+                                            ToolTip="{DynamicResource Hub_Fw_ToggleRuleTip}">
                                             <CheckBox.LayoutTransform>
                                                 <ScaleTransform ScaleX="0.82" ScaleY="0.82" />
                                             </CheckBox.LayoutTransform>
@@ -1606,11 +1606,11 @@
                                                     <Border.Style>
                                                         <Style TargetType="Border">
                                                             <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
-                                                            <Setter Property="ToolTip" Value="Только для указанного процесса" />
+                                                            <Setter Property="ToolTip" Value="{DynamicResource Hub_Fw_ProcessOnlyTip}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding InheritToChildren}" Value="True">
                                                                     <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
-                                                                    <Setter Property="ToolTip" Value="Правило распространяется на дочерние процессы" />
+                                                                    <Setter Property="ToolTip" Value="{DynamicResource Hub_Fw_IncludeChildrenTip}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
@@ -1621,11 +1621,11 @@
                                                         FontWeight="Medium">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="Text" Value="без доч." />
+                                                                <Setter Property="Text" Value="{DynamicResource Hub_Fw_NoChildrenChip}" />
                                                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding InheritToChildren}" Value="True">
-                                                                        <Setter Property="Text" Value="+ доч." />
+                                                                        <Setter Property="Text" Value="{DynamicResource Hub_Fw_WithChildrenChip}" />
                                                                         <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
@@ -1721,7 +1721,7 @@
                                                 Margin="6,0,0,0"
                                                 Command="{Binding DataContext.AcceptNewHashCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}"
-                                                Content="Принять хэш"
+                                                Content="{DynamicResource Hub_Fw_AcceptHash}"
                                                 Style="{StaticResource HubHashAcceptPill}"
                                                 Visibility="{Binding CanAcceptNewHash, Converter={StaticResource BoolToVis}}" />
                                         </StackPanel>
@@ -1736,7 +1736,7 @@
                                             SelectedItem="{Binding Direction, Mode=OneWay}"
                                             SelectionChanged="ActiveRuleDirection_SelectionChanged"
                                             Style="{StaticResource HubCompactRuleCombo}"
-                                            ToolTip="Направление трафика" />
+                                            ToolTip="{DynamicResource Hub_Common_TrafficDirection}" />
 
                                         <!--  Инлайн ComboBox: Action (Allow / LanOnly / Block)  -->
                                         <ComboBox
@@ -1749,7 +1749,7 @@
                                             SelectedItem="{Binding ActionDisplay, Mode=OneWay}"
                                             SelectionChanged="ActiveRuleAction_SelectionChanged"
                                             Style="{StaticResource HubCompactRuleCombo}"
-                                            ToolTip="Действие правила">
+                                            ToolTip="{DynamicResource Hub_Fw_RuleActionTip}">
                                             <ComboBox.ItemContainerStyle>
                                                 <Style BasedOn="{StaticResource HubPillComboItem}" TargetType="ComboBoxItem" />
                                             </ComboBox.ItemContainerStyle>
@@ -1779,7 +1779,7 @@
                                                 CommandParameter="{Binding}"
                                                 Content="&#xE70F;"
                                                 Style="{StaticResource HubIconBtn}"
-                                                ToolTip="Изменить" />
+                                                ToolTip="{DynamicResource Hub_Common_Edit}" />
 
                                             <Button
                                                 Command="{Binding DataContext.DeleteRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -1787,7 +1787,7 @@
                                                 Content="&#xE74D;"
                                                 Foreground="{DynamicResource ErrorBrush}"
                                                 Style="{StaticResource HubIconBtn}"
-                                                ToolTip="Удалить" />
+                                                ToolTip="{DynamicResource Hub_Common_Delete}" />
                                         </StackPanel>
                                     </Grid>
                                 </Border>

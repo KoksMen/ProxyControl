@@ -237,7 +237,7 @@
                     FontSize="17"
                     FontWeight="SemiBold"
                     Foreground="{DynamicResource ForegroundBrush}"
-                    Text="Настройки" />
+                    Text="{DynamicResource Hub_Common_Settings}" />
 
                 <Button
                     Grid.Column="1"
@@ -245,7 +245,7 @@
                     Click="OnCloseClick"
                     Content="&#xE8BB;"
                     Style="{StaticResource QuietIconBtn}"
-                    ToolTip="Закрыть" />
+                    ToolTip="{DynamicResource Hub_Common_Close}" />
             </Grid>
 
             <!--  Single Calm ScrollViewer  -->
@@ -256,7 +256,7 @@
                 <StackPanel Margin="0,0,6,4">
 
                     <!--  ВНЕШНИЙ ВИД  -->
-                    <TextBlock Style="{StaticResource SectionLabel}" Text="Внешний вид" />
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecAppearance}" />
                     <Border Style="{StaticResource SectionCard}">
                         <StackPanel>
                             <Border Style="{StaticResource PrefRow}">
@@ -266,8 +266,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Тема" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Цветовая палитра интерфейса" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Theme}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ThemeDesc}" />
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
@@ -281,13 +281,13 @@
                                             <RadioButton
                                                 x:Name="ThemeDarkRadio"
                                                 Click="OnThemeChoiceClick"
-                                                Content="Тёмная"
+                                                Content="{DynamicResource Hub_Settings_Dark}"
                                                 GroupName="HubThemeGroup"
                                                 Style="{StaticResource SegToggle}" />
                                             <RadioButton
                                                 x:Name="ThemeLightRadio"
                                                 Click="OnThemeChoiceClick"
-                                                Content="Светлая"
+                                                Content="{DynamicResource Hub_Settings_Light}"
                                                 GroupName="HubThemeGroup"
                                                 Style="{StaticResource SegToggle}" />
                                         </UniformGrid>
@@ -302,8 +302,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Поверхность" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Прозрачное стекло или плотный фон" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Surface}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_SurfaceDesc}" />
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
@@ -317,13 +317,13 @@
                                             <RadioButton
                                                 x:Name="SurfaceGlassRadio"
                                                 Click="OnSurfaceChoiceClick"
-                                                Content="Стекло"
+                                                Content="{DynamicResource Hub_Surface_Glass}"
                                                 GroupName="HubSurfaceGroup"
                                                 Style="{StaticResource SegToggle}" />
                                             <RadioButton
                                                 x:Name="SurfaceSolidRadio"
                                                 Click="OnSurfaceChoiceClick"
-                                                Content="Плотная"
+                                                Content="{DynamicResource Hub_Surface_SolidFem}"
                                                 GroupName="HubSurfaceGroup"
                                                 Style="{StaticResource SegToggle}" />
                                         </UniformGrid>
@@ -338,8 +338,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Анимации" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Интенсивность переходов интерфейса" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Tile_Animations}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AnimationsDesc}" />
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
@@ -353,13 +353,13 @@
                                             <RadioButton
                                                 x:Name="MotionSmoothRadio"
                                                 Click="OnMotionChoiceClick"
-                                                Content="Плавные"
+                                                Content="{DynamicResource Hub_Motion_Smooth}"
                                                 GroupName="HubMotionGroup"
                                                 Style="{StaticResource SegToggle}" />
                                             <RadioButton
                                                 x:Name="MotionCalmRadio"
                                                 Click="OnMotionChoiceClick"
-                                                Content="Спокойные"
+                                                Content="{DynamicResource Hub_Motion_Reduced}"
                                                 GroupName="HubMotionGroup"
                                                 Style="{StaticResource SegToggle}" />
                                         </UniformGrid>
@@ -374,8 +374,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Прозрачность стекла" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Плотность полупрозрачного фона" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_GlassOpacity}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_GlassOpacityDesc}" />
                                     </StackPanel>
                                     <StackPanel
                                         Grid.Column="1"
@@ -414,8 +414,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Язык интерфейса" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Язык подписей и разделов" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Language}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_LanguageDesc}" />
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
@@ -448,7 +448,7 @@
                     </Border>
 
                     <!--  ЯДРО И СЕТЬ  -->
-                    <TextBlock Style="{StaticResource SectionLabel}" Text="Ядро и сеть" />
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecCore}" />
                     <Border Style="{StaticResource SectionCard}">
                         <StackPanel>
                             <Border Style="{StaticResource PrefRow}">
@@ -458,8 +458,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Ядро" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Активный движок туннелирования" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Core}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_CoreDesc}" />
                                     </StackPanel>
                                     <Border
                                         Grid.Column="1"
@@ -492,8 +492,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Локальный порт" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Порт для локального Proxy" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_LocalPort}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_LocalPortDesc}" />
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
@@ -514,8 +514,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Автозапуск" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Запускать приложение при входе в систему" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Autostart}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AutostartDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -532,8 +532,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Мгновенное переприменение правил" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Применять изменения правил сразу без задержки" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_ImmediateReapply}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ImmediateReapplyDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -550,8 +550,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="URL проверки прокси" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Адрес для проверки доступности и пинга узла" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_CheckUrl}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_CheckUrlDesc}" />
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
@@ -571,8 +571,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="URL теста скорости" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Адрес для замера пропускной способности" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_SpeedUrl}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_SpeedUrlDesc}" />
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
@@ -589,14 +589,14 @@
                                 <Button
                                     HorizontalAlignment="Right"
                                     Command="{Binding SaveChangesCommand}"
-                                    Content="Сохранить"
+                                    Content="{DynamicResource Hub_Common_Save}"
                                     Style="{StaticResource PrimaryPillBtn}" />
                             </Border>
                         </StackPanel>
                     </Border>
 
                     <!--  DNS И ЗАЩИТА  -->
-                    <TextBlock Style="{StaticResource SectionLabel}" Text="DNS и защита" />
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecDns}" />
                     <Border Style="{StaticResource SectionCard}">
                         <StackPanel>
                             <Border Style="{StaticResource PrefRow}">
@@ -606,8 +606,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Защита DNS" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Защита от утечек DNS-запросов" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DnsProtection}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_DnsProtectionDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -624,7 +624,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Провайдер DNS" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DnsProvider}" />
                                         <TextBlock Style="{StaticResource RowDesc}" Text="{Binding PrimaryDnsStatus}" />
                                     </StackPanel>
                                     <ComboBox
@@ -646,8 +646,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Основной DNS" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Адрес основного DNS-сервера" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_PrimaryDns}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_PrimaryDnsDesc}" />
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
@@ -667,8 +667,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Резервный DNS" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Используется, если основной недоступен" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_BackupDns}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_BackupDnsDesc}" />
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
@@ -688,8 +688,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Приоритет основного DNS" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Предпочитать основной сервер при восстановлении" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DnsPriority}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_DnsPriorityDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -706,8 +706,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Отключить IPv6 DNS" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Блокировать запросы AAAA в обход защиты" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DisableIpv6Dns}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_DisableIpv6DnsDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -724,8 +724,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Включить DoH" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Шифровать DNS-запросы по HTTPS" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_EnableDoh}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_EnableDohDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -742,8 +742,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Адрес DoH" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Основной сервер DNS over HTTPS" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DohAddress}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_DohAddressDesc}" />
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
@@ -760,14 +760,14 @@
                                 <Button
                                     HorizontalAlignment="Right"
                                     Command="{Binding CheckDnsCommand}"
-                                    Content="Проверить DNS"
+                                    Content="{DynamicResource Hub_Settings_TestDns}"
                                     Style="{StaticResource SoftPillBtn}" />
                             </Border>
                         </StackPanel>
                     </Border>
 
                     <!--  FIREWALL И ВЫХОД  -->
-                    <TextBlock Style="{StaticResource SectionLabel}" Text="FireWall и выход" />
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecFwExit}" />
                     <Border Style="{StaticResource SectionCard}">
                         <StackPanel>
                             <Border Style="{StaticResource PrefRow}">
@@ -777,8 +777,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Разрешить системный DHCP" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Не блокировать получение IP-адреса системой" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_AllowDhcp}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AllowDhcpDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -795,8 +795,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Разрешить системный DNS" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Пропускать системные запросы DNS" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_AllowDns}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AllowDnsDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -810,7 +810,7 @@
                                 <Button
                                     HorizontalAlignment="Right"
                                     Command="{Binding ApplySystemExceptionsCommand}"
-                                    Content="Применить исключения"
+                                    Content="{DynamicResource Hub_Settings_ApplyExceptions}"
                                     Style="{StaticResource SoftPillBtn}" />
                             </Border>
 
@@ -821,8 +821,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Сохранять WFP при выходе" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Оставлять правила фильтрации активными после закрытия" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_KeepWfpOnExit}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_KeepWfpOnExitDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -839,8 +839,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Спрашивать при выходе" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Уточнять действие для WFP при закрытии окна" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_AskOnExit}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AskOnExitDesc}" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -872,10 +872,10 @@
                                         <TextBlock VerticalAlignment="Center">
                                             <TextBlock.Style>
                                                 <Style BasedOn="{StaticResource RowTitle}" TargetType="TextBlock">
-                                                    <Setter Property="Text" Value="Служба остановлена" />
+                                                    <Setter Property="Text" Value="{DynamicResource Hub_Settings_ServiceStopped}" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
-                                                            <Setter Property="Text" Value="Служба запущена" />
+                                                            <Setter Property="Text" Value="{DynamicResource Hub_Settings_ServiceRunning}" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -891,17 +891,17 @@
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding RegisterFirewallServiceCommand}"
-                                        Content="Установить службу"
+                                        Content="{DynamicResource Hub_Settings_InstallService}"
                                         Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding UnregisterFirewallServiceCommand}"
-                                        Content="Удалить службу"
+                                        Content="{DynamicResource Hub_Settings_RemoveService}"
                                         Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Margin="0,0,0,6"
                                         Command="{Binding FullFirewallCleanupCommand}"
-                                        Content="Полная очистка"
+                                        Content="{DynamicResource Hub_Settings_FullCleanup}"
                                         Foreground="{DynamicResource ErrorBrush}"
                                         Style="{StaticResource SoftPillBtn}" />
                                 </WrapPanel>
@@ -920,7 +920,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Политика Hosts" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_HostsPolicy}" />
                                         <TextBlock Style="{StaticResource RowDesc}" Text="{Binding HostsStatusText}" />
                                     </StackPanel>
                                     <ComboBox
@@ -950,28 +950,28 @@
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding RefreshHostsStatusCommand}"
-                                        Content="Обновить"
+                                        Content="{DynamicResource Hub_Common_Refresh}"
                                         Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding ApproveHostsBaselineCommand}"
-                                        Content="Утвердить базу"
+                                        Content="{DynamicResource Hub_Settings_ApproveBaseline}"
                                         Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding RestoreHostsBaselineCommand}"
-                                        Content="Восстановить"
+                                        Content="{DynamicResource Hub_Settings_Restore}"
                                         Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding RelockHostsCommand}"
-                                        Content="Заблокировать"
+                                        Content="{DynamicResource Hub_Settings_Lock}"
                                         IsEnabled="{Binding CanRelockHosts}"
                                         Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Margin="0,0,0,6"
                                         Command="{Binding TemporaryUnlockHostsCommand}"
-                                        Content="Временно открыть"
+                                        Content="{DynamicResource Hub_Settings_TempUnlock}"
                                         IsEnabled="{Binding CanTemporaryUnlockHosts}"
                                         Style="{StaticResource SoftPillBtn}" />
                                 </WrapPanel>
@@ -980,7 +980,7 @@
                     </Border>
 
                     <!--  ПРОФИЛИ  -->
-                    <TextBlock Style="{StaticResource SectionLabel}" Text="Профили" />
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecProfiles}" />
                     <Border Style="{StaticResource SectionCard}">
                         <StackPanel>
                             <Border Style="{StaticResource PrefRow}">
@@ -990,8 +990,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Выбранный профиль" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="{Binding ActiveProfileName, StringFormat='Активный: {0}'}" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_SelectedProfile}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" ><Run Text="{DynamicResource Hub_Settings_ActivePrefix}" /><Run Text=" " /><Run Text="{Binding ActiveProfileName, Mode=OneWay}" /></TextBlock>
                                     </StackPanel>
                                     <ComboBox
                                         Grid.Column="1"
@@ -1011,13 +1011,13 @@
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding LoadProfileCommand}"
-                                        Content="Загрузить"
+                                        Content="{DynamicResource Hub_Settings_Load}"
                                         IsEnabled="{Binding HasSelectedProfile}"
                                         Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding DeleteProfileCommand}"
-                                        Content="Удалить"
+                                        Content="{DynamicResource Hub_Common_Delete}"
                                         Foreground="{DynamicResource ErrorBrush}"
                                         IsEnabled="{Binding HasSelectedProfile}"
                                         Style="{StaticResource SoftPillBtn}" />
@@ -1031,8 +1031,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Имя профиля" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Название для сохранения или создания нового" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_ProfileName}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ProfileNameDesc}" />
                                     </StackPanel>
                                     <TextBox
                                         Grid.Column="1"
@@ -1050,12 +1050,12 @@
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding SaveProfileCommand}"
-                                        Content="Сохранить профиль"
+                                        Content="{DynamicResource Hub_Settings_SaveProfile}"
                                         Style="{StaticResource PrimaryPillBtn}" />
                                     <Button
                                         Margin="0,0,0,6"
                                         Command="{Binding CreateEmptyProfileCommand}"
-                                        Content="Создать пустой"
+                                        Content="{DynamicResource Hub_Settings_CreateEmpty}"
                                         Style="{StaticResource SoftPillBtn}" />
                                 </WrapPanel>
                             </Border>
@@ -1063,7 +1063,7 @@
                     </Border>
 
                     <!--  ДАННЫЕ И ОБНОВЛЕНИЯ  -->
-                    <TextBlock Style="{StaticResource SectionLabel}" Text="Данные и обновления" />
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecDataUpdates}" />
                     <Border Style="{StaticResource SectionCard}">
                         <StackPanel>
                             <Border Style="{StaticResource PrefRow}">
@@ -1073,8 +1073,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Конфигурация" />
-                                        <TextBlock Style="{StaticResource RowDesc}" Text="Импорт или экспорт настроек" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Config}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ConfigDesc}" />
                                     </StackPanel>
                                     <StackPanel
                                         Grid.Column="1"
@@ -1083,11 +1083,11 @@
                                         <Button
                                             Margin="0,0,6,0"
                                             Command="{Binding ImportConfigCommand}"
-                                            Content="Импорт"
+                                            Content="{DynamicResource Hub_Common_Import}"
                                             Style="{StaticResource SoftPillBtn}" />
                                         <Button
                                             Command="{Binding ExportConfigCommand}"
-                                            Content="Экспорт"
+                                            Content="{DynamicResource Hub_Common_Export}"
                                             Style="{StaticResource SoftPillBtn}" />
                                     </StackPanel>
                                 </Grid>
@@ -1100,11 +1100,10 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource RowTitle}" Text="Проверять обновления при запуске" />
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_CheckUpdates}" />
                                         <TextBlock
                                             Style="{StaticResource RowDesc}"
-                                            Text="{Binding CurrentVersion, StringFormat='Версия: {0}'}"
-                                            Typography.NumeralAlignment="Tabular" />
+                                            Typography.NumeralAlignment="Tabular"><Run Text="{DynamicResource Hub_Settings_VersionPrefix}" /><Run Text=" " /><Run Text="{Binding CurrentVersion, Mode=OneWay}" /></TextBlock>
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
@@ -1119,11 +1118,11 @@
                                     <Button
                                         Margin="0,0,6,0"
                                         Command="{Binding OpenWhatsNewModalCommand}"
-                                        Content="Что нового"
+                                        Content="{DynamicResource Hub_Modal_WhatsNewTitle}"
                                         Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Command="{Binding CheckUpdateCommand}"
-                                        Content="Проверить обновления"
+                                        Content="{DynamicResource Hub_Settings_CheckUpdatesBtn}"
                                         Style="{StaticResource SoftPillBtn}" />
                                 </WrapPanel>
                             </Border>

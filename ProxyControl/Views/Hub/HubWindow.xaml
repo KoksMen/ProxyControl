@@ -532,23 +532,23 @@
                 </ControlTemplate>
             </ContextMenu.Template>
 
-            <MenuItem Command="{Binding ShowWindowCommand}" Header="Открыть" />
-            <MenuItem Command="{Binding ToggleProxyCommand}" Header="Вкл / Выкл прокси" />
+            <MenuItem Command="{Binding ShowWindowCommand}" Header="{DynamicResource Hub_Tray_Open}" />
+            <MenuItem Command="{Binding ToggleProxyCommand}" Header="{DynamicResource Hub_Tray_ToggleProxy}" />
             <Separator />
             <MenuItem
                 Command="{Binding TraySetBlackListModeCommand}"
-                Header="Чёрный список"
+                Header="{DynamicResource Hub_Tray_BlackList}"
                 IsCheckable="True"
                 IsChecked="{Binding IsBlackListMode, Mode=OneWay}" />
             <MenuItem
                 Command="{Binding TraySetWhiteListModeCommand}"
-                Header="Белый список"
+                Header="{DynamicResource Hub_Tray_WhiteList}"
                 IsCheckable="True"
                 IsChecked="{Binding IsBlackListMode, Converter={StaticResource InvBool}, Mode=OneWay}" />
             <Separator />
             <MenuItem
                 Command="{Binding TraySetSystemProxyModeCommand}"
-                Header="Прокси"
+                Header="{DynamicResource Hub_Common_Proxy}"
                 IsCheckable="True"
                 IsChecked="{Binding IsSystemProxyMode, Mode=OneWay}" />
             <MenuItem
@@ -558,11 +558,11 @@
                 IsChecked="{Binding IsTunOnlyMode, Mode=OneWay}" />
             <MenuItem
                 Command="{Binding TraySetMixedModeCommand}"
-                Header="Смешанный"
+                Header="{DynamicResource Hub_Common_Mixed}"
                 IsCheckable="True"
                 IsChecked="{Binding IsMixedMode, Mode=OneWay}" />
             <Separator />
-            <MenuItem Command="{Binding ExitAppCommand}" Header="Выход" />
+            <MenuItem Command="{Binding ExitAppCommand}" Header="{DynamicResource Hub_Tray_Exit}" />
         </ContextMenu>
     </Window.Resources>
 
@@ -684,7 +684,7 @@
                                 <Button
                                     Click="ThemeToggleButton_Click"
                                     Style="{StaticResource HubIconBtn}"
-                                    ToolTip="Сменить тему">
+                                    ToolTip="{DynamicResource Hub_Tip_ToggleTheme}">
                                     <TextBlock
                                         x:Name="ThemeToggleGlyph"
                                         FontFamily="Segoe MDL2 Assets"
@@ -695,7 +695,7 @@
                                     Margin="2,0,0,0"
                                     Click="TrayButton_Click"
                                     Style="{StaticResource HubIconBtn}"
-                                    ToolTip="Свернуть в трей">
+                                    ToolTip="{DynamicResource Hub_Tip_MinimizeToTray}">
                                     <TextBlock
                                         FontFamily="Segoe MDL2 Assets"
                                         FontSize="12"
@@ -705,7 +705,7 @@
                                     Margin="2,0,0,0"
                                     Click="CloseButton_Click"
                                     Style="{StaticResource HubCloseBtn}"
-                                    ToolTip="Закрыть окно">
+                                    ToolTip="{DynamicResource Hub_Tip_CloseWindow}">
                                     <TextBlock
                                         FontFamily="Segoe MDL2 Assets"
                                         FontSize="11"
@@ -735,7 +735,7 @@
                                     Click="OpenPanel_Click"
                                     Style="{StaticResource HubHeroNodeBtn}"
                                     Tag="Proxies"
-                                    ToolTip="Открыть список узлов">
+                                    ToolTip="{DynamicResource Hub_Tip_OpenProxyList}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -760,7 +760,7 @@
                                                         <Setter Property="Text" Value="{Binding SelectedProxy.Name}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding SelectedProxy}" Value="{x:Null}">
-                                                                <Setter Property="Text" Value="Не выбран" />
+                                                                <Setter Property="Text" Value="{DynamicResource Hub_Proxy_NotSelected}" />
                                                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
@@ -773,13 +773,13 @@
                                                 FontSize="11"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
                                                 TextTrimming="CharacterEllipsis"
-                                                ToolTip="Если у правила указан свой прокси, используется он">
+                                                ToolTip="{DynamicResource Hub_Proxy_HintTooltip}">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="Без правил — напрямую (Direct)" />
+                                                        <Setter Property="Text" Value="{DynamicResource Hub_Proxy_NoRulesDirect}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsBlackListMode}" Value="True">
-                                                                <Setter Property="Text" Value="По умолчанию — через этот прокси" />
+                                                                <Setter Property="Text" Value="{DynamicResource Hub_Proxy_DefaultViaProxy}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -815,7 +815,7 @@
                                     VerticalAlignment="Center"
                                     Command="{Binding ToggleProxyCommand}"
                                     Style="{StaticResource HubPowerSwitchBtn}"
-                                    ToolTip="Включить или выключить прокси" />
+                                    ToolTip="{DynamicResource Hub_Tip_ToggleProxy}" />
                             </Grid>
                         </Border>
 
@@ -845,7 +845,7 @@
                                 <UniformGrid Columns="3">
                                     <RadioButton
                                         Command="{Binding TraySetSystemProxyModeCommand}"
-                                        Content="Прокси"
+                                        Content="{DynamicResource Hub_Common_Proxy}"
                                         GroupName="HubTransportMode"
                                         IsChecked="{Binding IsSystemProxyMode, Mode=OneWay}"
                                         Style="{StaticResource HubSegRadio}" />
@@ -857,7 +857,7 @@
                                         Style="{StaticResource HubSegRadio}" />
                                     <RadioButton
                                         Command="{Binding TraySetMixedModeCommand}"
-                                        Content="Смешанный"
+                                        Content="{DynamicResource Hub_Common_Mixed}"
                                         GroupName="HubTransportMode"
                                         IsChecked="{Binding IsMixedMode, Mode=OneWay}"
                                         Style="{StaticResource HubSegRadio}" />
@@ -885,7 +885,7 @@
                                 Height="66"
                                 Click="FilterTile_Click"
                                 Style="{StaticResource SmoothBentoTileBtn}"
-                                ToolTip="Переключить чёрный и белый список">
+                                ToolTip="{DynamicResource Hub_Tip_ToggleFilterMode}">
                                 <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock
@@ -898,15 +898,15 @@
                                             FontSize="12.5"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
-                                            Text="Фильтр" />
+                                            Text="{DynamicResource Hub_Tile_Filter}" />
                                     </StackPanel>
                                     <TextBlock Margin="20,2,0,0" FontSize="11" Foreground="{DynamicResource ForegroundMutedBrush}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="Белый список" />
+                                                <Setter Property="Text" Value="{DynamicResource Hub_Tray_WhiteList}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsBlackListMode}" Value="True">
-                                                        <Setter Property="Text" Value="Чёрный список" />
+                                                        <Setter Property="Text" Value="{DynamicResource Hub_Tray_BlackList}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -922,7 +922,7 @@
                                 Height="66"
                                 Click="DnsTile_Click"
                                 Style="{StaticResource SmoothBentoTileBtn}"
-                                ToolTip="Включить или выключить защиту DNS">
+                                ToolTip="{DynamicResource Hub_Tip_ToggleDnsProtection}">
                                 <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock
@@ -940,10 +940,10 @@
                                     <TextBlock Margin="20,2,0,0" FontSize="11" Foreground="{DynamicResource ForegroundMutedBrush}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="Выключен" />
+                                                <Setter Property="Text" Value="{DynamicResource Hub_Status_Disabled}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsDnsProtectionEnabled}" Value="True">
-                                                        <Setter Property="Text" Value="Включён" />
+                                                        <Setter Property="Text" Value="{DynamicResource Hub_Status_Enabled}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -959,7 +959,7 @@
                                 Height="66"
                                 Click="GlassTile_Click"
                                 Style="{StaticResource SmoothBentoTileBtn}"
-                                ToolTip="Переключить стеклянную и плотную поверхность">
+                                ToolTip="{DynamicResource Hub_Tip_ToggleGlass}">
                                 <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock
@@ -973,14 +973,14 @@
                                             FontSize="12.5"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
-                                            Text="Стекло" />
+                                            Text="{DynamicResource Hub_Surface_Glass}" />
                                     </StackPanel>
                                     <TextBlock
                                         x:Name="GlassTileStatusText"
                                         Margin="20,2,0,0"
                                         FontSize="11"
                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                        Text="Вкл" />
+                                        Text="{DynamicResource Hub_Status_On}" />
                                 </StackPanel>
                             </Button>
 
@@ -992,7 +992,7 @@
                                 Height="66"
                                 Click="MotionTile_Click"
                                 Style="{StaticResource SmoothBentoTileBtn}"
-                                ToolTip="Переключить плавные и спокойные анимации">
+                                ToolTip="{DynamicResource Hub_Tip_ToggleMotion}">
                                 <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock
@@ -1006,14 +1006,14 @@
                                             FontSize="12.5"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
-                                            Text="Анимации" />
+                                            Text="{DynamicResource Hub_Tile_Animations}" />
                                     </StackPanel>
                                     <TextBlock
                                         x:Name="MotionTileStatusText"
                                         Margin="20,2,0,0"
                                         FontSize="11"
                                         Foreground="{DynamicResource ForegroundMutedBrush}"
-                                        Text="Плавные" />
+                                        Text="{DynamicResource Hub_Motion_Smooth}" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -1050,7 +1050,7 @@
                                             Margin="8,0,0,0"
                                             FontSize="13"
                                             FontWeight="Medium"
-                                            Text="Правила" />
+                                            Text="{DynamicResource Hub_Common_Rules}" />
                                         <TextBlock
                                             Grid.Column="2"
                                             FontFamily="Segoe MDL2 Assets"
@@ -1088,7 +1088,7 @@
                                             Margin="8,0,0,0"
                                             FontSize="13"
                                             FontWeight="Medium"
-                                            Text="Активность" />
+                                            Text="{DynamicResource Hub_Common_Activity}" />
                                         <TextBlock
                                             Grid.Column="2"
                                             FontFamily="Segoe MDL2 Assets"
@@ -1126,7 +1126,7 @@
                                             Margin="8,0,0,0"
                                             FontSize="13"
                                             FontWeight="Medium"
-                                            Text="Логи" />
+                                            Text="{DynamicResource Hub_Common_Logs}" />
                                         <TextBlock
                                             Grid.Column="2"
                                             FontFamily="Segoe MDL2 Assets"
@@ -1236,7 +1236,7 @@
                                             Margin="8,0,0,0"
                                             FontSize="13"
                                             FontWeight="Medium"
-                                            Text="Настройки" />
+                                            Text="{DynamicResource Hub_Common_Settings}" />
                                         <TextBlock
                                             Grid.Column="2"
                                             FontFamily="Segoe MDL2 Assets"
@@ -1277,14 +1277,14 @@
                                         IsEnabled="{Binding IsApplyingRestart, Converter={StaticResource InvBool}}"
                                         PreviewMouseLeftButtonDown="ApplyPendingRestart_PreviewMouseLeftButtonDown"
                                         RenderTransformOrigin="0.5,0.5"
-                                        ToolTip="Применить ожидающие изменения"
+                                        ToolTip="{DynamicResource Hub_Tip_ApplyPending}"
                                         Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
                                         <Button.Style>
                                             <Style TargetType="Button">
-                                                <Setter Property="Content" Value="Применить" />
+                                                <Setter Property="Content" Value="{DynamicResource Hub_Common_Apply}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsApplyingRestart}" Value="True">
-                                                        <Setter Property="Content" Value="Применяется..." />
+                                                        <Setter Property="Content" Value="{DynamicResource Hub_Common_Applying}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -1339,7 +1339,7 @@
                                     <Button
                                         Command="{Binding CheckAllProxiesCommand}"
                                         Style="{StaticResource HubIconBtn}"
-                                        ToolTip="Пинг всех узлов">
+                                        ToolTip="{DynamicResource Hub_Tip_PingAll}">
                                         <TextBlock
                                             FontFamily="Segoe MDL2 Assets"
                                             FontSize="13"
@@ -1349,7 +1349,7 @@
                                         Margin="2,0,0,0"
                                         Command="{Binding ExitAppCommand}"
                                         Style="{StaticResource HubIconBtn}"
-                                        ToolTip="Выход из приложения">
+                                        ToolTip="{DynamicResource Hub_Tip_ExitApp}">
                                         <TextBlock
                                             FontFamily="Segoe MDL2 Assets"
                                             FontSize="13"
@@ -1432,7 +1432,7 @@
                                     </Grid.ColumnDefinitions>
                                     <RadioButton
                                         Grid.Column="0"
-                                        Content="Прокси"
+                                        Content="{DynamicResource Hub_Common_Proxy}"
                                         GroupName="HubModalRuleTarget"
                                         IsChecked="{Binding IsModalProxyMode}"
                                         Style="{StaticResource HubModalModeRadio}" />
@@ -1445,7 +1445,7 @@
                                 </Grid>
 
                                 <StackPanel Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
-                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="Имя процесса" />
+                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Common_ProcessName}" />
                                     <Grid Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -1457,18 +1457,18 @@
                                             Grid.Column="1"
                                             Margin="8,0,0,0"
                                             Command="{Binding BrowseAppCommand}"
-                                            Content="Обзор"
+                                            Content="{DynamicResource Hub_Common_Browse}"
                                             Style="{StaticResource HubSecondaryBtn}" />
                                         <Button
                                             Grid.Column="2"
                                             Margin="6,0,0,0"
                                             Command="{Binding OpenProcessPickerModalCommand}"
-                                            Content="Процессы"
+                                            Content="{DynamicResource Hub_Common_Processes}"
                                             Style="{StaticResource HubSecondaryBtn}"
-                                            ToolTip="Выбрать из запущенных процессов" />
+                                            ToolTip="{DynamicResource Hub_Common_PickRunningProcessTip}" />
                                     </Grid>
 
-                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="Домен или шаблон адреса" />
+                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_DomainOrPattern}" />
                                     <TextBox
                                         Margin="0,0,0,12"
                                         Style="{StaticResource HubModalInput}"
@@ -1476,7 +1476,7 @@
                                 </StackPanel>
 
                                 <StackPanel Visibility="{Binding IsModalProxyMode, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="Группа" />
+                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Group}" />
                                     <TextBox
                                         Margin="0,0,0,12"
                                         Style="{StaticResource HubModalInput}"
@@ -1490,7 +1490,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Style="{StaticResource HubModalLabel}" Text="Действие" />
+                                        <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Action}" />
                                         <ComboBox ItemsSource="{Binding ActionTypes}" SelectedItem="{Binding ModalAction}">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate>
@@ -1500,7 +1500,7 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Style="{StaticResource HubModalLabel}" Text="Целевой список" />
+                                        <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_TargetList}" />
                                         <ComboBox ItemsSource="{Binding ModeTypes}" SelectedItem="{Binding ModalTargetMode}">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate>
@@ -1512,7 +1512,7 @@
                                 </Grid>
 
                                 <StackPanel Margin="0,0,0,12" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
-                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="Направление трафика" />
+                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Common_TrafficDirection}" />
                                     <ComboBox ItemsSource="{Binding BlockDirectionTypes}" SelectedItem="{Binding ModalBlockDirection}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
@@ -1523,7 +1523,7 @@
                                 </StackPanel>
 
                                 <StackPanel Margin="0,0,0,12" Visibility="{Binding IsModalProxyRequired, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="Узел прокси" />
+                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_ProxyNode}" />
                                     <ComboBox ItemsSource="{Binding AvailableRuleProxies}" SelectedItem="{Binding ModalSelectedProxy}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
@@ -1536,16 +1536,16 @@
                                 <StackPanel Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
                                     <CheckBox
                                         Margin="0,0,0,8"
-                                        Content="Наследовать дочерним процессам"
+                                        Content="{DynamicResource Hub_Modal_InheritChildren}"
                                         Foreground="{DynamicResource ForegroundBrush}"
                                         IsChecked="{Binding ModalInheritToChildren}" />
                                     <CheckBox
                                         Margin="0,0,0,12"
-                                        Content="Временное правило"
+                                        Content="{DynamicResource Hub_Modal_TemporaryRule}"
                                         Foreground="{DynamicResource ForegroundBrush}"
                                         IsChecked="{Binding ModalIsTemporary}"
                                         Visibility="{Binding IsModalProxyMode, Converter={StaticResource BoolToVis}}" />
-                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="Срок действия" />
+                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Expiration}" />
                                     <ComboBox ItemsSource="{Binding AvailableExpirationModes}" SelectedItem="{Binding ModalExpirationMode}" />
                                 </StackPanel>
                             </StackPanel>
@@ -1567,12 +1567,12 @@
                                     MinWidth="96"
                                     Margin="0,0,10,0"
                                     Command="{Binding CloseModalCommand}"
-                                    Content="Отмена"
+                                    Content="{DynamicResource Hub_Common_Cancel}"
                                     Style="{StaticResource HubSecondaryBtn}" />
                                 <Button
                                     MinWidth="120"
                                     Command="{Binding SaveModalRuleCommand}"
-                                    Content="Сохранить"
+                                    Content="{DynamicResource Hub_Common_Save}"
                                     Style="{StaticResource HubPrimaryBtn}" />
                             </StackPanel>
                         </StackPanel>
@@ -1597,7 +1597,7 @@
                         <TextBlock Margin="0,0,0,16" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{Binding ProxyModalTitle}" />
 
                         <StackPanel Grid.Row="1">
-                            <TextBlock Style="{StaticResource HubModalLabel}" Text="Тип" />
+                            <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Type}" />
                             <ComboBox
                                 Margin="0,0,0,12"
                                 IsEnabled="{Binding CanChangeProxyModalKind}"
@@ -1611,14 +1611,14 @@
                             </ComboBox>
 
                             <StackPanel Visibility="{Binding IsSubscriptionModalMode, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Ссылка на подписку" />
+                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_SubscriptionUrl}" />
                                 <TextBox
                                     Margin="0,0,0,12"
                                     Style="{StaticResource HubModalInput}"
                                     Text="{Binding ProxyModalSubscriptionUrl, UpdateSourceTrigger=PropertyChanged}" />
                             </StackPanel>
 
-                            <TextBlock Style="{StaticResource HubModalLabel}" Text="Название" />
+                            <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Name}" />
                             <TextBox
                                 Margin="0,0,0,12"
                                 Style="{StaticResource HubModalInput}"
@@ -1632,20 +1632,20 @@
                                         <ColumnDefinition Width="1*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
-                                        <TextBlock Style="{StaticResource HubModalLabel}" Text="Адрес (IP / хост)" />
+                                        <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_AddressIpHost}" />
                                         <TextBox Style="{StaticResource HubModalInput}" Text="{Binding ProxyModalIp}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Style="{StaticResource HubModalLabel}" Text="Порт" />
+                                        <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Port}" />
                                         <TextBox Style="{StaticResource HubModalInput}" Text="{Binding ProxyModalPort}" />
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Логин" />
+                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Username}" />
                                 <TextBox Margin="0,0,0,12" Style="{StaticResource HubModalInput}" Text="{Binding ProxyModalUser}" />
-                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Пароль" />
+                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Password}" />
                                 <TextBox Margin="0,0,0,12" Style="{StaticResource HubModalInput}" Text="{Binding ProxyModalPass}" />
-                                <CheckBox Margin="0,0,0,6" Content="Использовать TLS" Foreground="{DynamicResource ForegroundBrush}" IsChecked="{Binding ProxyModalUseTls}" />
-                                <CheckBox Margin="0,0,0,6" Content="Использовать SSL" Foreground="{DynamicResource ForegroundBrush}" IsChecked="{Binding ProxyModalUseSsl}" />
+                                <CheckBox Margin="0,0,0,6" Content="{DynamicResource Hub_Modal_UseTls}" Foreground="{DynamicResource ForegroundBrush}" IsChecked="{Binding ProxyModalUseTls}" />
+                                <CheckBox Margin="0,0,0,6" Content="{DynamicResource Hub_Modal_UseSsl}" Foreground="{DynamicResource ForegroundBrush}" IsChecked="{Binding ProxyModalUseSsl}" />
                             </StackPanel>
                         </StackPanel>
 
@@ -1654,12 +1654,12 @@
                                 MinWidth="96"
                                 Margin="0,0,10,0"
                                 Command="{Binding CloseProxyModalCommand}"
-                                Content="Отмена"
+                                Content="{DynamicResource Hub_Common_Cancel}"
                                 Style="{StaticResource HubSecondaryBtn}" />
                             <Button
                                 MinWidth="112"
                                 Command="{Binding SaveProxyModalCommand}"
-                                Content="Сохранить"
+                                Content="{DynamicResource Hub_Common_Save}"
                                 Style="{StaticResource HubPrimaryBtn}" />
                         </StackPanel>
                     </Grid>
@@ -1681,13 +1681,13 @@
                         </Grid.RowDefinitions>
 
                         <StackPanel Margin="0,0,0,14">
-                            <TextBlock FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Создать правило из события" />
-                            <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource ForegroundMutedBrush}" Text="Настройте правила для КПП 1 (FireWall) и КПП 2 (Прокси)." TextWrapping="Wrap" />
+                            <TextBlock FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{DynamicResource Hub_Modal_CreateFromEventTitle}" />
+                            <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource ForegroundMutedBrush}" Text="{DynamicResource Hub_Modal_CreateFromEventDesc}" TextWrapping="Wrap" />
                         </StackPanel>
 
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Имя процесса" />
+                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Common_ProcessName}" />
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -1701,18 +1701,18 @@
                                         Grid.Column="1"
                                         Margin="8,0,0,0"
                                         Command="{Binding FirewallMonitorVm.BrowsePresetAppCommand}"
-                                        Content="Обзор"
+                                        Content="{DynamicResource Hub_Common_Browse}"
                                         Style="{StaticResource HubSecondaryBtn}"
-                                        ToolTip="Выбрать исполняемый файл" />
+                                        ToolTip="{DynamicResource Hub_Modal_PickExecutableTip}" />
                                     <Button
                                         Grid.Column="2"
                                         Margin="6,0,0,0"
                                         Click="PresetProcessPickerButton_Click"
-                                        Content="Процессы"
+                                        Content="{DynamicResource Hub_Common_Processes}"
                                         Style="{StaticResource HubSecondaryBtn}"
-                                        ToolTip="Выбрать из запущенных процессов" />
+                                        ToolTip="{DynamicResource Hub_Common_PickRunningProcessTip}" />
                                 </Grid>
-                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Домен или адрес" />
+                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_DomainOrAddress}" />
                                 <TextBox
                                     Margin="0,0,0,12"
                                     Style="{StaticResource HubModalInput}"
@@ -1728,7 +1728,7 @@
                                     <StackPanel>
                                         <CheckBox
                                             Margin="0,0,0,8"
-                                            Content="Создать правило КПП 1 (FireWall)"
+                                            Content="{DynamicResource Hub_Modal_CreateFwRule}"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
                                             IsChecked="{Binding FirewallMonitorVm.PresetCreateFirewallRule}" />
@@ -1739,7 +1739,7 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Действие FireWall" />
+                                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_FwAction}" />
                                                 <ComboBox ItemsSource="{Binding FirewallMonitorVm.AvailablePresetFirewallActions}" SelectedItem="{Binding FirewallMonitorVm.PresetFirewallAction}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
@@ -1749,7 +1749,7 @@
                                                 </ComboBox>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2">
-                                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Направление" />
+                                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Common_Direction}" />
                                                 <ComboBox ItemsSource="{Binding FirewallMonitorVm.AvailableDirections}" SelectedItem="{Binding FirewallMonitorVm.PresetFirewallDirection}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
@@ -1771,7 +1771,7 @@
                                     <StackPanel>
                                         <CheckBox
                                             Margin="0,0,0,8"
-                                            Content="Создать правило КПП 2 (Прокси)"
+                                            Content="{DynamicResource Hub_Modal_CreateProxyRule}"
                                             FontWeight="SemiBold"
                                             Foreground="{DynamicResource ForegroundBrush}"
                                             IsChecked="{Binding FirewallMonitorVm.PresetCreateProxyRule}" />
@@ -1782,7 +1782,7 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
-                                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Действие прокси" />
+                                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_ProxyAction}" />
                                                 <ComboBox ItemsSource="{Binding FirewallMonitorVm.AvailablePresetProxyActions}" SelectedItem="{Binding FirewallMonitorVm.PresetProxyAction}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
@@ -1792,7 +1792,7 @@
                                                 </ComboBox>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2">
-                                                <TextBlock Style="{StaticResource HubModalLabel}" Text="Направление" />
+                                                <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Common_Direction}" />
                                                 <ComboBox ItemsSource="{Binding FirewallMonitorVm.AvailableDirections}" SelectedItem="{Binding FirewallMonitorVm.PresetProxyDirection}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
@@ -1823,12 +1823,12 @@
                                     MinWidth="96"
                                     Margin="0,0,10,0"
                                     Command="{Binding FirewallMonitorVm.CancelPresetModalCommand}"
-                                    Content="Отмена"
+                                    Content="{DynamicResource Hub_Common_Cancel}"
                                     Style="{StaticResource HubSecondaryBtn}" />
                                 <Button
                                     MinWidth="128"
                                     Command="{Binding FirewallMonitorVm.ConfirmPresetModalCommand}"
-                                    Content="Создать правило"
+                                    Content="{DynamicResource Hub_Modal_CreateRuleBtn}"
                                     Style="{StaticResource HubPrimaryBtn}" />
                             </StackPanel>
                         </StackPanel>
@@ -1844,8 +1844,8 @@
                 <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border x:Name="DeleteModalCard" Width="380" Style="{StaticResource HubModalCard}">
                     <StackPanel>
-                        <TextBlock FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Удаление правил" />
-                        <TextBlock Margin="0,4,0,16" FontSize="12" Foreground="{DynamicResource ForegroundMutedBrush}" Text="Выберите, что именно нужно удалить." />
+                        <TextBlock FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{DynamicResource Hub_Modal_DeleteRulesTitle}" />
+                        <TextBlock Margin="0,4,0,16" FontSize="12" Foreground="{DynamicResource ForegroundMutedBrush}" Text="{DynamicResource Hub_Modal_DeleteRulesDesc}" />
                         <Button
                             Margin="0,0,0,10"
                             HorizontalContentAlignment="Left"
@@ -1853,7 +1853,7 @@
                             IsEnabled="{Binding IsDeleteAppEnabled}"
                             Style="{StaticResource HubDangerBtn}">
                             <StackPanel>
-                                <TextBlock FontWeight="SemiBold" Text="Правила приложения" />
+                                <TextBlock FontWeight="SemiBold" Text="{DynamicResource Hub_Modal_AppRules}" />
                                 <TextBlock FontSize="11" Opacity="0.86" Text="{Binding SelectedAppName}" />
                             </StackPanel>
                         </Button>
@@ -1864,13 +1864,13 @@
                             IsEnabled="{Binding IsDeleteGroupEnabled}"
                             Style="{StaticResource HubSecondaryBtn}">
                             <StackPanel>
-                                <TextBlock FontWeight="SemiBold" Text="Правила группы" />
+                                <TextBlock FontWeight="SemiBold" Text="{DynamicResource Hub_Modal_GroupRules}" />
                                 <TextBlock FontSize="11" Opacity="0.78" Text="{Binding SelectedGroupName}" />
                             </StackPanel>
                         </Button>
                         <Button
                             Command="{Binding CloseDeleteModalCommand}"
-                            Content="Отмена"
+                            Content="{DynamicResource Hub_Common_Cancel}"
                             Style="{StaticResource HubSecondaryBtn}" />
                     </StackPanel>
                 </Border>
@@ -1898,7 +1898,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <StackPanel Margin="0,0,0,14">
-                            <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Доступно обновление" />
+                            <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{DynamicResource Hub_Modal_UpdateAvailableTitle}" />
                             <TextBlock Margin="0,4,0,0" FontSize="12.5" Foreground="{DynamicResource SmoothAccentBrush}" Text="{Binding PendingUpdateInfo.DisplayVersion}" />
                         </StackPanel>
                         <Border
@@ -1930,12 +1930,12 @@
                                 Height="36"
                                 Margin="0,0,10,0"
                                 Command="{Binding DismissUpdateFoundModalCommand}"
-                                Content="Позже"
+                                Content="{DynamicResource Hub_Modal_Later}"
                                 Style="{StaticResource HubSecondaryBtn}" />
                             <Button
                                 Height="36"
                                 Command="{Binding ConfirmUpdateCommand}"
-                                Content="Скачать и обновить"
+                                Content="{DynamicResource Hub_Modal_DownloadAndUpdate}"
                                 Style="{StaticResource HubPrimaryBtn}" />
                         </StackPanel>
                     </Grid>
@@ -1956,7 +1956,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <StackPanel Margin="0,0,0,14" Orientation="Horizontal">
-                            <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Что нового" />
+                            <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{DynamicResource Hub_Modal_WhatsNewTitle}" />
                             <TextBlock
                                 Margin="10,3,0,0"
                                 FontSize="13"
@@ -2010,7 +2010,7 @@
                             MinWidth="128"
                             HorizontalAlignment="Right"
                             Command="{Binding CloseWhatsNewModalCommand}"
-                            Content="Понятно"
+                            Content="{DynamicResource Hub_Modal_GotIt}"
                             Style="{StaticResource HubPrimaryBtn}" />
                     </Grid>
                 </Border>
@@ -2024,7 +2024,7 @@
                 <Border Background="{DynamicResource SmoothModalBackdropBrush}" CornerRadius="24" />
                 <Border Width="380" Style="{StaticResource HubModalCard}">
                     <StackPanel>
-                        <TextBlock Margin="0,0,0,14" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Обновление" />
+                        <TextBlock Margin="0,0,0,14" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{DynamicResource Hub_Modal_UpdateTitle}" />
                         <ProgressBar
                             Height="10"
                             Margin="0,0,0,10"
@@ -2048,32 +2048,32 @@
                 <Border Width="390" Style="{StaticResource HubModalCard}">
                     <Grid>
                         <StackPanel Visibility="{Binding IsExitWfpCleanupWarningMode, Converter={StaticResource InvBoolToVis}}">
-                            <TextBlock FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="Завершение работы" />
-                            <TextBlock Margin="0,6,0,14" FontSize="12.5" Foreground="{DynamicResource ForegroundMutedBrush}" Text="Оставить защиту FireWall (WFP) активной после выхода или отключить её?" TextWrapping="Wrap" />
+                            <TextBlock FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource ForegroundBrush}" Text="{DynamicResource Hub_Modal_ExitTitle}" />
+                            <TextBlock Margin="0,6,0,14" FontSize="12.5" Foreground="{DynamicResource ForegroundMutedBrush}" Text="{DynamicResource Hub_Modal_ExitDesc}" TextWrapping="Wrap" />
                             <CheckBox
                                 Margin="0,0,0,16"
-                                Content="Больше не спрашивать"
+                                Content="{DynamicResource Hub_Modal_DontAskAgain}"
                                 Foreground="{DynamicResource ForegroundBrush}"
                                 IsChecked="{Binding ExitPromptDontAskAgain}" />
                             <Button
                                 Margin="0,0,0,8"
                                 Command="{Binding ExitKeepWfpCommand}"
-                                Content="Оставить FireWall и выйти"
+                                Content="{DynamicResource Hub_Modal_KeepFwAndExit}"
                                 Style="{StaticResource HubPrimaryBtn}" />
                             <Button
                                 Margin="0,0,0,8"
                                 Command="{Binding ExitDisableWfpCommand}"
-                                Content="Отключить FireWall и выйти"
+                                Content="{DynamicResource Hub_Modal_DisableFwAndExit}"
                                 Style="{StaticResource HubDangerBtn}" />
                             <Button
                                 Command="{Binding ExitPromptCancelCommand}"
-                                Content="Отмена"
+                                Content="{DynamicResource Hub_Common_Cancel}"
                                 Style="{StaticResource HubSecondaryBtn}" />
                         </StackPanel>
 
                         <StackPanel Visibility="{Binding IsExitWfpCleanupWarningMode, Converter={StaticResource BoolToVis}}">
-                            <TextBlock FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Text="Не удалось снять правила FireWall" />
-                            <TextBlock Margin="0,6,0,12" FontSize="12.5" Foreground="{DynamicResource ForegroundMutedBrush}" Text="Очистка WFP завершилась с ошибкой. Вы можете остаться в приложении или выйти принудительно." TextWrapping="Wrap" />
+                            <TextBlock FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Text="{DynamicResource Hub_Modal_WfpFailTitle}" />
+                            <TextBlock Margin="0,6,0,12" FontSize="12.5" Foreground="{DynamicResource ForegroundMutedBrush}" Text="{DynamicResource Hub_Modal_WfpFailDesc}" TextWrapping="Wrap" />
                             <Border
                                 Margin="0,0,0,14"
                                 Padding="10"
@@ -2095,13 +2095,13 @@
                                     Grid.Column="0"
                                     Height="36"
                                     Command="{Binding ExitPromptCancelCommand}"
-                                    Content="Остаться"
+                                    Content="{DynamicResource Hub_Modal_Stay}"
                                     Style="{StaticResource HubPrimaryBtn}" />
                                 <Button
                                     Grid.Column="2"
                                     Height="36"
                                     Command="{Binding ExitForceOnFailureCommand}"
-                                    Content="Выйти всё равно"
+                                    Content="{DynamicResource Hub_Modal_ExitAnyway}"
                                     Style="{StaticResource HubDangerBtn}" />
                             </Grid>
                         </StackPanel>
@@ -2123,13 +2123,13 @@
                             <Button
                                 Margin="0,0,10,0"
                                 Command="{Binding CloseConfirmModalCommand}"
-                                Content="Отмена"
+                                Content="{DynamicResource Hub_Common_Cancel}"
                                 Style="{StaticResource HubSecondaryBtn}"
                                 Visibility="{Binding IsModalCancelVisible, Converter={StaticResource BoolToVis}}" />
                             <Button
                                 Padding="18,8"
                                 Command="{Binding ConfirmActionCommand}"
-                                Content="ОК"
+                                Content="{DynamicResource Hub_Common_Ok}"
                                 Style="{StaticResource HubPrimaryBtn}" />
                         </StackPanel>
                     </StackPanel>

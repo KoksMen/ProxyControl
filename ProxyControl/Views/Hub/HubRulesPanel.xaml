@@ -471,7 +471,7 @@
                     FontSize="17"
                     FontWeight="SemiBold"
                     Foreground="{DynamicResource ForegroundBrush}"
-                    Text="Правила" />
+                    Text="{DynamicResource Hub_Common_Rules}" />
 
                 <Border
                     Grid.Column="2"
@@ -482,14 +482,14 @@
                         <RadioButton
                             x:Name="TabRulesRadio"
                             Checked="OnSubTabChanged"
-                            Content="Правила"
+                            Content="{DynamicResource Hub_Common_Rules}"
                             GroupName="HubRulesSubTabs"
                             IsChecked="True"
                             Style="{StaticResource HubSegRadio}" />
                         <RadioButton
                             x:Name="TabSimulatorRadio"
                             Checked="OnSubTabChanged"
-                            Content="Симулятор и конфликты"
+                            Content="{DynamicResource Hub_Rules_SimulatorTab}"
                             GroupName="HubRulesSubTabs"
                             Style="{StaticResource HubSegRadio}" />
                     </StackPanel>
@@ -500,7 +500,7 @@
                     Click="CloseButton_Click"
                     Content="&#xE8BB;"
                     Style="{StaticResource HubCloseBtn}"
-                    ToolTip="Закрыть" />
+                    ToolTip="{DynamicResource Hub_Common_Close}" />
             </Grid>
 
             <!--  Подвкладка 1: Правила (3 колонки)  -->
@@ -549,7 +549,7 @@
                                 FontSize="12.5"
                                 Foreground="{DynamicResource ForegroundMutedBrush}"
                                 IsHitTestVisible="False"
-                                Text="Поиск по правилам, приложениям или доменам">
+                                Text="{DynamicResource Hub_Rules_SearchPlaceholder}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -570,7 +570,7 @@
                     <Button
                         Grid.Column="2"
                         Command="{Binding OpenRuleModalCommand}"
-                        Content="+ Правило"
+                        Content="{DynamicResource Hub_Common_AddRule}"
                         Style="{StaticResource HubPrimaryPill}" />
                 </Grid>
 
@@ -591,7 +591,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="Группы" />
+                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="{DynamicResource Hub_Rules_Groups}" />
 
                         <Border
                             Grid.Row="1"
@@ -684,7 +684,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="Приложения" />
+                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="{DynamicResource Hub_Rules_Apps}" />
 
                         <Border
                             Grid.Row="1"
@@ -778,7 +778,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="Правила" />
+                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="{DynamicResource Hub_Common_Rules}" />
 
                         <Border
                             Grid.Row="1"
@@ -812,51 +812,51 @@
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.EditRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="{Binding}"
-                                                        Header="Изменить"
+                                                        Header="{DynamicResource Hub_Common_Edit}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.DuplicateRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="{Binding}"
-                                                        Header="Дублировать"
+                                                        Header="{DynamicResource Hub_Common_Duplicate}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                     <Separator Style="{StaticResource HubRuleMenuSeparator}" />
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="Proxy"
-                                                        Header="Действие: Прокси"
+                                                        Header="{DynamicResource Hub_Rules_ActionProxy}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="Direct"
-                                                        Header="Действие: Напрямую"
+                                                        Header="{DynamicResource Hub_Rules_ActionDirect}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="Block"
-                                                        Header="Действие: Блок"
+                                                        Header="{DynamicResource Hub_Rules_ActionBlock}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.ToggleRuleEnabledCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="{Binding}"
-                                                        Header="Вкл / Выкл"
+                                                        Header="{DynamicResource Hub_Common_EnableDisable}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                     <Separator Style="{StaticResource HubRuleMenuSeparator}" />
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.CopyRuleHostsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="{Binding}"
-                                                        Header="Копировать хосты"
+                                                        Header="{DynamicResource Hub_Rules_CopyHosts}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.CopyRuleAppsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="{Binding}"
-                                                        Header="Копировать приложения"
+                                                        Header="{DynamicResource Hub_Rules_CopyApps}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                     <Separator Style="{StaticResource HubRuleMenuSeparator}" />
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.RemoveRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="{Binding}"
                                                         Foreground="{DynamicResource ErrorBrush}"
-                                                        Header="Удалить"
+                                                        Header="{DynamicResource Hub_Common_Delete}"
                                                         Style="{StaticResource HubRuleMenuItem}" />
                                                 </ContextMenu>
                                             </Border.ContextMenu>
@@ -901,7 +901,7 @@
                                                     ItemsSource="{Binding DataContext.ActionTypes, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     SelectedItem="{Binding Action, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                     Style="{StaticResource HubInlineActionCombo}"
-                                                    ToolTip="Изменить действие правила">
+                                                    ToolTip="{DynamicResource Hub_Rules_ChangeActionTip}">
                                                     <ComboBox.ItemTemplate>
                                                         <DataTemplate>
                                                             <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
@@ -919,7 +919,7 @@
                                                     SelectedValue="{Binding ProxyId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                     SelectedValuePath="Id"
                                                     Style="{StaticResource HubInlineProxyCombo}"
-                                                    ToolTip="Выбрать прокси для правила"
+                                                    ToolTip="{DynamicResource Hub_Rules_SelectProxyTip}"
                                                     Visibility="{Binding Action, Converter={StaticResource ActionToProxyVisConverter}}" />
 
                                                 <!--  Кнопки действий  -->
@@ -947,7 +947,7 @@
                                                         CommandParameter="{Binding}"
                                                         Content="&#xE70F;"
                                                         Style="{StaticResource HubIconBtn}"
-                                                        ToolTip="Изменить" />
+                                                        ToolTip="{DynamicResource Hub_Common_Edit}" />
 
                                                     <Button
                                                         Command="{Binding DataContext.RemoveRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -955,7 +955,7 @@
                                                         Content="&#xE74D;"
                                                         Foreground="{DynamicResource ErrorBrush}"
                                                         Style="{StaticResource HubIconBtn}"
-                                                        ToolTip="Удалить" />
+                                                        ToolTip="{DynamicResource Hub_Common_Delete}" />
                                                 </StackPanel>
                                             </Grid>
                                         </Border>
