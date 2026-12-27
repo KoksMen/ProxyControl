@@ -6869,7 +6869,7 @@ namespace ProxyControl.ViewModels
                         var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                         {
                             KeepWfpPolicy = false,
-                            FullCleanup = true
+                            FullCleanup = false
                         }, cancellationToken: cleanupCts.Token).ConfigureAwait(true);
 
                         if (!string.IsNullOrWhiteSpace(stopState?.LastError))
