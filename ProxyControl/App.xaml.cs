@@ -18,7 +18,10 @@ namespace ProxyControl
     public partial class App : Application
     {
         private const string MutexName = "Global\\ProxyManagerApp_Unique_Mutex_ID_v1";
+        private const string ShowWindowEventName = "Global\\ProxyManagerApp_ShowWindow_Event_v1";
         private Mutex _mutex;
+        private EventWaitHandle? _showWindowEvent;
+        private CancellationTokenSource? _showWindowCts;
         internal static System.Threading.Tasks.Task StartupPreCleanTask { get; private set; } = System.Threading.Tasks.Task.CompletedTask;
 
         [DllImport("user32.dll")]
@@ -43,10 +46,21 @@ namespace ProxyControl
 
             if (!createdNew)
             {
-                ActivateExistingInstance();
+                try
+                {
+                    using var showEvent = EventWaitHandle.OpenExisting(ShowWindowEventName);
+                    showEvent.Set();
+                }
+                catch
+                {
+                    ActivateExistingInstance();
+                }
+
                 Shutdown();
                 return;
             }
+
+            StartShowWindowListener();
 
             base.OnStartup(e);
 
@@ -99,9 +113,10 @@ namespace ProxyControl
                 }
             };
 
+            ThemeService.Initialize(this);
             LoadLocalizationResources();
 
-            var mainWindow = new MainWindow();
+            var mainWindow = new Views.Hub.HubWindow();
             bool isAutostart = e.Args.Contains("--autostart");
 
             if (!isAutostart)
@@ -148,6 +163,63 @@ namespace ProxyControl
             }
         }
 
+        private void StartShowWindowListener()
+        {
+            try
+            {
+                _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowWindowEventName, out _);
+                _showWindowCts = new CancellationTokenSource();
+                var waitHandles = new WaitHandle[] { _showWindowEvent, _showWindowCts.Token.WaitHandle };
+
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    try
+                    {
+                        while (!_showWindowCts.IsCancellationRequested)
+                        {
+                            int signaled = WaitHandle.WaitAny(waitHandles);
+                            if (signaled != 0 || _showWindowCts.IsCancellationRequested)
+                            {
+                                break;
+                            }
+
+                            Dispatcher.Invoke(() =>
+                            {
+                                if (MainWindow is Views.Hub.HubWindow hubWindow)
+                                {
+                                    hubWindow.RestoreAndActivate();
+                                }
+                                else if (MainWindow != null)
+                                {
+                                    MainWindow.Show();
+                                    if (MainWindow.WindowState == WindowState.Minimized)
+                                    {
+                                        MainWindow.WindowState = WindowState.Normal;
+                                    }
+
+                                    MainWindow.Activate();
+                                    MainWindow.Topmost = true;
+                                    MainWindow.Topmost = false;
+                                    MainWindow.Focus();
+                                }
+                            });
+                        }
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
+                    catch (Exception ex)
+                    {
+                        ProxyControl.Services.AppLoggerService.Instance.Debug("App", $"Show-window listener stopped: {ex.Message}");
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning("App", $"Failed to initialize show-window event: {ProxyControl.Diagnostics.SecretSanitizer.Sanitize(ex.Message)}");
+            }
+        }
+
         private void ActivateExistingInstance()
         {
             Process current = Process.GetCurrentProcess();
@@ -168,6 +240,20 @@ namespace ProxyControl
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (_showWindowCts != null)
+            {
+                try { _showWindowCts.Cancel(); }
+                catch (ObjectDisposedException) { }
+                _showWindowCts.Dispose();
+                _showWindowCts = null;
+            }
+
+            if (_showWindowEvent != null)
+            {
+                _showWindowEvent.Dispose();
+                _showWindowEvent = null;
+            }
+
             if (_mutex != null)
             {
                 try { _mutex.ReleaseMutex(); }
@@ -175,7 +261,12 @@ namespace ProxyControl
                 _mutex.Dispose();
             }
             // --- TUN Cleanup ---
-            if (MainWindow is MainWindow mw && mw.DataContext is MainViewModel vm)
+            if (MainWindow is Views.Hub.HubWindow hubWindow)
+            {
+                hubWindow.DisposeTrayIcon();
+            }
+
+            if (MainWindow?.DataContext is MainViewModel vm)
             {
                 vm.Cleanup();
             }

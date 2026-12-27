@@ -32,6 +32,7 @@ namespace ProxyControl.Models
     public class AppSettings
     {
         public bool IsAutoStart { get; set; }
+        public bool AutoStartProxyOnLaunch { get; set; } = true;
         public bool IsProxyRunning { get; set; } // Persist proxy state
         public bool CheckUpdateOnStartup { get; set; } = true;
         public string? LastSeenVersion { get; set; }

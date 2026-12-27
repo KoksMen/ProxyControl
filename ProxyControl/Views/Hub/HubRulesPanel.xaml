@@ -1,0 +1,1080 @@
+<UserControl
+    x:Class="ProxyControl.Views.Hub.HubRulesPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:ProxyControl"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="clr-namespace:ProxyControl.Views"
+    Focusable="True"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    Foreground="{DynamicResource ForegroundBrush}"
+    PreviewKeyDown="OnPreviewKeyDown"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <local:BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:ListToStringConverter x:Key="ListToStr" />
+        <local:EqualityConverter x:Key="EqualityConverter" />
+        <local:LocalizedDisplayConverter x:Key="LocalizedDisplayConverter" />
+        <local:ActionToProxyVisConverter x:Key="ActionToProxyVisConverter" />
+
+        <Style x:Key="HubSectionLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="4,0,0,6" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+        </Style>
+
+        <Style x:Key="HubCloseBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="15">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubIconBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="14">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubPrimaryPill" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource AccentGradient}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="17">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.92" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubSegRadio" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="14">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubSearchTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        </Style>
+
+        <Style x:Key="HubNavListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubInlineComboItem" TargetType="ComboBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border
+                            x:Name="ItemBd"
+                            Margin="0,1"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="9"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <ControlTemplate x:Key="HubInlineComboToggle" TargetType="ToggleButton">
+            <Border
+                x:Name="Bd"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="14"
+                SnapsToDevicePixels="True">
+                <Grid>
+                    <TextBlock
+                        x:Name="Chevron"
+                        Margin="0,0,9,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        FontFamily="Segoe MDL2 Assets"
+                        FontSize="9"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        Text="&#xE70D;" />
+                </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                    <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                    <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
+        <Style x:Key="HubInlineActionCombo" TargetType="ComboBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinWidth" Value="96" />
+            <Setter Property="Padding" Value="10,0,24,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource HubInlineComboItem}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton
+                                Name="ToggleButton"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                ClickMode="Press"
+                                Focusable="False"
+                                IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                Template="{StaticResource HubInlineComboToggle}" />
+                            <ContentPresenter
+                                Name="ContentSite"
+                                Margin="{TemplateBinding Padding}"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                IsHitTestVisible="False" />
+                            <Popup
+                                Name="Popup"
+                                AllowsTransparency="True"
+                                Focusable="False"
+                                HorizontalOffset="-8"
+                                IsOpen="{TemplateBinding IsDropDownOpen}"
+                                Placement="Bottom"
+                                PopupAnimation="Fade"
+                                VerticalOffset="4">
+                                <Grid
+                                    MinWidth="{TemplateBinding ActualWidth}"
+                                    Margin="8,4,8,12"
+                                    SnapsToDevicePixels="True">
+                                    <Border
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                        Padding="4"
+                                        Background="{DynamicResource SmoothGlassOverBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="14"
+                                        Effect="{DynamicResource SmoothPillShadowEffect}">
+                                        <ScrollViewer SnapsToDevicePixels="True">
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style
+            x:Key="HubInlineProxyCombo"
+            BasedOn="{StaticResource HubInlineActionCombo}"
+            TargetType="ComboBox">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinWidth" Value="105" />
+            <Setter Property="MaxWidth" Value="140" />
+            <Setter Property="Padding" Value="10,0,22,0" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+
+        <Style x:Key="HubRuleMenuItem" TargetType="MenuItem">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="8"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter
+                                VerticalAlignment="Center"
+                                ContentSource="Header"
+                                RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundDisabledBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubRuleMenuSeparator" TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border
+                            Margin="6,4"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="0,1,0,0" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubRuleContextMenu" TargetType="ContextMenu">
+            <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Placement" Value="MousePoint" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border
+                            MinWidth="190"
+                            Padding="5"
+                            Background="{DynamicResource SmoothGlassOverBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Effect="{DynamicResource SmoothPillShadowEffect}">
+                            <StackPanel IsItemsHost="True" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubCleanListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <EventSetter Event="MouseDoubleClick" Handler="RuleListItem_MouseDoubleClick" />
+            <EventSetter Event="PreviewMouseRightButtonDown" Handler="RuleListItem_PreviewMouseRightButtonDown" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border
+                            x:Name="ItemBd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Border
+        Padding="20"
+        Background="Transparent">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!--  Заголовок + сегментированный переключатель  -->
+            <Grid Grid.Row="0" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    FontSize="17"
+                    FontWeight="SemiBold"
+                    Foreground="{DynamicResource ForegroundBrush}"
+                    Text="{DynamicResource Hub_Common_Rules}" />
+
+                <Border
+                    Grid.Column="2"
+                    Padding="3"
+                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                    CornerRadius="17">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton
+                            x:Name="TabRulesRadio"
+                            Checked="OnSubTabChanged"
+                            Content="{DynamicResource Hub_Common_Rules}"
+                            GroupName="HubRulesSubTabs"
+                            IsChecked="True"
+                            Style="{StaticResource HubSegRadio}" />
+                        <RadioButton
+                            x:Name="TabSimulatorRadio"
+                            Checked="OnSubTabChanged"
+                            Content="{DynamicResource Hub_Rules_SimulatorTab}"
+                            GroupName="HubRulesSubTabs"
+                            Style="{StaticResource HubSegRadio}" />
+                    </StackPanel>
+                </Border>
+
+                <Button
+                    Grid.Column="4"
+                    Click="CloseButton_Click"
+                    Content="&#xE8BB;"
+                    Style="{StaticResource HubCloseBtn}"
+                    ToolTip="{DynamicResource Hub_Common_Close}" />
+            </Grid>
+
+            <!--  Подвкладка 1: Правила (3 колонки)  -->
+            <Grid x:Name="RulesMainGrid" Grid.Row="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!--  Верхняя полоса: поиск + добавить правило  -->
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border
+                        Grid.Column="0"
+                        Height="34"
+                        Padding="14,0"
+                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                        BorderThickness="1"
+                        CornerRadius="17">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Grid.Column="0"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                FontFamily="Segoe MDL2 Assets"
+                                FontSize="12"
+                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                Text="&#xE721;" />
+                            <TextBox
+                                Grid.Column="1"
+                                Style="{StaticResource HubSearchTextBox}"
+                                Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontSize="12.5"
+                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                IsHitTestVisible="False"
+                                Text="{DynamicResource Hub_Rules_SearchPlaceholder}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SearchText}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding SearchText}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+
+                    <Button
+                        Grid.Column="2"
+                        Command="{Binding OpenRuleModalCommand}"
+                        Content="{DynamicResource Hub_Common_AddRule}"
+                        Style="{StaticResource HubPrimaryPill}" />
+                </Grid>
+
+                <!--  Полоса пресетов правил  -->
+                <Border
+                    Grid.Row="1"
+                    Margin="0,0,0,10"
+                    Padding="10,6"
+                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock
+                            Grid.Column="0"
+                            Margin="2,0,8,0"
+                            VerticalAlignment="Center"
+                            FontSize="11.5"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{DynamicResource Hub_Rules_Presets}" />
+
+                        <ComboBox
+                            Grid.Column="1"
+                            Height="28"
+                            VerticalAlignment="Center"
+                            ItemsSource="{Binding Presets}"
+                            SelectedItem="{Binding SelectedPreset}"
+                            Style="{StaticResource SmoothCompactComboBox}" />
+
+                        <Button
+                            Grid.Column="2"
+                            Height="28"
+                            Margin="6,0,0,0"
+                            Padding="10,0"
+                            Command="{Binding LoadPresetCommand}"
+                            Content="{DynamicResource Hub_Rules_LoadPreset}"
+                            FontSize="11.5"
+                            Style="{StaticResource HubPrimaryPill}" />
+
+                        <Button
+                            Grid.Column="3"
+                            Margin="4,0,0,0"
+                            Command="{Binding DeletePresetCommand}"
+                            CommandParameter="{Binding SelectedPreset}"
+                            Content="&#xE74D;"
+                            Foreground="{DynamicResource ErrorBrush}"
+                            Style="{StaticResource HubIconBtn}"
+                            ToolTip="{DynamicResource Hub_Rules_DeletePreset}" />
+
+                        <Border
+                            Grid.Column="4"
+                            Height="28"
+                            Margin="10,0,6,0"
+                            Padding="10,0"
+                            Background="{DynamicResource SmoothGlassBgBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14">
+                            <Grid>
+                                <TextBox
+                                    x:Name="HubPresetNameBox"
+                                    Style="{StaticResource HubSearchTextBox}"
+                                    Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    IsHitTestVisible="False"
+                                    Text="{DynamicResource Hub_Rules_PresetNamePlaceholder}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=HubPresetNameBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Text, ElementName=HubPresetNameBox}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+
+                        <Button
+                            Grid.Column="5"
+                            Height="28"
+                            Padding="10,0"
+                            Command="{Binding SavePresetCommand}"
+                            Content="{DynamicResource Hub_Rules_SavePreset}"
+                            FontSize="11.5"
+                            Style="{StaticResource HubPrimaryPill}" />
+                    </Grid>
+                </Border>
+
+                <!--  3-колоночный вертикальный layout  -->
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="165" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!--  Колонка 0: Группы  -->
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="{DynamicResource Hub_Rules_Groups}" />
+
+                        <Border
+                            Grid.Row="1"
+                            Padding="4"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14">
+                            <ListBox
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ItemContainerStyle="{StaticResource HubNavListItem}"
+                                ItemsSource="{Binding RuleGroups}"
+                                ScrollViewer.CanContentScroll="True"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button
+                                            Command="{Binding DataContext.SelectGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding GroupName}"
+                                            Cursor="Hand"
+                                            FocusVisualStyle="{x:Null}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border
+                                                        x:Name="ItemBd"
+                                                        Padding="9,7"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="Transparent" />
+                                                                <Setter Property="BorderBrush" Value="Transparent" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Value="True">
+                                                                        <DataTrigger.Binding>
+                                                                            <MultiBinding Converter="{StaticResource EqualityConverter}">
+                                                                                <Binding Path="GroupName" />
+                                                                                <Binding Path="DataContext.SelectedGroupName" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                                            </MultiBinding>
+                                                                        </DataTrigger.Binding>
+                                                                        <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock
+                                                                Grid.Column="0"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="12"
+                                                                FontWeight="Medium"
+                                                                Foreground="{DynamicResource ForegroundBrush}"
+                                                                Text="{Binding GroupName}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock
+                                                                Grid.Column="1"
+                                                                Margin="6,0,0,0"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="10.5"
+                                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                                Style="{DynamicResource SmoothTabularText}"
+                                                                Text="{Binding RuleCount}" />
+                                                        </Grid>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </Grid>
+
+                    <!--  Колонка 1: Приложения  -->
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="{DynamicResource Hub_Rules_Apps}" />
+
+                        <Border
+                            Grid.Row="1"
+                            Padding="4"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14">
+                            <ListBox
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ItemContainerStyle="{StaticResource HubNavListItem}"
+                                ItemsSource="{Binding SelectedGroupApps}"
+                                ScrollViewer.CanContentScroll="True"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button
+                                            Command="{Binding DataContext.SelectAppCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding AppName}"
+                                            Cursor="Hand"
+                                            FocusVisualStyle="{x:Null}"
+                                            ToolTip="{Binding AppPathTooltip}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border
+                                                        x:Name="ItemBd"
+                                                        Padding="8,6"
+                                                        BorderThickness="1"
+                                                        CornerRadius="10">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="Transparent" />
+                                                                <Setter Property="BorderBrush" Value="Transparent" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Value="True">
+                                                                        <DataTrigger.Binding>
+                                                                            <MultiBinding Converter="{StaticResource EqualityConverter}">
+                                                                                <Binding Path="AppName" />
+                                                                                <Binding Path="DataContext.SelectedAppName" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                                            </MultiBinding>
+                                                                        </DataTrigger.Binding>
+                                                                        <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Image
+                                                                Grid.Column="0"
+                                                                Width="16"
+                                                                Height="16"
+                                                                Margin="0,0,7,0"
+                                                                VerticalAlignment="Center"
+                                                                RenderOptions.BitmapScalingMode="HighQuality"
+                                                                Source="{Binding AppIcon}" />
+                                                            <TextBlock
+                                                                Grid.Column="1"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="12"
+                                                                FontWeight="Medium"
+                                                                Foreground="{DynamicResource ForegroundBrush}"
+                                                                Text="{Binding AppName}"
+                                                                TextTrimming="CharacterEllipsis" />
+                                                        </Grid>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </Grid>
+
+                    <!--  Колонка 2: Правила  -->
+                    <Grid Grid.Column="4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Style="{StaticResource HubSectionLabel}" Text="{DynamicResource Hub_Common_Rules}" />
+
+                        <Border
+                            Grid.Row="1"
+                            Padding="0,4,0,0"
+                            BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
+                            BorderThickness="0,1,0,0">
+                            <ListBox
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ItemContainerStyle="{StaticResource HubCleanListItem}"
+                                ItemsSource="{Binding SelectedGroupRules}"
+                                ScrollViewer.CanContentScroll="True"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
+                                SelectionMode="Single"
+                                VirtualizingPanel.IsVirtualizing="True"
+                                VirtualizingPanel.ScrollUnit="Pixel"
+                                VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            x:Name="RuleRow"
+                                            Padding="10,8"
+                                            Background="Transparent"
+                                            BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            CornerRadius="12"
+                                            Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                            <Border.ContextMenu>
+                                                <ContextMenu Placement="MousePoint" Style="{StaticResource HubRuleContextMenu}">
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.EditRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="{DynamicResource Hub_Common_Edit}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.DuplicateRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="{DynamicResource Hub_Common_Duplicate}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <Separator Style="{StaticResource HubRuleMenuSeparator}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="Proxy"
+                                                        Header="{DynamicResource Hub_Rules_ActionProxy}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="Direct"
+                                                        Header="{DynamicResource Hub_Rules_ActionDirect}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="Block"
+                                                        Header="{DynamicResource Hub_Rules_ActionBlock}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.ToggleRuleEnabledCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="{DynamicResource Hub_Common_EnableDisable}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <Separator Style="{StaticResource HubRuleMenuSeparator}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.CopyRuleHostsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="{DynamicResource Hub_Rules_CopyHosts}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.CopyRuleAppsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="{DynamicResource Hub_Rules_CopyApps}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <Separator Style="{StaticResource HubRuleMenuSeparator}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.RemoveRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Foreground="{DynamicResource ErrorBrush}"
+                                                        Header="{DynamicResource Hub_Common_Delete}"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <CheckBox
+                                                    Grid.Column="0"
+                                                    Margin="0,0,10,0"
+                                                    VerticalAlignment="Center"
+                                                    Command="{Binding DataContext.ToggleRuleEnabledCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                                    Style="{DynamicResource SmoothToggleSwitch}" />
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        FontSize="12.5"
+                                                        FontWeight="Medium"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding TargetHosts, Converter={StaticResource ListToStr}}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Margin="0,2,0,0"
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                        Text="{Binding TargetAppsDisplay}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+
+                                                <!--  Быстрая смена действия  -->
+                                                <ComboBox
+                                                    Grid.Column="2"
+                                                    Margin="8,0,6,0"
+                                                    VerticalAlignment="Center"
+                                                    ItemsSource="{Binding DataContext.ActionTypes, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    SelectedItem="{Binding Action, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                    Style="{StaticResource HubInlineActionCombo}"
+                                                    ToolTip="{DynamicResource Hub_Rules_ChangeActionTip}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+
+                                                <!--  Быстрый выбор прокси для правила  -->
+                                                <ComboBox
+                                                    Grid.Column="3"
+                                                    Margin="0,0,6,0"
+                                                    VerticalAlignment="Center"
+                                                    DisplayMemberPath="Name"
+                                                    ItemsSource="{Binding DataContext.AvailableRuleProxies, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    SelectedValue="{Binding ProxyId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                    SelectedValuePath="Id"
+                                                    Style="{StaticResource HubInlineProxyCombo}"
+                                                    ToolTip="{DynamicResource Hub_Rules_SelectProxyTip}"
+                                                    Visibility="{Binding Action, Converter={StaticResource ActionToProxyVisConverter}}" />
+
+                                                <!--  Кнопки действий  -->
+                                                <StackPanel
+                                                    x:Name="RuleActions"
+                                                    Grid.Column="4"
+                                                    VerticalAlignment="Center"
+                                                    Orientation="Horizontal">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="StackPanel">
+                                                            <Setter Property="Opacity" Value="0.45" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsMouseOver, ElementName=RuleRow}" Value="True">
+                                                                    <Setter Property="Opacity" Value="1" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                    <Setter Property="Opacity" Value="1" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
+
+                                                    <Button
+                                                        Command="{Binding DataContext.EditRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="&#xE70F;"
+                                                        Style="{StaticResource HubIconBtn}"
+                                                        ToolTip="{DynamicResource Hub_Common_Edit}" />
+
+                                                    <Button
+                                                        Command="{Binding DataContext.RemoveRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="&#xE74D;"
+                                                        Foreground="{DynamicResource ErrorBrush}"
+                                                        Style="{StaticResource HubIconBtn}"
+                                                        ToolTip="{DynamicResource Hub_Common_Delete}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!--  Подвкладка 2: Симулятор и конфликты  -->
+            <Grid
+                x:Name="SimulatorPanel"
+                Grid.Row="1"
+                Visibility="Collapsed">
+                <views:RulesNextView DataContext="{Binding RulesNextVm}" />
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

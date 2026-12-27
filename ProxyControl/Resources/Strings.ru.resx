@@ -792,4 +792,335 @@
   <data name="Rule_InheritToChildren" xml:space="preserve"><value>Распространять на дочерние процессы</value></data>
   <data name="Modal_LanOnlyTooltip" xml:space="preserve"><value>Разрешить только локальные адреса (LAN) без обхода остальных правил</value></data>
   <data name="Modal_ExpirationLabel" xml:space="preserve"><value>ВРЕМЯ ДЕЙСТВИЯ ПРАВИЛА</value></data>
+  <data name="Settings_AppearanceHeader" xml:space="preserve"><value>ВНЕШНИЙ ВИД</value></data>
+  <data name="Settings_AppearanceThemeLabel" xml:space="preserve"><value>Тема</value></data>
+  <data name="Settings_AppearanceThemeDark" xml:space="preserve"><value>Тёмная</value></data>
+  <data name="Settings_AppearanceThemeLight" xml:space="preserve"><value>Светлая</value></data>
+  <data name="Settings_AppearanceSurfaceLabel" xml:space="preserve"><value>Поверхность</value></data>
+  <data name="Settings_AppearanceSurfaceGlass" xml:space="preserve"><value>Стекло</value></data>
+  <data name="Settings_AppearanceSurfaceSolid" xml:space="preserve"><value>Плотная</value></data>
+  <data name="Settings_AppearanceMotionLabel" xml:space="preserve"><value>Анимации</value></data>
+  <data name="Settings_AppearanceMotionSmooth" xml:space="preserve"><value>Плавные</value></data>
+  <data name="Settings_AppearanceMotionReduced" xml:space="preserve"><value>Спокойный режим</value></data>
+  <data name="Header_ToggleThemeTooltip" xml:space="preserve"><value>Переключить тёмную / светлую тему</value></data>
+  <data name="Nav_Overview" xml:space="preserve"><value>Обзор</value></data>
+  <data name="Overview_Title" xml:space="preserve"><value>Центр управления</value></data>
+  <data name="Overview_Subtitle" xml:space="preserve"><value>Защита и маршрутизация трафика</value></data>
+  <data name="Overview_HeroStatus" xml:space="preserve"><value>Статус защиты</value></data>
+  <data name="Overview_ActiveNode" xml:space="preserve"><value>Активный узел</value></data>
+  <data name="Overview_QuickActions" xml:space="preserve"><value>Быстрое управление</value></data>
+  <data name="Overview_CheckpointsTitle" xml:space="preserve"><value>Контрольные пункты (КПП)</value></data>
+  <data name="Overview_Kpp1Title" xml:space="preserve"><value>КПП 1 · FireWall</value></data>
+  <data name="Overview_Kpp2Title" xml:space="preserve"><value>КПП 2 · Proxy</value></data>
+  <data name="Overview_TopProcesses" xml:space="preserve"><value>Активные процессы</value></data>
+  <data name="Overview_OpenMonitor" xml:space="preserve"><value>Открыть монитор</value></data>
+  <data name="Overview_OpenRules" xml:space="preserve"><value>Открыть правила</value></data>
+  <data name="Overview_OpenFirewall" xml:space="preserve"><value>Открыть FireWall</value></data>
+  <data name="Overview_OpenSimulator" xml:space="preserve"><value>Симулятор правил</value></data>
+  <data name="Overview_OpenProxyDeck" xml:space="preserve"><value>Выбрать узел</value></data>
+  <data name="Overview_NoActiveProcesses" xml:space="preserve"><value>Пока нет активного трафика</value></data>
+  <data name="ProxyPill_SwitchHint" xml:space="preserve"><value>Нажмите, чтобы сменить узел или подписку</value></data>
+  <data name="ProxyPill_NoNode" xml:space="preserve"><value>Напрямую / без прокси</value></data>
+  <data name="ProxyPill_OpenDeck" xml:space="preserve"><value>Прокси</value></data>
+  <data name="Settings_Cat_All" xml:space="preserve"><value>Все</value></data>
+  <data name="Settings_Cat_Core" xml:space="preserve"><value>Ядро и сеть</value></data>
+  <data name="Settings_Cat_Dns" xml:space="preserve"><value>DNS и защита</value></data>
+  <data name="Settings_Cat_Security" xml:space="preserve"><value>FireWall и Hosts</value></data>
+  <data name="Settings_Cat_Appearance" xml:space="preserve"><value>Внешний вид</value></data>
+  <data name="Settings_Cat_System" xml:space="preserve"><value>Данные и обновления</value></data>
+
+  <!-- Hub UI Localization -->
+  <data name="Hub_Common_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Hub_Common_Cancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="Hub_Common_Save" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="Hub_Common_Ok" xml:space="preserve"><value>ОК</value></data>
+  <data name="Hub_Common_Apply" xml:space="preserve"><value>Применить</value></data>
+  <data name="Hub_Common_Applying" xml:space="preserve"><value>Применяется...</value></data>
+  <data name="Hub_Common_Reset" xml:space="preserve"><value>Сброс</value></data>
+  <data name="Hub_Common_Clear" xml:space="preserve"><value>Очистить</value></data>
+  <data name="Hub_Common_Refresh" xml:space="preserve"><value>Обновить</value></data>
+  <data name="Hub_Common_Export" xml:space="preserve"><value>Экспорт</value></data>
+  <data name="Hub_Common_Import" xml:space="preserve"><value>Импорт</value></data>
+  <data name="Hub_Common_Edit" xml:space="preserve"><value>Изменить</value></data>
+  <data name="Hub_Common_Delete" xml:space="preserve"><value>Удалить</value></data>
+  <data name="Hub_Common_AddRule" xml:space="preserve"><value>+ Правило</value></data>
+  <data name="Hub_Common_Browse" xml:space="preserve"><value>Обзор</value></data>
+  <data name="Hub_Common_Processes" xml:space="preserve"><value>Процессы</value></data>
+  <data name="Hub_Common_Proxy" xml:space="preserve"><value>Прокси</value></data>
+  <data name="Hub_Common_Mixed" xml:space="preserve"><value>Смешанный</value></data>
+  <data name="Hub_Common_Rules" xml:space="preserve"><value>Правила</value></data>
+  <data name="Hub_Common_Logs" xml:space="preserve"><value>Логи</value></data>
+  <data name="Hub_Common_Activity" xml:space="preserve"><value>Активность</value></data>
+  <data name="Hub_Common_Settings" xml:space="preserve"><value>Настройки</value></data>
+  <data name="Hub_Common_Show" xml:space="preserve"><value>Показать</value></data>
+  <data name="Hub_Common_ShowAll" xml:space="preserve"><value>Показать все</value></data>
+  <data name="Hub_Common_HideProcessFromFeed" xml:space="preserve"><value>Скрыть процесс из ленты</value></data>
+  <data name="Hub_Common_CreateRuleEllipsis" xml:space="preserve"><value>Создать правило...</value></data>
+  <data name="Hub_Common_AllowDirect" xml:space="preserve"><value>Разрешить напрямую</value></data>
+  <data name="Hub_Common_RouteViaProxy" xml:space="preserve"><value>Направить через прокси</value></data>
+  <data name="Hub_Common_TrafficDirection" xml:space="preserve"><value>Направление трафика</value></data>
+  <data name="Hub_Common_Direction" xml:space="preserve"><value>Направление</value></data>
+  <data name="Hub_Common_ProcessName" xml:space="preserve"><value>Имя процесса</value></data>
+  <data name="Hub_Common_PickRunningProcessTip" xml:space="preserve"><value>Выбрать из запущенных процессов</value></data>
+  <data name="Hub_Common_BlockOnly" xml:space="preserve"><value>Только блок</value></data>
+  <data name="Hub_Common_Unique" xml:space="preserve"><value>Уникальные</value></data>
+  <data name="Hub_Common_Duplicate" xml:space="preserve"><value>Дублировать</value></data>
+  <data name="Hub_Common_EnableDisable" xml:space="preserve"><value>Вкл / Выкл</value></data>
+  <data name="Hub_Common_Toggle" xml:space="preserve"><value>Переключить</value></data>
+  <data name="Hub_Status_On" xml:space="preserve"><value>Вкл</value></data>
+  <data name="Hub_Status_Off" xml:space="preserve"><value>Выкл</value></data>
+  <data name="Hub_Status_Enabled" xml:space="preserve"><value>Включён</value></data>
+  <data name="Hub_Status_Disabled" xml:space="preserve"><value>Выключен</value></data>
+  <data name="Hub_Surface_Glass" xml:space="preserve"><value>Стекло</value></data>
+  <data name="Hub_Surface_Solid" xml:space="preserve"><value>Плотный</value></data>
+  <data name="Hub_Surface_SolidFem" xml:space="preserve"><value>Плотная</value></data>
+  <data name="Hub_Motion_Smooth" xml:space="preserve"><value>Плавные</value></data>
+  <data name="Hub_Motion_Reduced" xml:space="preserve"><value>Спокойные</value></data>
+  <data name="Hub_FwMode_Normal" xml:space="preserve"><value>Обычный</value></data>
+  <data name="Hub_FwMode_BlockAll" xml:space="preserve"><value>Блок всего</value></data>
+  <data name="Hub_FwMode_AllowOutgoing" xml:space="preserve"><value>Исходящие</value></data>
+  <data name="Hub_FwMode_Disabled" xml:space="preserve"><value>Выключен</value></data>
+  <data name="Hub_FwMode_Minimal" xml:space="preserve"><value>Минимальный</value></data>
+  <data name="Hub_Fw_Exp_ExpiredAt" xml:space="preserve"><value>Истекло: {0}</value></data>
+  <data name="Hub_Fw_Exp_ValidUntil" xml:space="preserve"><value>Действует до: {0}</value></data>
+  <data name="Hub_Fw_Exp_Expired" xml:space="preserve"><value>Истекло</value></data>
+  <data name="Hub_Fw_Exp_DaysHours" xml:space="preserve"><value>Осталось: {0} д {1} ч</value></data>
+  <data name="Hub_Fw_Exp_HoursMinutes" xml:space="preserve"><value>Осталось: {0} ч {1} мин</value></data>
+  <data name="Hub_Fw_Exp_Minutes" xml:space="preserve"><value>Осталось: {0} мин</value></data>
+  <data name="Hub_Fw_Exp_Seconds" xml:space="preserve"><value>Осталось: {0} с</value></data>
+  <data name="Hub_Fw_Exp_UntilRestartTip" xml:space="preserve"><value>Действует до перезапуска приложения</value></data>
+  <data name="Hub_Fw_Exp_UntilRestart" xml:space="preserve"><value>До перезапуска</value></data>
+  <data name="Hub_Fw_Exp_UntilRebootTip" xml:space="preserve"><value>Действует до перезагрузки системы</value></data>
+  <data name="Hub_Fw_Exp_UntilReboot" xml:space="preserve"><value>До перезагрузки</value></data>
+  <data name="Hub_Fw_Exp_PermanentTip" xml:space="preserve"><value>Без ограничения срока действия</value></data>
+  <data name="Hub_Fw_Exp_Permanent" xml:space="preserve"><value>Навсегда</value></data>
+  <data name="Hub_Tray_Open" xml:space="preserve"><value>Открыть</value></data>
+  <data name="Hub_Tray_ToggleProxy" xml:space="preserve"><value>Вкл / Выкл прокси</value></data>
+  <data name="Hub_Tray_BlackList" xml:space="preserve"><value>Чёрный список</value></data>
+  <data name="Hub_Tray_WhiteList" xml:space="preserve"><value>Белый список</value></data>
+  <data name="Hub_Tray_Exit" xml:space="preserve"><value>Выход</value></data>
+  <data name="Hub_Tip_ToggleTheme" xml:space="preserve"><value>Сменить тему</value></data>
+  <data name="Hub_Tip_MinimizeToTray" xml:space="preserve"><value>Свернуть в трей</value></data>
+  <data name="Hub_Tip_CloseWindow" xml:space="preserve"><value>Закрыть окно</value></data>
+  <data name="Hub_Tip_OpenProxyList" xml:space="preserve"><value>Открыть список узлов</value></data>
+  <data name="Hub_Proxy_NotSelected" xml:space="preserve"><value>Не выбран</value></data>
+  <data name="Hub_Proxy_HintTooltip" xml:space="preserve"><value>Если у правила указан свой прокси, используется он</value></data>
+  <data name="Hub_Proxy_NoRulesDirect" xml:space="preserve"><value>Без правил — напрямую (Direct)</value></data>
+  <data name="Hub_Proxy_DefaultViaProxy" xml:space="preserve"><value>По умолчанию — через этот прокси</value></data>
+  <data name="Hub_Tip_ToggleProxy" xml:space="preserve"><value>Включить или выключить прокси</value></data>
+  <data name="Hub_Tip_ToggleFilterMode" xml:space="preserve"><value>Переключить чёрный и белый список</value></data>
+  <data name="Hub_Tile_Filter" xml:space="preserve"><value>Фильтр</value></data>
+  <data name="Hub_Tip_ToggleDnsProtection" xml:space="preserve"><value>Включить или выключить защиту DNS</value></data>
+  <data name="Hub_Tip_ToggleGlass" xml:space="preserve"><value>Переключить стеклянную и плотную поверхность</value></data>
+  <data name="Hub_Tip_ToggleMotion" xml:space="preserve"><value>Переключить плавные и спокойные анимации</value></data>
+  <data name="Hub_Tile_Animations" xml:space="preserve"><value>Анимации</value></data>
+  <data name="Hub_Tip_ApplyPending" xml:space="preserve"><value>Применить ожидающие изменения</value></data>
+  <data name="Hub_Tip_PingAll" xml:space="preserve"><value>Пинг всех узлов</value></data>
+  <data name="Hub_Tip_ExitApp" xml:space="preserve"><value>Выход из приложения</value></data>
+  <data name="Hub_Modal_DomainOrPattern" xml:space="preserve"><value>Домен или шаблон адреса</value></data>
+  <data name="Hub_Modal_Group" xml:space="preserve"><value>Группа</value></data>
+  <data name="Hub_Modal_Action" xml:space="preserve"><value>Действие</value></data>
+  <data name="Hub_Modal_TargetList" xml:space="preserve"><value>Целевой список</value></data>
+  <data name="Hub_Modal_ProxyNode" xml:space="preserve"><value>Узел прокси</value></data>
+  <data name="Hub_Modal_InheritChildren" xml:space="preserve"><value>Наследовать дочерним процессам</value></data>
+  <data name="Hub_Modal_TemporaryRule" xml:space="preserve"><value>Временное правило</value></data>
+  <data name="Hub_Modal_Expiration" xml:space="preserve"><value>Срок действия</value></data>
+  <data name="Hub_Modal_Type" xml:space="preserve"><value>Тип</value></data>
+  <data name="Hub_Modal_SubscriptionUrl" xml:space="preserve"><value>Ссылка на подписку</value></data>
+  <data name="Hub_Modal_Name" xml:space="preserve"><value>Название</value></data>
+  <data name="Hub_Modal_AddressIpHost" xml:space="preserve"><value>Адрес (IP / хост)</value></data>
+  <data name="Hub_Modal_Port" xml:space="preserve"><value>Порт</value></data>
+  <data name="Hub_Modal_Username" xml:space="preserve"><value>Логин</value></data>
+  <data name="Hub_Modal_Password" xml:space="preserve"><value>Пароль</value></data>
+  <data name="Hub_Modal_UseTls" xml:space="preserve"><value>Использовать TLS</value></data>
+  <data name="Hub_Modal_UseSsl" xml:space="preserve"><value>Использовать SSL</value></data>
+  <data name="Hub_Modal_CreateFromEventTitle" xml:space="preserve"><value>Создать правило из события</value></data>
+  <data name="Hub_Modal_CreateFromEventDesc" xml:space="preserve"><value>Настройте правила для КПП 1 (FireWall) и КПП 2 (Прокси).</value></data>
+  <data name="Hub_Modal_PickExecutableTip" xml:space="preserve"><value>Выбрать исполняемый файл</value></data>
+  <data name="Hub_Modal_DomainOrAddress" xml:space="preserve"><value>Домен или адрес</value></data>
+  <data name="Hub_Modal_CreateFwRule" xml:space="preserve"><value>Создать правило КПП 1 (FireWall)</value></data>
+  <data name="Hub_Modal_FwAction" xml:space="preserve"><value>Действие FireWall</value></data>
+  <data name="Hub_Modal_CreateProxyRule" xml:space="preserve"><value>Создать правило КПП 2 (Прокси)</value></data>
+  <data name="Hub_Modal_ProxyAction" xml:space="preserve"><value>Действие прокси</value></data>
+  <data name="Hub_Modal_CreateRuleBtn" xml:space="preserve"><value>Создать правило</value></data>
+  <data name="Hub_Modal_DeleteRulesTitle" xml:space="preserve"><value>Удаление правил</value></data>
+  <data name="Hub_Modal_DeleteRulesDesc" xml:space="preserve"><value>Выберите, что именно нужно удалить.</value></data>
+  <data name="Hub_Modal_AppRules" xml:space="preserve"><value>Правила приложения</value></data>
+  <data name="Hub_Modal_GroupRules" xml:space="preserve"><value>Правила группы</value></data>
+  <data name="Hub_Modal_UpdateAvailableTitle" xml:space="preserve"><value>Доступно обновление</value></data>
+  <data name="Hub_Modal_Later" xml:space="preserve"><value>Позже</value></data>
+  <data name="Hub_Modal_DownloadAndUpdate" xml:space="preserve"><value>Скачать и обновить</value></data>
+  <data name="Hub_Modal_WhatsNewTitle" xml:space="preserve"><value>Что нового</value></data>
+  <data name="Hub_Modal_GotIt" xml:space="preserve"><value>Понятно</value></data>
+  <data name="Hub_Modal_UpdateTitle" xml:space="preserve"><value>Обновление</value></data>
+  <data name="Hub_Modal_ExitTitle" xml:space="preserve"><value>Завершение работы</value></data>
+  <data name="Hub_Modal_ExitDesc" xml:space="preserve"><value>Оставить защиту FireWall (WFP) активной после выхода или отключить её?</value></data>
+  <data name="Hub_Modal_DontAskAgain" xml:space="preserve"><value>Больше не спрашивать</value></data>
+  <data name="Hub_Modal_KeepFwAndExit" xml:space="preserve"><value>Оставить FireWall и выйти</value></data>
+  <data name="Hub_Modal_DisableFwAndExit" xml:space="preserve"><value>Отключить FireWall и выйти</value></data>
+  <data name="Hub_Modal_WfpFailTitle" xml:space="preserve"><value>Не удалось снять правила FireWall</value></data>
+  <data name="Hub_Modal_WfpFailDesc" xml:space="preserve"><value>Очистка WFP завершилась с ошибкой. Вы можете остаться в приложении или выйти принудительно.</value></data>
+  <data name="Hub_Modal_Stay" xml:space="preserve"><value>Остаться</value></data>
+  <data name="Hub_Modal_ExitAnyway" xml:space="preserve"><value>Выйти всё равно</value></data>
+  <data name="Hub_Proxies_SelectNode" xml:space="preserve"><value>Выбрать узел</value></data>
+  <data name="Hub_Proxies_TestSpeed" xml:space="preserve"><value>Проверить скорость</value></data>
+  <data name="Hub_Proxies_PinUnpin" xml:space="preserve"><value>Закрепить / открепить</value></data>
+  <data name="Hub_Proxies_CopyAddress" xml:space="preserve"><value>Копировать адрес</value></data>
+  <data name="Hub_Proxies_Title" xml:space="preserve"><value>Узлы прокси</value></data>
+  <data name="Hub_Proxies_Add" xml:space="preserve"><value>+ Добавить</value></data>
+  <data name="Hub_Proxies_Paste" xml:space="preserve"><value>Вставить</value></data>
+  <data name="Hub_Proxies_Check" xml:space="preserve"><value>Проверить</value></data>
+  <data name="Hub_Activity_SearchPlaceholder" xml:space="preserve"><value>Поиск по процессам или хостам...</value></data>
+  <data name="Hub_Activity_StatsPeriodTip" xml:space="preserve"><value>Период статистики</value></data>
+  <data name="Hub_Activity_EmptyPrompt" xml:space="preserve"><value>Выберите процесс слева, чтобы увидеть соединения</value></data>
+  <data name="Hub_Activity_TotalLabel" xml:space="preserve"><value>Всего:</value></data>
+  <data name="Hub_Activity_CopyHost" xml:space="preserve"><value>Копировать хост</value></data>
+  <data name="Hub_Activity_AddRuleTip" xml:space="preserve"><value>Добавить правило</value></data>
+  <data name="Hub_Logs_SearchPlaceholder" xml:space="preserve"><value>Поиск по логам...</value></data>
+  <data name="Hub_Logs_EntryTypeTip" xml:space="preserve"><value>Тип записи</value></data>
+  <data name="Hub_Logs_ResultTip" xml:space="preserve"><value>Результат</value></data>
+  <data name="Hub_Logs_RefreshWfp" xml:space="preserve"><value>Обновить WFP</value></data>
+  <data name="Hub_Logs_RefreshWfpTip" xml:space="preserve"><value>Обновить события блокировок WFP</value></data>
+  <data name="Hub_Rules_SimulatorTab" xml:space="preserve"><value>Симулятор и конфликты</value></data>
+  <data name="Hub_Rules_SearchPlaceholder" xml:space="preserve"><value>Поиск по правилам, приложениям или доменам</value></data>
+  <data name="Hub_Rules_Groups" xml:space="preserve"><value>Группы</value></data>
+  <data name="Hub_Rules_Apps" xml:space="preserve"><value>Приложения</value></data>
+  <data name="Hub_Rules_ActionProxy" xml:space="preserve"><value>Действие: Прокси</value></data>
+  <data name="Hub_Rules_ActionDirect" xml:space="preserve"><value>Действие: Напрямую</value></data>
+  <data name="Hub_Rules_ActionBlock" xml:space="preserve"><value>Действие: Блок</value></data>
+  <data name="Hub_Rules_CopyHosts" xml:space="preserve"><value>Копировать хосты</value></data>
+  <data name="Hub_Rules_CopyApps" xml:space="preserve"><value>Копировать приложения</value></data>
+  <data name="Hub_Rules_ChangeActionTip" xml:space="preserve"><value>Изменить действие правила</value></data>
+  <data name="Hub_Rules_SelectProxyTip" xml:space="preserve"><value>Выбрать прокси для правила</value></data>
+  <data name="Hub_Fw_DomainProxy" xml:space="preserve"><value>Домен → Прокси</value></data>
+  <data name="Hub_Fw_DomainDirect" xml:space="preserve"><value>Домен → Напрямую</value></data>
+  <data name="Hub_Fw_WildcardProxy" xml:space="preserve"><value>*.Домен → Прокси</value></data>
+  <data name="Hub_Fw_WildcardDirect" xml:space="preserve"><value>*.Домен → Напрямую</value></data>
+  <data name="Hub_Fw_AppProxy" xml:space="preserve"><value>Приложение → Прокси</value></data>
+  <data name="Hub_Fw_AppDirect" xml:space="preserve"><value>Приложение → Напрямую</value></data>
+  <data name="Hub_Fw_LanOnly" xml:space="preserve"><value>Только локальная сеть (LAN)</value></data>
+  <data name="Hub_Fw_BlockForever" xml:space="preserve"><value>Заблокировать навсегда</value></data>
+  <data name="Hub_Fw_ConfigureManually" xml:space="preserve"><value>Настроить вручную...</value></data>
+  <data name="Hub_Fw_StatusActive" xml:space="preserve"><value>Активен</value></data>
+  <data name="Hub_Fw_StatusStopped" xml:space="preserve"><value>Остановлен</value></data>
+  <data name="Hub_Fw_TabEvents" xml:space="preserve"><value>События</value></data>
+  <data name="Hub_Fw_WfpNotRunning" xml:space="preserve"><value>Служба FireWall (WFP) не запущена</value></data>
+  <data name="Hub_Fw_Start" xml:space="preserve"><value>Запустить</value></data>
+  <data name="Hub_Fw_SearchEvents" xml:space="preserve"><value>Поиск по событиям</value></data>
+  <data name="Hub_Fw_Active" xml:space="preserve"><value>Активные</value></data>
+  <data name="Hub_Fw_HiddenProcesses" xml:space="preserve"><value>Скрытые процессы</value></data>
+  <data name="Hub_Fw_NoHiddenProcesses" xml:space="preserve"><value>Нет скрытых процессов</value></data>
+  <data name="Hub_Fw_DirOut" xml:space="preserve"><value>↑ Выход</value></data>
+  <data name="Hub_Fw_DirIn" xml:space="preserve"><value>↓ Вход</value></data>
+  <data name="Hub_Fw_DirBoth" xml:space="preserve"><value>↕ Оба</value></data>
+  <data name="Hub_Fw_PickActionCreateTip" xml:space="preserve"><value>Выбрать действие и создать правило</value></data>
+  <data name="Hub_Fw_Block" xml:space="preserve"><value>Блок</value></data>
+  <data name="Hub_Fw_SearchRules" xml:space="preserve"><value>Поиск по правилам FireWall</value></data>
+  <data name="Hub_Fw_ActionFilterTip" xml:space="preserve"><value>Фильтр по действию правила</value></data>
+  <data name="Hub_Fw_ImportFromProxy" xml:space="preserve"><value>Импорт из Proxy</value></data>
+  <data name="Hub_Fw_CheckHashes" xml:space="preserve"><value>Проверить хэши</value></data>
+  <data name="Hub_Fw_DeleteAll" xml:space="preserve"><value>Удалить все</value></data>
+  <data name="Hub_Fw_ToggleRuleTip" xml:space="preserve"><value>Включить или выключить правило</value></data>
+  <data name="Hub_Fw_ProcessOnlyTip" xml:space="preserve"><value>Только для указанного процесса</value></data>
+  <data name="Hub_Fw_IncludeChildrenTip" xml:space="preserve"><value>Правило распространяется на дочерние процессы</value></data>
+  <data name="Hub_Fw_NoChildrenChip" xml:space="preserve"><value>без доч.</value></data>
+  <data name="Hub_Fw_WithChildrenChip" xml:space="preserve"><value>+ доч.</value></data>
+  <data name="Hub_Fw_AcceptHash" xml:space="preserve"><value>Принять хэш</value></data>
+  <data name="Hub_Fw_RuleActionTip" xml:space="preserve"><value>Действие правила</value></data>
+  <data name="Hub_Settings_SecAppearance" xml:space="preserve"><value>Внешний вид</value></data>
+  <data name="Hub_Settings_Theme" xml:space="preserve"><value>Тема</value></data>
+  <data name="Hub_Settings_ThemeDesc" xml:space="preserve"><value>Цветовая палитра интерфейса</value></data>
+  <data name="Hub_Settings_Dark" xml:space="preserve"><value>Тёмная</value></data>
+  <data name="Hub_Settings_Light" xml:space="preserve"><value>Светлая</value></data>
+  <data name="Hub_Settings_Surface" xml:space="preserve"><value>Поверхность</value></data>
+  <data name="Hub_Settings_SurfaceDesc" xml:space="preserve"><value>Прозрачное стекло или плотный фон</value></data>
+  <data name="Hub_Settings_AnimationsDesc" xml:space="preserve"><value>Интенсивность переходов интерфейса</value></data>
+  <data name="Hub_Settings_GlassOpacity" xml:space="preserve"><value>Прозрачность стекла</value></data>
+  <data name="Hub_Settings_GlassOpacityDesc" xml:space="preserve"><value>Плотность полупрозрачного фона</value></data>
+  <data name="Hub_Settings_Language" xml:space="preserve"><value>Язык интерфейса</value></data>
+  <data name="Hub_Settings_LanguageDesc" xml:space="preserve"><value>Язык подписей и разделов</value></data>
+  <data name="Hub_Settings_SecCore" xml:space="preserve"><value>Ядро и сеть</value></data>
+  <data name="Hub_Settings_Core" xml:space="preserve"><value>Ядро</value></data>
+  <data name="Hub_Settings_CoreDesc" xml:space="preserve"><value>Активный движок туннелирования</value></data>
+  <data name="Hub_Settings_LocalPort" xml:space="preserve"><value>Локальный порт</value></data>
+  <data name="Hub_Settings_LocalPortDesc" xml:space="preserve"><value>Порт для локального Proxy</value></data>
+  <data name="Hub_Settings_Autostart" xml:space="preserve"><value>Автозапуск</value></data>
+  <data name="Hub_Settings_AutostartDesc" xml:space="preserve"><value>Запускать приложение при входе в систему</value></data>
+  <data name="Hub_Settings_ImmediateReapply" xml:space="preserve"><value>Мгновенное переприменение правил</value></data>
+  <data name="Hub_Settings_ImmediateReapplyDesc" xml:space="preserve"><value>Применять изменения правил сразу без задержки</value></data>
+  <data name="Hub_Settings_CheckUrl" xml:space="preserve"><value>URL проверки прокси</value></data>
+  <data name="Hub_Settings_CheckUrlDesc" xml:space="preserve"><value>Адрес для проверки доступности и пинга узла</value></data>
+  <data name="Hub_Settings_SpeedUrl" xml:space="preserve"><value>URL теста скорости</value></data>
+  <data name="Hub_Settings_SpeedUrlDesc" xml:space="preserve"><value>Адрес для замера пропускной способности</value></data>
+  <data name="Hub_Settings_SecDns" xml:space="preserve"><value>DNS и защита</value></data>
+  <data name="Hub_Settings_DnsProtection" xml:space="preserve"><value>Защита DNS</value></data>
+  <data name="Hub_Settings_DnsProtectionDesc" xml:space="preserve"><value>Защита от утечек DNS-запросов</value></data>
+  <data name="Hub_Settings_DnsProvider" xml:space="preserve"><value>Провайдер DNS</value></data>
+  <data name="Hub_Settings_PrimaryDns" xml:space="preserve"><value>Основной DNS</value></data>
+  <data name="Hub_Settings_PrimaryDnsDesc" xml:space="preserve"><value>Адрес основного DNS-сервера</value></data>
+  <data name="Hub_Settings_BackupDns" xml:space="preserve"><value>Резервный DNS</value></data>
+  <data name="Hub_Settings_BackupDnsDesc" xml:space="preserve"><value>Используется, если основной недоступен</value></data>
+  <data name="Hub_Settings_DnsPriority" xml:space="preserve"><value>Приоритет основного DNS</value></data>
+  <data name="Hub_Settings_DnsPriorityDesc" xml:space="preserve"><value>Предпочитать основной сервер при восстановлении</value></data>
+  <data name="Hub_Settings_DisableIpv6Dns" xml:space="preserve"><value>Отключить IPv6 DNS</value></data>
+  <data name="Hub_Settings_DisableIpv6DnsDesc" xml:space="preserve"><value>Блокировать запросы AAAA в обход защиты</value></data>
+  <data name="Hub_Settings_EnableDoh" xml:space="preserve"><value>Включить DoH</value></data>
+  <data name="Hub_Settings_EnableDohDesc" xml:space="preserve"><value>Шифровать DNS-запросы по HTTPS</value></data>
+  <data name="Hub_Settings_DohAddress" xml:space="preserve"><value>Адрес DoH</value></data>
+  <data name="Hub_Settings_DohAddressDesc" xml:space="preserve"><value>Основной сервер DNS over HTTPS</value></data>
+  <data name="Hub_Settings_TestDns" xml:space="preserve"><value>Проверить DNS</value></data>
+  <data name="Hub_Settings_SecFwExit" xml:space="preserve"><value>FireWall и выход</value></data>
+  <data name="Hub_Settings_AllowDhcp" xml:space="preserve"><value>Разрешить системный DHCP</value></data>
+  <data name="Hub_Settings_AllowDhcpDesc" xml:space="preserve"><value>Не блокировать получение IP-адреса системой</value></data>
+  <data name="Hub_Settings_AllowDns" xml:space="preserve"><value>Разрешить системный DNS</value></data>
+  <data name="Hub_Settings_AllowDnsDesc" xml:space="preserve"><value>Пропускать системные запросы DNS</value></data>
+  <data name="Hub_Settings_ApplyExceptions" xml:space="preserve"><value>Применить исключения</value></data>
+  <data name="Hub_Settings_KeepWfpOnExit" xml:space="preserve"><value>Сохранять WFP при выходе</value></data>
+  <data name="Hub_Settings_KeepWfpOnExitDesc" xml:space="preserve"><value>Оставлять правила фильтрации активными после закрытия</value></data>
+  <data name="Hub_Settings_AskOnExit" xml:space="preserve"><value>Спрашивать при выходе</value></data>
+  <data name="Hub_Settings_AskOnExitDesc" xml:space="preserve"><value>Уточнять действие для WFP при закрытии окна</value></data>
+  <data name="Hub_Settings_ServiceStopped" xml:space="preserve"><value>Служба остановлена</value></data>
+  <data name="Hub_Settings_ServiceRunning" xml:space="preserve"><value>Служба запущена</value></data>
+  <data name="Hub_Settings_InstallService" xml:space="preserve"><value>Установить службу</value></data>
+  <data name="Hub_Settings_RemoveService" xml:space="preserve"><value>Удалить службу</value></data>
+  <data name="Hub_Settings_FullCleanup" xml:space="preserve"><value>Полная очистка</value></data>
+  <data name="Hub_Settings_HostsPolicy" xml:space="preserve"><value>Политика Hosts</value></data>
+  <data name="Hub_Settings_ApproveBaseline" xml:space="preserve"><value>Утвердить базу</value></data>
+  <data name="Hub_Settings_Restore" xml:space="preserve"><value>Восстановить</value></data>
+  <data name="Hub_Settings_Lock" xml:space="preserve"><value>Заблокировать</value></data>
+  <data name="Hub_Settings_TempUnlock" xml:space="preserve"><value>Временно открыть</value></data>
+  <data name="Hub_Settings_SecProfiles" xml:space="preserve"><value>Профили</value></data>
+  <data name="Hub_Settings_SelectedProfile" xml:space="preserve"><value>Выбранный профиль</value></data>
+  <data name="Hub_Settings_ActivePrefix" xml:space="preserve"><value>Активный:</value></data>
+  <data name="Hub_Settings_Load" xml:space="preserve"><value>Загрузить</value></data>
+  <data name="Hub_Settings_ProfileName" xml:space="preserve"><value>Имя профиля</value></data>
+  <data name="Hub_Settings_ProfileNameDesc" xml:space="preserve"><value>Название для сохранения или создания нового</value></data>
+  <data name="Hub_Settings_SaveProfile" xml:space="preserve"><value>Сохранить профиль</value></data>
+  <data name="Hub_Settings_CreateEmpty" xml:space="preserve"><value>Создать пустой</value></data>
+  <data name="Hub_Settings_SecDataUpdates" xml:space="preserve"><value>Данные и обновления</value></data>
+  <data name="Hub_Settings_Config" xml:space="preserve"><value>Конфигурация</value></data>
+  <data name="Hub_Settings_ConfigDesc" xml:space="preserve"><value>Импорт или экспорт настроек</value></data>
+  <data name="Hub_Settings_CheckUpdates" xml:space="preserve"><value>Проверять обновления при запуске</value></data>
+  <data name="Hub_Settings_VersionPrefix" xml:space="preserve"><value>Версия:</value></data>
+  <data name="Hub_Settings_CheckUpdatesBtn" xml:space="preserve"><value>Проверить обновления</value></data>
+  <data name="Loc_Val_Minimal" xml:space="preserve"><value>Минимальный</value></data>
+  <data name="Hub_Settings_ApplyExceptionsTitle" xml:space="preserve"><value>Системные исключения</value></data>
+  <data name="Hub_Settings_ApplyExceptionsDesc" xml:space="preserve"><value>Применить исключения для системных DHCP и DNS</value></data>
+  <data name="Hub_Common_RestartProxy" xml:space="preserve"><value>Перезагрузить прокси</value></data>
+  <data name="Hub_Common_RestartFirewall" xml:space="preserve"><value>Перезагрузить FireWall</value></data>
+  <data name="Hub_Fw_StatusDisabled" xml:space="preserve"><value>Выключен</value></data>
+  <data name="Hub_Settings_AutoStartProxy" xml:space="preserve"><value>Включать прокси при старте</value></data>
+  <data name="Hub_Settings_AutoStartProxyDesc" xml:space="preserve"><value>Автоматически запускать прокси при открытии приложения</value></data>
+  <data name="Hub_Rules_Presets" xml:space="preserve"><value>Пресеты</value></data>
+  <data name="Hub_Rules_PresetNamePlaceholder" xml:space="preserve"><value>Имя пресета...</value></data>
+  <data name="Hub_Rules_LoadPreset" xml:space="preserve"><value>Загрузить</value></data>
+  <data name="Hub_Rules_SavePreset" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="Hub_Rules_DeletePreset" xml:space="preserve"><value>Удалить пресет</value></data>
+  <data name="Hub_Exit_ShuttingDownTitle" xml:space="preserve"><value>Завершение работы</value></data>
+  <data name="Hub_Exit_StepWfp" xml:space="preserve"><value>Снятие правил FireWall (WFP)...</value></data>
+  <data name="Hub_Exit_StepCore" xml:space="preserve"><value>Остановка прокси и ядра...</value></data>
+  <data name="Hub_Exit_StepDnsTun" xml:space="preserve"><value>Остановка DNS-прокси и TUN...</value></data>
+  <data name="Hub_Exit_StepRestore" xml:space="preserve"><value>Восстановление системных настроек...</value></data>
+  <data name="Hub_Exit_StepDone" xml:space="preserve"><value>Выход из приложения...</value></data>
+  <data name="Hub_Exit_StepCounter" xml:space="preserve"><value>Шаг {0} из {1}</value></data>
 </root>

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -32,11 +31,32 @@ public partial class ProcessPickerWindow : Window
     {
         InitializeComponent();
         ProcessListView.ItemsSource = _filteredItems;
+        SourceInitialized += ProcessPickerWindow_SourceInitialized;
         Loaded += ProcessPickerWindow_Loaded;
+        Closed += ProcessPickerWindow_Closed;
+        ThemeService.ThemeChanged += OnThemeChanged;
+    }
+
+    private void ProcessPickerWindow_SourceInitialized(object? sender, EventArgs e)
+    {
+        ThemeService.ApplyDwmAttributes(this);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        ThemeService.ApplyDwmAttributes(this);
+    }
+
+    private void ProcessPickerWindow_Closed(object? sender, EventArgs e)
+    {
+        ThemeService.ThemeChanged -= OnThemeChanged;
     }
 
     private async void ProcessPickerWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        ThemeService.ApplyDwmAttributes(this);
+        SmoothMotionHelper.AnimateFadeSlideIn(RootGrid, fromOffsetY: 8, duration: SmoothMotionHelper.FastDuration);
+
         try
         {
             StatusText.Text = "...";

@@ -2552,6 +2552,19 @@ namespace ProxyControl.ViewModels
             : (SelectedFirewallMode != FirewallMode.Disabled ? "#F59E0B" : "#6B7280");
 
         private bool _isAutoStart;
+        private bool _autoStartProxyOnLaunch = true;
+
+        public bool AutoStartProxyOnLaunch
+        {
+            get => _autoStartProxyOnLaunch;
+            set
+            {
+                if (_autoStartProxyOnLaunch == value) return;
+                _autoStartProxyOnLaunch = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
+        }
         public bool IsAutoStart
         {
             get => _isAutoStart;
@@ -2951,6 +2964,8 @@ namespace ProxyControl.ViewModels
         public ICommand ExitPromptCancelCommand { get; }
         public ICommand ExitForceOnFailureCommand { get; }
         public ICommand ToggleProxyCommand { get; }
+        public ICommand RestartProxyCommand { get; }
+        public ICommand RestartFirewallCommand { get; }
         public ICommand ImportConfigCommand { get; }
         public ICommand ExportConfigCommand { get; }
         public ICommand CheckUpdateCommand { get; }
@@ -3422,6 +3437,8 @@ namespace ProxyControl.ViewModels
             ExitKeepWfpCommand = new RelayCommand(_ => CompleteExitWfpPrompt(ExitWfpChoice.KeepWfpAndExit));
             ExitDisableWfpCommand = new RelayCommand(_ => CompleteExitWfpPrompt(ExitWfpChoice.DisableWfpAndExit));
             ExitForceOnFailureCommand = new RelayCommand(_ => CompleteExitCleanupFailurePrompt(true));
+            RestartProxyCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(RestartProxyAsync, "Proxy"), _ => !IsApplyingRestart);
+            RestartFirewallCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(RestartFirewallAsync, "Firewall"), _ => !IsApplyingRestart);
             ExitPromptCancelCommand = new RelayCommand(_ =>
             {
                 if (IsExitWfpCleanupWarningMode)
@@ -3466,11 +3483,11 @@ namespace ProxyControl.ViewModels
             if (dispatcher != null)
             {
                 dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-                    _ = RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token)));
+                    _ = Task.Run(() => RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token), _startupCts.Token)));
             }
             else
             {
-                _ = RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token);
+                _ = Task.Run(() => RunStartupPipelineAsync(startupProxies, startupRules, _startupCts.Token), _startupCts.Token);
             }
         }
 
@@ -3481,6 +3498,11 @@ namespace ProxyControl.ViewModels
         {
             try
             {
+                // Populate subscriptions & pinned servers immediately from in-memory coordinator state
+                // before pre-clean, firewall IPC, or proxy startup run.
+                await LoadSubscriptionsOnStartupAsync();
+                if (token.IsCancellationRequested) return;
+
                 await App.StartupPreCleanTask;
                 if (token.IsCancellationRequested) return;
 
@@ -3560,11 +3582,7 @@ namespace ProxyControl.ViewModels
                         await Task.Delay(2000, token).ConfigureAwait(false);
                         if (CheckUpdateOnStartup)
                         {
-                            var dispatcher = Application.Current?.Dispatcher;
-                            if (dispatcher != null)
-                            {
-                                await await dispatcher.InvokeAsync(() => PerformUpdateCheck(silent: true));
-                            }
+                            await PerformUpdateCheck(silent: true).ConfigureAwait(false);
                         }
                     }
                     catch (OperationCanceledException ex)
@@ -3734,6 +3752,13 @@ namespace ProxyControl.ViewModels
 
         private void HandleUpdateAvailableWithInfo(UpdateReleaseInfo info)
         {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                dispatcher.Invoke(() => HandleUpdateAvailableWithInfo(info));
+                return;
+            }
+
             PendingUpdateInfo = info;
             PendingUpdateUrl = info.DownloadUrl;
             PendingUpdateSize = info.FileSize;
@@ -3853,25 +3878,37 @@ namespace ProxyControl.ViewModels
 
         internal async Task LoadSubscriptionsOnStartupAsync()
         {
-            try
+            int[] delaysMs = { 1000, 2000, 3000, 5000 };
+            for (int attempt = 0; attempt <= delaysMs.Length; attempt++)
             {
-                await SubscriptionsVm.ReloadAsync();
-                await RunOnUiThreadAsync(() =>
+                try
                 {
-                    SyncSubscriptionsToProxies();
-                    OnPropertyChanged(nameof(AvailableRuleProxies));
-                    OnPropertyChanged(nameof(CanEnableTunMode));
-                });
-            }
-            catch (Exception ex)
-            {
-                AppLoggerService.Instance.Debug("Subscriptions", SecretSanitizer.Sanitize($"Startup subscription reload deferred: {ex.Message}", GetKnownSubscriptionUrls()));
+                    PolicyStateEnvelopeDto state = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
+                    await RunOnUiThreadAsync(() =>
+                    {
+                        SubscriptionsVm.ApplyState(state);
+                        SyncSubscriptionsToProxies();
+                        OnPropertyChanged(nameof(AvailableRuleProxies));
+                        OnPropertyChanged(nameof(CanEnableTunMode));
+                    }).ConfigureAwait(false);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("Subscriptions", SecretSanitizer.Sanitize($"Startup subscription reload deferred (attempt {attempt + 1}): {ex.Message}", GetKnownSubscriptionUrls()));
+                    if (attempt < delaysMs.Length)
+                    {
+                        try { await Task.Delay(delaysMs[attempt], _connectionIconCts.Token).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { return; }
+                    }
+                }
             }
         }
 
         internal async Task TogglePinServerAsync(ProxyItem server)
         {
             if (string.IsNullOrEmpty(server.Id)) return;
+            if (SubscriptionsVm?.IsBusy == true) return;
             bool isUnpinning = server.IsPinned;
             server.IsPinned = !server.IsPinned;
             var parentSub = Proxies.FirstOrDefault(p => p.IsSubscription && string.Equals(p.SubscriptionId, server.SubscriptionId, StringComparison.OrdinalIgnoreCase));
@@ -3956,6 +3993,17 @@ namespace ProxyControl.ViewModels
 
         private bool _isSyncingSubscriptions;
 
+        private static ProxyType MapProtocolBadgeToProxyType(string? badge)
+        {
+            if (string.IsNullOrWhiteSpace(badge)) return ProxyType.Http;
+            return badge.Trim().ToUpperInvariant() switch
+            {
+                "SOCKS5" => ProxyType.Socks5,
+                "SOCKS4" => ProxyType.Socks4,
+                _ => ProxyType.Http
+            };
+        }
+
         public void SyncSubscriptionsToProxies()
         {
             if (SubscriptionsVm == null) return;
@@ -4001,6 +4049,7 @@ namespace ProxyControl.ViewModels
                             Name = s.Name,
                             IpAddress = parts.Length > 0 ? parts[0] : "",
                             Port = port,
+                            Type = MapProtocolBadgeToProxyType(s.ProtocolBadge),
                             IsEnabled = s.IsEnabled,
                             IsPinned = s.IsPinned,
                             SubscriptionId = sub.SubscriptionId,
@@ -4049,7 +4098,9 @@ namespace ProxyControl.ViewModels
                 ProxyModalTitle = GetLocalizedString("MainVm_EditProxyTitle", "Edit Proxy"); ProxyModalIp = item.IpAddress; ProxyModalPort = item.Port;
                 ProxyModalName = item.Name;
                 ProxyModalUser = item.Username; ProxyModalPass = item.Password; ProxyModalUseTls = item.UseTls; ProxyModalUseSsl = item.UseSsl;
-                SelectedProxyModalKind = item.Type == ProxyType.Socks5 ? "SOCKS5" : "HTTP";
+                SelectedProxyModalKind = !string.IsNullOrEmpty(item.SubscriptionId) && !string.IsNullOrWhiteSpace(item.ProtocolBadge)
+                    ? item.ProtocolBadge
+                    : (item.Type == ProxyType.Socks5 ? "SOCKS5" : "HTTP");
             }
             IsProxyModalVisible = true;
         }
@@ -4586,12 +4637,17 @@ namespace ProxyControl.ViewModels
                 PolicyApplyResponseDto applyResp;
                 if (currentState.IsInitialSetupRequired)
                 {
-                    await SyncUiPolicyToCoordinatorAsync(_config, Proxies.ToList());
+                    List<ProxyItem> proxiesSnapshot = new();
+                    await RunOnUiThreadAsync(() => proxiesSnapshot = Proxies.ToList()).ConfigureAwait(false);
+                    await SyncUiPolicyToCoordinatorAsync(_config, proxiesSnapshot);
                     applyResp = await _networkCoordinator.ApplyAndRestartAsync(new PolicyApplyRestartRequestDto());
                     if (applyResp.State != null)
                     {
-                        HasPendingRestart = applyResp.State.HasPendingRestart;
-                        SyncUiIndicatorsFromEnvelope(applyResp.State);
+                        await RunOnUiThreadAsync(() =>
+                        {
+                            HasPendingRestart = applyResp.State.HasPendingRestart;
+                            SyncUiIndicatorsFromEnvelope(applyResp.State);
+                        }).ConfigureAwait(false);
                     }
                 }
                 else
@@ -6778,6 +6834,71 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private bool _isExitingApp;
+        public bool IsExitingApp
+        {
+            get => _isExitingApp;
+            private set
+            {
+                if (_isExitingApp == value) return;
+                _isExitingApp = value;
+                OnPropertyChanged();
+            }
+        }
+
+        private string _exitStatusText = string.Empty;
+        public string ExitStatusText
+        {
+            get => _exitStatusText;
+            private set
+            {
+                if (_exitStatusText == value) return;
+                _exitStatusText = value;
+                OnPropertyChanged();
+            }
+        }
+
+        private string _exitStepCounterText = string.Empty;
+        public string ExitStepCounterText
+        {
+            get => _exitStepCounterText;
+            private set
+            {
+                if (_exitStepCounterText == value) return;
+                _exitStepCounterText = value;
+                OnPropertyChanged();
+            }
+        }
+
+        private double _exitProgressValue;
+        public double ExitProgressValue
+        {
+            get => _exitProgressValue;
+            private set
+            {
+                if (Math.Abs(_exitProgressValue - value) < 0.01) return;
+                _exitProgressValue = value;
+                OnPropertyChanged();
+            }
+        }
+
+        private void SetExitStep(int step, int totalSteps, string statusText)
+        {
+            void Apply()
+            {
+                string counterFormat = GetLocalizedString("Hub_Exit_StepCounter", "Step {0} of {1}");
+                ExitStepCounterText = string.Format(System.Globalization.CultureInfo.CurrentUICulture, counterFormat, step, totalSteps);
+                ExitStatusText = statusText;
+                ExitProgressValue = Math.Clamp((double)step / totalSteps * 100.0, 0.0, 100.0);
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+                dispatcher.BeginInvoke(Apply);
+            else
+                Apply();
+        }
+
         internal async Task ExitApplicationAsync()
         {
             if (_isExitInProgress)
@@ -6809,52 +6930,91 @@ namespace ProxyControl.ViewModels
                     }
                 }
 
+                IsExitingApp = true;
+                SetExitStep(1, 5, GetLocalizedString("Hub_Exit_StepWfp", "Removing FireWall (WFP) rules..."));
+                await Task.Yield();
+
                 bool needsCoreStopOnly = keepWfp;
                 if (!keepWfp)
                 {
-                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                    try
                     {
-                        KeepWfpPolicy = false,
-                        FullCleanup = false
-                    }, cancellationToken: cleanupCts.Token).ConfigureAwait(true);
+                        var stopState = await Task.Run(
+                            () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                            {
+                                KeepWfpPolicy = false,
+                                FullCleanup = false
+                            }, cancellationToken: cleanupCts.Token),
+                            cleanupCts.Token).ConfigureAwait(true);
 
-                    if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                        if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                        {
+                            IsExitingApp = false;
+                            if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
+                            {
+                                shouldShutdown = false;
+                                return;
+                            }
+                            IsExitingApp = true;
+                            needsCoreStopOnly = true;
+                        }
+                    }
+                    catch (OperationCanceledException)
                     {
-                        if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
+                        IsExitingApp = false;
+                        AppLoggerService.Instance.Warning("Lifecycle", "Exit WFP cleanup timed out after 25s.");
+                        if (await ShouldAbortExitOnWfpCleanupFailureAsync("Таймаут снятия правил FireWall (служба не ответила за 25 сек).").ConfigureAwait(true))
                         {
                             shouldShutdown = false;
                             return;
                         }
+                        IsExitingApp = true;
                         needsCoreStopOnly = true;
                     }
                 }
 
                 if (needsCoreStopOnly)
                 {
+                    SetExitStep(2, 5, GetLocalizedString("Hub_Exit_StepCore", "Stopping proxy and core..."));
+                    await Task.Yield();
                     using var coreStopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
-                    {
-                        KeepWfpPolicy = true,
-                        FullCleanup = false
-                    }, cancellationToken: coreStopCts.Token).ConfigureAwait(true);
+                    await Task.Run(
+                        () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                        {
+                            KeepWfpPolicy = true,
+                            FullCleanup = false
+                        }, cancellationToken: coreStopCts.Token),
+                        coreStopCts.Token).ConfigureAwait(true);
                 }
             }
             catch (Exception ex)
             {
+                IsExitingApp = false;
                 if (!keepWfp && await ShouldAbortExitOnWfpCleanupFailureAsync(ex.Message).ConfigureAwait(true))
                 {
                     shouldShutdown = false;
                     return;
                 }
+                IsExitingApp = true;
             }
             finally
             {
                 if (shouldShutdown)
                 {
+                    IsExitingApp = true;
                     await CleanupLocalNetworkOnExitAsync().ConfigureAwait(true);
+                    SetExitStep(5, 5, GetLocalizedString("Hub_Exit_StepDone", "Exiting..."));
+                    await Task.Delay(150).ConfigureAwait(true);
                     MainWindow.AllowClose = true;
                     _lifecycleOps.ShutdownApplication();
+                }
+                else
+                {
+                    IsExitingApp = false;
+                    ExitStatusText = string.Empty;
+                    ExitStepCounterText = string.Empty;
+                    ExitProgressValue = 0;
                 }
                 _isExitInProgress = false;
             }
@@ -6862,26 +7022,35 @@ namespace ProxyControl.ViewModels
 
         private async Task CleanupLocalNetworkOnExitAsync()
         {
-            try { _proxyService.Stop(); }
-            catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Proxy stop warning on exit: {ex.Message}")); }
-
-            try { _dnsProxyService.Stop(); }
-            catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"DNS proxy stop warning on exit: {ex.Message}")); }
-
-            if (IsTunMode)
+            SetExitStep(2, 5, GetLocalizedString("Hub_Exit_StepCore", "Stopping proxy and core..."));
+            await Task.Run(() =>
             {
-                try { await _tunService.StopAsync().ConfigureAwait(true); }
+                try { _proxyService.Stop(); }
+                catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Proxy stop warning on exit: {ex.Message}")); }
+            }).ConfigureAwait(true);
+
+            SetExitStep(3, 5, GetLocalizedString("Hub_Exit_StepDnsTun", "Stopping DNS proxy and TUN..."));
+            await Task.Run(async () =>
+            {
+                try { _dnsProxyService.Stop(); }
+                catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"DNS proxy stop warning on exit: {ex.Message}")); }
+
+                try { await _tunService.StopAsync().ConfigureAwait(false); }
                 catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"TUN stop warning on exit: {ex.Message}")); }
-            }
+            }).ConfigureAwait(true);
 
-            try { _lifecycleOps.RestoreSystemProxy(); }
-            catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"System proxy restore warning on exit: {ex.Message}")); }
-
-            if (_lifecycleOps.IsAdministrator)
+            SetExitStep(4, 5, GetLocalizedString("Hub_Exit_StepRestore", "Restoring system network settings..."));
+            await Task.Run(() =>
             {
-                try { _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl(); }
-                catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"System DNS restore warning on exit: {ex.Message}")); }
-            }
+                try { _lifecycleOps.RestoreSystemProxy(); }
+                catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"System proxy restore warning on exit: {ex.Message}")); }
+
+                if (_lifecycleOps.IsAdministrator)
+                {
+                    try { _lifecycleOps.RestoreSystemDnsIfManagedByProxyControl(); }
+                    catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"System DNS restore warning on exit: {ex.Message}")); }
+                }
+            }).ConfigureAwait(true);
         }
 
         private async Task<bool> ShouldAbortExitOnWfpCleanupFailureAsync(string? cleanupError)
@@ -8144,6 +8313,7 @@ namespace ProxyControl.ViewModels
             return new AppSettings
             {
                 IsAutoStart = IsAutoStart,
+                AutoStartProxyOnLaunch = AutoStartProxyOnLaunch,
                 IsProxyRunning = IsProxyRunning,
                 CheckUpdateOnStartup = CheckUpdateOnStartup,
                 LastSeenVersion = _lastSeenVersion,
@@ -9295,7 +9465,8 @@ namespace ProxyControl.ViewModels
                 _proxyService?.UpdateConfig(initialRuntimeConfig, initialProxies);
                 _dnsProxyService?.UpdateConfig(initialRuntimeConfig, initialProxies);
 
-                IsProxyRunning = d.IsProxyRunning;
+                AutoStartProxyOnLaunch = d.AutoStartProxyOnLaunch;
+                IsProxyRunning = d.AutoStartProxyOnLaunch && d.IsProxyRunning;
             }
             finally
             {
@@ -10094,8 +10265,8 @@ namespace ProxyControl.ViewModels
                 });
                 if (state.AutoRestoredOnStartup && !IsProxyRunning)
                 {
-                    IsProxyRunning = true;
-                    _proxyService.Start();
+                    await Task.Run(() => _proxyService.Start(), _startupCts.Token).ConfigureAwait(false);
+                    await RunOnUiThreadAsync(() => IsProxyRunning = true).ConfigureAwait(false);
                     UpdateDnsServiceState();
                 }
                 await RulesNextVm.LoadAsync();
@@ -10305,6 +10476,20 @@ namespace ProxyControl.ViewModels
             SyncUiIndicatorsFromEnvelope(state);
 
         internal Task ApplyPendingRestartForTestAsync() => ApplyPendingRestartAsync();
+
+        private async Task RestartProxyAsync()
+        {
+            await ApplyPendingRestartAsync().ConfigureAwait(true);
+        }
+
+        private async Task RestartFirewallAsync()
+        {
+            await ApplyPendingRestartAsync().ConfigureAwait(true);
+            if (FirewallMonitorVm?.RefreshCommand?.CanExecute(null) == true)
+            {
+                FirewallMonitorVm.RefreshCommand.Execute(null);
+            }
+        }
 
         private async Task ApplyPendingRestartAsync()
         {

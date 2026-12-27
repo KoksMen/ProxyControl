@@ -1,0 +1,22 @@
+# Заметки исследования UI-слоя ProxyControl NEXT
+
+- **Проект:** `ProxyControl/ProxyControl/ProxyControl.csproj` (`net10.0-windows`, `UseWPF=true`, только `Hardcodet.NotifyIcon.Wpf` 2.0.1 из UI-пакетов; сторонних UI-фреймворков нет).
+- **Версионирование:** `ProxyControl/Directory.Build.props` (`VersionPrefix=4.0.0`, `BuildNumber=50` → `4.0.0.50`). Увеличивать `BuildNumber` на `+1` после каждого тикета.
+- **Текущая тема:** единственная `Themes/DarkTheme.xaml` (208 строк), подключается в `App.xaml`. Нет Light-темы, нет `DwmSetWindowAttribute`, нет `AllowsTransparency` на окнах, нет менеджера тем.
+- **Главные XAML-файлы:**
+  - `App.xaml` (13)
+  - `Themes/DarkTheme.xaml` (208)
+  - `MainWindow.xaml` (8467) — `WindowStyle="None"`, `WindowChrome`, `WindowRootBorder` с 1 Grid (2 строки, без колонок), TitleBar 40px, Proxy Header, Nav Bar (`CurrentView`: `Rules`, `Monitor`, `Logs`, `FirewallMonitor`, `Settings`), PendingRestart banner, `TabControl` (`TabContentCache.IsCached="True"`), 9 модальных оверлеев (`Panel.ZIndex` 999..3000).
+  - `Views/FirewallMonitorView.xaml` (1161) — ровно 2 `DataGrid` (`EventsGrid` + правила), баннер WFP, 2 кэшированных подтаба.
+  - `Views/RulesNextView.xaml` (276) — симулятор и конфликты (2 колонки).
+  - `Views/ProcessPickerWindow.xaml` (153) — модальное окно выбора процесса.
+  - `Views/UpdateToast.xaml` (127), `Views/StatusToast.xaml` (95) — тосты трея.
+- **Код-бихайнд / хелперы:** `App.xaml.cs`, `MainWindow.xaml.cs`, `Converters.cs`, `Helpers/TabContentCache.cs`, `Helpers/ScrollAndSelectionPreserver.cs`.
+- **Инварианты регрессионных тестов (нельзя ломать):**
+  - `LocalizationParityTests`: 100% паритет ключей `Strings.resx` / `Strings.ru.resx`, валидные `{DynamicResource}` ключи.
+  - `Ticket14cModalZOrderTests`: `WindowRootBorder` содержит единственный 2-строчный `Grid` без колонок; `ConfirmModalOverlay` имеет максимальный `Panel.ZIndex`.
+  - `Ticket14fWfpExitDialogTests`: `ExitPromptModalOverlay` — прямой потомок root `Grid`, `Grid.RowSpan="2"`, `WindowChrome.IsHitTestVisibleInChrome="True"`, использует `SurfaceMediumBrush`, `AccentBtn`, `DangerBtn`.
+  - `Ticket14eRoutingModeCardLayoutTests`: в `WrapPanel` заголовка `Rules` ровно 5 `Border`-карточек, каждая `ActualHeight == 68` (±1), margin `(0,0,8,6)` для 0–3 и `(0,0,0,6)` для 4, 2 кнопки в Card 1, 3 в Card 2.
+  - `UiResponsiveness12fTests`: все `TabControl` с `helpers:TabContentCache.IsCached="True"`; нет `ScrollViewer` вокруг `ItemsControl` (`RuleGroups`, `SelectedGroupApps`, `SelectedGroupRules`, `HostsHistory`); ровно 2 `DataGrid` в `FirewallMonitorView.xaml`.
+  - `FindResource("PrimaryAccentBrush")` в `PinButton_Click`; `x:Name` контракты (`WindowRootBorder`, `MaximizeButton`, `MaximizeGlyph`, `TrayIcon`, `PinButton`, `PART_ItemsHolder`, все модалки и списки).
+- **Окружение из `carried.md`:** `c7ac98f`..`a4aa127` меняли только бэкенд/WFP/хэши/firewall-синхронизацию; UI не менялся. Правила из «Договорились» (бейдж `Только через локальный прокси`, кнопка «Принять новый хэш», статусы КПП 1/КПП 2) полностью сохраняются.

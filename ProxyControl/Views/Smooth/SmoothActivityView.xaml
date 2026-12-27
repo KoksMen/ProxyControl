@@ -1,0 +1,493 @@
+<UserControl
+    x:Class="ProxyControl.Views.Smooth.SmoothActivityView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:helpers="clr-namespace:ProxyControl.Helpers"
+    xmlns:local="clr-namespace:ProxyControl"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    Foreground="{DynamicResource ForegroundBrush}"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <local:NullToBooleanConverter x:Key="NullToBool" />
+
+        <Style x:Key="CleanListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SoftPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentBrush}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PillTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!--  Top Compact Stats & Filter Bar  -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!--  Live Totals Pill  -->
+            <Border
+                Grid.Column="0"
+                Height="46"
+                Margin="0,0,12,0"
+                Padding="18,0"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="999">
+                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <TextBlock
+                        Margin="0,0,14,0"
+                        FontSize="12.5"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource SuccessBrush}"
+                        Text="{Binding HeaderDownloadSpeedText}"
+                        Typography.NumeralAlignment="Tabular" />
+                    <TextBlock
+                        FontSize="12.5"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource SmoothAccentBrush}"
+                        Text="{Binding HeaderUploadSpeedText}"
+                        Typography.NumeralAlignment="Tabular" />
+                </StackPanel>
+            </Border>
+
+            <!--  Search Pill  -->
+            <Border
+                Grid.Column="1"
+                Height="46"
+                Margin="0,0,12,0"
+                Padding="16,0"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="999">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Grid.Column="0"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center"
+                        FontFamily="Segoe MDL2 Assets"
+                        FontSize="13"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        Text="&#xE721;" />
+                    <TextBox
+                        Grid.Column="1"
+                        Style="{StaticResource PillTextBox}"
+                        Text="{Binding MonitorSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Margin="2,0,0,0"
+                        VerticalAlignment="Center"
+                        FontSize="12.5"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        IsHitTestVisible="False"
+                        Text="Filter processes or hosts...">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding MonitorSearchText}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding MonitorSearchText}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Border>
+
+            <!--  Period Selector Pill  -->
+            <Border
+                Grid.Column="2"
+                Height="46"
+                Padding="12,0"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="999">
+                <ComboBox
+                    MinWidth="120"
+                    VerticalAlignment="Center"
+                    FontSize="12"
+                    ItemsSource="{Binding TrafficPeriodModes}"
+                    SelectedItem="{Binding SelectedPeriodMode}" />
+            </Border>
+        </Grid>
+
+        <!--  2-Column Split Pane  -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!--  Left Island: Processes  -->
+            <Border
+                Grid.Column="0"
+                Padding="12,16"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock
+                        Grid.Row="0"
+                        Margin="10,0,10,10"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        Foreground="{DynamicResource ForegroundSubtleBrush}"
+                        Text="Active Processes" />
+
+                    <ListBox
+                        Grid.Row="1"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        ItemContainerStyle="{StaticResource CleanListItem}"
+                        ItemsSource="{Binding MonitoredProcesses}"
+                        ScrollViewer.CanContentScroll="True"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        SelectedItem="{Binding SelectedMonitorProcess}"
+                        VirtualizingPanel.IsVirtualizing="True"
+                        VirtualizingPanel.ScrollUnit="Pixel"
+                        VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    x:Name="ProcRow"
+                                    Height="52"
+                                    Margin="0,1"
+                                    Padding="10,0"
+                                    Background="Transparent"
+                                    CornerRadius="12"
+                                    Cursor="Hand">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border
+                                            Grid.Column="0"
+                                            Width="30"
+                                            Height="30"
+                                            Margin="0,0,10,0"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                                            CornerRadius="8">
+                                            <Image
+                                                Width="18"
+                                                Height="18"
+                                                Source="{Binding Icon}"
+                                                Stretch="Uniform" />
+                                        </Border>
+
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            FontSize="12.5"
+                                            FontWeight="Medium"
+                                            Foreground="{DynamicResource ForegroundBrush}"
+                                            Text="{Binding ProcessName}"
+                                            TextTrimming="CharacterEllipsis" />
+
+                                        <StackPanel
+                                            Grid.Column="2"
+                                            Margin="8,0,0,0"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Right">
+                                            <TextBlock
+                                                HorizontalAlignment="Right"
+                                                FontSize="10.5"
+                                                Foreground="{DynamicResource SuccessBrush}"
+                                                Text="{Binding DownloadSpeedFormatted}"
+                                                Typography.NumeralAlignment="Tabular" />
+                                            <TextBlock
+                                                HorizontalAlignment="Right"
+                                                FontSize="10.5"
+                                                Foreground="{DynamicResource SmoothAccentBrush}"
+                                                Text="{Binding UploadSpeedFormatted}"
+                                                Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="ProcRow" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="ProcRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                        <Setter TargetName="ProcRow" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <!--  Right Island: Selected Process Connections  -->
+            <Border
+                Grid.Column="2"
+                Padding="20"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!--  Selected Process Header  -->
+                    <Grid
+                        Grid.Row="0"
+                        Margin="0,0,0,14"
+                        Visibility="{Binding SelectedMonitorProcess, Converter={StaticResource NullToBool}, ConverterParameter=Visible}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock
+                                FontSize="19"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                Text="{Binding SelectedMonitorProcess.ProcessName}" />
+                            <TextBlock
+                                Margin="0,2,0,0"
+                                FontSize="11.5"
+                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                Text="{Binding SelectedMonitorProcess.CurrentTotalSpeedFormatted, StringFormat='Live rate: {0}'}"
+                                Typography.NumeralAlignment="Tabular" />
+                        </StackPanel>
+
+                        <StackPanel
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal">
+                            <Border
+                                Margin="0,0,8,0"
+                                Padding="12,6"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                CornerRadius="999">
+                                <TextBlock
+                                    FontSize="11.5"
+                                    FontWeight="Medium"
+                                    Foreground="{DynamicResource SuccessBrush}"
+                                    Text="{Binding SelectedMonitorProcess.TotalDownloadFormatted, StringFormat='↓ {0}'}"
+                                    Typography.NumeralAlignment="Tabular" />
+                            </Border>
+                            <Border
+                                Padding="12,6"
+                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                CornerRadius="999">
+                                <TextBlock
+                                    FontSize="11.5"
+                                    FontWeight="Medium"
+                                    Foreground="{DynamicResource SmoothAccentBrush}"
+                                    Text="{Binding SelectedMonitorProcess.TotalUploadFormatted, StringFormat='↑ {0}'}"
+                                    Typography.NumeralAlignment="Tabular" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <!--  Empty placeholder  -->
+                    <TextBlock
+                        Grid.Row="1"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="13.5"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        Text="Select a process on the left to inspect its live connections"
+                        Visibility="{Binding SelectedMonitorProcess, Converter={StaticResource NullToBool}, ConverterParameter=InverseVisible}" />
+
+                    <!--  Virtualized Connections List  -->
+                    <ListBox
+                        Grid.Row="1"
+                        helpers:ScrollAndSelectionPreserver.PreserveScrollOnReset="True"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        ItemContainerStyle="{StaticResource CleanListItem}"
+                        ItemsSource="{Binding MonitorConnectionsView}"
+                        ScrollViewer.CanContentScroll="True"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        VirtualizingPanel.CacheLength="2,2"
+                        VirtualizingPanel.CacheLengthUnit="Page"
+                        VirtualizingPanel.IsVirtualizing="True"
+                        VirtualizingPanel.ScrollUnit="Pixel"
+                        VirtualizingPanel.VirtualizationMode="Recycling"
+                        Visibility="{Binding SelectedMonitorProcess, Converter={StaticResource NullToBool}, ConverterParameter=Visible}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    x:Name="ConnRow"
+                                    Padding="12,11"
+                                    Background="Transparent"
+                                    BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    CornerRadius="12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <!--  Type Icon  -->
+                                        <Border
+                                            Grid.Column="0"
+                                            Width="32"
+                                            Height="32"
+                                            Margin="0,0,12,0"
+                                            VerticalAlignment="Center"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                                            CornerRadius="10">
+                                            <TextBlock
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                FontSize="13"
+                                                Text="{Binding TypeIcon}" />
+                                        </Border>
+
+                                        <!--  Host & Details  -->
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock
+                                                FontSize="13"
+                                                FontWeight="SemiBold"
+                                                Foreground="{DynamicResource ForegroundBrush}"
+                                                Text="{Binding HostDisplay}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTip="{Binding Host}" />
+                                            <StackPanel Margin="0,2,0,0" Orientation="Horizontal">
+                                                <TextBlock
+                                                    FontSize="10.5"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="{Binding TimeStr}"
+                                                    Typography.NumeralAlignment="Tabular" />
+                                                <TextBlock
+                                                    Margin="8,0,0,0"
+                                                    FontSize="10.5"
+                                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                                    Text="{Binding Details}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <!--  Status Pill + Traffic  -->
+                                        <StackPanel
+                                            Grid.Column="2"
+                                            Margin="12,0"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Right">
+                                            <Border
+                                                Padding="10,3"
+                                                HorizontalAlignment="Right"
+                                                Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                CornerRadius="999">
+                                                <TextBlock
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{Binding Color}"
+                                                    Text="{Binding Status}" />
+                                            </Border>
+                                            <TextBlock
+                                                Margin="0,3,2,0"
+                                                HorizontalAlignment="Right"
+                                                FontSize="10"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="{Binding TrafficFormatted}"
+                                                Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
+
+                                        <!--  Quick Rule Action  -->
+                                        <Button
+                                            Grid.Column="3"
+                                            VerticalAlignment="Center"
+                                            Command="{Binding DataContext.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Content="+ Rule"
+                                            Style="{StaticResource SoftPillBtn}" />
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="ConnRow" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="ConnRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                    </Trigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

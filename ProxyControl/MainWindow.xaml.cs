@@ -1,3 +1,5 @@
+using ProxyControl.Helpers;
+using ProxyControl.Services;
 using ProxyControl.ViewModels;
 using System;
 using System.ComponentModel;
@@ -7,6 +9,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace ProxyControl
 {
@@ -18,6 +22,10 @@ namespace ProxyControl
         private bool _isAdjustingLogScroll = false;
         private bool _preserveMonitorScrollOnInsert = false;
         private bool _isAdjustingMonitorScroll = false;
+        private bool _isOverviewActive = true;
+        private bool _isProxyFlyoutOpen = false;
+        private bool _suppressCurrentViewSync = false;
+        private MainViewModel? _subscribedVm;
 
         private const int WM_GETMINMAXINFO = 0x0024;
         private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
@@ -69,6 +77,8 @@ namespace ProxyControl
 
             if (DataContext is MainViewModel vm)
             {
+                _subscribedVm = vm;
+                vm.PropertyChanged += OnViewModelPropertyChanged;
                 vm.RequestShowNotification += (tag, url, size) =>
                 {
                     Dispatcher.Invoke(() =>
@@ -95,11 +105,457 @@ namespace ProxyControl
             }
 
             IsVisibleChanged += (_, _) => UpdateUiPauseState();
+            Loaded += OnMainWindowLoaded;
+            Closed += OnMainWindowClosed;
+            ThemeService.ThemeChanged += OnThemeChanged;
             if (DataContext is MainViewModel initialVm)
             {
                 initialVm.SetHiddenTabUiPauseEnabled(true);
             }
             UpdateUiPauseState();
+        }
+
+        private void OnMainWindowLoaded(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyDwmAttributes(this);
+            UpdateAppearanceUiState();
+            UpdateAmbientOrbsAnimation();
+            UpdateNavIndicator(animate: false);
+
+            if (RootLayoutGrid != null && !ThemeService.IsReducedMotionEffective)
+            {
+                RootLayoutGrid.RenderTransformOrigin = new Point(0.5, 0.5);
+                RootLayoutGrid.RenderTransform = new ScaleTransform(0.975, 0.975);
+                SmoothMotionHelper.AnimateFadeIn(RootLayoutGrid, SmoothMotionHelper.MediumDuration);
+                SmoothMotionHelper.AnimateScale(RootLayoutGrid, 1.0, SmoothMotionHelper.MediumDuration);
+            }
+
+            if (CentralProxyPillButton != null) SmoothMotionHelper.AttachButtonPressFeedback(CentralProxyPillButton);
+            if (PinButton != null) SmoothMotionHelper.AttachButtonPressFeedback(PinButton);
+            if (ThemeToggleButton != null) SmoothMotionHelper.AttachButtonPressFeedback(ThemeToggleButton);
+            if (AppearanceDarkBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceDarkBtn);
+            if (AppearanceLightBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceLightBtn);
+            if (AppearanceGlassBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceGlassBtn);
+            if (AppearanceSolidBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceSolidBtn);
+            if (AppearanceMotionSmoothBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceMotionSmoothBtn);
+            if (AppearanceMotionReducedBtn != null) SmoothMotionHelper.AttachButtonPressFeedback(AppearanceMotionReducedBtn);
+        }
+
+        private void OnMainWindowClosed(object? sender, EventArgs e)
+        {
+            ThemeService.ThemeChanged -= OnThemeChanged;
+            if (_subscribedVm != null)
+            {
+                _subscribedVm.PropertyChanged -= OnViewModelPropertyChanged;
+                _subscribedVm = null;
+            }
+        }
+
+        private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(MainViewModel.CurrentView) || _suppressCurrentViewSync)
+            {
+                return;
+            }
+
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.Invoke(() => OnViewModelPropertyChanged(sender, e));
+                return;
+            }
+
+            if (_isOverviewActive)
+            {
+                _isOverviewActive = false;
+                if (OverviewPanel != null) OverviewPanel.Visibility = Visibility.Collapsed;
+                if (MainTabControl != null)
+                {
+                    MainTabControl.Visibility = Visibility.Visible;
+                    SmoothMotionHelper.AnimateFadeSlideIn(MainTabControl, 8, SmoothMotionHelper.TabDuration);
+                }
+            }
+
+            SyncRailSelectionFromCurrentView();
+            UpdateNavIndicator(animate: IsLoaded);
+        }
+
+        private void OnThemeChanged(object? sender, EventArgs e)
+        {
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.Invoke(() => OnThemeChanged(sender, e));
+                return;
+            }
+
+            ThemeService.ApplyDwmAttributes(this);
+            UpdateAppearanceUiState();
+            UpdateAmbientOrbsAnimation();
+        }
+
+        private void UpdateAppearanceUiState()
+        {
+            if (ThemeToggleGlyph != null)
+            {
+                ThemeToggleGlyph.Text = ThemeService.IsDark ? "🌙" : "☀️";
+            }
+
+            if (RailThemeGlyph != null)
+            {
+                RailThemeGlyph.Text = ThemeService.IsDark ? "🌙" : "☀️";
+            }
+
+            if (RailGlassGlyph != null)
+            {
+                RailGlassGlyph.Text = ThemeService.IsGlassEnabled ? "◈" : "◇";
+            }
+
+            SetSegmentButtonActive(AppearanceDarkBtn, ThemeService.IsDark);
+            SetSegmentButtonActive(AppearanceLightBtn, !ThemeService.IsDark);
+            SetSegmentButtonActive(AppearanceGlassBtn, ThemeService.IsGlassEnabled);
+            SetSegmentButtonActive(AppearanceSolidBtn, !ThemeService.IsGlassEnabled);
+            SetSegmentButtonActive(AppearanceMotionSmoothBtn, !ThemeService.IsReducedMotion);
+            SetSegmentButtonActive(AppearanceMotionReducedBtn, ThemeService.IsReducedMotion);
+        }
+
+        private void SetSegmentButtonActive(Button? button, bool isActive)
+        {
+            if (button == null)
+            {
+                return;
+            }
+
+            if (isActive)
+            {
+                button.SetResourceReference(Control.BackgroundProperty, "SmoothAccentSoftBrush");
+                button.SetResourceReference(Control.BorderBrushProperty, "SmoothAccentOutlineBrush");
+                button.SetResourceReference(Control.ForegroundProperty, "ForegroundBrush");
+            }
+            else
+            {
+                button.Background = Brushes.Transparent;
+                button.BorderBrush = Brushes.Transparent;
+                button.SetResourceReference(Control.ForegroundProperty, "ForegroundMutedBrush");
+            }
+        }
+
+        private void UpdateAmbientOrbsAnimation()
+        {
+            if (AmbientOrbsLayer == null)
+            {
+                return;
+            }
+
+            bool showOrbs = ThemeService.IsGlassEnabled;
+            AmbientOrbsLayer.Visibility = showOrbs ? Visibility.Visible : Visibility.Collapsed;
+
+            if (!showOrbs || ThemeService.IsReducedMotionEffective)
+            {
+                StopOrbDrift(Orb1Transform);
+                StopOrbDrift(Orb2Transform);
+                StopOrbDrift(Orb3Transform);
+                return;
+            }
+
+            StartOrbDrift(Orb1Transform, 36, 24, TimeSpan.FromSeconds(14));
+            StartOrbDrift(Orb2Transform, -32, 28, TimeSpan.FromSeconds(18));
+            StartOrbDrift(Orb3Transform, 28, -22, TimeSpan.FromSeconds(16));
+        }
+
+        private static void StartOrbDrift(TranslateTransform? transform, double dx, double dy, TimeSpan duration)
+        {
+            if (transform == null)
+            {
+                return;
+            }
+
+            var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+            var animX = new DoubleAnimation(0, dx, duration)
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = ease
+            };
+            var animY = new DoubleAnimation(0, dy, duration)
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = ease
+            };
+            transform.BeginAnimation(TranslateTransform.XProperty, animX);
+            transform.BeginAnimation(TranslateTransform.YProperty, animY);
+        }
+
+        private static void StopOrbDrift(TranslateTransform? transform)
+        {
+            if (transform == null)
+            {
+                return;
+            }
+
+            transform.BeginAnimation(TranslateTransform.XProperty, null);
+            transform.BeginAnimation(TranslateTransform.YProperty, null);
+            transform.X = 0;
+            transform.Y = 0;
+        }
+
+        private void MainTabControl_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!ReferenceEquals(e.OriginalSource, MainTabControl))
+            {
+                return;
+            }
+
+            if (!_isOverviewActive)
+            {
+                SyncRailSelectionFromCurrentView();
+                UpdateNavIndicator(animate: true);
+                if (IsLoaded && MainTabControl != null)
+                {
+                    SmoothMotionHelper.AnimateFadeSlideIn(MainTabControl, 8, SmoothMotionHelper.TabDuration);
+                }
+            }
+        }
+
+        private void SyncRailSelectionFromCurrentView()
+        {
+            if (DataContext is not MainViewModel vm) return;
+            if (_isOverviewActive)
+            {
+                if (NavRailOverview != null) NavRailOverview.IsChecked = true;
+                return;
+            }
+
+            RadioButton? target = vm.CurrentView switch
+            {
+                "Rules" => NavRailRules,
+                "Monitor" => NavRailMonitor,
+                "Logs" => NavRailLogs,
+                "FirewallMonitor" => NavRailFirewall,
+                "Settings" => NavRailSettings,
+                _ => NavRailRules
+            };
+            if (target != null) target.IsChecked = true;
+        }
+
+        private void UpdateNavIndicator(bool animate)
+        {
+            if (NavRailActiveIndicator == null || NavRailIndicatorTransform == null)
+            {
+                return;
+            }
+
+            int index = 0;
+            if (!_isOverviewActive && DataContext is MainViewModel vm)
+            {
+                index = vm.CurrentView switch
+                {
+                    "Rules" => 1,
+                    "Monitor" => 2,
+                    "Logs" => 3,
+                    "FirewallMonitor" => 4,
+                    "Settings" => 5,
+                    _ => 1
+                };
+            }
+
+            // Each rail item is Height="52" + Margin="0,0,0,4" = 56px pitch.
+            double targetY = index * 56.0;
+
+            if (animate && !ThemeService.IsReducedMotionEffective)
+            {
+                var anim = new DoubleAnimation(targetY, TimeSpan.FromMilliseconds(260))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                NavRailIndicatorTransform.BeginAnimation(TranslateTransform.YProperty, anim);
+            }
+            else
+            {
+                NavRailIndicatorTransform.BeginAnimation(TranslateTransform.YProperty, null);
+                NavRailIndicatorTransform.Y = targetY;
+            }
+        }
+
+        private void NavRailOverview_Click(object sender, RoutedEventArgs e)
+        {
+            ShowOverview();
+        }
+
+        private void NavRailTab_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.Tag is string tag)
+            {
+                ShowTab(tag);
+            }
+        }
+
+        private void ShowOverview()
+        {
+            _isOverviewActive = true;
+            if (NavRailOverview != null) NavRailOverview.IsChecked = true;
+            if (MainTabControl != null) MainTabControl.Visibility = Visibility.Collapsed;
+            if (OverviewPanel != null)
+            {
+                OverviewPanel.Visibility = Visibility.Visible;
+                SmoothMotionHelper.AnimateFadeSlideIn(OverviewPanel, 8, SmoothMotionHelper.TabDuration);
+            }
+            UpdateNavIndicator(animate: IsLoaded);
+        }
+
+        private void ShowTab(string tag)
+        {
+            bool wasOverview = _isOverviewActive;
+            _isOverviewActive = false;
+
+            if (OverviewPanel != null) OverviewPanel.Visibility = Visibility.Collapsed;
+            if (MainTabControl != null) MainTabControl.Visibility = Visibility.Visible;
+
+            if (DataContext is MainViewModel vm)
+            {
+                _suppressCurrentViewSync = true;
+                try
+                {
+                    if (!string.Equals(vm.CurrentView, tag, StringComparison.Ordinal))
+                    {
+                        vm.NavigateCommand?.Execute(tag);
+                    }
+                }
+                finally
+                {
+                    _suppressCurrentViewSync = false;
+                }
+            }
+
+            SyncRailSelectionFromCurrentView();
+            UpdateNavIndicator(animate: IsLoaded);
+
+            if (wasOverview && IsLoaded && MainTabControl != null)
+            {
+                SmoothMotionHelper.AnimateFadeSlideIn(MainTabControl, 8, SmoothMotionHelper.TabDuration);
+            }
+        }
+
+        private void OverviewGoRules_Click(object sender, RoutedEventArgs e) => ShowTab("Rules");
+        private void OverviewGoMonitor_Click(object sender, RoutedEventArgs e) => ShowTab("Monitor");
+        private void OverviewGoLogs_Click(object sender, RoutedEventArgs e) => ShowTab("Logs");
+        private void OverviewGoFirewall_Click(object sender, RoutedEventArgs e) => ShowTab("FirewallMonitor");
+        private void OverviewGoSettings_Click(object sender, RoutedEventArgs e) => ShowTab("Settings");
+
+        private void OverviewToggleMotion_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, ThemeService.IsGlassEnabled, !ThemeService.IsReducedMotion);
+        }
+
+        private void RailGlassToggleBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, !ThemeService.IsGlassEnabled, ThemeService.IsReducedMotion);
+        }
+
+        private void CentralProxyPillButton_Click(object sender, RoutedEventArgs e)
+        {
+            SetProxyFlyoutOpen(!_isProxyFlyoutOpen);
+        }
+
+        private void CloseProxyFlyout_Click(object sender, RoutedEventArgs e)
+        {
+            SetProxyFlyoutOpen(false);
+        }
+
+        private void ProxyFlyoutBackdrop_Click(object sender, MouseButtonEventArgs e)
+        {
+            SetProxyFlyoutOpen(false);
+        }
+
+        private void SetProxyFlyoutOpen(bool isOpen)
+        {
+            _isProxyFlyoutOpen = isOpen;
+            if (ProxyFlyoutOverlay == null)
+            {
+                return;
+            }
+
+            ProxyFlyoutOverlay.Visibility = isOpen ? Visibility.Visible : Visibility.Collapsed;
+            if (isOpen && ProxyFlyoutCard != null)
+            {
+                SmoothMotionHelper.AnimateFadeSlideIn(ProxyFlyoutCard, -10, SmoothMotionHelper.TabDuration);
+            }
+        }
+
+        private void SettingsCategory_Checked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not RadioButton rb || rb.Tag is not string category)
+            {
+                return;
+            }
+
+            ApplySettingsCategoryFilter(category, animate: IsLoaded);
+        }
+
+        private void ApplySettingsCategoryFilter(string category, bool animate)
+        {
+            bool all = string.Equals(category, "All", StringComparison.Ordinal);
+
+            SetCardVisible(SettingsCardAppearance, all || category == "Appearance", animate);
+            SetCardVisible(SettingsCardActiveCore, all || category == "Core", animate);
+            SetCardVisible(SettingsCardProfiles, all || category == "Core", animate);
+            SetCardVisible(SettingsCardLocalProxy, all || category == "Core", animate);
+            SetCardVisible(SettingsCardBenchmark, all || category == "Core", animate);
+            SetCardVisible(SettingsCardDns, all || category == "Dns", animate);
+            SetCardVisible(SettingsCardFirewallHosts, all || category == "Security", animate);
+            SetCardVisible(SettingsCardHostsProtection, all || category == "Security", animate);
+            SetCardVisible(SettingsCardGeneral, all || category == "System", animate);
+            SetCardVisible(SettingsCardBackup, all || category == "System", animate);
+            SetCardVisible(SettingsCardAbout, all || category == "System", animate);
+        }
+
+        private static void SetCardVisible(FrameworkElement? card, bool visible, bool animate)
+        {
+            if (card == null)
+            {
+                return;
+            }
+
+            bool wasCollapsed = card.Visibility != Visibility.Visible;
+            card.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (visible && wasCollapsed && animate)
+            {
+                SmoothMotionHelper.AnimateFadeSlideIn(card, 8, SmoothMotionHelper.TabDuration);
+            }
+        }
+
+        private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ToggleDarkLight();
+        }
+
+        private void AppearanceDarkBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(true, ThemeService.IsGlassEnabled, ThemeService.IsReducedMotion);
+        }
+
+        private void AppearanceLightBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(false, ThemeService.IsGlassEnabled, ThemeService.IsReducedMotion);
+        }
+
+        private void AppearanceGlassBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, true, ThemeService.IsReducedMotion);
+        }
+
+        private void AppearanceSolidBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, false, ThemeService.IsReducedMotion);
+        }
+
+        private void AppearanceMotionSmoothBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, ThemeService.IsGlassEnabled, false);
+        }
+
+        private void AppearanceMotionReducedBtn_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeService.ApplyTheme(ThemeService.IsDark, ThemeService.IsGlassEnabled, true);
         }
 
         private void UpdateUiPauseState()
@@ -116,6 +572,7 @@ namespace ProxyControl
             base.OnSourceInitialized(e);
             IntPtr handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(WindowProc);
+            ThemeService.ApplyDwmAttributes(this);
             EnsureWindowFitsOnScreen();
         }
 
@@ -462,9 +919,16 @@ namespace ProxyControl
 
             bool isTypingInTextBox = Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is TextBoxBase;
 
-            // 1. Esc: Dismiss drill-down / clear search / blur text input
+            // 1. Esc: Close Quick Proxy Flyout first (lower priority than all 9 modals), then drill-down / clear search / blur text input
             if (e.Key == Key.Escape)
             {
+                if (_isProxyFlyoutOpen)
+                {
+                    SetProxyFlyoutOpen(false);
+                    e.Handled = true;
+                    return;
+                }
+
                 // If drill-down inside an app is active
                 if (!string.IsNullOrEmpty(vm.SelectedAppName))
                 {

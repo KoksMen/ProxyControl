@@ -1,32 +1,38 @@
 <!-- autopilot:progress -->
 # ProxyControl NEXT — что осталось
 
-Последняя сборка: `.autopilot/2026-12-25-audit-remediation/` — исправлены CRITICAL, основные HIGH, Performance/Memory, часть Priority 4, инкрементальный child-process add в WFP (`T01` `acbd7f7`), `ValidateServiceBinaryPath`/PID IPC/лимиты `DnsProxyService` и `TrafficMonitorService` (`T02` `f7ecd4a`), подключение `TryGetClientProcessId` и быстрая остановка воркера `RealWfpEnforcer` (`F1` `8102d2c`), а также закрытие расхождений G4 (`F2` `36221df`: ручные редиректы + Authenticode в `GithubUpdateService`, хэш-проверка в `WindowsFirewallRuleSync`, idle timeout 5м в `BridgeStreams`, `_siteIconConcurrency.Dispose()` в `MainViewModel.Cleanup()`, тесты). Версия `4.0.0.47`, `AuditRemediationTests` — 34/34.
+Последняя сборка: `.autopilot/2026-12-27-hub-ui-polish-fixes/` — исправлены 8 проблем и доработок в `Views/Hub/*` (ветка `feat/smooth-ui-redesign`, версия **`4.0.0.82`**):
+- Полная RU/EN локализация `Views/Hub/*` (`273` ключа `Hub_*`, `1079/1079` паритет, живое обновление по `App.LocalizationReloaded`).
+- Надёжное создание `_trayIcon` в конструкторе `HubWindow` (работает и при `--autostart`) + `Visibility` пересчёт для `Hardcodet.NotifyIcon.Wpf 2.0.1`.
+- Остановка анимации `AmbientOrbsLayer` при скрытии в трей / сворачивании окна.
+- Галочка включения/выключения правил прямо в списке `HubFirewallPanel` (`UpdateRuleEnabledAsync`, откат при ошибке, 3 новых теста).
+- Плавные переключатели: `HubPowerSwitchBtn` и скользящая pill-подложка верхних вкладок режимов (`TranslateTransform`, учёт `IsReducedMotionEffective`).
+- Единые стеклянные стили `ComboBox`, `ComboBoxItem`, `SmoothCompactComboBox` и `Slider` в `DarkTheme.xaml`/`LightTheme.xaml` и `Views/Hub/*`.
+- Клавиатурная навигация в `HubProxiesPanel` (`Up`/`Down`/`Home`/`End`/`Enter`, включая раскрытые подписки, `BringIntoView`).
+- Кнопка «Применить» привязана к реальному `MainViewModel.IsApplyingRestart` (удалён фейковый таймер 600 мс).
+- Release-сборка (`--no-incremental`): `0 errors`, тесты: `69/69` зелёные, слепая приёмка G4: `8/8`.
 
 ## Договорились — не пересматривать
 
-- Для правил Firewall без хэша при первом запуске автоматически запоминать текущий SHA-256 (прошлый прогон).
-- Рядом с невалидным правилом Firewall должна быть кнопка «Принять новый хэш» (прошлый прогон).
-- В `WhiteList` разблокированное в Firewall приложение ходит напрямую (`Direct`); в `BlackList` — через выбранный прокси; если в `BlackList` прокси не выбран — блокируется и правило помечается как проблемное (прошлый прогон).
+- Для правил Firewall без хэша при первом запуске автоматически запоминать текущий SHA-256.
+- Рядом с невалидным правилом Firewall должна быть кнопка «Принять новый хэш».
+- В `WhiteList` разблокированное в Firewall приложение ходит напрямую (`Direct`); в `BlackList` — через выбранный прокси; если в `BlackList` прокси не выбран — блокируется и правило помечается как проблемное.
 - `ExternalIpv6Block`, `PCN Raw Socket Block`, `PCN loopback-core-block` не трогать.
 - В режиме `Normal` + `ProxyOnly` показывать бейдж `Только через локальный прокси` без изменения WFP.
+- Версия задаётся только в `Directory.Build.props` (`BuildNumber +1` после каждого тикета/правки).
+- Сохранять воздушный полупрозрачный Smooth Glass стиль (не делать Light Glass непрозрачным).
 
 ## Не доделано
 
-- `R07` — `FirewallPlanBuilder.cs`: проверка пути/хэша вместо имени файла (в `WfpFilterPlanCompiler.cs` спуфинг уже убран).
-- `R12` — `SingBoxConfigGenerator` / `XrayConfigGenerator` (`detour: "direct"` / `https+local://` для `ActiveEngine` DoH — закреплено контрактными тестами `Ticket13b`, `Ticket15d`, `Ticket17c`; требует opt-in решения); сужение портов `53/853` в `WfpFilterPlanCompiler.cs`.
-- `R14` — `NamedPipeIpcServer.CreateDefaultPipe` без `PipeSecurity` (`ProxyControl.Contracts` таргетит `netstandard2.0`; боевой `NetworkServiceHost.CreateSecuredPipe` уже с `PipeSecurity`); проверка PID/SID сервера клиентом.
-- `R16` — `FirewallServiceInstaller.cs`: проверка ACL/Authenticode и отказ от парсинга локализованного `sc.exe` (требует Win32 SCM-обёртки).
-- `R17` — `ExecutableHashHelper.cs`: ключ кэша всё ещё использует `LastWriteTimeUtc` (компромисс скорости; при `Verify` хэш читается заново через `FileShare.Read`).
+- Из прошлой сборки (`2026-12-25-audit-remediation`, не бралось): `R07`, `R12`, `R14`, `R16`, `R17`.
 
 ## Известные баги
 
-- `FirewallRuleEngine.cs:429` — `OnProcessStarted` перекомпилирует `emptyPlan` ради `baseline.Filters.Count`.
-- `TrafficMonitorService.cs:157` — у `ProcessTrafficData` нет `ActiveConnections`; вытеснение при лимите 512 идёт по нулевой скорости.
-- `DnsProxyService.cs:1708` — при `>= 2048` записях без просроченных кэш сбрасывается целиком.
-- `AuditRemediationTests.cs` — часть тестов на `net48` `Firewall.Service` и `GithubUpdateService`/`MainViewModel` проверяет исходный код из-за ограничений `net10` vs `net48` и WPF.
-- `dotnet test` в песочнице блокируется на loopback / NamedPipe ACL — полный прогон 664+ тестов нужно запускать вне sandbox с правами администратора.
-- Из прошлого прогона: `PendingCapture` считается вместе с `Mismatch` в «Проверить хэши»; `ExecutableHashHelper.cs` при >2048 записях сбрасывает кэш целиком.
+- Из ревью ветки (не блокирующие):
+  - `HubFirewallPanel.xaml.cs:127-135` — в `RefreshRuleExpirationBindings` у `TextBlock` обновляется `Text`, но не `ToolTip` MultiBinding (если он задан).
+  - `HubWindow.xaml.cs:159-168` — `DisposeTrayIcon()` вызывает `_trayIcon.Dispose()`, но отдельно созданный `System.Drawing.Icon` не освобождается явно.
+  - `FirewallMonitorViewModel.cs:3038` — в `UpdateRuleEnabledAsync` используется `LoadActiveRulesAsync(...).ConfigureAwait(false)` перед `ExitBusy()`/`LastActionStatus`.
+- Из прошлых сборок: `SmoothUiThemeTests.cs` (проверка схождения `SmoothValueAnimator`), `ProcessPickerWindow.OnThemeChanged` (`Dispatcher.CheckAccess()`), `FirewallRuleEngine.cs:429`, `TrafficMonitorService.cs:157`, `DnsProxyService.cs:1708`.
 
 ## Правки без автопилота
 

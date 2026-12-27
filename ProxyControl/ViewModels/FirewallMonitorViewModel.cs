@@ -289,6 +289,10 @@ public interface IFirewallMonitorRuleApplier
         => Task.CompletedTask;
     Task UpdateRuleDirectionAsync(string ruleId, string direction, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
+    Task UpdateRuleActionAsync(string ruleId, string action, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+    Task UpdateRuleEnabledAsync(string ruleId, bool isEnabled, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
     Task DeleteAllFirewallRulesAsync(CancellationToken cancellationToken = default)
         => Task.CompletedTask;
     Task<ProxyToFirewallImportPlan> PreviewProxyToFirewallImportAsync(CancellationToken cancellationToken = default)
@@ -967,6 +971,102 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                 changed = true;
             }
             return r with { Direction = parsedDir };
+        }).ToList();
+
+        if (!changed) return;
+
+        var updatedDoc = doc with
+        {
+            Rules = Array.Empty<ProxyControl.Domain.PolicyRule>(),
+            FirewallRules = updatedFirewallRules,
+            ProxyRules = updatedProxyRules
+        };
+        await SaveDraftAndApplyWithRollbackAsync(
+            doc,
+            updatedDoc,
+            applyFirewallOnlyInPendingMode: changedInFirewall,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task UpdateRuleActionAsync(string ruleId, string action, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(ruleId) || string.IsNullOrWhiteSpace(action)) return;
+
+        bool isBlock = string.Equals(action, "Block", StringComparison.OrdinalIgnoreCase);
+        bool isLanOnly = !isBlock && string.Equals(action, "LanOnly", StringComparison.OrdinalIgnoreCase);
+        bool isAllow = !isBlock && !isLanOnly
+            && (string.Equals(action, "Allow", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(action, "Direct", StringComparison.OrdinalIgnoreCase));
+        if (!isBlock && !isLanOnly && !isAllow) return;
+
+        var targetRouteAction = isBlock ? ProxyControl.Domain.RouteAction.Block : ProxyControl.Domain.RouteAction.Direct;
+        var targetDecision = new ProxyControl.Domain.RouteDecision(targetRouteAction, null, isLanOnly);
+
+        var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
+        bool changed = false;
+        var updatedFirewallRules = (doc.FirewallRules ?? Array.Empty<ProxyControl.Domain.PolicyRule>()).Select(r =>
+        {
+            if (!string.Equals(r.RuleId, ruleId, StringComparison.Ordinal))
+                return r;
+
+            bool currentLanOnly = r.Decision.LanOnly
+                || string.Equals(r.Notes, "LanOnly", StringComparison.OrdinalIgnoreCase);
+            bool sameAction = r.Decision.Action == targetRouteAction && currentLanOnly == isLanOnly;
+            if (!sameAction)
+            {
+                changed = true;
+            }
+
+            string? updatedNotes = !isLanOnly && string.Equals(r.Notes, "LanOnly", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : r.Notes;
+            return r with { Decision = targetDecision, Notes = updatedNotes };
+        }).ToList();
+
+        if (!changed) return;
+
+        var updatedDoc = doc with
+        {
+            Rules = Array.Empty<ProxyControl.Domain.PolicyRule>(),
+            FirewallRules = updatedFirewallRules
+        };
+        await SaveDraftAndApplyWithRollbackAsync(
+            doc,
+            updatedDoc,
+            applyFirewallOnlyInPendingMode: true,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task UpdateRuleEnabledAsync(string ruleId, bool isEnabled, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(ruleId)) return;
+
+        var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
+        bool changed = false;
+        bool changedInFirewall = false;
+        var updatedFirewallRules = (doc.FirewallRules ?? Array.Empty<ProxyControl.Domain.PolicyRule>()).Select(r =>
+        {
+            if (!string.Equals(r.RuleId, ruleId, StringComparison.Ordinal))
+                return r;
+
+            if (r.IsEnabled != isEnabled)
+            {
+                changed = true;
+                changedInFirewall = true;
+            }
+            return r with { IsEnabled = isEnabled };
+        }).ToList();
+
+        var updatedProxyRules = (doc.ProxyRules ?? Array.Empty<ProxyControl.Domain.PolicyRule>()).Select(r =>
+        {
+            if (!string.Equals(r.RuleId, ruleId, StringComparison.Ordinal))
+                return r;
+
+            if (r.IsEnabled != isEnabled)
+            {
+                changed = true;
+            }
+            return r with { IsEnabled = isEnabled };
         }).ToList();
 
         if (!changed) return;
@@ -2815,6 +2915,121 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 string format = GetLocalizedString(
                     "Fw_RuleDirectionUpdateFailedFormat",
                     "Failed to update rule direction: {0}");
+                LastActionStatus = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    format,
+                    ex.Message);
+            }
+
+            await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ExitBusy();
+        }
+    }
+
+    public async Task<bool> UpdateRuleActionAsync(
+        ActiveRuleItem? item,
+        string? newAction,
+        CancellationToken cancellationToken = default)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(newAction)) return false;
+
+        string? normalizedAction = newAction.Trim().ToLowerInvariant() switch
+        {
+            "block" => "Block",
+            "lanonly" => "LanOnly",
+            "allow" or "direct" => "Allow",
+            _ => null
+        };
+        if (normalizedAction == null || string.Equals(item.ActionDisplay, normalizedAction, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (!TryEnterBusy()) return false;
+
+        bool updated = false;
+        try
+        {
+            try
+            {
+                await _ruleApplier.UpdateRuleActionAsync(item.RuleId, normalizedAction, cancellationToken);
+                string localizedAction = GetLocalizedString("Loc_Val_" + normalizedAction, normalizedAction);
+                string updatedFormat = GetLocalizedString("Fw_RuleActionUpdatedFormat", "{0}: {1}");
+                LastActionStatus = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    updatedFormat,
+                    item.Pattern,
+                    localizedAction);
+                updated = true;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning(
+                    "FirewallMonitor",
+                    $"Failed to update rule action ({item.RuleId}): {ex.Message}");
+                string format = GetLocalizedString(
+                    "Fw_RuleActionUpdateFailedFormat",
+                    "Failed to update rule action: {0}");
+                LastActionStatus = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    format,
+                    ex.Message);
+            }
+
+            await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ExitBusy();
+        }
+
+        return updated;
+    }
+
+    public async Task UpdateRuleEnabledAsync(
+        string ruleId,
+        bool isEnabled,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(ruleId)) return;
+
+        ActiveRuleItem? existing = _allActiveRules.FirstOrDefault(r => string.Equals(r.RuleId, ruleId, StringComparison.Ordinal));
+        if (existing != null && existing.IsEnabled == isEnabled) return;
+
+        if (!TryEnterBusy()) return;
+
+        try
+        {
+            try
+            {
+                await _ruleApplier.UpdateRuleEnabledAsync(ruleId, isEnabled, cancellationToken);
+                string localizedState = isEnabled
+                    ? GetLocalizedString("Loc_Val_Enabled", "Enabled")
+                    : GetLocalizedString("Loc_Val_Disabled", "Disabled");
+                string updatedFormat = GetLocalizedString("Fw_RuleEnabledUpdatedFormat", "{0}: {1}");
+                LastActionStatus = string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    updatedFormat,
+                    existing?.Pattern ?? ruleId,
+                    localizedState);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning(
+                    "FirewallMonitor",
+                    $"Failed to update rule state ({ruleId}): {ex.Message}");
+                string format = GetLocalizedString(
+                    "Fw_RuleEnabledUpdateFailedFormat",
+                    "Failed to update rule state: {0}");
                 LastActionStatus = string.Format(
                     System.Globalization.CultureInfo.CurrentUICulture,
                     format,

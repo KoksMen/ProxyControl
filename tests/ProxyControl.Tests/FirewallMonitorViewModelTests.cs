@@ -16,6 +16,8 @@ public sealed class FirewallMonitorViewModelTests
     {
         public List<FirewallMonitorRuleRequest> AppliedRequests { get; } = new();
         public List<ActiveRuleItem> RulesToReturn { get; } = new();
+        public List<(string RuleId, bool IsEnabled)> EnabledUpdates { get; } = new();
+        public Exception? UpdateRuleEnabledException { get; set; }
 
         public Task ApplyRuleAsync(FirewallMonitorRuleRequest request, CancellationToken cancellationToken = default)
         {
@@ -25,6 +27,40 @@ public sealed class FirewallMonitorViewModelTests
 
         public Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ActiveRuleItem>>(RulesToReturn);
+
+        public Task UpdateRuleEnabledAsync(string ruleId, bool isEnabled, CancellationToken cancellationToken = default)
+        {
+            if (UpdateRuleEnabledException != null)
+            {
+                throw UpdateRuleEnabledException;
+            }
+
+            EnabledUpdates.Add((ruleId, isEnabled));
+            for (int i = 0; i < RulesToReturn.Count; i++)
+            {
+                if (string.Equals(RulesToReturn[i].RuleId, ruleId, StringComparison.Ordinal))
+                {
+                    var current = RulesToReturn[i];
+                    RulesToReturn[i] = new ActiveRuleItem
+                    {
+                        RuleId = current.RuleId,
+                        Scope = current.Scope,
+                        Pattern = current.Pattern,
+                        Action = current.Action,
+                        Direction = current.Direction,
+                        Notes = current.Notes,
+                        LanOnly = current.LanOnly,
+                        IsEnabled = isEnabled,
+                        InheritToChildren = current.InheritToChildren,
+                        ExpirationMode = current.ExpirationMode,
+                        ExpiresAtUtc = current.ExpiresAtUtc,
+                        Origin = current.Origin
+                    };
+                }
+            }
+
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
@@ -429,5 +465,84 @@ public sealed class FirewallMonitorViewModelTests
         Assert.Contains("ProxyControl.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("sing-box.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("xray.exe", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task UpdateRuleEnabledAsync_TogglesRuleStateAndUpdatesStatus()
+    {
+        var applier = new FakeRuleApplier();
+        applier.RulesToReturn.Add(new ActiveRuleItem
+        {
+            RuleId = "fw-toggle-1",
+            Scope = "curl.exe",
+            Pattern = "example.com",
+            Action = "Allow",
+            Direction = "Outbound",
+            IsEnabled = true
+        });
+
+        var vm = new FirewallMonitorViewModel(applier);
+        await vm.LoadActiveRulesAsync();
+        Assert.True(vm.ActiveRules.Single().IsEnabled);
+
+        await vm.UpdateRuleEnabledAsync("fw-toggle-1", false);
+        Assert.Single(applier.EnabledUpdates);
+        Assert.Equal(("fw-toggle-1", false), applier.EnabledUpdates[0]);
+        Assert.False(vm.ActiveRules.Single().IsEnabled);
+        Assert.Contains("example.com", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+
+        await vm.UpdateRuleEnabledAsync("fw-toggle-1", true);
+        Assert.Equal(2, applier.EnabledUpdates.Count);
+        Assert.Equal(("fw-toggle-1", true), applier.EnabledUpdates[1]);
+        Assert.True(vm.ActiveRules.Single().IsEnabled);
+    }
+
+    [Fact]
+    public async Task UpdateRuleEnabledAsync_WhenApplierThrows_RollsBackStateAndReportsErrorInStatus()
+    {
+        var applier = new FakeRuleApplier
+        {
+            UpdateRuleEnabledException = new InvalidOperationException("Simulated toggle failure")
+        };
+        applier.RulesToReturn.Add(new ActiveRuleItem
+        {
+            RuleId = "fw-toggle-err",
+            Scope = "curl.exe",
+            Pattern = "api.example.com",
+            Action = "Block",
+            Direction = "Outbound",
+            IsEnabled = true
+        });
+
+        var vm = new FirewallMonitorViewModel(applier);
+        await vm.LoadActiveRulesAsync();
+
+        await vm.UpdateRuleEnabledAsync("fw-toggle-err", false);
+
+        Assert.Empty(applier.EnabledUpdates);
+        Assert.True(vm.ActiveRules.Single().IsEnabled);
+        Assert.Contains("Simulated toggle failure", vm.LastActionStatus, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task UpdateRuleEnabledAsync_NoOpWhenStateUnchanged()
+    {
+        var applier = new FakeRuleApplier();
+        applier.RulesToReturn.Add(new ActiveRuleItem
+        {
+            RuleId = "fw-toggle-noop",
+            Scope = "curl.exe",
+            Pattern = "*",
+            Action = "Allow",
+            Direction = "Both",
+            IsEnabled = true
+        });
+
+        var vm = new FirewallMonitorViewModel(applier);
+        await vm.LoadActiveRulesAsync();
+
+        await vm.UpdateRuleEnabledAsync("fw-toggle-noop", true);
+
+        Assert.Empty(applier.EnabledUpdates);
     }
 }

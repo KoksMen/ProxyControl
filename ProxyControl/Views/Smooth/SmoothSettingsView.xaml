@@ -1,0 +1,1086 @@
+<UserControl
+    x:Class="ProxyControl.Views.Smooth.SmoothSettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    Foreground="{DynamicResource ForegroundBrush}"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <!--  Sidebar Category Radio  -->
+        <Style x:Key="CatRadio" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundSubtleBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="12">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Hairline preference row  -->
+        <Style x:Key="PrefRow" TargetType="Border">
+            <Setter Property="Padding" Value="4,14" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+
+        <Style x:Key="RowTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+        </Style>
+
+        <Style x:Key="RowDesc" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="SectionHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Margin" Value="4,0,0,10" />
+        </Style>
+
+        <Style x:Key="SubHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="Margin" Value="4,18,0,4" />
+        </Style>
+
+        <!--  Clean recessed TextBox  -->
+        <Style x:Key="PrefInput" TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="MinWidth" Value="210" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="10">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SoftBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="AccentPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="{DynamicResource AccentGradient}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="16,8" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.92" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DangerPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="#28F25F5C" />
+            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ErrorBrush}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SegToggle" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="14" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!--  Left Glass Sidebar  -->
+        <Border
+            Grid.Column="0"
+            Padding="12,18"
+            Background="{DynamicResource SmoothGlassIslandBrush}"
+            CornerRadius="20">
+            <StackPanel>
+                <TextBlock
+                    Margin="12,0,0,12"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Foreground="{DynamicResource ForegroundSubtleBrush}"
+                    Text="Preferences" />
+                <RadioButton
+                    x:Name="CatCoreRadio"
+                    Checked="OnCategoryChanged"
+                    Content="Core &amp; Network"
+                    GroupName="SettingsCategories"
+                    IsChecked="True"
+                    Style="{StaticResource CatRadio}" />
+                <RadioButton
+                    x:Name="CatDnsRadio"
+                    Checked="OnCategoryChanged"
+                    Content="DNS &amp; Privacy"
+                    GroupName="SettingsCategories"
+                    Style="{StaticResource CatRadio}" />
+                <RadioButton
+                    x:Name="CatFirewallRadio"
+                    Checked="OnCategoryChanged"
+                    Content="FireWall &amp; Hosts"
+                    GroupName="SettingsCategories"
+                    Style="{StaticResource CatRadio}" />
+                <RadioButton
+                    x:Name="CatAppearanceRadio"
+                    Checked="OnCategoryChanged"
+                    Content="Appearance"
+                    GroupName="SettingsCategories"
+                    Style="{StaticResource CatRadio}" />
+                <RadioButton
+                    x:Name="CatDataRadio"
+                    Checked="OnCategoryChanged"
+                    Content="Data &amp; Updates"
+                    GroupName="SettingsCategories"
+                    Style="{StaticResource CatRadio}" />
+                <RadioButton
+                    x:Name="CatServiceRadio"
+                    Checked="OnCategoryChanged"
+                    Content="Service &amp; About"
+                    GroupName="SettingsCategories"
+                    Style="{StaticResource CatRadio}" />
+            </StackPanel>
+        </Border>
+
+        <!--  Right Preferences Island  -->
+        <Border
+            Grid.Column="2"
+            Padding="24,20"
+            Background="{DynamicResource SmoothGlassIslandBrush}"
+            CornerRadius="20">
+            <ScrollViewer
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <Grid
+                    x:Name="ContentHost"
+                    MaxWidth="780"
+                    HorizontalAlignment="Left"
+                    RenderTransformOrigin="0.5,0">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="ContentSlideTransform" Y="0" />
+                    </Grid.RenderTransform>
+
+                    <!--  1. CORE & NETWORK  -->
+                    <StackPanel x:Name="CorePanel" Visibility="Visible">
+                        <TextBlock Style="{StaticResource SectionHeading}" Text="Core &amp; Network" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Core Engine" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Choose the active tunneling backend engine" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    Padding="4"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    CornerRadius="999">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton
+                                            Content="sing-box"
+                                            GroupName="CoreEngineGroup"
+                                            IsChecked="{Binding IsSingBoxCoreSelected, Mode=TwoWay}"
+                                            Style="{StaticResource SegToggle}" />
+                                        <RadioButton
+                                            Content="xray"
+                                            GroupName="CoreEngineGroup"
+                                            IsChecked="{Binding IsXrayCoreSelected, Mode=TwoWay}"
+                                            Style="{StaticResource SegToggle}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Local Proxy Port" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Listening port for local HTTP/SOCKS traffic" />
+                                </StackPanel>
+                                <TextBox
+                                    Grid.Column="1"
+                                    Width="110"
+                                    MinWidth="110"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource PrefInput}"
+                                    Text="{Binding LocalProxyPort, UpdateSourceTrigger=PropertyChanged}"
+                                    Typography.NumeralAlignment="Tabular" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Immediate Rule Reapply" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Apply Direct/Proxy edits without waiting for manual restart" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding UseImmediateRuleReapplyV350}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Proxy Check URL" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Endpoint used to verify connectivity and latency" />
+                                </StackPanel>
+                                <TextBox
+                                    Grid.Column="1"
+                                    Width="280"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource PrefInput}"
+                                    Text="{Binding ProxyCheckUrl, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Speed Test URL" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Payload endpoint used for throughput checks" />
+                                </StackPanel>
+                                <TextBox
+                                    Grid.Column="1"
+                                    Width="280"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource PrefInput}"
+                                    Text="{Binding ProxySpeedTestUrl, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Launch at Startup" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Start ProxyControl automatically when signing in" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding IsAutoStart}" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Margin="0,18,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button
+                                Command="{Binding SaveChangesCommand}"
+                                Content="Save Changes"
+                                Style="{StaticResource AccentPillBtn}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!--  2. DNS & PRIVACY  -->
+                    <StackPanel x:Name="DnsPanel" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource SectionHeading}" Text="DNS &amp; Privacy" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="DNS Leak Protection" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Route DNS queries safely through configured resolvers" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding IsDnsProtectionEnabled}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="DNS Provider" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Preset or custom resolver profile" />
+                                </StackPanel>
+                                <ComboBox
+                                    Grid.Column="1"
+                                    MinWidth="180"
+                                    Height="34"
+                                    VerticalAlignment="Center"
+                                    ItemsSource="{Binding DnsProviders}"
+                                    SelectedItem="{Binding SelectedDnsProvider}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Primary DNS Host" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="{Binding PrimaryDnsStatus}" />
+                                </StackPanel>
+                                <TextBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource PrefInput}"
+                                    Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Fallback DNS Host" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="{Binding FallbackDnsStatus}" />
+                                </StackPanel>
+                                <TextBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource PrefInput}"
+                                    Text="{Binding DnsFallbackHost, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Disable IPv6 DNS" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Prevent AAAA queries from bypassing protection" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding DisableIpv6Dns}" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource SubHeading}" Text="DNS OVER HTTPS (DOH)" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Enable Primary DoH" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Encrypt lookups over HTTPS" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding IsDohEnabled}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource RowTitle}" Text="Primary DoH Endpoint" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Width="280"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource PrefInput}"
+                                    Text="{Binding DohEndpointInput, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Enable Fallback DoH" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Backup encrypted resolver endpoint" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding IsDohFallbackEnabled}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource RowTitle}" Text="Fallback DoH Endpoint" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Width="280"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource PrefInput}"
+                                    Text="{Binding DohFallbackEndpointInput, UpdateSourceTrigger=PropertyChanged}" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Margin="0,18,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button
+                                Command="{Binding CheckDnsCommand}"
+                                Content="Test DNS Resolvers"
+                                Style="{StaticResource AccentPillBtn}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!--  3. FIREWALL & HOSTS  -->
+                    <StackPanel x:Name="FirewallPanel" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource SectionHeading}" Text="FireWall &amp; Hosts" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Firewall Mode" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="{Binding FirewallServiceStatusText}" />
+                                </StackPanel>
+                                <ComboBox
+                                    Grid.Column="1"
+                                    MinWidth="180"
+                                    Height="34"
+                                    VerticalAlignment="Center"
+                                    ItemsSource="{Binding FirewallModes}"
+                                    SelectedItem="{Binding SelectedFirewallMode}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Firewall Service" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Manage the elevated Windows Filtering Platform service" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding RegisterFirewallServiceCommand}"
+                                        Content="Register"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding UnregisterFirewallServiceCommand}"
+                                        Content="Unregister"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Command="{Binding FullFirewallCleanupCommand}"
+                                        Content="Cleanup"
+                                        Style="{StaticResource DangerPillBtn}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="System Exceptions" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Allow essential DHCP and DNS traffic through WFP" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                                    <CheckBox
+                                        Margin="0,0,12,0"
+                                        VerticalAlignment="Center"
+                                        Content="DHCP"
+                                        IsChecked="{Binding AllowSystemDhcp}" />
+                                    <CheckBox
+                                        Margin="0,0,12,0"
+                                        VerticalAlignment="Center"
+                                        Content="DNS"
+                                        IsChecked="{Binding AllowSystemDns}" />
+                                    <Button
+                                        Command="{Binding ApplySystemExceptionsCommand}"
+                                        Content="Apply"
+                                        Style="{StaticResource SoftBtn}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Keep WFP Active on Exit" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Preserve filtering rules after closing the UI" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding KeepWfpOnExit}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Prompt on Exit" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Ask whether to keep WFP filters when quitting" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding AskWfpOnExit}" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource SubHeading}" Text="HOSTS PROTECTION" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Hosts Policy" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="{Binding HostsStatusText}" />
+                                </StackPanel>
+                                <ComboBox
+                                    Grid.Column="1"
+                                    MinWidth="180"
+                                    Height="34"
+                                    VerticalAlignment="Center"
+                                    ItemsSource="{Binding HostsPolicies}"
+                                    SelectedItem="{Binding SelectedHostsPolicy}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource RowTitle}" Text="Hosts Actions" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding ApproveHostsBaselineCommand}"
+                                        Content="Approve"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding RestoreHostsBaselineCommand}"
+                                        Content="Restore"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding RelockHostsCommand}"
+                                        Content="Relock"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Command="{Binding TemporaryUnlockHostsCommand}"
+                                        Content="Temp Unlock"
+                                        Style="{StaticResource SoftBtn}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!--  4. APPEARANCE  -->
+                    <StackPanel x:Name="AppearancePanel" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource SectionHeading}" Text="Appearance" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Theme" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Switch between Dark and Light Smooth palettes" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    Padding="4"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    CornerRadius="999">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton
+                                            x:Name="ThemeDarkRadio"
+                                            Click="OnThemeChoiceClick"
+                                            Content="Dark"
+                                            GroupName="SmoothThemeGroup"
+                                            Style="{StaticResource SegToggle}" />
+                                        <RadioButton
+                                            x:Name="ThemeLightRadio"
+                                            Click="OnThemeChoiceClick"
+                                            Content="Light"
+                                            GroupName="SmoothThemeGroup"
+                                            Style="{StaticResource SegToggle}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Surface" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Choose translucent Glass islands or opaque Solid surfaces" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    Padding="4"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    CornerRadius="999">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton
+                                            x:Name="SurfaceGlassRadio"
+                                            Click="OnSurfaceChoiceClick"
+                                            Content="Glass"
+                                            GroupName="SmoothSurfaceGroup"
+                                            Style="{StaticResource SegToggle}" />
+                                        <RadioButton
+                                            x:Name="SurfaceSolidRadio"
+                                            Click="OnSurfaceChoiceClick"
+                                            Content="Solid"
+                                            GroupName="SmoothSurfaceGroup"
+                                            Style="{StaticResource SegToggle}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Motion" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Adjust animation smoothness or reduce motion" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    Padding="4"
+                                    VerticalAlignment="Center"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    CornerRadius="999">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton
+                                            x:Name="MotionSmoothRadio"
+                                            Click="OnMotionChoiceClick"
+                                            Content="Smooth"
+                                            GroupName="SmoothMotionGroup"
+                                            Style="{StaticResource SegToggle}" />
+                                        <RadioButton
+                                            x:Name="MotionCalmRadio"
+                                            Click="OnMotionChoiceClick"
+                                            Content="Calm"
+                                            GroupName="SmoothMotionGroup"
+                                            Style="{StaticResource SegToggle}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!--  5. DATA & UPDATES  -->
+                    <StackPanel x:Name="DataPanel" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource SectionHeading}" Text="Data &amp; Updates" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Active Profile" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Switch between saved routing and proxy profiles" />
+                                </StackPanel>
+                                <ComboBox
+                                    Grid.Column="1"
+                                    MinWidth="180"
+                                    Height="34"
+                                    VerticalAlignment="Center"
+                                    DisplayMemberPath="Name"
+                                    ItemsSource="{Binding Profiles}"
+                                    SelectedItem="{Binding SelectedProfile}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Grid.Column="0"
+                                    Margin="0,0,12,0"
+                                    HorizontalAlignment="Left"
+                                    Width="260"
+                                    Style="{StaticResource PrefInput}"
+                                    Text="{Binding ProfileName, UpdateSourceTrigger=PropertyChanged}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding SaveProfileCommand}"
+                                        Content="Save"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding LoadProfileCommand}"
+                                        Content="Load"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding CreateEmptyProfileCommand}"
+                                        Content="New"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Command="{Binding DeleteProfileCommand}"
+                                        Content="Delete"
+                                        Style="{StaticResource DangerPillBtn}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Configuration Backup" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Import or export your complete ProxyControl config" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding ImportConfigCommand}"
+                                        Content="Import"
+                                        Style="{StaticResource SoftBtn}" />
+                                    <Button
+                                        Command="{Binding ExportConfigCommand}"
+                                        Content="Export"
+                                        Style="{StaticResource SoftBtn}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource SubHeading}" Text="UPDATES" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Check for Updates on Startup" />
+                                    <TextBlock
+                                        Style="{StaticResource RowDesc}"
+                                        Text="{Binding CurrentVersion, StringFormat='Current version: {0}'}"
+                                        Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                                <CheckBox
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding CheckUpdateOnStartup}" />
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Margin="0,18,0,0" HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button
+                                Margin="0,0,8,0"
+                                Command="{Binding OpenWhatsNewModalCommand}"
+                                Content="What's New"
+                                Style="{StaticResource SoftBtn}" />
+                            <Button
+                                Command="{Binding CheckUpdateCommand}"
+                                Content="Check for Updates"
+                                Style="{StaticResource AccentPillBtn}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!--  6. SERVICE & ABOUT  -->
+                    <StackPanel x:Name="ServicePanel" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource SectionHeading}" Text="Service &amp; About" />
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Proxy Service" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Start or stop the active proxy engine" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Command="{Binding ToggleProxyCommand}"
+                                    Content="Toggle Proxy"
+                                    Style="{StaticResource AccentPillBtn}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="Apply Pending Restart" />
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="Restart the tunnel immediately to apply queued routing edits" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Command="{Binding ApplyPendingRestartCommand}"
+                                    Content="Restart Tunnel"
+                                    Style="{StaticResource SoftBtn}" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PrefRow}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource RowTitle}" Text="ProxyControl NEXT" />
+                                    <TextBlock
+                                        Style="{StaticResource RowDesc}"
+                                        Text="{Binding CurrentVersion, StringFormat='Version {0}'}"
+                                        Typography.NumeralAlignment="Tabular" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Command="{Binding ExitAppCommand}"
+                                    Content="Exit Application"
+                                    Style="{StaticResource DangerPillBtn}" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

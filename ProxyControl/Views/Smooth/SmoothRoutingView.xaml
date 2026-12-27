@@ -1,0 +1,881 @@
+<UserControl
+    x:Class="ProxyControl.Views.Smooth.SmoothRoutingView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:ProxyControl"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:views="clr-namespace:ProxyControl.Views"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    Foreground="{DynamicResource ForegroundBrush}"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <local:BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:InverseBooleanToVisibilityConverter x:Key="InvBoolToVis" />
+        <local:InverseBooleanConverter x:Key="InvBool" />
+        <local:ListToStringConverter x:Key="ListToStr" />
+        <local:EqualityConverter x:Key="EqualityConverter" />
+        <local:NullToBooleanConverter x:Key="NullToBool" />
+
+        <!--  Borderless segmented pill toggle  -->
+        <Style x:Key="SegRadio" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Subtle ghost icon/text button  -->
+        <Style x:Key="GhostBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundSubtleBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="10">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Soft surface pill button  -->
+        <Style x:Key="SoftPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Primary lavender pill button  -->
+        <Style x:Key="PrimaryPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource AccentGradient}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="18,0" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="999">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.92" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Borderless recessed text box  -->
+        <Style x:Key="PillTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Padding" Value="4,0" />
+        </Style>
+
+        <!--  Borderless ListBoxItem shell  -->
+        <Style x:Key="CleanListItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!--  Floating Top Bar (46px pills)  -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!--  Mode Switch: BlackList / WhiteList  -->
+            <Border
+                Grid.Column="0"
+                Height="46"
+                Margin="0,0,10,0"
+                Padding="5"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="999">
+                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <RadioButton
+                        Command="{Binding TraySetBlackListModeCommand}"
+                        Content="BlackList"
+                        GroupName="RoutingFilterMode"
+                        IsChecked="{Binding IsBlackListMode, Mode=OneWay}"
+                        Style="{StaticResource SegRadio}" />
+                    <RadioButton
+                        Command="{Binding TraySetWhiteListModeCommand}"
+                        Content="WhiteList"
+                        GroupName="RoutingFilterMode"
+                        IsChecked="{Binding IsBlackListMode, Converter={StaticResource InvBool}, Mode=OneWay}"
+                        Style="{StaticResource SegRadio}" />
+                </StackPanel>
+            </Border>
+
+            <!--  Transport Switch: Proxy / TUN / Mixed  -->
+            <Border
+                Grid.Column="1"
+                Height="46"
+                Margin="0,0,12,0"
+                Padding="5"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="999">
+                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <RadioButton
+                        Command="{Binding TraySetSystemProxyModeCommand}"
+                        Content="Proxy"
+                        GroupName="RoutingTransportMode"
+                        IsChecked="{Binding IsSystemProxyMode, Mode=OneWay}"
+                        Style="{StaticResource SegRadio}" />
+                    <RadioButton
+                        Command="{Binding TraySetTunModeCommand}"
+                        Content="TUN"
+                        GroupName="RoutingTransportMode"
+                        IsChecked="{Binding IsTunMode, Mode=OneWay}"
+                        Style="{StaticResource SegRadio}" />
+                    <RadioButton
+                        Command="{Binding TraySetMixedModeCommand}"
+                        Content="Mixed"
+                        GroupName="RoutingTransportMode"
+                        IsChecked="{Binding IsMixedMode, Mode=OneWay}"
+                        Style="{StaticResource SegRadio}" />
+                </StackPanel>
+            </Border>
+
+            <!--  Search Pill  -->
+            <Border
+                Grid.Column="2"
+                Height="46"
+                Margin="0,0,12,0"
+                Padding="16,0"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="999">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Grid.Column="0"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center"
+                        FontSize="13"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        Text="&#xE721;"
+                        FontFamily="Segoe MDL2 Assets" />
+                    <TextBox
+                        Grid.Column="1"
+                        Style="{StaticResource PillTextBox}"
+                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Margin="6,0,0,0"
+                        VerticalAlignment="Center"
+                        FontSize="12.5"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        IsHitTestVisible="False"
+                        Text="Search rules, apps or domains...">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SearchText}" Value="">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding SearchText}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </Border>
+
+            <!--  Primary CTA  -->
+            <Button
+                Grid.Column="3"
+                Height="46"
+                Padding="20,0"
+                Command="{Binding OpenRuleModalCommand}"
+                Content="+ Add Rule"
+                Style="{StaticResource PrimaryPillBtn}" />
+        </Grid>
+
+        <!--  2-Column Workspace  -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!--  Left Island: Groups  -->
+            <Border
+                Grid.Column="0"
+                Padding="14,18"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="8,0,8,12">
+                        <TextBlock
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                            Text="Groups" />
+                    </Grid>
+
+                    <ListBox
+                        Grid.Row="1"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        ItemContainerStyle="{StaticResource CleanListItem}"
+                        ItemsSource="{Binding RuleGroups}"
+                        ScrollViewer.CanContentScroll="True"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        VirtualizingPanel.IsVirtualizing="True"
+                        VirtualizingPanel.ScrollUnit="Pixel"
+                        VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    x:Name="GroupRow"
+                                    Margin="0,1"
+                                    Padding="10,9"
+                                    Background="Transparent"
+                                    CornerRadius="12"
+                                    Cursor="Hand">
+                                    <Border.InputBindings>
+                                        <MouseBinding
+                                            Command="{Binding DataContext.SelectGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding GroupName}"
+                                            MouseAction="LeftClick" />
+                                    </Border.InputBindings>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            Margin="0,0,9,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="14"
+                                            Text="{Binding Icon}" />
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock
+                                                FontSize="12.5"
+                                                FontWeight="Medium"
+                                                Foreground="{DynamicResource ForegroundBrush}"
+                                                Text="{Binding GroupName}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                FontSize="10.5"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Typography.NumeralAlignment="Tabular">
+                                                <TextBlock.Text>
+                                                    <MultiBinding StringFormat="{}{0} rules · {1} apps">
+                                                        <Binding Path="RuleCount" />
+                                                        <Binding Path="AppCount" />
+                                                    </MultiBinding>
+                                                </TextBlock.Text>
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <!--  Hover actions  -->
+                                        <StackPanel
+                                            x:Name="GroupActions"
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal"
+                                            Visibility="Collapsed">
+                                            <Button
+                                                Padding="5,3"
+                                                Command="{Binding DataContext.EditGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding GroupName}"
+                                                Content="&#xE70F;"
+                                                FontFamily="Segoe MDL2 Assets"
+                                                FontSize="10"
+                                                Style="{StaticResource GhostBtn}"
+                                                ToolTip="Rename group" />
+                                            <Button
+                                                Padding="5,3"
+                                                Command="{Binding DataContext.RemoveGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding GroupName}"
+                                                Content="&#xE74D;"
+                                                FontFamily="Segoe MDL2 Assets"
+                                                FontSize="10"
+                                                Foreground="{DynamicResource ErrorBrush}"
+                                                Style="{StaticResource GhostBtn}"
+                                                ToolTip="Delete group" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="GroupRow" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="GroupRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                        <Setter TargetName="GroupActions" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <DataTrigger Value="True">
+                                        <DataTrigger.Binding>
+                                            <MultiBinding Converter="{StaticResource EqualityConverter}">
+                                                <Binding Path="GroupName" />
+                                                <Binding Path="DataContext.SelectedGroupName" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                            </MultiBinding>
+                                        </DataTrigger.Binding>
+                                        <Setter TargetName="GroupRow" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <!--  Right Island: Apps / Rules / Simulator + Presets Footer  -->
+            <Border
+                Grid.Column="2"
+                Padding="20"
+                Background="{DynamicResource SmoothGlassIslandBrush}"
+                CornerRadius="20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!--  Header: Group title + Sub-tab switcher  -->
+                    <Grid Grid.Row="0" Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Orientation="Horizontal">
+                            <TextBlock
+                                FontSize="19"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                Text="{Binding SelectedGroupName, TargetNullValue='All Groups'}" />
+                        </StackPanel>
+
+                        <Border
+                            Grid.Column="1"
+                            Padding="4"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            CornerRadius="999">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton
+                                    x:Name="TabAppsRadio"
+                                    Checked="OnSubTabChanged"
+                                    Content="Apps"
+                                    GroupName="RoutingSubTabs"
+                                    Style="{StaticResource SegRadio}" />
+                                <RadioButton
+                                    x:Name="TabRulesRadio"
+                                    Checked="OnSubTabChanged"
+                                    Content="Rules"
+                                    GroupName="RoutingSubTabs"
+                                    IsChecked="True"
+                                    Style="{StaticResource SegRadio}" />
+                                <RadioButton
+                                    x:Name="TabSimulatorRadio"
+                                    Checked="OnSubTabChanged"
+                                    Content="Simulator"
+                                    GroupName="RoutingSubTabs"
+                                    Style="{StaticResource SegRadio}" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!--  Content Area  -->
+                    <Grid Grid.Row="1">
+                        <!--  APPS PANEL  -->
+                        <Grid x:Name="AppsPanel" Visibility="Collapsed">
+                            <ListBox
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ItemContainerStyle="{StaticResource CleanListItem}"
+                                ItemsSource="{Binding SelectedGroupApps}"
+                                ScrollViewer.CanContentScroll="True"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                VirtualizingPanel.IsVirtualizing="True"
+                                VirtualizingPanel.ScrollUnit="Pixel"
+                                VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            x:Name="AppRow"
+                                            Padding="12,10"
+                                            Background="Transparent"
+                                            BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            CornerRadius="12"
+                                            Cursor="Hand">
+                                            <Border.InputBindings>
+                                                <MouseBinding
+                                                    Command="{Binding DataContext.SelectAppCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding AppName}"
+                                                    MouseAction="LeftClick" />
+                                            </Border.InputBindings>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <!--  App Icon  -->
+                                                <Border
+                                                    Grid.Column="0"
+                                                    Width="34"
+                                                    Height="34"
+                                                    Margin="0,0,12,0"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                    CornerRadius="10">
+                                                    <Grid>
+                                                        <TextBlock
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center"
+                                                            FontSize="15"
+                                                            Text="{Binding Icon}"
+                                                            Visibility="{Binding AppIcon, Converter={StaticResource NullToBool}, ConverterParameter=InverseVisible}" />
+                                                        <Image
+                                                            Width="20"
+                                                            Height="20"
+                                                            Source="{Binding AppIcon}"
+                                                            Stretch="Uniform"
+                                                            Visibility="{Binding AppIcon, Converter={StaticResource NullToBool}, ConverterParameter=Visible}" />
+                                                    </Grid>
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        FontSize="13"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding DisplayName}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        ToolTip="{Binding AppPathTooltip}" />
+                                                    <TextBlock
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                        Text="{Binding RuleCount, StringFormat='{}{0} rules'}"
+                                                        Typography.NumeralAlignment="Tabular" />
+                                                </StackPanel>
+
+                                                <Button
+                                                    Grid.Column="2"
+                                                    Margin="0,0,8,0"
+                                                    Padding="10,4"
+                                                    Command="{Binding DataContext.ToggleAppRulesCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding AppName}"
+                                                    Style="{StaticResource SoftPillBtn}">
+                                                    <TextBlock FontSize="11" FontWeight="SemiBold">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="Enabled" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsScopeEnabled}" Value="False">
+                                                                        <Setter Property="Text" Value="Paused" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Button>
+
+                                                <StackPanel
+                                                    x:Name="AppActions"
+                                                    Grid.Column="3"
+                                                    VerticalAlignment="Center"
+                                                    Orientation="Horizontal"
+                                                    Opacity="0.65">
+                                                    <Button
+                                                        Command="{Binding DataContext.AddRuleToAppCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding AppName}"
+                                                        Content="+"
+                                                        FontWeight="Bold"
+                                                        Style="{StaticResource GhostBtn}"
+                                                        ToolTip="Add rule for app" />
+                                                    <Button
+                                                        Command="{Binding DataContext.EditAppCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding AppName}"
+                                                        Content="&#xE70F;"
+                                                        FontFamily="Segoe MDL2 Assets"
+                                                        FontSize="11"
+                                                        Style="{StaticResource GhostBtn}"
+                                                        ToolTip="Edit app" />
+                                                    <Button
+                                                        Command="{Binding DataContext.RemoveAppCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding AppName}"
+                                                        Content="&#xE74D;"
+                                                        FontFamily="Segoe MDL2 Assets"
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ErrorBrush}"
+                                                        Style="{StaticResource GhostBtn}"
+                                                        ToolTip="Remove app rules" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <Trigger SourceName="AppRow" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="AppRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                                <Setter TargetName="AppActions" Property="Opacity" Value="1" />
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+
+                        <!--  RULES PANEL  -->
+                        <Grid x:Name="RulesPanel" Visibility="Visible">
+                            <ListBox
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ItemContainerStyle="{StaticResource CleanListItem}"
+                                ItemsSource="{Binding SelectedGroupRules}"
+                                ScrollViewer.CanContentScroll="True"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                VirtualizingPanel.IsVirtualizing="True"
+                                VirtualizingPanel.ScrollUnit="Pixel"
+                                VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            x:Name="RuleRow"
+                                            Padding="12,11"
+                                            Background="Transparent"
+                                            BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            CornerRadius="12">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <CheckBox
+                                                    Grid.Column="0"
+                                                    Margin="0,0,12,0"
+                                                    VerticalAlignment="Center"
+                                                    Command="{Binding DataContext.ToggleRuleEnabledCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    IsChecked="{Binding IsEnabled, Mode=OneWay}" />
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock
+                                                        FontSize="13"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding TargetHosts, Converter={StaticResource ListToStr}}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <StackPanel Margin="0,2,0,0" Orientation="Horizontal">
+                                                        <TextBlock
+                                                            FontSize="11"
+                                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                            Text="{Binding TargetAppsDisplay}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock
+                                                            Margin="8,0,0,0"
+                                                            FontSize="10.5"
+                                                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                                            Text="{Binding TrafficType}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+
+                                                <!--  Colored Action Pill  -->
+                                                <Border
+                                                    Grid.Column="2"
+                                                    Margin="12,0"
+                                                    Padding="11,4"
+                                                    VerticalAlignment="Center"
+                                                    CornerRadius="999">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Action}" Value="Direct">
+                                                                    <Setter Property="Background" Value="#2410B981" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Action}" Value="Block">
+                                                                    <Setter Property="Background" Value="#28F25F5C" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock
+                                                        FontSize="11"
+                                                        FontWeight="SemiBold"
+                                                        Text="{Binding Action}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Action}" Value="Direct">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding Action}" Value="Block">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+
+                                                <!--  Row Actions  -->
+                                                <StackPanel
+                                                    x:Name="RuleActions"
+                                                    Grid.Column="3"
+                                                    VerticalAlignment="Center"
+                                                    Opacity="0.65"
+                                                    Orientation="Horizontal">
+                                                    <Button
+                                                        Command="{Binding DataContext.EditRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="&#xE70F;"
+                                                        FontFamily="Segoe MDL2 Assets"
+                                                        FontSize="11"
+                                                        Style="{StaticResource GhostBtn}"
+                                                        ToolTip="Edit rule" />
+                                                    <Button
+                                                        Command="{Binding DataContext.DuplicateRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="&#xE8C8;"
+                                                        FontFamily="Segoe MDL2 Assets"
+                                                        FontSize="11"
+                                                        Style="{StaticResource GhostBtn}"
+                                                        ToolTip="Duplicate rule" />
+                                                    <Button
+                                                        Command="{Binding DataContext.RemoveRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="&#xE74D;"
+                                                        FontFamily="Segoe MDL2 Assets"
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ErrorBrush}"
+                                                        Style="{StaticResource GhostBtn}"
+                                                        ToolTip="Delete rule" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <Trigger SourceName="RuleRow" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="RuleRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                                <Setter TargetName="RuleActions" Property="Opacity" Value="1" />
+                                            </Trigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+
+                        <!--  SIMULATOR PANEL  -->
+                        <Grid x:Name="SimulatorPanel" Visibility="Collapsed">
+                            <views:RulesNextView DataContext="{Binding RulesNextVm}" />
+                        </Grid>
+                    </Grid>
+
+                    <!--  Footer Presets Capsule  -->
+                    <Border
+                        Grid.Row="2"
+                        Margin="0,14,0,0"
+                        Padding="12,8"
+                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                        CornerRadius="999">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="170" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock
+                                Grid.Column="0"
+                                Margin="6,0,10,0"
+                                VerticalAlignment="Center"
+                                FontSize="11.5"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                Text="Presets" />
+
+                            <ComboBox
+                                Grid.Column="1"
+                                Height="34"
+                                Margin="0,0,8,0"
+                                Padding="10,6"
+                                DisplayMemberPath="Name"
+                                FontSize="12"
+                                ItemsSource="{Binding Presets}"
+                                SelectedItem="{Binding SelectedPreset}" />
+
+                            <Border
+                                Grid.Column="2"
+                                Height="34"
+                                Margin="0,0,8,0"
+                                Padding="12,0"
+                                Background="{DynamicResource SmoothGlassIslandBrush}"
+                                CornerRadius="999">
+                                <TextBox
+                                    Style="{StaticResource PillTextBox}"
+                                    Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}"
+                                    ToolTip="Preset name" />
+                            </Border>
+
+                            <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                <Button
+                                    Margin="0,0,6,0"
+                                    Command="{Binding SavePresetCommand}"
+                                    Content="Save"
+                                    Style="{StaticResource SoftPillBtn}" />
+                                <Button
+                                    Margin="0,0,6,0"
+                                    Command="{Binding LoadPresetCommand}"
+                                    Content="Load"
+                                    Style="{StaticResource SoftPillBtn}" />
+                                <Button
+                                    Command="{Binding DeletePresetCommand}"
+                                    Content="Delete"
+                                    Foreground="{DynamicResource ErrorBrush}"
+                                    Style="{StaticResource GhostBtn}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

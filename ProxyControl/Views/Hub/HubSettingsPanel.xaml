@@ -1,0 +1,1186 @@
+<UserControl
+    x:Class="ProxyControl.Views.Hub.HubSettingsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:ProxyControl"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    Foreground="{DynamicResource ForegroundBrush}"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <local:BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="QuietIconBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="15">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SectionLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="Margin" Value="4,0,0,6" />
+        </Style>
+
+        <Style x:Key="SectionCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="14,4" />
+            <Setter Property="Margin" Value="0,0,0,16" />
+        </Style>
+
+        <Style x:Key="PrefRow" TargetType="Border">
+            <Setter Property="Padding" Value="2,12" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+
+        <Style x:Key="RowTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+        </Style>
+
+        <Style x:Key="RowDesc" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="PrefInput" TargetType="TextBox">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource SmoothAccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="17">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothAccentOutlineBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SegToggle" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="14">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SoftPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="17">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Background" Value="{DynamicResource AccentGradient}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="17">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.92" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Border
+        Padding="20"
+        Background="Transparent">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!--  Header  -->
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    FontSize="17"
+                    FontWeight="SemiBold"
+                    Foreground="{DynamicResource ForegroundBrush}"
+                    Text="{DynamicResource Hub_Common_Settings}" />
+
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Click="OnCloseClick"
+                    Content="&#xE8BB;"
+                    Style="{StaticResource QuietIconBtn}"
+                    ToolTip="{DynamicResource Hub_Common_Close}" />
+            </Grid>
+
+            <!--  Single Calm ScrollViewer  -->
+            <ScrollViewer
+                Grid.Row="1"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,6,4">
+
+                    <!--  ВНЕШНИЙ ВИД  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecAppearance}" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Theme}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ThemeDesc}" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="1"
+                                        Width="204"
+                                        Padding="3"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        CornerRadius="17">
+                                        <UniformGrid Columns="2">
+                                            <RadioButton
+                                                x:Name="ThemeDarkRadio"
+                                                Click="OnThemeChoiceClick"
+                                                Content="{DynamicResource Hub_Settings_Dark}"
+                                                GroupName="HubThemeGroup"
+                                                Style="{StaticResource SegToggle}" />
+                                            <RadioButton
+                                                x:Name="ThemeLightRadio"
+                                                Click="OnThemeChoiceClick"
+                                                Content="{DynamicResource Hub_Settings_Light}"
+                                                GroupName="HubThemeGroup"
+                                                Style="{StaticResource SegToggle}" />
+                                        </UniformGrid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Surface}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_SurfaceDesc}" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="1"
+                                        Width="204"
+                                        Padding="3"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        CornerRadius="17">
+                                        <UniformGrid Columns="2">
+                                            <RadioButton
+                                                x:Name="SurfaceGlassRadio"
+                                                Click="OnSurfaceChoiceClick"
+                                                Content="{DynamicResource Hub_Surface_Glass}"
+                                                GroupName="HubSurfaceGroup"
+                                                Style="{StaticResource SegToggle}" />
+                                            <RadioButton
+                                                x:Name="SurfaceSolidRadio"
+                                                Click="OnSurfaceChoiceClick"
+                                                Content="{DynamicResource Hub_Surface_SolidFem}"
+                                                GroupName="HubSurfaceGroup"
+                                                Style="{StaticResource SegToggle}" />
+                                        </UniformGrid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Tile_Animations}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AnimationsDesc}" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="1"
+                                        Width="204"
+                                        Padding="3"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        CornerRadius="17">
+                                        <UniformGrid Columns="2">
+                                            <RadioButton
+                                                x:Name="MotionSmoothRadio"
+                                                Click="OnMotionChoiceClick"
+                                                Content="{DynamicResource Hub_Motion_Smooth}"
+                                                GroupName="HubMotionGroup"
+                                                Style="{StaticResource SegToggle}" />
+                                            <RadioButton
+                                                x:Name="MotionCalmRadio"
+                                                Click="OnMotionChoiceClick"
+                                                Content="{DynamicResource Hub_Motion_Reduced}"
+                                                GroupName="HubMotionGroup"
+                                                Style="{StaticResource SegToggle}" />
+                                        </UniformGrid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_GlassOpacity}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_GlassOpacityDesc}" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        Width="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal">
+                                        <Slider
+                                            x:Name="GlassOpacitySlider"
+                                            Width="150"
+                                            VerticalAlignment="Center"
+                                            LargeChange="0.05"
+                                            Maximum="0.98"
+                                            Minimum="0.35"
+                                            SmallChange="0.02"
+                                            ValueChanged="GlassOpacitySlider_ValueChanged" />
+                                        <TextBlock
+                                            x:Name="GlassOpacityText"
+                                            Width="42"
+                                            Margin="12,0,0,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            FontWeight="Medium"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="78%"
+                                            TextAlignment="Right"
+                                            Typography.NumeralAlignment="Tabular" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Language}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_LanguageDesc}" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="1"
+                                        Width="204"
+                                        Padding="3"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        CornerRadius="17">
+                                        <UniformGrid Columns="2">
+                                            <RadioButton
+                                                x:Name="LanguageRuRadio"
+                                                Click="OnLanguageChoiceClick"
+                                                Content="Русский"
+                                                GroupName="HubLanguageGroup"
+                                                Style="{StaticResource SegToggle}"
+                                                Tag="ru" />
+                                            <RadioButton
+                                                x:Name="LanguageEnRadio"
+                                                Click="OnLanguageChoiceClick"
+                                                Content="English"
+                                                GroupName="HubLanguageGroup"
+                                                Style="{StaticResource SegToggle}"
+                                                Tag="en" />
+                                        </UniformGrid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  ЯДРО И СЕТЬ  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecCore}" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Core}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_CoreDesc}" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="1"
+                                        Width="204"
+                                        Padding="3"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        CornerRadius="17">
+                                        <UniformGrid Columns="2">
+                                            <RadioButton
+                                                Content="sing-box"
+                                                GroupName="HubCoreEngineGroup"
+                                                IsChecked="{Binding IsSingBoxCoreSelected, Mode=TwoWay}"
+                                                Style="{StaticResource SegToggle}" />
+                                            <RadioButton
+                                                Content="Xray"
+                                                GroupName="HubCoreEngineGroup"
+                                                IsChecked="{Binding IsXrayCoreSelected, Mode=TwoWay}"
+                                                Style="{StaticResource SegToggle}" />
+                                        </UniformGrid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_LocalPort}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_LocalPortDesc}" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding LocalProxyPort, UpdateSourceTrigger=PropertyChanged}"
+                                        Typography.NumeralAlignment="Tabular" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Autostart}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AutostartDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding IsAutoStart}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_AutoStartProxy}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AutoStartProxyDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding AutoStartProxyOnLaunch}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_ImmediateReapply}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ImmediateReapplyDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding UseImmediateRuleReapplyV350}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_CheckUrl}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_CheckUrlDesc}" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding ProxyCheckUrl, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_SpeedUrl}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_SpeedUrlDesc}" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding ProxySpeedTestUrl, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <Button
+                                    HorizontalAlignment="Right"
+                                    Command="{Binding SaveChangesCommand}"
+                                    Content="{DynamicResource Hub_Common_Save}"
+                                    Style="{StaticResource PrimaryPillBtn}" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  DNS И ЗАЩИТА  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecDns}" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DnsProtection}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_DnsProtectionDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding IsDnsProtectionEnabled}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DnsProvider}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{Binding PrimaryDnsStatus}" />
+                                    </StackPanel>
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        Height="34"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        ItemsSource="{Binding DnsProviders}"
+                                        SelectedItem="{Binding SelectedDnsProvider}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_PrimaryDns}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_PrimaryDnsDesc}" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_BackupDns}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_BackupDnsDesc}" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding DnsFallbackHost, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DnsPriority}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_DnsPriorityDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding PreferPrimaryDns}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DisableIpv6Dns}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_DisableIpv6DnsDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding DisableIpv6Dns}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_EnableDoh}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_EnableDohDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding IsDohEnabled}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_DohAddress}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_DohAddressDesc}" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding DohEndpointInput, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <Button
+                                    HorizontalAlignment="Right"
+                                    Command="{Binding CheckDnsCommand}"
+                                    Content="{DynamicResource Hub_Settings_TestDns}"
+                                    Style="{StaticResource SoftPillBtn}" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  FIREWALL И ВЫХОД  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecFwExit}" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_AllowDhcp}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AllowDhcpDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding AllowSystemDhcp}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_AllowDns}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AllowDnsDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding AllowSystemDns}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_ApplyExceptionsTitle}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ApplyExceptionsDesc}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Command="{Binding ApplySystemExceptionsCommand}"
+                                        Content="{DynamicResource Hub_Settings_ApplyExceptions}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_KeepWfpOnExit}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_KeepWfpOnExitDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding KeepWfpOnExit}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_AskOnExit}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AskOnExitDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding AskWfpOnExit}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse
+                                            Width="8"
+                                            Height="8"
+                                            Margin="0,0,7,0"
+                                            VerticalAlignment="Center">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Fill" Value="#F25F5C" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
+                                                            <Setter Property="Fill" Value="#10B981" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding FirewallMonitorVm.SelectedProtectionMode}" Value="Disabled">
+                                                            <Setter Property="Fill" Value="#94A3B8" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                        <TextBlock VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style BasedOn="{StaticResource RowTitle}" TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="{DynamicResource Hub_Settings_ServiceStopped}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
+                                                            <Setter Property="Text" Value="{DynamicResource Hub_Settings_ServiceRunning}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="{Binding FirewallServiceStatusText}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RestartProxyCommand}"
+                                        Content="{DynamicResource Hub_Common_RestartProxy}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RestartFirewallCommand}"
+                                        Content="{DynamicResource Hub_Common_RestartFirewall}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RegisterFirewallServiceCommand}"
+                                        Content="{DynamicResource Hub_Settings_InstallService}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding UnregisterFirewallServiceCommand}"
+                                        Content="{DynamicResource Hub_Settings_RemoveService}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,0,6"
+                                        Command="{Binding FullFirewallCleanupCommand}"
+                                        Content="{DynamicResource Hub_Settings_FullCleanup}"
+                                        Foreground="{DynamicResource ErrorBrush}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  HOSTS  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="Hosts" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_HostsPolicy}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{Binding HostsStatusText}" />
+                                    </StackPanel>
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        Height="34"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        ItemsSource="{Binding HostsPolicies}"
+                                        SelectedItem="{Binding SelectedHostsPolicy}" />
+                                </Grid>
+                            </Border>
+
+                            <Border
+                                Style="{StaticResource PrefRow}"
+                                Visibility="{Binding HostsHasConflict, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{DynamicResource ErrorBrush}"
+                                    Text="{Binding HostsConflictText}"
+                                    TextWrapping="Wrap" />
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RefreshHostsStatusCommand}"
+                                        Content="{DynamicResource Hub_Common_Refresh}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding ApproveHostsBaselineCommand}"
+                                        Content="{DynamicResource Hub_Settings_ApproveBaseline}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RestoreHostsBaselineCommand}"
+                                        Content="{DynamicResource Hub_Settings_Restore}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RelockHostsCommand}"
+                                        Content="{DynamicResource Hub_Settings_Lock}"
+                                        IsEnabled="{Binding CanRelockHosts}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,0,6"
+                                        Command="{Binding TemporaryUnlockHostsCommand}"
+                                        Content="{DynamicResource Hub_Settings_TempUnlock}"
+                                        IsEnabled="{Binding CanTemporaryUnlockHosts}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  ПРОФИЛИ  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecProfiles}" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_SelectedProfile}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" ><Run Text="{DynamicResource Hub_Settings_ActivePrefix}" /><Run Text=" " /><Run Text="{Binding ActiveProfileName, Mode=OneWay}" /></TextBlock>
+                                    </StackPanel>
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        Height="34"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        DisplayMemberPath="Name"
+                                        ItemsSource="{Binding Profiles}"
+                                        SelectedItem="{Binding SelectedProfile}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding LoadProfileCommand}"
+                                        Content="{DynamicResource Hub_Settings_Load}"
+                                        IsEnabled="{Binding HasSelectedProfile}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding DeleteProfileCommand}"
+                                        Content="{DynamicResource Hub_Common_Delete}"
+                                        Foreground="{DynamicResource ErrorBrush}"
+                                        IsEnabled="{Binding HasSelectedProfile}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_ProfileName}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ProfileNameDesc}" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="204"
+                                        MinWidth="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding ProfileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding SaveProfileCommand}"
+                                        Content="{DynamicResource Hub_Settings_SaveProfile}"
+                                        Style="{StaticResource PrimaryPillBtn}" />
+                                    <Button
+                                        Margin="0,0,0,6"
+                                        Command="{Binding CreateEmptyProfileCommand}"
+                                        Content="{DynamicResource Hub_Settings_CreateEmpty}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  ДАННЫЕ И ОБНОВЛЕНИЯ  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="{DynamicResource Hub_Settings_SecDataUpdates}" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_Config}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ConfigDesc}" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal">
+                                        <Button
+                                            Margin="0,0,6,0"
+                                            Command="{Binding ImportConfigCommand}"
+                                            Content="{DynamicResource Hub_Common_Import}"
+                                            Style="{StaticResource SoftPillBtn}" />
+                                        <Button
+                                            Command="{Binding ExportConfigCommand}"
+                                            Content="{DynamicResource Hub_Common_Export}"
+                                            Style="{StaticResource SoftPillBtn}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_CheckUpdates}" />
+                                        <TextBlock
+                                            Style="{StaticResource RowDesc}"
+                                            Typography.NumeralAlignment="Tabular"><Run Text="{DynamicResource Hub_Settings_VersionPrefix}" /><Run Text=" " /><Run Text="{Binding CurrentVersion, Mode=OneWay}" /></TextBlock>
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding CheckUpdateOnStartup}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <WrapPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding OpenWhatsNewModalCommand}"
+                                        Content="{DynamicResource Hub_Modal_WhatsNewTitle}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Command="{Binding CheckUpdateCommand}"
+                                        Content="{DynamicResource Hub_Settings_CheckUpdatesBtn}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

@@ -313,9 +313,10 @@ public sealed class UiPolicySynchronizer
         var mappedProfiles = proxies.Where(p => !p.IsSubscription).Select(p =>
         {
             if (baseProfileMap.TryGetValue(p.Id, out ProxyProfile? existing)
-                && existing.Protocol is not (ProfileProtocol.Http or ProfileProtocol.Https or ProfileProtocol.Socks5))
+                && (!string.IsNullOrEmpty(existing.SubscriptionId)
+                    || existing.Protocol is not (ProfileProtocol.Http or ProfileProtocol.Https or ProfileProtocol.Socks5)))
             {
-                return existing with { IsEnabled = p.IsEnabled };
+                return existing with { IsEnabled = p.IsEnabled, IsPinned = existing.IsPinned || p.IsPinned };
             }
 
             return new ProxyProfile(
@@ -329,7 +330,9 @@ public sealed class UiPolicySynchronizer
                 IsEnabled: p.IsEnabled,
                 Username: p.Username,
                 Password: p.Password,
-                UseTls: p.UseTls || p.UseSsl);
+                UseTls: p.UseTls || p.UseSsl,
+                SubscriptionId: p.SubscriptionId,
+                IsPinned: p.IsPinned);
         }).ToList();
 
         var mergedProfiles = new List<ProxyProfile>(mappedProfiles);
