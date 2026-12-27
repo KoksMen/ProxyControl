@@ -853,6 +853,9 @@ public partial class HubWindow : Window
         ThemeService.ApplyDwmAttributes(this);
     }
 
+    private bool _isExitAnimationRunning;
+    private bool _exitAnimationFinished;
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!MainWindow.AllowClose)
@@ -864,6 +867,36 @@ public partial class HubWindow : Window
 
             e.Cancel = true;
             Hide();
+            return;
+        }
+
+        if (!_exitAnimationFinished && !ThemeService.IsReducedMotionEffective)
+        {
+            e.Cancel = true;
+            if (_isExitAnimationRunning)
+            {
+                return;
+            }
+
+            _isExitAnimationRunning = true;
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var fade = new DoubleAnimation(Opacity, 0.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease };
+            fade.Completed += (_, _) =>
+            {
+                _exitAnimationFinished = true;
+                Close();
+            };
+            BeginAnimation(OpacityProperty, fade);
+            if (HubCardBorder != null)
+            {
+                HubCardBorder.RenderTransformOrigin = new Point(0.5, 0.5);
+                SmoothMotionHelper.AnimateScale(HubCardBorder, 0.96, TimeSpan.FromMilliseconds(180));
+            }
+            if (SidePanelHost is { Visibility: Visibility.Visible })
+            {
+                SidePanelHost.RenderTransformOrigin = new Point(0.5, 0.5);
+                SmoothMotionHelper.AnimateScale(SidePanelHost, 0.96, TimeSpan.FromMilliseconds(180));
+            }
             return;
         }
 

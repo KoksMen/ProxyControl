@@ -1157,25 +1157,43 @@ public sealed class PolicyCoordinator : INetworkCoordinator
 
             if (fullCleanup || !keepWfpPolicy)
             {
-                try
+                Exception? lastCleanupEx = null;
+                IpcResponse? cleanupResp = null;
+                for (int attempt = 0; attempt < 2; attempt++)
                 {
-                    IpcResponse cleanupResp = await _firewallClient.SendAsync(IpcCommands.FirewallCleanup, correlationId: correlationId, cancellationToken: cancellationToken).ConfigureAwait(false);
-                    if (!cleanupResp.Success)
+                    try
                     {
-                        cleanupSucceeded = false;
-                        string err = SecretSanitizer.Sanitize($"Failed to remove WFP rules from Firewall Service: {cleanupResp.ErrorMessage ?? cleanupResp.ErrorCode.ToString()}");
-                        _lastError = err;
-                        _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
+                        cleanupResp = await _firewallClient.SendAsync(IpcCommands.FirewallCleanup, correlationId: correlationId, cancellationToken: cancellationToken).ConfigureAwait(false);
+                        lastCleanupEx = null;
+                        break;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (IOException ex) when (attempt == 0)
+                    {
+                        lastCleanupEx = ex;
+                        await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        lastCleanupEx = ex;
+                        break;
                     }
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
+
+                if (lastCleanupEx != null)
                 {
                     cleanupSucceeded = false;
-                    string err = SecretSanitizer.Sanitize($"Failed to remove WFP rules from Firewall Service: {ex.Message}");
+                    string err = SecretSanitizer.Sanitize($"Failed to remove WFP rules from Firewall Service: {lastCleanupEx.Message}");
+                    _lastError = err;
+                    _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
+                }
+                else if (cleanupResp != null && !cleanupResp.Success)
+                {
+                    cleanupSucceeded = false;
+                    string err = SecretSanitizer.Sanitize($"Failed to remove WFP rules from Firewall Service: {cleanupResp.ErrorMessage ?? cleanupResp.ErrorCode.ToString()}");
                     _lastError = err;
                     _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, err);
                 }
