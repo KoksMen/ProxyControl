@@ -308,6 +308,9 @@ public sealed class UiPolicySynchronizer
         ArgumentNullException.ThrowIfNull(proxies);
         ArgumentNullException.ThrowIfNull(input);
 
+        bool hasLegacyMixedRules = (baseDoc.FirewallRules is not { Count: > 0 })
+            && (baseDoc.ProxyRules is not { Count: > 0 })
+            && baseDoc.Rules is { Count: > 0 };
         PolicyDocument normalizedBase = PolicyDocumentSchemaMigrator.Normalize(baseDoc);
         var baseProfileMap = normalizedBase.Profiles.ToDictionary(p => p.ProfileId, StringComparer.OrdinalIgnoreCase);
         var mappedProfiles = proxies.Where(p => !p.IsSubscription).Select(p =>
@@ -459,7 +462,9 @@ public sealed class UiPolicySynchronizer
         {
             bool isSavedUiFw = config.FirewallRules != null
                 && config.FirewallRules.Any(s => string.Equals(s.RuleId, existingFwRule.RuleId, StringComparison.OrdinalIgnoreCase));
-            if (!isSavedUiFw && seenRuleIds.Add(existingFwRule.RuleId))
+            bool isEssential = existingFwRule.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase)
+                || EssentialRuleConventions.IsEssentialRuleId(existingFwRule.RuleId);
+            if (!isSavedUiFw && (isEssential || hasLegacyMixedRules) && seenRuleIds.Add(existingFwRule.RuleId))
             {
                 mappedFirewallRules.Add(existingFwRule);
             }

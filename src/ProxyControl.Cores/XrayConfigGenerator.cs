@@ -394,7 +394,6 @@ public static class XrayConfigGenerator
                 ["address"] = "127.0.0.1",
                 ["port"] = options.LocalDnsPort
             });
-            servers.Add(bootstrapServer);
         }
         else if (dnsMode == DnsManagementMode.ActiveEngine && options.EnableDoh && WfpPathAndEndpointHelper.TryParseDohEndpoint(options.DohEndpoint, out string dohHost, out int dohPort, out string dohPath))
         {
@@ -403,7 +402,6 @@ public static class XrayConfigGenerator
                 : dohHost;
             string portPart = dohPort == 443 ? string.Empty : $":{dohPort}";
             servers.Add($"https+local://{formattedHost}{portPart}{dohPath}");
-            servers.Add(bootstrapServer);
         }
         else
         {

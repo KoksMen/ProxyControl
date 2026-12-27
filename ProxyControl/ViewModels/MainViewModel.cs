@@ -97,6 +97,8 @@ namespace ProxyControl.ViewModels
         private const int MaxSeenCoreLogFallbackKeys = 4096;
         private long _logsDataVersion;
         private long _lastRebuiltLogsVersion = -1;
+        private bool _hasRebuiltLogsDisplay;
+        private bool _lastRebuiltHideDuplicates;
         internal int LogsRebuildCountForTest { get; private set; }
         private IReadOnlyList<RuleGroupInfo>? _cachedRuleGroups;
         private IReadOnlyList<AppRuleInfo>? _cachedSelectedGroupApps;
@@ -3315,6 +3317,7 @@ namespace ProxyControl.ViewModels
                 _latestWfpLogsSnapshot = Array.Empty<ConnectionLog>();
                 _logsDataVersion++;
                 _lastRebuiltLogsVersion = _logsDataVersion;
+                _hasRebuiltLogsDisplay = false;
                 Logs.Clear();
             });
             HideProcessFromFeedCommand = new RelayCommand(obj => HideProcessFromFeed(obj));
@@ -7685,9 +7688,18 @@ namespace ProxyControl.ViewModels
             }
 
             ConnectionLog? previousSelection = _selectedLog;
-            batchLogs.ReplaceAll(items);
+            bool modeChanged = !_hasRebuiltLogsDisplay || _lastRebuiltHideDuplicates != HideDuplicates;
+            _hasRebuiltLogsDisplay = true;
+            _lastRebuiltHideDuplicates = HideDuplicates;
 
-            if (previousSelection != null)
+            bool usedFullReplace = modeChanged || batchLogs.Count == 0 || items.Count == 0
+                || !TryApplyIncrementalLogsUpdate(batchLogs, items, MaxVisibleConnectionLogs);
+            if (usedFullReplace)
+            {
+                batchLogs.ReplaceAll(items);
+            }
+
+            if (previousSelection != null && (usedFullReplace || !ReferenceEquals(_selectedLog, previousSelection)))
             {
                 SelectedLog = ScrollAndSelectionPreserver.FindRestoredSelection(
                     items,
@@ -7701,6 +7713,103 @@ namespace ProxyControl.ViewModels
             }
 
             EnqueueVisibleConnectionSiteIcons(items);
+        }
+
+        private static bool TryApplyIncrementalLogsUpdate(
+            BatchObservableCollection<ConnectionLog> target,
+            List<ConnectionLog> desired,
+            int maxCount)
+        {
+            const int MaxIncrementalEdits = 128;
+
+            int desiredCount = Math.Min(desired.Count, maxCount);
+            if (target.Count == desiredCount)
+            {
+                bool identical = true;
+                for (int i = 0; i < desiredCount; i++)
+                {
+                    if (!ReferenceEquals(target[i], desired[i]))
+                    {
+                        identical = false;
+                        break;
+                    }
+                }
+                if (identical)
+                {
+                    return true;
+                }
+            }
+
+            var desiredSet = new HashSet<ConnectionLog>(desiredCount, ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < desiredCount; i++)
+            {
+                desiredSet.Add(desired[i]);
+            }
+
+            int removals = 0;
+            for (int i = target.Count - 1; i >= 0; i--)
+            {
+                if (!desiredSet.Contains(target[i]))
+                {
+                    removals++;
+                }
+            }
+
+            int additions = desiredCount - (target.Count - removals);
+            if (removals + Math.Max(0, additions) > MaxIncrementalEdits)
+            {
+                return false;
+            }
+
+            for (int i = target.Count - 1; i >= 0; i--)
+            {
+                if (!desiredSet.Contains(target[i]))
+                {
+                    target.RemoveAt(i);
+                }
+            }
+
+            int movesAndInserts = 0;
+            for (int i = 0; i < desiredCount; i++)
+            {
+                ConnectionLog item = desired[i];
+                if (i < target.Count && ReferenceEquals(target[i], item))
+                {
+                    continue;
+                }
+
+                int existingIdx = -1;
+                for (int j = i + 1; j < target.Count; j++)
+                {
+                    if (ReferenceEquals(target[j], item))
+                    {
+                        existingIdx = j;
+                        break;
+                    }
+                }
+
+                if (existingIdx >= 0)
+                {
+                    target.Move(existingIdx, i);
+                }
+                else
+                {
+                    target.Insert(i, item);
+                }
+
+                movesAndInserts++;
+                if (movesAndInserts > MaxIncrementalEdits)
+                {
+                    return false;
+                }
+            }
+
+            while (target.Count > maxCount)
+            {
+                target.RemoveAt(target.Count - 1);
+            }
+
+            return true;
         }
 
         private void EnqueueVisibleConnectionSiteIcons(IEnumerable<ConnectionLog> items)

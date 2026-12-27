@@ -99,6 +99,7 @@ public sealed class RealWfpEnforcer : IDisposable
     private readonly Queue<RawWfpNetEvent> _netEventQueue = new Queue<RawWfpNetEvent>(MaxNetEventQueueCapacity);
     private readonly SemaphoreSlim _netEventSignal = new SemaphoreSlim(0);
     private long _droppedNetEventCount;
+    private long _lastDropWarningTicks;
     private bool _netEventWorkerStopping;
     private Task? _netEventWorker;
     private Engine? _engine;
@@ -718,19 +719,35 @@ public sealed class RealWfpEnforcer : IDisposable
     private void EnqueueNetEvent(RawWfpNetEvent rawEvent)
     {
         bool releaseSignal = false;
+        bool shouldLogDrop = false;
+        long droppedCount = 0;
         lock (_netEventQueueLock)
         {
             if (_netEventWorkerStopping) return;
             if (_netEventQueue.Count >= MaxNetEventQueueCapacity)
             {
                 _netEventQueue.Dequeue();
-                Interlocked.Increment(ref _droppedNetEventCount);
+                droppedCount = Interlocked.Increment(ref _droppedNetEventCount);
+                long nowTicks = DateTime.UtcNow.Ticks;
+                long lastTicks = Interlocked.Read(ref _lastDropWarningTicks);
+                if (droppedCount == 1 || droppedCount % 100 == 0 || (nowTicks - lastTicks) >= TimeSpan.FromSeconds(30).Ticks)
+                {
+                    Interlocked.Exchange(ref _lastDropWarningTicks, nowTicks);
+                    shouldLogDrop = true;
+                }
             }
             else
             {
                 releaseSignal = true;
             }
             _netEventQueue.Enqueue(rawEvent);
+        }
+
+        if (shouldLogDrop)
+        {
+            string msg = $"[RealWfpEnforcer] WFP net event queue full ({MaxNetEventQueueCapacity}); dropped oldest event (total dropped: {droppedCount}).";
+            Trace.TraceWarning(msg);
+            _onDiagnosticLog?.Invoke(msg);
         }
 
         if (releaseSignal)

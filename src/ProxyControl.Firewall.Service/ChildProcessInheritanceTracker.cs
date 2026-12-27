@@ -101,6 +101,7 @@ public static class ChildProcessInheritanceTracker
                     AppPathOrId = proc.ImagePath,
                     DestinationPattern = parentRule.DestinationPattern,
                     NetworkZone = parentRule.NetworkZone,
+                    IsProxyOnlyBypassBlock = parentRule.IsProxyOnlyBypassBlock,
                     IsBlockOverlay = parentRule.IsBlockOverlay,
                     Reason = $"Inherited from {parentRule.RuleId} (parent PID {proc.ParentPid})",
                     InheritToChildren = false
@@ -157,7 +158,8 @@ public static class ChildProcessInheritanceTracker
         IEnumerable<FirewallRuleEntryDto>? explicitRules,
         out string normalizedChildPath,
         out long childCreationTimeFileTimeUtc,
-        Func<IReadOnlyDictionary<int, ProcessSnapshotEntry>>? snapshotProvider = null)
+        Func<IReadOnlyDictionary<int, ProcessSnapshotEntry>>? snapshotProvider = null,
+        int hintParentPid = 0)
     {
         normalizedChildPath = string.Empty;
         childCreationTimeFileTimeUtc = 0;
@@ -195,7 +197,7 @@ public static class ChildProcessInheritanceTracker
 
         IReadOnlyDictionary<int, ProcessSnapshotEntry> snapshot = snapshotProvider != null
             ? snapshotProvider()
-            : CaptureRunningProcessSnapshot();
+            : CaptureProcessChain(targetPid, hintParentPid);
 
         if (!snapshot.TryGetValue(targetPid, out ProcessSnapshotEntry proc) || string.IsNullOrWhiteSpace(proc.ImagePath))
         {
@@ -227,6 +229,7 @@ public static class ChildProcessInheritanceTracker
                 AppPathOrId = proc.ImagePath,
                 DestinationPattern = parentRule.DestinationPattern,
                 NetworkZone = parentRule.NetworkZone,
+                IsProxyOnlyBypassBlock = parentRule.IsProxyOnlyBypassBlock,
                 IsBlockOverlay = parentRule.IsBlockOverlay,
                 Reason = $"Inherited from {parentRule.RuleId} (parent PID {proc.ParentPid})",
                 InheritToChildren = false
@@ -283,6 +286,120 @@ public static class ChildProcessInheritanceTracker
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(IntPtr hObject);
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessBasicInformation
+    {
+        public IntPtr Reserved1;
+        public IntPtr PebBaseAddress;
+        public IntPtr Reserved2_0;
+        public IntPtr Reserved2_1;
+        public IntPtr UniqueProcessId;
+        public IntPtr InheritedFromUniqueProcessId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileTime
+    {
+        public uint dwLowDateTime;
+        public uint dwHighDateTime;
+
+        public long ToFileTimeUtc() => ((long)dwHighDateTime << 32) | dwLowDateTime;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, char[] lpExeName, ref int lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessTimes(IntPtr hProcess, out FileTime lpCreationTime, out FileTime lpExitTime, out FileTime lpKernelTime, out FileTime lpUserTime);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryInformationProcess(
+        IntPtr processHandle,
+        int processInformationClass,
+        ref ProcessBasicInformation processInformation,
+        int processInformationLength,
+        out int returnLength);
+
+    private static bool TryCaptureSingleProcess(int pid, int fallbackParentPid, out ProcessSnapshotEntry entry)
+    {
+        entry = default;
+        if (pid <= 0) return false;
+
+        IntPtr handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (handle == IntPtr.Zero) return false;
+
+        try
+        {
+            string imagePath = string.Empty;
+            int size = 1024;
+            var buffer = new char[size];
+            if (QueryFullProcessImageNameW(handle, 0, buffer, ref size) && size > 0)
+            {
+                imagePath = new string(buffer, 0, size);
+            }
+
+            long creationTimeUtc = 0;
+            if (GetProcessTimes(handle, out FileTime creation, out _, out _, out _))
+            {
+                creationTimeUtc = creation.ToFileTimeUtc();
+            }
+
+            int parentPid = fallbackParentPid;
+            var pbi = new ProcessBasicInformation();
+            int status = NtQueryInformationProcess(handle, 0, ref pbi, Marshal.SizeOf(typeof(ProcessBasicInformation)), out _);
+            if (status == 0)
+            {
+                int queriedParent = unchecked((int)pbi.InheritedFromUniqueProcessId.ToInt64());
+                if (queriedParent > 0)
+                {
+                    parentPid = queriedParent;
+                }
+            }
+
+            entry = new ProcessSnapshotEntry(pid, parentPid, imagePath, creationTimeUtc);
+            return true;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    public static IReadOnlyDictionary<int, ProcessSnapshotEntry> CaptureProcessChain(int targetPid, int hintParentPid = 0)
+    {
+        var map = new Dictionary<int, ProcessSnapshotEntry>(8);
+        if (targetPid <= 0) return map;
+
+        int currentPid = targetPid;
+        int fallbackPpid = hintParentPid;
+        for (int depth = 0; depth <= 32 && currentPid > 0; depth++)
+        {
+            if (map.ContainsKey(currentPid)) break;
+            if (!TryCaptureSingleProcess(currentPid, fallbackPpid, out ProcessSnapshotEntry entry))
+            {
+                break;
+            }
+
+            map[currentPid] = entry;
+            if (entry.ParentPid <= 0 || entry.ParentPid == currentPid)
+            {
+                break;
+            }
+
+            currentPid = entry.ParentPid;
+            fallbackPpid = 0;
+        }
+
+        return map;
+    }
 
     public static IReadOnlyDictionary<int, ProcessSnapshotEntry> CaptureRunningProcessSnapshot()
     {

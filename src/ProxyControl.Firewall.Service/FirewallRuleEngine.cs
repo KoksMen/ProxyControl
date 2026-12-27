@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using ProxyControl.Contracts;
 
 namespace ProxyControl.Firewall.Service;
@@ -23,6 +24,8 @@ public sealed class FirewallRuleEngine : IDisposable
     private readonly HashSet<string> _inheritedRuleDedupeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _seenChildInstances = new HashSet<string>(StringComparer.Ordinal);
     private readonly Queue<string> _seenChildInstanceOrder = new Queue<string>();
+    private readonly List<FirewallRuleEntryDto> _pendingMissingBlockRules = new List<FirewallRuleEntryDto>();
+    private readonly HashSet<string> _pendingMissingBlockPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly WindowsFirewallRuleSync _windowsFirewallSync = new WindowsFirewallRuleSync();
     private IDisposable? _processWatcher;
     private long _processWatcherGeneration;
@@ -52,6 +55,7 @@ public sealed class FirewallRuleEngine : IDisposable
     public int ActiveBlockOverlayCount { get { lock (_sync) return _blockOverlayRules.Count; } }
     public FirewallMode ActiveProtectionMode { get { lock (_sync) return _protectionMode; } }
     public bool WfpModified => !_dryRunMode && System.Threading.Interlocked.Read(ref _activeGeneration) > 0;
+    public IReadOnlyCollection<string> PendingMissingBlockPaths { get { lock (_sync) return new List<string>(_pendingMissingBlockPaths); } }
 
     public FirewallApplyResultDto ApplyPlan(FirewallPlanDto plan)
     {
@@ -60,6 +64,7 @@ public sealed class FirewallRuleEngine : IDisposable
         IDisposable? watcherToDispose;
         bool shouldStartWatcher;
         long watcherGeneration;
+        List<string> missingBlockPathsLog;
         FirewallApplyResultDto result;
 
         lock (_sync)
@@ -144,6 +149,7 @@ public sealed class FirewallRuleEngine : IDisposable
             }
             _seenChildInstances.Clear();
             _seenChildInstanceOrder.Clear();
+            RecordPendingMissingBlockRulesLocked(effectivePlan.Rules, nextOverlays, compiled.Diagnostics, out missingBlockPathsLog);
             _activeGeneration = plan.Generation;
             _protectionMode = nextMode;
             _activePlanTemplate = ClonePlan(plan, new List<FirewallRuleEntryDto>(), new List<FirewallRuleEntryDto>());
@@ -162,6 +168,12 @@ public sealed class FirewallRuleEngine : IDisposable
                 Diagnostics = diagnosticMessages,
                 DryRunMode = _dryRunMode
             };
+        }
+
+        if (missingBlockPathsLog.Count > 0)
+        {
+            _onDiagnosticLog?.Invoke(
+                $"[FirewallRuleEngine] Warning: {missingBlockPathsLog.Count} app-scoped Block/BlockOverlay rule path(s) were missing during ApplyPlan and are queued for re-compile when they reappear: {string.Join(", ", missingBlockPathsLog)}");
         }
 
         List<FirewallRuleEntryDto> rulesForWinFwSync;
@@ -276,6 +288,8 @@ public sealed class FirewallRuleEngine : IDisposable
             _inheritedRuleDedupeKeys.Clear();
             _seenChildInstances.Clear();
             _seenChildInstanceOrder.Clear();
+            _pendingMissingBlockRules.Clear();
+            _pendingMissingBlockPaths.Clear();
             _activeGeneration = 0;
             _protectionMode = FirewallMode.Disabled;
             _activePlanTemplate = null;
@@ -391,7 +405,8 @@ public sealed class FirewallRuleEngine : IDisposable
             pid,
             explicitSnapshot,
             out string childPathKey,
-            out long childCreationTime);
+            out long childCreationTime,
+            hintParentPid: parentPid);
 
         if (inherited.Count == 0 || string.IsNullOrEmpty(childPathKey))
         {
@@ -412,6 +427,8 @@ public sealed class FirewallRuleEngine : IDisposable
             }
 
             var newRules = new List<FirewallRuleEntryDto>();
+            var normalNewRules = new List<FirewallRuleEntryDto>();
+            var overlayNewRules = new List<FirewallRuleEntryDto>();
             var newKeys = new List<string>();
             foreach (FirewallRuleEntryDto rule in inherited)
             {
@@ -419,6 +436,14 @@ public sealed class FirewallRuleEngine : IDisposable
                 if (_inheritedRuleDedupeKeys.Contains(dedupeKey)) continue;
                 newRules.Add(rule);
                 newKeys.Add(dedupeKey);
+                if (rule.IsBlockOverlay)
+                {
+                    overlayNewRules.Add(rule);
+                }
+                else
+                {
+                    normalNewRules.Add(rule);
+                }
             }
 
             if (newRules.Count == 0)
@@ -426,38 +451,47 @@ public sealed class FirewallRuleEngine : IDisposable
                 return;
             }
 
-            var emptyPlan = new FirewallPlanDto
-            {
-                Generation = _activeGeneration,
-                ProtectionMode = _protectionMode,
-                AllowLocalTraffic = false,
-                EnabledSystemExceptions = new List<SystemExceptionKind>(),
-                DnsAllowedAppPaths = new List<string>(),
-                Rules = new List<FirewallRuleEntryDto>(),
-                BlockOverlayRules = new List<FirewallRuleEntryDto>()
-            };
-            var emptyOverlays = new List<FirewallRuleEntryDto>();
-            WfpCompiledPlan baseline = WfpFilterPlanCompiler.Compile(emptyPlan, emptyOverlays);
-
-            var incrementalPlan = new FirewallPlanDto
-            {
-                Generation = _activeGeneration,
-                ProtectionMode = _protectionMode,
-                AllowLocalTraffic = false,
-                EnabledSystemExceptions = new List<SystemExceptionKind>(),
-                DnsAllowedAppPaths = new List<string>(),
-                Rules = newRules,
-                BlockOverlayRules = emptyOverlays
-            };
-            WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(incrementalPlan, emptyOverlays);
             var additionalFilters = new List<WfpFilterSpec>();
-            for (int i = baseline.Filters.Count; i < compiled.Filters.Count; i++)
+            if (normalNewRules.Count > 0)
             {
-                WfpFilterSpec spec = compiled.Filters[i];
-                if (!spec.IsOverlay)
+                var emptyPlan = new FirewallPlanDto
                 {
-                    additionalFilters.Add(spec);
+                    Generation = _activeGeneration,
+                    ProtectionMode = _protectionMode,
+                    AllowLocalTraffic = false,
+                    EnabledSystemExceptions = new List<SystemExceptionKind>(),
+                    DnsAllowedAppPaths = new List<string>(),
+                    Rules = new List<FirewallRuleEntryDto>(),
+                    BlockOverlayRules = new List<FirewallRuleEntryDto>()
+                };
+                var emptyOverlays = new List<FirewallRuleEntryDto>();
+                WfpCompiledPlan baseline = WfpFilterPlanCompiler.Compile(emptyPlan, emptyOverlays);
+
+                var incrementalPlan = new FirewallPlanDto
+                {
+                    Generation = _activeGeneration,
+                    ProtectionMode = _protectionMode,
+                    AllowLocalTraffic = false,
+                    EnabledSystemExceptions = new List<SystemExceptionKind>(),
+                    DnsAllowedAppPaths = new List<string>(),
+                    Rules = normalNewRules,
+                    BlockOverlayRules = emptyOverlays
+                };
+                WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(incrementalPlan, emptyOverlays);
+                for (int i = baseline.Filters.Count; i < compiled.Filters.Count; i++)
+                {
+                    WfpFilterSpec spec = compiled.Filters[i];
+                    if (!spec.IsOverlay)
+                    {
+                        additionalFilters.Add(spec);
+                    }
                 }
+            }
+
+            if (overlayNewRules.Count > 0)
+            {
+                WfpCompiledPlan compiledOverlays = WfpFilterPlanCompiler.CompileOverlaysOnly(overlayNewRules);
+                additionalFilters.AddRange(compiledOverlays.Filters);
             }
 
             if (_wfpEnforcer != null && additionalFilters.Count > 0)
@@ -486,6 +520,202 @@ public sealed class FirewallRuleEngine : IDisposable
 
             _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Added {newRules.Count} inherited WFP rule(s) ({additionalFilters.Count} filter(s)) for child PID {pid} ({childPathKey}).");
         }
+    }
+
+    public int RecompilePendingMissingBlockRules(Func<string, bool>? fileExists = null)
+    {
+        Func<string, bool> exists = fileExists ?? File.Exists;
+        int recompiledCount = 0;
+
+        lock (_sync)
+        {
+            if (_disposed || _pendingMissingBlockRules.Count == 0)
+            {
+                return 0;
+            }
+
+            var readyNormal = new List<FirewallRuleEntryDto>();
+            var readyOverlay = new List<FirewallRuleEntryDto>();
+            var remaining = new List<FirewallRuleEntryDto>();
+
+            foreach (FirewallRuleEntryDto rule in _pendingMissingBlockRules)
+            {
+                string path = (rule.AppPathOrId ?? string.Empty).Trim();
+                if (path.Length > 0 && Path.IsPathRooted(path) && exists(path))
+                {
+                    if (rule.IsBlockOverlay)
+                    {
+                        readyOverlay.Add(rule);
+                    }
+                    else
+                    {
+                        readyNormal.Add(rule);
+                    }
+                }
+                else
+                {
+                    remaining.Add(rule);
+                }
+            }
+
+            if (readyNormal.Count == 0 && readyOverlay.Count == 0)
+            {
+                return 0;
+            }
+
+            var additionalFilters = new List<WfpFilterSpec>();
+            if (readyNormal.Count > 0)
+            {
+                var emptyOverlays = new List<FirewallRuleEntryDto>();
+                var emptyPlan = new FirewallPlanDto
+                {
+                    Generation = _activeGeneration,
+                    ProtectionMode = _protectionMode,
+                    AllowLocalTraffic = false,
+                    EnabledSystemExceptions = new List<SystemExceptionKind>(),
+                    DnsAllowedAppPaths = new List<string>(),
+                    Rules = new List<FirewallRuleEntryDto>(),
+                    BlockOverlayRules = emptyOverlays
+                };
+                WfpCompiledPlan baseline = WfpFilterPlanCompiler.Compile(emptyPlan, emptyOverlays);
+
+                var incrementalPlan = new FirewallPlanDto
+                {
+                    Generation = _activeGeneration,
+                    ProtectionMode = _protectionMode,
+                    AllowLocalTraffic = false,
+                    EnabledSystemExceptions = new List<SystemExceptionKind>(),
+                    DnsAllowedAppPaths = new List<string>(),
+                    Rules = readyNormal,
+                    BlockOverlayRules = emptyOverlays
+                };
+                WfpCompiledPlan compiled = WfpFilterPlanCompiler.Compile(incrementalPlan, emptyOverlays);
+                for (int i = baseline.Filters.Count; i < compiled.Filters.Count; i++)
+                {
+                    WfpFilterSpec spec = compiled.Filters[i];
+                    if (!spec.IsOverlay)
+                    {
+                        additionalFilters.Add(spec);
+                    }
+                }
+            }
+
+            if (readyOverlay.Count > 0)
+            {
+                WfpCompiledPlan compiledOverlays = WfpFilterPlanCompiler.CompileOverlaysOnly(readyOverlay);
+                additionalFilters.AddRange(compiledOverlays.Filters);
+            }
+
+            if (_wfpEnforcer != null && additionalFilters.Count > 0)
+            {
+                try
+                {
+                    _wfpEnforcer.ApplyAdditionalFilters(additionalFilters);
+                }
+                catch (Exception ex)
+                {
+                    _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Failed to apply recompiled missing block rule(s): {ex.Message}");
+                    return 0;
+                }
+            }
+
+            _pendingMissingBlockRules.Clear();
+            _pendingMissingBlockRules.AddRange(remaining);
+            _pendingMissingBlockPaths.Clear();
+            foreach (FirewallRuleEntryDto r in remaining)
+            {
+                string p = (r.AppPathOrId ?? string.Empty).Trim();
+                if (p.Length > 0) _pendingMissingBlockPaths.Add(p);
+            }
+
+            recompiledCount = readyNormal.Count + readyOverlay.Count;
+        }
+
+        if (recompiledCount > 0)
+        {
+            _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Recompiled {recompiledCount} previously missing app-scoped Block/BlockOverlay rule(s).");
+        }
+
+        return recompiledCount;
+    }
+
+    private void RecordPendingMissingBlockRulesLocked(
+        IReadOnlyList<FirewallRuleEntryDto>? rules,
+        IReadOnlyList<FirewallRuleEntryDto>? overlays,
+        IReadOnlyList<WfpRuleDiagnostic>? diagnostics,
+        out List<string> loggedPaths)
+    {
+        _pendingMissingBlockRules.Clear();
+        _pendingMissingBlockPaths.Clear();
+        var paths = new List<string>();
+        loggedPaths = paths;
+
+        if (diagnostics == null || diagnostics.Count == 0)
+        {
+            return;
+        }
+
+        var skippedRuleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (WfpRuleDiagnostic diag in diagnostics)
+        {
+            if (diag != null
+                && string.Equals(diag.Code, "UserAppRuleSkippedInvalidPath", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(diag.RuleId))
+            {
+                skippedRuleIds.Add(diag.RuleId!);
+            }
+        }
+
+        if (skippedRuleIds.Count == 0)
+        {
+            return;
+        }
+
+        void Collect(IReadOnlyList<FirewallRuleEntryDto>? source, bool forceOverlay)
+        {
+            if (source == null) return;
+            foreach (FirewallRuleEntryDto rule in source)
+            {
+                if (rule == null || rule.ScopeKind != FirewallRuleScopeKind.App) continue;
+                bool isBlockOrOverlay = forceOverlay || rule.IsBlockOverlay || rule.Action == FirewallRuleAction.Block;
+                if (!isBlockOrOverlay) continue;
+                if (string.IsNullOrWhiteSpace(rule.RuleId) || !skippedRuleIds.Contains(rule.RuleId)) continue;
+
+                string path = (rule.AppPathOrId ?? string.Empty).Trim();
+                if (path.Length == 0 || path.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase) || !Path.IsPathRooted(path))
+                {
+                    continue;
+                }
+
+                _pendingMissingBlockRules.Add(forceOverlay && !rule.IsBlockOverlay
+                    ? new FirewallRuleEntryDto
+                    {
+                        RuleId = rule.RuleId,
+                        Action = FirewallRuleAction.Block,
+                        Direction = rule.Direction,
+                        ScopeKind = rule.ScopeKind,
+                        AppPathOrId = rule.AppPathOrId,
+                        DestinationPattern = rule.DestinationPattern,
+                        NetworkZone = rule.NetworkZone,
+                        IsProxyOnlyBypassBlock = rule.IsProxyOnlyBypassBlock,
+                        IsBlockOverlay = true,
+                        Reason = rule.Reason,
+                        ExpectedFileHashSha256 = rule.ExpectedFileHashSha256,
+                        InheritToChildren = rule.InheritToChildren,
+                        ExpirationMode = rule.ExpirationMode,
+                        ExpiresAtUtc = rule.ExpiresAtUtc
+                    }
+                    : rule);
+
+                if (_pendingMissingBlockPaths.Add(path))
+                {
+                    paths.Add(path);
+                }
+            }
+        }
+
+        Collect(rules, forceOverlay: false);
+        Collect(overlays, forceOverlay: true);
     }
 
     private void RecordSeenChildInstanceLocked(string key)

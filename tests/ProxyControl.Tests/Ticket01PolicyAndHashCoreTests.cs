@@ -344,6 +344,7 @@ public sealed class Ticket01PolicyAndHashCoreTests
 
         Assert.DoesNotContain(mismatchPlan.Filters, f => f.Action == FirewallRuleAction.Allow && f.AppPath == appPath && f.RemoteAddress == "1.1.1.1");
         Assert.Contains(mismatchPlan.Filters, f => f.Action == FirewallRuleAction.Block && f.AppPath == appPath && f.RemoteAddress == "8.8.8.8");
+        Assert.Contains(mismatchPlan.Filters, f => f.Action == FirewallRuleAction.Block && f.AppPath == appPath && f.RemoteAddress == null && f.Reason.Contains("ExecutableHashMismatch", StringComparison.Ordinal));
         Assert.Contains(mismatchPlan.Diagnostics, d => d.RuleId == "fw-allow-1" && d.Code == "ExecutableHashMismatch");
 
         WfpCompiledPlan validPlan = WfpFilterPlanCompiler.Compile(
