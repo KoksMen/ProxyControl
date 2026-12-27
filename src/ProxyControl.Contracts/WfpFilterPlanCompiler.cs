@@ -996,10 +996,30 @@ public static class WfpFilterPlanCompiler
                         RuleId = rule.RuleId,
                         Code = "ExecutableHashMismatch",
                         Message = hashStatus == FirewallRuleHashStatus.MissingFile
-                            ? $"App Allow rule '{rule.RuleId}' skipped in WFP because executable '{validatedAppPath}' is missing or unreadable for SHA-256 verification."
-                            : $"App Allow rule '{rule.RuleId}' skipped in WFP because SHA-256 mismatch for '{validatedAppPath}' (expected '{rule.ExpectedFileHashSha256}', actual '{actualHash}').",
+                            ? $"App Allow rule '{rule.RuleId}' replaced with fail-closed Block in WFP because executable '{validatedAppPath}' is missing or unreadable for SHA-256 verification."
+                            : $"App Allow rule '{rule.RuleId}' replaced with fail-closed Block in WFP because SHA-256 mismatch for '{validatedAppPath}' (expected '{rule.ExpectedFileHashSha256}', actual '{actualHash}').",
                         IsError = false
                     });
+
+                    // Fail-closed: emit an explicit Block filter for this executable so it cannot
+                    // bypass protection in AllowOutgoing/Normal mode when its SHA-256 no longer matches.
+                    string blockReason = WfpPathAndEndpointHelper.AppendDirectionToReason("ExecutableHashMismatch", rule.Direction);
+                    string appLabel = Path.GetFileName(validatedAppPath);
+                    foreach (WfpLayerKind blockLayer in GetTargetLayers(rule.Direction, isOverlay: false))
+                    {
+                        compiled.Filters.Add(new WfpFilterSpec
+                        {
+                            Layer = blockLayer,
+                            Name = $"PCN Hash Mismatch Block ({appLabel} {blockLayer})",
+                            Reason = blockReason,
+                            Action = FirewallRuleAction.Block,
+                            Weight = WeightBlockRule,
+                            IsOverlay = false,
+                            Persistent = true,
+                            BootTime = false,
+                            AppPath = validatedAppPath
+                        });
+                    }
                     return;
                 }
             }
