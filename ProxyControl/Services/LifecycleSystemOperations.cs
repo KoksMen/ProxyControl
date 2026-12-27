@@ -251,7 +251,16 @@ internal sealed class DefaultLifecycleSystemOperations : ILifecycleSystemOperati
         public void Focus() => window.Focus();
     }
 
-    public void ShutdownApplication() => Application.Current?.Shutdown();
+    public void ShutdownApplication()
+    {
+        if (Application.Current?.MainWindow is Views.Hub.HubWindow hubWindow)
+        {
+            hubWindow.PlayExitAnimationAndShutdown();
+            return;
+        }
+
+        Application.Current?.Shutdown();
+    }
 
     public bool RestartAsAdmin() => SystemProxyHelper.TryRestartAsAdmin();
 

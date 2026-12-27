@@ -856,6 +856,47 @@ public partial class HubWindow : Window
     private bool _isExitAnimationRunning;
     private bool _exitAnimationFinished;
 
+    public void PlayExitAnimationAndShutdown()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(PlayExitAnimationAndShutdown);
+            return;
+        }
+
+        if (_exitAnimationFinished || ThemeService.IsReducedMotionEffective || !IsVisible)
+        {
+            _exitAnimationFinished = true;
+            Application.Current?.Shutdown();
+            return;
+        }
+
+        if (_isExitAnimationRunning)
+        {
+            return;
+        }
+
+        _isExitAnimationRunning = true;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation(Opacity, 0.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease };
+        fade.Completed += (_, _) =>
+        {
+            _exitAnimationFinished = true;
+            Application.Current?.Shutdown();
+        };
+        BeginAnimation(OpacityProperty, fade);
+        if (HubCardBorder != null)
+        {
+            HubCardBorder.RenderTransformOrigin = new Point(0.5, 0.5);
+            SmoothMotionHelper.AnimateScale(HubCardBorder, 0.95, TimeSpan.FromMilliseconds(220));
+        }
+        if (SidePanelHost is { Visibility: Visibility.Visible })
+        {
+            SidePanelHost.RenderTransformOrigin = new Point(0.5, 0.5);
+            SmoothMotionHelper.AnimateScale(SidePanelHost, 0.95, TimeSpan.FromMilliseconds(220));
+        }
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (!MainWindow.AllowClose)

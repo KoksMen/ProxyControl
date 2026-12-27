@@ -3498,6 +3498,11 @@ namespace ProxyControl.ViewModels
         {
             try
             {
+                // Populate subscriptions & pinned servers immediately from in-memory coordinator state
+                // before pre-clean, firewall IPC, or proxy startup run.
+                await LoadSubscriptionsOnStartupAsync();
+                if (token.IsCancellationRequested) return;
+
                 await App.StartupPreCleanTask;
                 if (token.IsCancellationRequested) return;
 
