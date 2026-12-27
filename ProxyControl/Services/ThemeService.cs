@@ -89,11 +89,19 @@ public static class ThemeService
             int useDark = IsDark ? 1 : 0;
             _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
 
-            int cornerPref = DWMWCP_ROUND;
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+            if (window.AllowsTransparency)
+            {
+                int backdrop = DWMSBT_NONE;
+                _ = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+            }
+            else
+            {
+                int cornerPref = DWMWCP_ROUND;
+                _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
-            int backdrop = IsGlassEnabled ? DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+                int backdrop = IsGlassEnabled ? DWMSBT_TRANSIENTWINDOW : DWMSBT_NONE;
+                _ = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
+            }
         }
         catch
         {

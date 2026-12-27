@@ -64,10 +64,11 @@
         <Style x:Key="GhostPillBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="34" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundSubtleBrush}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Padding" Value="12,0" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Template">
@@ -77,7 +78,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="13">
+                            CornerRadius="17">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -152,11 +153,11 @@
 
                 <Border
                     Grid.Column="0"
-                    Height="36"
+                    Height="34"
                     Margin="0,0,12,0"
-                    Padding="14,0"
+                    Padding="12,0"
                     Background="{DynamicResource SmoothRecessedBgBrush}"
-                    CornerRadius="18">
+                    CornerRadius="17">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -291,12 +292,14 @@
 
                                 <Border
                                     Grid.Column="3"
+                                    Height="22"
                                     Margin="0,0,8,0"
-                                    Padding="10,3"
+                                    Padding="8,0"
                                     VerticalAlignment="Center"
                                     Background="{DynamicResource SmoothRecessedBgBrush}"
-                                    CornerRadius="10">
+                                    CornerRadius="11">
                                     <TextBlock
+                                        VerticalAlignment="Center"
                                         FontSize="10.5"
                                         FontWeight="SemiBold"
                                         Foreground="{Binding Color}"

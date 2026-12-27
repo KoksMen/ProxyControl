@@ -101,6 +101,16 @@ public partial class HubWindow : Window
         {
             GlassTileStatusText.Text = ThemeService.IsGlassEnabled ? "Вкл" : "Плотный";
         }
+
+        if (MotionTileGlyph != null)
+        {
+            MotionTileGlyph.Text = ThemeService.IsReducedMotion ? "\uE769" : "\uE768";
+        }
+
+        if (MotionTileStatusText != null)
+        {
+            MotionTileStatusText.Text = ThemeService.IsReducedMotion ? "Спокойные" : "Плавные";
+        }
     }
 
     private void UpdateAmbientOrbsAnimation()
@@ -162,6 +172,9 @@ public partial class HubWindow : Window
 
     private void GlassTile_Click(object sender, RoutedEventArgs e)
         => ThemeService.ToggleGlass();
+
+    private void MotionTile_Click(object sender, RoutedEventArgs e)
+        => ThemeService.ToggleReducedMotion();
 
     private void FilterTile_Click(object sender, RoutedEventArgs e)
     {
@@ -274,6 +287,7 @@ public partial class HubWindow : Window
         SetRowHighlight(NavRowRules, string.Equals(_activePanelKey, "Rules", StringComparison.Ordinal), activeBrush);
         SetRowHighlight(NavRowActivity, string.Equals(_activePanelKey, "Activity", StringComparison.Ordinal), activeBrush);
         SetRowHighlight(NavRowLogs, string.Equals(_activePanelKey, "Logs", StringComparison.Ordinal), activeBrush);
+        SetRowHighlight(NavRowFirewall, string.Equals(_activePanelKey, "Firewall", StringComparison.Ordinal), activeBrush);
         SetRowHighlight(NavRowSettings, string.Equals(_activePanelKey, "Settings", StringComparison.Ordinal), activeBrush);
     }
 

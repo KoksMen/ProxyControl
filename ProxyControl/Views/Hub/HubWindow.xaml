@@ -206,7 +206,7 @@
         <Style x:Key="HubNavRowBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Height" Value="46" />
+            <Setter Property="Height" Value="40" />
             <Setter Property="Padding" Value="14,0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
@@ -568,12 +568,12 @@
                 </tb:TaskbarIcon.ContextMenu>
             </tb:TaskbarIcon>
 
-            <!--  Column 0: Compact Floating Glass Hub (430×600)  -->
+            <!--  Column 0: Compact Floating Glass Hub (430×650)  -->
             <Border
                 x:Name="HubCardBorder"
                 Grid.Column="0"
                 Width="430"
-                Height="600"
+                Height="650"
                 Background="{DynamicResource SmoothGlassBgBrush}"
                 BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                 BorderThickness="1"
@@ -762,6 +762,23 @@
                                                 </TextBlock.Style>
                                             </TextBlock>
 
+                                            <TextBlock
+                                                Margin="0,1,0,0"
+                                                FontSize="11"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="Весь трафик через этот узел" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsBlackListMode}" Value="True">
+                                                                <Setter Property="Text" Value="Для правил «Прокси»" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+
                                             <StackPanel Margin="0,3,0,0" Orientation="Horizontal">
                                                 <TextBlock
                                                     FontSize="11.5"
@@ -913,43 +930,10 @@
                                 </StackPanel>
                             </Button>
 
-                            <!--  FireWall  -->
-                            <Button
-                                x:Name="FirewallTileButton"
-                                Grid.Row="2"
-                                Grid.Column="0"
-                                Height="66"
-                                Click="OpenPanel_Click"
-                                Style="{StaticResource SmoothBentoTileBtn}"
-                                Tag="Firewall"
-                                ToolTip="Открыть панель FireWall">
-                                <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock
-                                            FontFamily="Segoe MDL2 Assets"
-                                            FontSize="13"
-                                            Foreground="{DynamicResource SmoothAccentBrush}"
-                                            Text="&#xEA18;" />
-                                        <TextBlock
-                                            Margin="7,0,0,0"
-                                            FontSize="12.5"
-                                            FontWeight="SemiBold"
-                                            Foreground="{DynamicResource ForegroundBrush}"
-                                            Text="FireWall" />
-                                    </StackPanel>
-                                    <TextBlock
-                                        Margin="20,2,0,0"
-                                        FontSize="11"
-                                        Foreground="{DynamicResource ForegroundMutedBrush}"
-                                        Text="{Binding SelectedFirewallMode, Converter={StaticResource FwModeRu}}"
-                                        TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </Button>
-
                             <!--  Стекло  -->
                             <Button
                                 Grid.Row="2"
-                                Grid.Column="2"
+                                Grid.Column="0"
                                 Height="66"
                                 Click="GlassTile_Click"
                                 Style="{StaticResource SmoothBentoTileBtn}"
@@ -975,6 +959,39 @@
                                         FontSize="11"
                                         Foreground="{DynamicResource ForegroundMutedBrush}"
                                         Text="Вкл" />
+                                </StackPanel>
+                            </Button>
+
+                            <!--  Анимации  -->
+                            <Button
+                                x:Name="MotionTileButton"
+                                Grid.Row="2"
+                                Grid.Column="2"
+                                Height="66"
+                                Click="MotionTile_Click"
+                                Style="{StaticResource SmoothBentoTileBtn}"
+                                ToolTip="Переключить плавные и спокойные анимации">
+                                <StackPanel VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock
+                                            x:Name="MotionTileGlyph"
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="13"
+                                            Foreground="{DynamicResource SmoothAccentBrush}"
+                                            Text="&#xE768;" />
+                                        <TextBlock
+                                            Margin="7,0,0,0"
+                                            FontSize="12.5"
+                                            FontWeight="SemiBold"
+                                            Foreground="{DynamicResource ForegroundBrush}"
+                                            Text="Анимации" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        x:Name="MotionTileStatusText"
+                                        Margin="20,2,0,0"
+                                        FontSize="11"
+                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                        Text="Плавные" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -1003,7 +1020,7 @@
                                         <TextBlock
                                             Width="22"
                                             FontFamily="Segoe MDL2 Assets"
-                                            FontSize="14"
+                                            FontSize="15"
                                             Foreground="{DynamicResource ForegroundSubtleBrush}"
                                             Text="&#xE8AB;" />
                                         <TextBlock
@@ -1041,7 +1058,7 @@
                                         <TextBlock
                                             Width="22"
                                             FontFamily="Segoe MDL2 Assets"
-                                            FontSize="14"
+                                            FontSize="15"
                                             Foreground="{DynamicResource ForegroundSubtleBrush}"
                                             Text="&#xE9D9;" />
                                         <TextBlock
@@ -1079,7 +1096,7 @@
                                         <TextBlock
                                             Width="22"
                                             FontFamily="Segoe MDL2 Assets"
-                                            FontSize="14"
+                                            FontSize="15"
                                             Foreground="{DynamicResource ForegroundSubtleBrush}"
                                             Text="&#xE8FD;" />
                                         <TextBlock
@@ -1090,6 +1107,52 @@
                                             Text="Логи" />
                                         <TextBlock
                                             Grid.Column="2"
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="10"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="&#xE76C;" />
+                                    </Grid>
+                                </Button>
+
+                                <Border
+                                    Height="1"
+                                    Margin="14,0"
+                                    Background="{DynamicResource SmoothGlassRimBrush}"
+                                    Opacity="0.45" />
+
+                                <Button
+                                    x:Name="NavRowFirewall"
+                                    Click="OpenPanel_Click"
+                                    Style="{StaticResource HubNavRowBtn}"
+                                    Tag="Firewall">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Width="22"
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="15"
+                                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                            Text="&#xEA18;" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Margin="8,0,0,0"
+                                            FontSize="13"
+                                            FontWeight="Medium"
+                                            Text="FireWall" />
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="11.5"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="{Binding SelectedFirewallMode, Converter={StaticResource FwModeRu}}" />
+                                        <TextBlock
+                                            Grid.Column="3"
                                             FontFamily="Segoe MDL2 Assets"
                                             FontSize="10"
                                             Foreground="{DynamicResource ForegroundMutedBrush}"
@@ -1117,7 +1180,7 @@
                                         <TextBlock
                                             Width="22"
                                             FontFamily="Segoe MDL2 Assets"
-                                            FontSize="14"
+                                            FontSize="15"
                                             Foreground="{DynamicResource ForegroundSubtleBrush}"
                                             Text="&#xE713;" />
                                         <TextBlock
@@ -1138,90 +1201,104 @@
                         </Border>
 
                         <!--  6. Quiet Footer  -->
-                        <Grid Grid.Row="6" Margin="2,8,0,0" VerticalAlignment="Bottom">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-
+                        <Border
+                            Grid.Row="6"
+                            MinHeight="40"
+                            Margin="0,12,0,0"
+                            Padding="0,2">
                             <Grid VerticalAlignment="Center">
-                                <Button
-                                    Height="28"
-                                    Padding="12,0"
-                                    HorizontalAlignment="Left"
-                                    Background="{DynamicResource WarningBrush}"
-                                    BorderThickness="0"
-                                    Command="{Binding ApplyPendingRestartCommand}"
-                                    Foreground="#1A1305"
-                                    ToolTip="Применить ожидающие изменения"
-                                    Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border
-                                                x:Name="Bd"
-                                                Padding="{TemplateBinding Padding}"
-                                                Background="{TemplateBinding Background}"
-                                                CornerRadius="14">
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="11.5"
-                                                    FontWeight="SemiBold"
-                                                    Foreground="{TemplateBinding Foreground}"
-                                                    Text="Применить" />
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Opacity" Value="0.90" />
-                                                </Trigger>
-                                                <Trigger Property="IsPressed" Value="True">
-                                                    <Setter TargetName="Bd" Property="Opacity" Value="0.80" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
 
-                                <TextBlock
-                                    VerticalAlignment="Center"
-                                    FontSize="11.5"
-                                    Foreground="{DynamicResource ForegroundMutedBrush}"
-                                    Style="{StaticResource SmoothTabularText}"
-                                    Text="{Binding CurrentVersion, StringFormat='v{0}'}"
-                                    Visibility="{Binding HasPendingRestart, Converter={StaticResource InvBoolToVis}}" />
+                                <Grid VerticalAlignment="Center">
+                                    <Button
+                                        Height="32"
+                                        Padding="14,0"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        VerticalContentAlignment="Center"
+                                        Background="{DynamicResource WarningBrush}"
+                                        BorderThickness="0"
+                                        Command="{Binding ApplyPendingRestartCommand}"
+                                        Content="Применить"
+                                        Foreground="#1A1305"
+                                        ToolTip="Применить ожидающие изменения"
+                                        Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border
+                                                    x:Name="Bd"
+                                                    Padding="{TemplateBinding Padding}"
+                                                    Background="{TemplateBinding Background}"
+                                                    CornerRadius="16">
+                                                    <ContentPresenter
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                                                        <ContentPresenter.Resources>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="FontSize" Value="11.5" />
+                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                                <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                            </Style>
+                                                        </ContentPresenter.Resources>
+                                                    </ContentPresenter>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Opacity" Value="0.90" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="Bd" Property="Opacity" Value="0.80" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontSize="11.5"
+                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                        Style="{StaticResource SmoothTabularText}"
+                                        Text="{Binding CurrentVersion, StringFormat='v{0}'}"
+                                        Visibility="{Binding HasPendingRestart, Converter={StaticResource InvBoolToVis}}" />
+                                </Grid>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                                    <Button
+                                        Command="{Binding CheckAllProxiesCommand}"
+                                        Style="{StaticResource HubIconBtn}"
+                                        ToolTip="Пинг всех узлов">
+                                        <TextBlock
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="13"
+                                            Text="&#xE945;" />
+                                    </Button>
+                                    <Button
+                                        Margin="2,0,0,0"
+                                        Command="{Binding ExitAppCommand}"
+                                        Style="{StaticResource HubIconBtn}"
+                                        ToolTip="Выход из приложения">
+                                        <TextBlock
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="13"
+                                            Text="&#xE7E8;" />
+                                    </Button>
+                                </StackPanel>
                             </Grid>
-
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
-                                <Button
-                                    Command="{Binding CheckAllProxiesCommand}"
-                                    Style="{StaticResource HubIconBtn}"
-                                    ToolTip="Пинг всех узлов">
-                                    <TextBlock
-                                        FontFamily="Segoe MDL2 Assets"
-                                        FontSize="13"
-                                        Text="&#xE945;" />
-                                </Button>
-                                <Button
-                                    Margin="2,0,0,0"
-                                    Command="{Binding ExitAppCommand}"
-                                    Style="{StaticResource HubIconBtn}"
-                                    ToolTip="Выход из приложения">
-                                    <TextBlock
-                                        FontFamily="Segoe MDL2 Assets"
-                                        FontSize="13"
-                                        Text="&#xE7E8;" />
-                                </Button>
-                            </StackPanel>
-                        </Grid>
+                        </Border>
                     </Grid>
                 </Grid>
             </Border>
 
-            <!--  Column 1: Sliding Glass Side Panel (700×600)  -->
+            <!--  Column 1: Sliding Glass Side Panel (700×650)  -->
             <Border
                 x:Name="SidePanelHost"
                 Grid.Column="1"
                 Width="700"
-                Height="600"
+                Height="650"
                 Margin="12,0,0,0"
                 Background="{DynamicResource SmoothGlassBgBrush}"
                 BorderBrush="{DynamicResource SmoothGlassRimBrush}"

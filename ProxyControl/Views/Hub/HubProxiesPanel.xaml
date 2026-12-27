@@ -84,8 +84,8 @@
         <Style x:Key="HubActionPill" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="13,0" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
@@ -101,7 +101,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="16">
+                            CornerRadius="17">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -124,8 +124,8 @@
         <Style x:Key="HubPrimaryPill" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="White" />
@@ -138,7 +138,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="16">
+                            CornerRadius="17">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -229,12 +229,14 @@
                             Text="{Binding Name}"
                             TextTrimming="CharacterEllipsis" />
                         <Border
+                            Height="22"
                             Margin="8,0,0,0"
-                            Padding="7,2"
+                            Padding="8,0"
                             VerticalAlignment="Center"
                             Background="{DynamicResource SmoothRecessedBgBrush}"
-                            CornerRadius="10">
+                            CornerRadius="11">
                             <TextBlock
+                                VerticalAlignment="Center"
                                 FontSize="10"
                                 FontWeight="SemiBold"
                                 Foreground="{DynamicResource ForegroundSubtleBrush}"

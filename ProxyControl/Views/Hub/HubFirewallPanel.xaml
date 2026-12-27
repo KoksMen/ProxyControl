@@ -82,8 +82,8 @@
         <Style x:Key="HubActionPill" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="13,0" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
@@ -99,7 +99,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="16">
+                            CornerRadius="17">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -161,8 +161,8 @@
         <Style x:Key="HubPrimaryPill" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="White" />
@@ -175,7 +175,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="16">
+                            CornerRadius="17">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -329,7 +329,7 @@
                 <ComboBox
                     Grid.Column="0"
                     MinWidth="136"
-                    Height="32"
+                    Height="34"
                     ItemsSource="{Binding AvailableProtectionModes}"
                     SelectedItem="{Binding SelectedProtectionMode}" />
 
@@ -519,9 +519,10 @@
 
                                         <Border
                                             Grid.Column="3"
-                                            Padding="9,2"
+                                            Height="22"
+                                            Padding="8,0"
                                             VerticalAlignment="Center"
-                                            CornerRadius="10">
+                                            CornerRadius="11">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
@@ -536,6 +537,7 @@
                                                 </Style>
                                             </Border.Style>
                                             <TextBlock
+                                                VerticalAlignment="Center"
                                                 FontSize="10.5"
                                                 FontWeight="SemiBold"
                                                 Text="{Binding DecisionDisplay}">
@@ -697,11 +699,13 @@
                                             Orientation="Horizontal"
                                             Visibility="{Binding HasHashBadge, Converter={StaticResource BoolToVis}}">
                                             <Border
-                                                Padding="8,2"
+                                                Height="22"
+                                                Padding="8,0"
                                                 VerticalAlignment="Center"
                                                 Background="{DynamicResource SmoothRecessedBgBrush}"
-                                                CornerRadius="10">
+                                                CornerRadius="11">
                                                 <TextBlock
+                                                    VerticalAlignment="Center"
                                                     FontSize="10.5"
                                                     FontWeight="Medium"
                                                     Text="{Binding HashStatusText}">
@@ -730,10 +734,11 @@
                                         <!--  Бейдж действия  -->
                                         <Border
                                             Grid.Column="2"
+                                            Height="22"
                                             Margin="4,0,6,0"
-                                            Padding="9,2"
+                                            Padding="8,0"
                                             VerticalAlignment="Center"
-                                            CornerRadius="10">
+                                            CornerRadius="11">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="#2410B981" />
@@ -748,6 +753,7 @@
                                                 </Style>
                                             </Border.Style>
                                             <TextBlock
+                                                VerticalAlignment="Center"
                                                 FontSize="10.5"
                                                 FontWeight="SemiBold"
                                                 Text="{Binding ActionDisplay}">

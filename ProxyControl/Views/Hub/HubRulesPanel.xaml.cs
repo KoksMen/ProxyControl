@@ -56,7 +56,7 @@ public partial class HubRulesPanel : UserControl
         DependencyObject? current = element;
         while (current != null)
         {
-            if (current is ButtonBase)
+            if (current is ButtonBase or ComboBox or ComboBoxItem)
             {
                 return true;
             }

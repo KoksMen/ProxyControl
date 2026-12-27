@@ -168,11 +168,11 @@
             <!--  Search Pill  -->
             <Border
                 Grid.Row="1"
-                Height="38"
+                Height="34"
                 Margin="0,0,0,14"
-                Padding="14,0"
+                Padding="12,0"
                 Background="{DynamicResource SmoothRecessedBgBrush}"
-                CornerRadius="19">
+                CornerRadius="17">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -357,12 +357,14 @@
 
                                         <Border
                                             Grid.Column="1"
+                                            Height="22"
                                             Margin="10,0"
-                                            Padding="10,3"
+                                            Padding="8,0"
                                             VerticalAlignment="Center"
                                             Background="{DynamicResource SmoothRecessedBgBrush}"
-                                            CornerRadius="10">
+                                            CornerRadius="11">
                                             <TextBlock
+                                                VerticalAlignment="Center"
                                                 FontSize="10.5"
                                                 FontWeight="SemiBold"
                                                 Foreground="{Binding Color}"
