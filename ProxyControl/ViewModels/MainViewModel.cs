@@ -6884,10 +6884,19 @@ namespace ProxyControl.ViewModels
 
         private void SetExitStep(int step, int totalSteps, string statusText)
         {
-            string counterFormat = GetLocalizedString("Hub_Exit_StepCounter", "Step {0} of {1}");
-            ExitStepCounterText = string.Format(System.Globalization.CultureInfo.CurrentUICulture, counterFormat, step, totalSteps);
-            ExitStatusText = statusText;
-            ExitProgressValue = Math.Clamp((double)step / totalSteps * 100.0, 0.0, 100.0);
+            void Apply()
+            {
+                string counterFormat = GetLocalizedString("Hub_Exit_StepCounter", "Step {0} of {1}");
+                ExitStepCounterText = string.Format(System.Globalization.CultureInfo.CurrentUICulture, counterFormat, step, totalSteps);
+                ExitStatusText = statusText;
+                ExitProgressValue = Math.Clamp((double)step / totalSteps * 100.0, 0.0, 100.0);
+            }
+
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+                dispatcher.BeginInvoke(Apply);
+            else
+                Apply();
         }
 
         internal async Task ExitApplicationAsync()
@@ -7021,14 +7030,14 @@ namespace ProxyControl.ViewModels
             }).ConfigureAwait(true);
 
             SetExitStep(3, 5, GetLocalizedString("Hub_Exit_StepDnsTun", "Stopping DNS proxy and TUN..."));
-            await Task.Run(() =>
+            await Task.Run(async () =>
             {
                 try { _dnsProxyService.Stop(); }
                 catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"DNS proxy stop warning on exit: {ex.Message}")); }
-            }).ConfigureAwait(true);
 
-            try { await _tunService.StopAsync().ConfigureAwait(true); }
-            catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"TUN stop warning on exit: {ex.Message}")); }
+                try { await _tunService.StopAsync().ConfigureAwait(false); }
+                catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"TUN stop warning on exit: {ex.Message}")); }
+            }).ConfigureAwait(true);
 
             SetExitStep(4, 5, GetLocalizedString("Hub_Exit_StepRestore", "Restoring system network settings..."));
             await Task.Run(() =>
