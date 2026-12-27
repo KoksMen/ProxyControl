@@ -80,6 +80,7 @@ public sealed class RuleExpirationConverter : IMultiValueConverter
 public partial class HubFirewallPanel : UserControl
 {
     private bool _isUpdatingRuleAction;
+    private bool _isUpdatingRuleEnabled;
     public event Action? CloseRequested;
 
     public HubFirewallPanel()
@@ -156,6 +157,38 @@ public partial class HubFirewallPanel : UserControl
             menu.VerticalOffset = 4;
             menu.IsOpen = true;
             e.Handled = true;
+        }
+    }
+
+    private async void ActiveRuleEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdatingRuleEnabled
+            || sender is not CheckBox checkBox
+            || !checkBox.IsLoaded)
+        {
+            return;
+        }
+
+        if (DataContext is FirewallMonitorViewModel vm
+            && checkBox.DataContext is ActiveRuleItem rule)
+        {
+            bool targetEnabled = checkBox.IsChecked == true;
+            _isUpdatingRuleEnabled = true;
+            try
+            {
+                await vm.UpdateRuleEnabledAsync(rule.RuleId, targetEnabled);
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning(
+                    "FirewallMonitor",
+                    ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Failed to update rule state ({rule.RuleId}): {ex.Message}"));
+            }
+            finally
+            {
+                BindingOperations.GetBindingExpression(checkBox, ToggleButton.IsCheckedProperty)?.UpdateTarget();
+                _isUpdatingRuleEnabled = false;
+            }
         }
     }
 

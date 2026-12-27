@@ -1543,6 +1543,7 @@
                                     BorderThickness="0,0,0,1">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
@@ -1550,9 +1551,24 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
+                                        <!--  Включение / выключение правила  -->
+                                        <CheckBox
+                                            Grid.Column="0"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="Включить или выключить правило"
+                                            Click="ActiveRuleEnabled_Click"
+                                            IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                            Style="{DynamicResource SmoothToggleSwitch}"
+                                            ToolTip="Включить или выключить правило">
+                                            <CheckBox.LayoutTransform>
+                                                <ScaleTransform ScaleX="0.82" ScaleY="0.82" />
+                                            </CheckBox.LayoutTransform>
+                                        </CheckBox>
+
                                         <!--  Кто → Куда + компактные пилюли в одну строку  -->
                                         <DockPanel
-                                            Grid.Column="0"
+                                            Grid.Column="1"
                                             Margin="0,0,8,0"
                                             VerticalAlignment="Center"
                                             LastChildFill="True">
@@ -1651,7 +1667,7 @@
 
                                         <!--  Бейдж хэша  -->
                                         <StackPanel
-                                            Grid.Column="1"
+                                            Grid.Column="2"
                                             Margin="4,0,6,0"
                                             VerticalAlignment="Center"
                                             Orientation="Horizontal"
@@ -1692,7 +1708,7 @@
 
                                         <!--  Инлайн ComboBox: Direction (Outbound / Inbound / Both)  -->
                                         <ComboBox
-                                            Grid.Column="2"
+                                            Grid.Column="3"
                                             MinWidth="86"
                                             Margin="0,0,6,0"
                                             VerticalAlignment="Center"
@@ -1704,7 +1720,7 @@
 
                                         <!--  Инлайн ComboBox: Action (Allow / LanOnly / Block)  -->
                                         <ComboBox
-                                            Grid.Column="3"
+                                            Grid.Column="4"
                                             MinWidth="76"
                                             Margin="0,0,6,0"
                                             VerticalAlignment="Center"
@@ -1721,7 +1737,7 @@
 
                                         <!--  Кнопки действий  -->
                                         <StackPanel
-                                            Grid.Column="4"
+                                            Grid.Column="5"
                                             VerticalAlignment="Center"
                                             Orientation="Horizontal">
                                             <StackPanel.Style>
