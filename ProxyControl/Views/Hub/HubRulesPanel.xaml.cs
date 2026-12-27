@@ -40,6 +40,14 @@ public partial class HubRulesPanel : UserControl
         SimulatorPanel.Visibility = showSimulator ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void RuleListItem_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListBoxItem item)
+        {
+            item.IsSelected = true;
+        }
+    }
+
     private void RuleListItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left)

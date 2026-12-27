@@ -750,6 +750,42 @@
                                 </Grid>
                             </Border>
 
+                            <Border Style="{StaticResource PrefRow}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse
+                                            Width="8"
+                                            Height="8"
+                                            Margin="0,0,7,0"
+                                            VerticalAlignment="Center">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Fill" Value="#F25F5C" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
+                                                            <Setter Property="Fill" Value="#10B981" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                        <TextBlock VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style BasedOn="{StaticResource RowTitle}" TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="Служба остановлена" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
+                                                            <Setter Property="Text" Value="Служба запущена" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource RowDesc}" Text="{Binding FirewallServiceStatusText}" />
+                                </StackPanel>
+                            </Border>
+
                             <Border BorderThickness="0" Style="{StaticResource PrefRow}">
                                 <WrapPanel Orientation="Horizontal">
                                     <Button

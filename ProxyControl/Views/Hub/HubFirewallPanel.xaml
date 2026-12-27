@@ -542,6 +542,133 @@
             TargetType="ListBoxItem">
             <EventSetter Event="MouseDoubleClick" Handler="RuleListItem_MouseDoubleClick" />
         </Style>
+
+        <Style x:Key="HubCtxMenuItem" TargetType="MenuItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border
+                            x:Name="Bd"
+                            Margin="0,1"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="8">
+                            <ContentPresenter
+                                VerticalAlignment="Center"
+                                ContentSource="Header"
+                                RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style
+            x:Key="HubCtxDangerMenuItem"
+            BasedOn="{StaticResource HubCtxMenuItem}"
+            TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+        </Style>
+
+        <Style x:Key="HubCtxSeparator" TargetType="Separator">
+            <Setter Property="Margin" Value="6,4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="{DynamicResource SmoothHoverOverlayBrush}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <ContextMenu
+            x:Key="HubEventRuleContextMenu"
+            x:Shared="False"
+            HasDropShadow="True">
+            <ContextMenu.Template>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border
+                        MinWidth="220"
+                        Padding="6"
+                        Background="{DynamicResource SmoothGlassOverBrush}"
+                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Effect="{DynamicResource SmoothPillShadowEffect}">
+                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </ContextMenu.Template>
+
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.AllowDomainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="Домен → Прокси"
+                Style="{StaticResource HubCtxMenuItem}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.AllowDomainDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="Домен → Напрямую"
+                Style="{StaticResource HubCtxMenuItem}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.AllowWildcardDomainProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="*.Домен → Прокси"
+                Style="{StaticResource HubCtxMenuItem}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.AllowWildcardDomainDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="*.Домен → Напрямую"
+                Style="{StaticResource HubCtxMenuItem}" />
+            <Separator Style="{StaticResource HubCtxSeparator}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.AllowAppProxyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="Приложение → Прокси"
+                Style="{StaticResource HubCtxMenuItem}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.AllowAppDirectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="Приложение → Напрямую"
+                Style="{StaticResource HubCtxMenuItem}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.AllowLanOnlyCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="Только локальная сеть (LAN)"
+                Style="{StaticResource HubCtxMenuItem}" />
+            <Separator Style="{StaticResource HubCtxSeparator}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="Заблокировать навсегда"
+                Style="{StaticResource HubCtxDangerMenuItem}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.ConfigureRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                FontWeight="SemiBold"
+                Header="Настроить вручную..."
+                Style="{StaticResource HubCtxMenuItem}" />
+            <Separator Style="{StaticResource HubCtxSeparator}" />
+            <MenuItem
+                Command="{Binding PlacementTarget.Tag.HideProcessCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="Скрыть процесс из ленты"
+                Style="{StaticResource HubCtxMenuItem}" />
+        </ContextMenu>
     </UserControl.Resources>
 
     <Border
@@ -932,96 +1059,95 @@
                                     x:Name="EventRow"
                                     Padding="10,8"
                                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
-                                    BorderThickness="0,0,0,1">
+                                    BorderThickness="0,0,0,1"
+                                    ContextMenu="{StaticResource HubEventRuleContextMenu}"
+                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                     <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="58" />
+                                            <ColumnDefinition Width="136" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
 
-                                        <Grid Grid.Row="0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="62" />
-                                                <ColumnDefinition Width="150" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="11.5"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Style="{DynamicResource SmoothTabularText}"
+                                            Text="{Binding TimeText}" />
 
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Margin="6,0,8,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12.5"
+                                            FontWeight="Medium"
+                                            Foreground="{DynamicResource ForegroundBrush}"
+                                            Text="{Binding ProcessName}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip="{Binding ProcessName}" />
+
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                            Text="{Binding DestinationDisplay}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip="{Binding DestinationDisplay}" />
+
+                                        <Border
+                                            Grid.Column="3"
+                                            Height="22"
+                                            Margin="0,0,8,0"
+                                            Padding="8,0"
+                                            VerticalAlignment="Center"
+                                            CornerRadius="11">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                                            <Setter Property="Background" Value="#28F25F5C" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Decision}" Value="AllowedDirect">
+                                                            <Setter Property="Background" Value="#2410B981" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
                                             <TextBlock
-                                                Grid.Column="0"
                                                 VerticalAlignment="Center"
-                                                FontSize="11.5"
-                                                Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Style="{DynamicResource SmoothTabularText}"
-                                                Text="{Binding TimeText}" />
-
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                Margin="6,0,8,0"
-                                                VerticalAlignment="Center"
-                                                FontSize="12.5"
-                                                FontWeight="Medium"
-                                                Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="{Binding ProcessName}"
-                                                TextTrimming="CharacterEllipsis" />
-
-                                            <TextBlock
-                                                Grid.Column="2"
-                                                Margin="0,0,10,0"
-                                                VerticalAlignment="Center"
-                                                FontSize="12"
-                                                Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                                Text="{Binding DestinationDisplay}"
-                                                TextTrimming="CharacterEllipsis" />
-
-                                            <Border
-                                                Grid.Column="3"
-                                                Height="22"
-                                                Padding="8,0"
-                                                VerticalAlignment="Center"
-                                                CornerRadius="11">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                                FontSize="10.5"
+                                                FontWeight="SemiBold"
+                                                Text="{Binding DecisionDisplay}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsBlocked}" Value="True">
-                                                                <Setter Property="Background" Value="#28F25F5C" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding Decision}" Value="AllowedDirect">
-                                                                <Setter Property="Background" Value="#2410B981" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
-                                                </Border.Style>
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="10.5"
-                                                    FontWeight="SemiBold"
-                                                    Text="{Binding DecisionDisplay}">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsBlocked}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding Decision}" Value="AllowedDirect">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </Border>
-                                        </Grid>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
 
                                         <StackPanel
-                                            Grid.Row="1"
-                                            Margin="68,6,0,0"
+                                            Grid.Column="4"
+                                            VerticalAlignment="Center"
                                             Orientation="Horizontal">
                                             <StackPanel.Style>
                                                 <Style TargetType="StackPanel">
-                                                    <Setter Property="Opacity" Value="0.55" />
+                                                    <Setter Property="Opacity" Value="0.62" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsMouseOver, ElementName=EventRow}" Value="True">
                                                             <Setter Property="Opacity" Value="1" />
@@ -1034,48 +1160,28 @@
                                             </StackPanel.Style>
 
                                             <Button
-                                                Margin="0,0,5,0"
-                                                Command="{Binding DataContext.AllowDomainProxyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"
-                                                Content="Proxy"
+                                                Margin="0,0,4,0"
+                                                Click="EventRuleMenuButton_Click"
+                                                Content="+ Правило"
+                                                ContextMenu="{StaticResource HubEventRuleContextMenu}"
                                                 Style="{StaticResource HubEventQuickPill}"
-                                                ToolTip="Разрешить домен через Proxy" />
+                                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                ToolTip="Выбрать действие и создать правило" />
                                             <Button
-                                                Margin="0,0,5,0"
-                                                Command="{Binding DataContext.AllowDomainDirectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"
-                                                Content="Direct"
-                                                Style="{StaticResource HubEventQuickPill}"
-                                                ToolTip="Разрешить домен напрямую" />
-                                            <Button
-                                                Margin="0,0,5,0"
-                                                Command="{Binding DataContext.AllowLanOnlyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"
-                                                Content="LAN"
-                                                Style="{StaticResource HubEventQuickPill}"
-                                                ToolTip="Разрешить только локальную сеть (LAN)" />
-                                            <Button
-                                                Margin="0,0,5,0"
+                                                Margin="0,0,2,0"
                                                 Command="{Binding DataContext.BlockForeverCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}"
                                                 Content="Блок"
                                                 Style="{StaticResource HubEventQuickDangerPill}"
-                                                ToolTip="Заблокировать" />
+                                                ToolTip="Заблокировать навсегда" />
                                             <Button
+                                                Width="24"
+                                                Height="24"
                                                 Command="{Binding DataContext.HideProcessCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}"
-                                                Style="{StaticResource HubEventQuickPill}"
-                                                ToolTip="Скрыть процесс из ленты">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock
-                                                        Margin="0,0,4,0"
-                                                        VerticalAlignment="Center"
-                                                        FontFamily="Segoe MDL2 Assets"
-                                                        FontSize="10"
-                                                        Text="&#xE890;" />
-                                                    <TextBlock VerticalAlignment="Center" Text="Скрыть" />
-                                                </StackPanel>
-                                            </Button>
+                                                Content="&#xE890;"
+                                                Style="{StaticResource HubIconBtn}"
+                                                ToolTip="Скрыть процесс из ленты" />
                                         </StackPanel>
                                     </Grid>
                                 </Border>

@@ -141,13 +141,20 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0"
-                           Text="{DynamicResource RulesNext_TabHeader}"
-                           Foreground="{DynamicResource ForegroundBrush}"
-                           FontSize="13.5"
-                           FontWeight="SemiBold"
-                           TextWrapping="Wrap"
-                           VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE9D9;"
+                               FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Foreground="{DynamicResource SmoothAccentBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0"/>
+                    <TextBlock Text="Диагностика и симулятор"
+                               Foreground="{DynamicResource ForegroundBrush}"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
                 <CheckBox Grid.Column="1"
                           FocusVisualStyle="{x:Null}"
                           Margin="10,0,0,0"
@@ -202,19 +209,29 @@
                     BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                     BorderThickness="1"
                     Effect="{StaticResource LocalCardShadow}"
-                    VerticalAlignment="Top">
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource RulesNext_SimulatorHeader}"
+                    VerticalAlignment="Stretch">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*" MinHeight="160"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="{DynamicResource RulesNext_SimulatorHeader}"
                                Foreground="{DynamicResource ForegroundBrush}"
                                FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
-                    <Grid>
+                    <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="{DynamicResource RulesNext_SimulatorAppLabel}"
+                            <TextBlock Text="Приложение (AppId)"
+                                       ToolTip="{DynamicResource RulesNext_SimulatorAppLabel}"
+                                       TextTrimming="CharacterEllipsis"
                                        FontSize="11"
                                        Foreground="{DynamicResource ForegroundMutedBrush}"
                                        Margin="0,0,0,4"/>
@@ -228,6 +245,8 @@
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="{DynamicResource RulesNext_SimulatorDestinationLabel}"
+                                       ToolTip="{DynamicResource RulesNext_SimulatorDestinationLabel}"
+                                       TextTrimming="CharacterEllipsis"
                                        FontSize="11"
                                        Foreground="{DynamicResource ForegroundMutedBrush}"
                                        Margin="0,0,0,4"/>
@@ -241,7 +260,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <WrapPanel Margin="0,10,0,0">
+                    <WrapPanel Grid.Row="2" Margin="0,10,0,0">
                         <ComboBox ItemsSource="{Binding AvailableZones}"
                                   ItemTemplate="{StaticResource ZoneComboBoxItemTemplate}"
                                   SelectedItem="{Binding SimulatorZone}"
@@ -266,37 +285,42 @@
                                 Margin="0,0,0,4"/>
                     </WrapPanel>
 
-                    <Border Margin="0,10,0,0"
+                    <Border Grid.Row="3"
+                            Margin="0,10,0,0"
                             Padding="12"
                             CornerRadius="12"
                             Background="{DynamicResource SmoothRecessedBgBrush}"
                             BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                            BorderThickness="1">
-                        <StackPanel Typography.NumeralAlignment="Tabular">
-                            <TextBlock Text="{Binding SimulationRouteText}"
-                                       Foreground="{DynamicResource ForegroundBrush}"
-                                       FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding SimulationCheckpoint1Text}"
-                                       Foreground="{DynamicResource ForegroundBrush}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0"/>
-                            <TextBlock Text="{Binding SimulationCheckpoint2Text}"
-                                       Foreground="{DynamicResource ForegroundBrush}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,2,0,2"/>
-                            <TextBlock Text="{Binding SimulationDirectionText}"
-                                       Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                            <TextBlock Text="{Binding SimulationLevelText}"
-                                       Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                            <TextBlock Text="{Binding SimulationRuleText}"
-                                       Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                            <TextBlock Text="{Binding SimulationExplanationText}"
-                                       Foreground="{DynamicResource ForegroundBrush}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,2,0,0"/>
-                        </StackPanel>
+                            BorderThickness="1"
+                            VerticalAlignment="Stretch">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Typography.NumeralAlignment="Tabular">
+                                <TextBlock Text="{Binding SimulationRouteText}"
+                                           Foreground="{DynamicResource ForegroundBrush}"
+                                           FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding SimulationCheckpoint1Text}"
+                                           Foreground="{DynamicResource ForegroundBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,4,0,0"/>
+                                <TextBlock Text="{Binding SimulationCheckpoint2Text}"
+                                           Foreground="{DynamicResource ForegroundBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,2,0,2"/>
+                                <TextBlock Text="{Binding SimulationDirectionText}"
+                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
+                                <TextBlock Text="{Binding SimulationLevelText}"
+                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
+                                <TextBlock Text="{Binding SimulationRuleText}"
+                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
+                                <TextBlock Text="{Binding SimulationExplanationText}"
+                                           Foreground="{DynamicResource ForegroundBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Border>
-                </StackPanel>
+                </Grid>
             </Border>
 
             <!-- Right: Conflicts Panel -->
@@ -306,7 +330,8 @@
                     Background="{DynamicResource SmoothGlassIslandBrush}"
                     BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                     BorderThickness="1"
-                    Effect="{StaticResource LocalCardShadow}">
+                    Effect="{StaticResource LocalCardShadow}"
+                    VerticalAlignment="Stretch">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top"
                                Text="{DynamicResource RulesNext_ConflictsHeader}"

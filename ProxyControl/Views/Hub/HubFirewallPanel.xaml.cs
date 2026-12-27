@@ -49,6 +49,17 @@ public partial class HubFirewallPanel : UserControl
         RulesPanel.Visibility = showRules ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void EventRuleMenuButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } btn)
+        {
+            menu.PlacementTarget = btn;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+            e.Handled = true;
+        }
+    }
+
     private void RuleListItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left)

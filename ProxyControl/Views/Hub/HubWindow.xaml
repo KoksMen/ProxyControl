@@ -801,13 +801,14 @@
                                                 Margin="0,1,0,0"
                                                 FontSize="11"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                TextTrimming="CharacterEllipsis">
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTip="Если у правила указан свой прокси, используется он">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="По умолчанию (если у правила не выбран свой)" />
+                                                        <Setter Property="Text" Value="Без правил — напрямую (Direct)" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsBlackListMode}" Value="True">
-                                                                <Setter Property="Text" Value="Для правил «Прокси» без своего узла" />
+                                                                <Setter Property="Text" Value="По умолчанию — через этот прокси" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>

@@ -17,6 +17,7 @@
         <local:ListToStringConverter x:Key="ListToStr" />
         <local:EqualityConverter x:Key="EqualityConverter" />
         <local:LocalizedDisplayConverter x:Key="LocalizedDisplayConverter" />
+        <local:ActionToProxyVisConverter x:Key="ActionToProxyVisConverter" />
 
         <Style x:Key="HubSectionLabel" TargetType="TextBlock">
             <Setter Property="Margin" Value="4,0,0,6" />
@@ -313,6 +314,84 @@
             </Setter>
         </Style>
 
+        <Style
+            x:Key="HubInlineProxyCombo"
+            BasedOn="{StaticResource HubInlineActionCombo}"
+            TargetType="ComboBox">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="MinWidth" Value="105" />
+            <Setter Property="MaxWidth" Value="140" />
+            <Setter Property="Padding" Value="10,0,22,0" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+
+        <Style x:Key="HubRuleMenuItem" TargetType="MenuItem">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="Transparent"
+                            CornerRadius="8"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter
+                                VerticalAlignment="Center"
+                                ContentSource="Header"
+                                RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundDisabledBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubRuleMenuSeparator" TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border
+                            Margin="6,4"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="0,1,0,0" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubRuleContextMenu" TargetType="ContextMenu">
+            <Setter Property="HasDropShadow" Value="False" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border
+                            MinWidth="190"
+                            Padding="5"
+                            Background="{DynamicResource SmoothGlassOverBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Effect="{DynamicResource SmoothPillShadowEffect}">
+                            <StackPanel IsItemsHost="True" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="HubCleanListItem" TargetType="ListBoxItem">
             <Setter Property="Padding" Value="0" />
             <Setter Property="Margin" Value="0,0,0,2" />
@@ -322,6 +401,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <EventSetter Event="MouseDoubleClick" Handler="RuleListItem_MouseDoubleClick" />
+            <EventSetter Event="PreviewMouseRightButtonDown" Handler="RuleListItem_PreviewMouseRightButtonDown" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
@@ -712,11 +792,66 @@
                                             Background="Transparent"
                                             BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                                             BorderThickness="0,0,0,1"
-                                            CornerRadius="12">
+                                            CornerRadius="12"
+                                            Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                            <Border.ContextMenu>
+                                                <ContextMenu Style="{StaticResource HubRuleContextMenu}">
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.EditRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="Изменить"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.DuplicateRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="Дублировать"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <Separator Style="{StaticResource HubRuleMenuSeparator}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="Proxy"
+                                                        Header="Действие: Прокси"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="Direct"
+                                                        Header="Действие: Напрямую"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.SetRuleActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="Block"
+                                                        Header="Действие: Блок"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.ToggleRuleEnabledCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="Вкл / Выкл"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <Separator Style="{StaticResource HubRuleMenuSeparator}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.CopyRuleHostsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="Копировать хосты"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.CopyRuleAppsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Header="Копировать приложения"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                    <Separator Style="{StaticResource HubRuleMenuSeparator}" />
+                                                    <MenuItem
+                                                        Command="{Binding PlacementTarget.Tag.RemoveRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                        CommandParameter="{Binding}"
+                                                        Foreground="{DynamicResource ErrorBrush}"
+                                                        Header="Удалить"
+                                                        Style="{StaticResource HubRuleMenuItem}" />
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
@@ -761,10 +896,23 @@
                                                     </ComboBox.ItemTemplate>
                                                 </ComboBox>
 
+                                                <!--  Быстрый выбор прокси для правила  -->
+                                                <ComboBox
+                                                    Grid.Column="3"
+                                                    Margin="0,0,6,0"
+                                                    VerticalAlignment="Center"
+                                                    DisplayMemberPath="Name"
+                                                    ItemsSource="{Binding DataContext.AvailableRuleProxies, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    SelectedValue="{Binding ProxyId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                    SelectedValuePath="Id"
+                                                    Style="{StaticResource HubInlineProxyCombo}"
+                                                    ToolTip="Выбрать прокси для правила"
+                                                    Visibility="{Binding Action, Converter={StaticResource ActionToProxyVisConverter}}" />
+
                                                 <!--  Кнопки действий  -->
                                                 <StackPanel
                                                     x:Name="RuleActions"
-                                                    Grid.Column="3"
+                                                    Grid.Column="4"
                                                     VerticalAlignment="Center"
                                                     Orientation="Horizontal">
                                                     <StackPanel.Style>
