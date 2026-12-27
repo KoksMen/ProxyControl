@@ -144,7 +144,25 @@ public partial class HubWindow : Window
                 }
             }
 
-            _trayIcon.Visibility = Visibility.Visible;
+            if (!_trayIcon.IsTaskbarIconCreated)
+            {
+                try
+                {
+                    // Hardcodet.NotifyIcon.Wpf 2.0.1 has no public ForceCreate(); toggling Visibility
+                    // invokes OnVisibilityPropertyChanged -> CreateTaskbarIcon() without reflection.
+                    _trayIcon.Visibility = Visibility.Hidden;
+                    _trayIcon.Visibility = Visibility.Visible;
+                }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Warning("Hub", $"Failed to recreate TrayIcon via Visibility toggle: {ex.Message}");
+                }
+            }
+            else
+            {
+                _trayIcon.Visibility = Visibility.Visible;
+            }
+
             if (!_trayIcon.IsTaskbarIconCreated)
             {
                 AppLoggerService.Instance.Warning("Hub", "TrayIcon was created but IsTaskbarIconCreated is false.");
