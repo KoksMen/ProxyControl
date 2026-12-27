@@ -25,3 +25,4 @@
 | 2026-12-25 | `2026-12-25-audit-remediation` | сдан с оговорками | Исправлены CRITICAL, основные HIGH, Perf/Memory, T01/T02/F1/F2 (4.0.0.47, AuditRemediationTests 34/34); 5 ограничений в PROGRESS.md |
 | 2026-12-27 | `2026-12-27-smooth-ui-redesign` | сдан с оговорками | Редизайн интерфейса в стиле Smooth UI (ветка feat/smooth-ui-redesign, 4.0.0.55): стекло DWM Acrylic/Mica, темы Dark/Light, Solid fallback, плавные анимации, пилюля 46px, островки 40px, 52/52 UI-тестов зелёные |
 | 2026-12-27 | `2026-12-27-smooth-ui-rearch` | сдан | Полный архитектурный редизайн и глубокий polish Smooth UI (4.0.0.58, ветка feat/smooth-ui-redesign, 52/52 тестов) |
+| 2026-12-27 | `2026-12-27-hub-ui-polish-fixes--wip` | в работе | — |

@@ -1,75 +1,68 @@
 window.STATE =
 {
   "version": 2,
-  "slug": "smooth-ui-rearch",
-  "dir": "2026-12-27-smooth-ui-rearch",
-  "title": "Полный редизайн с нуля (новая архитектура UI в стиле Smooth)",
+  "slug": "hub-ui-polish-fixes",
+  "dir": "2026-12-27-hub-ui-polish-fixes--wip",
+  "title": "Исправление 8 проблем и доработок в Hub UI",
   "mode": "full",
-  "depth": "deep",
-  "tier": "T1",
+  "depth": "strict",
+  "tier": "T2",
   "briefFile": "2026-12-27-brief.md",
   "memoryFile": "AGENTS.md",
   "memoryOwner": "user",
   "skillDir": "D:/Antigravity projects/ProxyControl NEXT/.agents/skills/autopilot",
-  "baseCommit": "c4238c0",
-  "startedAt": "2026-12-27T01:09:27+03:00",
-  "updatedAt": "2026-12-27T01:23:20+03:00",
-  "finishedAt": "2026-12-27T01:23:20+03:00",
+  "baseCommit": null,
+  "startedAt": "2026-12-27T13:55:29+03:00",
+  "updatedAt": "2026-12-27T13:58:36+03:00",
+  "finishedAt": null,
   "stages": [
     {
       "id": "preflight",
       "status": "done",
-      "startedAt": "2026-12-27T01:09:27+03:00",
-      "finishedAt": "2026-12-27T01:09:41+03:00"
+      "startedAt": "2026-12-27T13:55:29+03:00",
+      "finishedAt": "2026-12-27T13:55:41+03:00"
     },
     {
       "id": "manifest",
       "status": "done",
-      "startedAt": "2026-12-27T01:09:41+03:00",
-      "finishedAt": "2026-12-27T01:09:54+03:00"
+      "startedAt": "2026-12-27T13:55:41+03:00",
+      "finishedAt": "2026-12-27T13:56:08+03:00"
     },
     {
       "id": "briefing",
       "status": "skipped",
-      "startedAt": "2026-12-27T01:09:50+03:00",
-      "finishedAt": "2026-12-27T01:09:50+03:00",
+      "startedAt": "2026-12-27T13:56:04+03:00",
+      "finishedAt": "2026-12-27T13:56:04+03:00",
       "note": "полный автомат — самобрифинг"
     },
     {
       "id": "spec",
       "status": "done",
-      "startedAt": "2026-12-27T01:09:54+03:00",
-      "finishedAt": "2026-12-27T01:10:32+03:00"
+      "startedAt": "2026-12-27T13:56:08+03:00",
+      "finishedAt": "2026-12-27T13:58:05+03:00"
     },
     {
       "id": "plan",
-      "status": "done",
-      "startedAt": "2026-12-27T01:10:32+03:00",
-      "finishedAt": "2026-12-27T01:11:00+03:00"
+      "status": "active",
+      "startedAt": "2026-12-27T13:58:05+03:00"
     },
     {
       "id": "build",
-      "status": "done",
-      "startedAt": "2026-12-27T01:11:00+03:00",
-      "finishedAt": "2026-12-27T01:16:13+03:00"
+      "status": "pending"
     },
     {
       "id": "review",
-      "status": "done",
-      "startedAt": "2026-12-27T01:16:13+03:00",
-      "finishedAt": "2026-12-27T01:17:00+03:00"
+      "status": "pending"
     },
     {
       "id": "final",
-      "status": "done",
-      "startedAt": "2026-12-27T01:17:00+03:00",
-      "finishedAt": "2026-12-27T01:23:20+03:00"
+      "status": "pending"
     }
   ],
   "requirements": {
-    "total": 6,
-    "done": 6,
-    "inTicket": 0,
+    "total": 8,
+    "done": 0,
+    "inTicket": 8,
     "inSpec": 0,
     "placeholder": 0,
     "deferred": 0,
@@ -78,74 +71,115 @@ window.STATE =
   "tickets": [
     {
       "id": "01",
-      "title": "Локализация и стили для новой архитектуры (док-рейл, Overview, Flyout, Settings Bento)",
+      "title": "Трей, пауза фона, плавные переключатели и кнопка «Применить» в HubWindow",
       "requirements": [
-        "R01",
         "R02",
-        "R04",
-        "R05i",
-        "R06i"
+        "R03",
+        "R05",
+        "R08"
       ],
       "blockedBy": [],
       "wave": 1,
       "zone": [
-        "ProxyControl/Resources/Strings.resx",
-        "ProxyControl/Resources/Strings.ru.resx",
-        "ProxyControl/Themes/DarkTheme.xaml",
-        "ProxyControl/Themes/LightTheme.xaml",
-        "Directory.Build.props"
+        "ProxyControl/Views/Hub/HubWindow.xaml",
+        "ProxyControl/Views/Hub/HubWindow.xaml.cs",
+        "ProxyControl/App.xaml.cs"
       ],
-      "review": "да — фундамент",
-      "model": "сильная",
-      "status": "done",
+      "review": "нет",
+      "model": "обычная",
+      "status": "pending",
       "retries": 0,
-      "repairs": 0,
-      "startedAt": "2026-12-27T01:11:04+03:00",
-      "finishedAt": "2026-12-27T01:12:29+03:00",
-      "tests": {
-        "passed": 19,
-        "failed": 0
-      },
-      "commit": "42a4ab6"
+      "repairs": 0
     },
     {
       "id": "02",
-      "title": "Новая архитектура MainWindow: 3-островковый топ-бар, левый док-рейл, Quick Proxy Flyout, Overview и Bento Settings",
+      "title": "Inline-переключатель включения/выключения правил FireWall",
       "requirements": [
-        "R01",
-        "R02",
-        "R03",
-        "R04",
-        "R05i",
-        "R06i"
+        "R04"
+      ],
+      "blockedBy": [],
+      "wave": 1,
+      "zone": [
+        "ProxyControl/ViewModels/FirewallMonitorViewModel.cs",
+        "ProxyControl/Views/Hub/HubFirewallPanel.xaml",
+        "ProxyControl/Views/Hub/HubFirewallPanel.xaml.cs",
+        "tests/ProxyControl.Tests/"
+      ],
+      "review": "нет",
+      "model": "обычная",
+      "status": "pending",
+      "retries": 0,
+      "repairs": 0
+    },
+    {
+      "id": "03",
+      "title": "Клавиатурная навигация в списке прокси (HubProxiesPanel)",
+      "requirements": [
+        "R07"
+      ],
+      "blockedBy": [],
+      "wave": 1,
+      "zone": [
+        "ProxyControl/Views/Hub/HubProxiesPanel.xaml",
+        "ProxyControl/Views/Hub/HubProxiesPanel.xaml.cs"
+      ],
+      "review": "нет",
+      "model": "обычная",
+      "status": "pending",
+      "retries": 0,
+      "repairs": 0
+    },
+    {
+      "id": "04",
+      "title": "Единый стеклянный вид ComboBox и Slider",
+      "requirements": [
+        "R06"
       ],
       "blockedBy": [
-        "01"
+        "01",
+        "02"
       ],
       "wave": 2,
       "zone": [
-        "ProxyControl/MainWindow.xaml",
-        "ProxyControl/MainWindow.xaml.cs",
-        "Directory.Build.props"
+        "ProxyControl/Themes/DarkTheme.xaml",
+        "ProxyControl/Themes/LightTheme.xaml",
+        "ProxyControl/Views/Hub/HubWindow.xaml",
+        "ProxyControl/Views/Hub/HubSettingsPanel.xaml",
+        "ProxyControl/Views/Hub/HubFirewallPanel.xaml",
+        "ProxyControl/Views/Hub/HubRulesPanel.xaml"
       ],
       "review": "нет",
-      "model": "сильная",
-      "status": "done",
+      "model": "обычная",
+      "status": "pending",
       "retries": 0,
-      "repairs": 0,
-      "startedAt": "2026-12-27T01:12:35+03:00",
-      "finishedAt": "2026-12-27T01:16:04+03:00",
-      "tests": {
-        "passed": 52,
-        "failed": 0
-      },
-      "commit": "3f149bd"
+      "repairs": 0
+    },
+    {
+      "id": "05",
+      "title": "Полная RU/EN локализация Views/Hub/*",
+      "requirements": [
+        "R01"
+      ],
+      "blockedBy": [
+        "01",
+        "02",
+        "03",
+        "04"
+      ],
+      "wave": 3,
+      "zone": [
+        "ProxyControl/Resources/Strings.resx",
+        "ProxyControl/Resources/Strings.ru.resx",
+        "ProxyControl/Views/Hub/"
+      ],
+      "review": "нет",
+      "model": "обычная",
+      "status": "pending",
+      "retries": 0,
+      "repairs": 0
     }
   ],
-  "tests": {
-    "passed": 52,
-    "failed": 0
-  },
+  "tests": null,
   "debt": {
     "placeholders": [],
     "assumptions": [],
@@ -153,260 +187,162 @@ window.STATE =
   },
   "additions": [],
   "coverage": {
-    "found": 0,
-    "fixed": 0,
+    "found": 1,
+    "fixed": 1,
     "deferred": 0,
     "items": []
   },
   "concerns": [],
-  "blind": {
-    "checked": 4,
-    "matched": 4,
-    "mismatches": []
-  },
+  "blind": null,
   "beats": [
-    "2026-12-27T01:09:27+03:00",
-    "2026-12-27T01:09:41+03:00",
-    "2026-12-27T01:09:46+03:00",
-    "2026-12-27T01:09:50+03:00",
-    "2026-12-27T01:09:54+03:00",
-    "2026-12-27T01:10:27+03:00",
-    "2026-12-27T01:10:32+03:00",
-    "2026-12-27T01:10:36+03:00",
-    "2026-12-27T01:10:40+03:00",
-    "2026-12-27T01:10:43+03:00",
-    "2026-12-27T01:10:55+03:00",
-    "2026-12-27T01:11:00+03:00",
-    "2026-12-27T01:11:04+03:00",
-    "2026-12-27T01:12:29+03:00",
-    "2026-12-27T01:12:35+03:00",
-    "2026-12-27T01:16:04+03:00",
-    "2026-12-27T01:16:09+03:00",
-    "2026-12-27T01:16:13+03:00",
-    "2026-12-27T01:17:00+03:00",
-    "2026-12-27T01:17:06+03:00",
-    "2026-12-27T01:23:10+03:00",
-    "2026-12-27T01:23:16+03:00",
-    "2026-12-27T01:23:20+03:00"
+    "2026-12-27T13:55:29+03:00",
+    "2026-12-27T13:55:41+03:00",
+    "2026-12-27T13:55:58+03:00",
+    "2026-12-27T13:56:04+03:00",
+    "2026-12-27T13:56:08+03:00",
+    "2026-12-27T13:57:59+03:00",
+    "2026-12-27T13:58:05+03:00",
+    "2026-12-27T13:58:27+03:00",
+    "2026-12-27T13:58:32+03:00",
+    "2026-12-27T13:58:36+03:00"
   ],
-  "rev": 24,
+  "rev": 11,
   "waiting": null,
   "waits": [],
   "log": [
     {
-      "t": "2026-12-27T01:09:27+03:00",
+      "t": "2026-12-27T13:55:29+03:00",
       "k": "init"
     },
     {
-      "t": "2026-12-27T01:09:41+03:00",
+      "t": "2026-12-27T13:55:41+03:00",
       "k": "stage",
       "id": "manifest",
       "act": "start"
     },
     {
-      "t": "2026-12-27T01:09:50+03:00",
+      "t": "2026-12-27T13:56:04+03:00",
       "k": "stage",
       "id": "briefing",
       "act": "skip",
       "note": "полный автомат — самобрифинг"
     },
     {
-      "t": "2026-12-27T01:09:54+03:00",
+      "t": "2026-12-27T13:56:08+03:00",
       "k": "gate",
       "g": "G1",
-      "ok": true,
-      "open": 0,
-      "total": 6
+      "ok": false,
+      "open": 8,
+      "total": 8
     },
     {
-      "t": "2026-12-27T01:09:54+03:00",
+      "t": "2026-12-27T13:56:08+03:00",
       "k": "stage",
       "id": "spec",
       "act": "start"
     },
     {
-      "t": "2026-12-27T01:10:27+03:00",
+      "t": "2026-12-27T13:57:59+03:00",
       "k": "gate",
       "g": "G2",
       "ok": true,
-      "found": 0,
-      "fixed": 0,
+      "found": 1,
+      "fixed": 1,
       "deferred": 0
     },
     {
-      "t": "2026-12-27T01:10:32+03:00",
+      "t": "2026-12-27T13:57:59+03:00",
+      "k": "gate",
+      "g": "G1",
+      "ok": true,
+      "open": 0,
+      "total": 8
+    },
+    {
+      "t": "2026-12-27T13:58:05+03:00",
       "k": "stage",
       "id": "plan",
       "act": "start"
     },
     {
-      "t": "2026-12-27T01:10:36+03:00",
+      "t": "2026-12-27T13:58:27+03:00",
       "k": "tier",
-      "v": "T1"
+      "v": "T2"
     },
     {
-      "t": "2026-12-27T01:10:40+03:00",
+      "t": "2026-12-27T13:58:32+03:00",
       "k": "tickets",
-      "n": 2
+      "n": 5
     },
     {
-      "t": "2026-12-27T01:10:43+03:00",
+      "t": "2026-12-27T13:58:36+03:00",
       "k": "gate",
       "g": "G3",
       "ok": true,
-      "problems": 0
-    },
-    {
-      "t": "2026-12-27T01:11:00+03:00",
-      "k": "stage",
-      "id": "build",
-      "act": "start"
-    },
-    {
-      "t": "2026-12-27T01:11:04+03:00",
-      "k": "ticket",
-      "ids": [
-        "01"
-      ],
-      "act": "start"
-    },
-    {
-      "t": "2026-12-27T01:12:29+03:00",
-      "k": "ticket",
-      "ids": [
-        "01"
-      ],
-      "act": "done",
-      "tests": {
-        "passed": 19,
-        "failed": 0
-      }
-    },
-    {
-      "t": "2026-12-27T01:12:35+03:00",
-      "k": "ticket",
-      "ids": [
-        "02"
-      ],
-      "act": "start"
-    },
-    {
-      "t": "2026-12-27T01:16:04+03:00",
-      "k": "ticket",
-      "ids": [
-        "02"
-      ],
-      "act": "done",
-      "tests": {
-        "passed": 52,
-        "failed": 0
-      }
-    },
-    {
-      "t": "2026-12-27T01:16:09+03:00",
-      "k": "tests",
-      "passed": 52,
-      "failed": 0
-    },
-    {
-      "t": "2026-12-27T01:16:13+03:00",
-      "k": "stage",
-      "id": "review",
-      "act": "start"
-    },
-    {
-      "t": "2026-12-27T01:17:00+03:00",
-      "k": "stage",
-      "id": "final",
-      "act": "start"
-    },
-    {
-      "t": "2026-12-27T01:17:06+03:00",
-      "k": "gate",
-      "g": "G4",
-      "ok": false,
-      "checked": 4,
-      "matched": 3
-    },
-    {
-      "t": "2026-12-27T01:23:10+03:00",
-      "k": "gate",
-      "g": "G4",
-      "ok": true,
-      "checked": 4,
-      "matched": 4
-    },
-    {
-      "t": "2026-12-27T01:23:16+03:00",
-      "k": "tests",
-      "passed": 52,
-      "failed": 0
-    },
-    {
-      "t": "2026-12-27T01:23:20+03:00",
-      "k": "finish",
-      "result": "Полный архитектурный редизайн и глубокий polish Smooth UI (4.0.0.58, ветка feat/smooth-ui-redesign, 52/52 тестов)",
       "problems": 0
     }
   ],
   "reqList": [
     {
       "id": "R01",
-      "text": "«функционально посмотрел что и зачем было создано»",
-      "status": "done"
+      "text": "«Язык не переключается. В настройках есть Русский / English, но тексты в Hub зашиты на русском — при смене языка почти ничего не меняется.» - исправь",
+      "status": "in-ticket"
     },
     {
       "id": "R02",
-      "text": "«с нуля по новому и лушче создал интерфейс ПО по скиллу»",
-      "status": "done"
+      "text": "«Приложения нету в трее - исправь»",
+      "status": "in-ticket"
     },
     {
       "id": "R03",
-      "text": "«так что бы когда я смотрел на ПО думал что это новое ПО»",
-      "status": "done"
+      "text": "«Анимация кругов работает в фоне. Даже когда окно свернуто в трей, фоновые пятна продолжают крутиться.» - исправь",
+      "status": "in-ticket"
     },
     {
       "id": "R04",
-      "text": "«но при этом что бы там был весь функционал который был раньше»",
-      "status": "done"
+      "text": "«Правило в FireWall нельзя просто выключить галочкой прямо в списке.» - надо доработать",
+      "status": "in-ticket"
     },
     {
-      "id": "R05i",
-      "text": "(подразумевается) плавающие стеклянные островки с большими зазорами (10–12px), живая центральная пилюля 46px, мягкие тени, tabular-nums, плавные 60 fps анимации, Dark/Light + Glass/Solid + Reduced Motion",
-      "status": "done"
+      "id": "R05",
+      "text": "«Плавные переключатели. Главный тумблер питания и верхние вкладки сейчас просто «прыгают» вместо плавного скольжения.» - исправь",
+      "status": "in-ticket"
     },
     {
-      "id": "R06i",
-      "text": "(подразумевается) сохранение контрактов XAML-тестов и локализации EN/RU, повышение BuildNumber, чистая Release-сборка и прогон тестов",
-      "status": "done"
+      "id": "R06",
+      "text": "«Единый вид списков и ползунков. В HubWindow и Настройках кое-где остались обычные системные ComboBox и Slider вместо «стеклянных».» - исправь",
+      "status": "in-ticket"
+    },
+    {
+      "id": "R07",
+      "text": "«Выбор узлов с клавиатуры. В списке прокси нельзя ходить стрелками и нажимать Enter.» - исправь",
+      "status": "in-ticket"
+    },
+    {
+      "id": "R08",
+      "text": "«Кнопка «Применить». Сейчас она пишет «Применяется...» ровно 0,6 сек по таймеру, а не пока реально работает.» - исправь",
+      "status": "in-ticket"
     }
   ],
   "gates": {
     "G1": {
       "ok": true,
-      "at": "2026-12-27T01:09:54+03:00",
+      "at": "2026-12-27T13:57:59+03:00",
       "open": 0,
-      "total": 6
+      "total": 8
     },
     "G2": {
       "ok": true,
-      "at": "2026-12-27T01:10:27+03:00",
-      "found": 0,
-      "fixed": 0,
+      "at": "2026-12-27T13:57:59+03:00",
+      "found": 1,
+      "fixed": 1,
       "deferred": 0
     },
     "G3": {
       "ok": true,
-      "at": "2026-12-27T01:10:43+03:00",
+      "at": "2026-12-27T13:58:36+03:00",
       "problems": 0
-    },
-    "G4": {
-      "ok": true,
-      "at": "2026-12-27T01:23:10+03:00",
-      "checked": 4,
-      "matched": 4
     }
   },
-  "result": "Полный архитектурный редизайн и глубокий polish Smooth UI (4.0.0.58, ветка feat/smooth-ui-redesign, 52/52 тестов)",
-  "blindRounds": 2
+  "result": null
 }
