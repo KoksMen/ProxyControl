@@ -265,6 +265,30 @@ public partial class HubWindow : Window
         SidePanelHost.Visibility = Visibility.Visible;
         UpdateActiveRowHighlight();
         SmoothMotionHelper.AnimateFadeSlideIn(activePanel, 10, SmoothMotionHelper.TabDuration);
+
+        if (DataContext is MainViewModel vm)
+        {
+            string? mappedView = panelKey switch
+            {
+                "Rules" => "Rules",
+                "Activity" => "Monitor",
+                "Logs" => "Logs",
+                "Firewall" => "FirewallMonitor",
+                "Settings" => "Settings",
+                _ => null
+            };
+
+            if (mappedView != null && vm.NavigateCommand?.CanExecute(mappedView) == true)
+            {
+                vm.NavigateCommand.Execute(mappedView);
+            }
+
+            if (string.Equals(panelKey, "Firewall", StringComparison.Ordinal) &&
+                vm.FirewallMonitorVm?.RefreshCommand?.CanExecute(null) == true)
+            {
+                vm.FirewallMonitorVm.RefreshCommand.Execute(null);
+            }
+        }
     }
 
     private void CloseSidePanel()

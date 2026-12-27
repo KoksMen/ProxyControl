@@ -38,17 +38,17 @@
     <SolidColorBrush x:Key="IconBrush" Color="{StaticResource IconColor}" />
 
     <!--  Smooth UI Glass Tokens (Light)  -->
-    <SolidColorBrush x:Key="SmoothGlassBgBrush" Color="#DCF2F4FB" />
-    <SolidColorBrush x:Key="SmoothGlassIslandBrush" Color="#C2FFFFFF" />
-    <SolidColorBrush x:Key="SmoothGlassOverBrush" Color="#EEFFFFFF" />
-    <SolidColorBrush x:Key="SmoothRecessedBgBrush" Color="#66E6E9F4" />
-    <SolidColorBrush x:Key="SmoothGlassRimBrush" Color="#B8FFFFFF" />
-    <SolidColorBrush x:Key="SmoothGlassRimActiveBrush" Color="#807C6CF6" />
+    <SolidColorBrush x:Key="SmoothGlassBgBrush" Color="#EBF0F7FF" />
+    <SolidColorBrush x:Key="SmoothGlassIslandBrush" Color="#F5FFFFFF" />
+    <SolidColorBrush x:Key="SmoothGlassOverBrush" Color="#FCFFFFFF" />
+    <SolidColorBrush x:Key="SmoothRecessedBgBrush" Color="#E3E7F2" />
+    <SolidColorBrush x:Key="SmoothGlassRimBrush" Color="#2B18162A" />
+    <SolidColorBrush x:Key="SmoothGlassRimActiveBrush" Color="#997C6CF6" />
     <SolidColorBrush x:Key="SmoothAccentBrush" Color="#7C6CF6" />
     <SolidColorBrush x:Key="SmoothAccentSoftBrush" Color="#1F7C6CF6" />
     <SolidColorBrush x:Key="SmoothAccentOutlineBrush" Color="#597C6CF6" />
-    <SolidColorBrush x:Key="SmoothScrollThumbBrush" Color="#4018162A" />
-    <SolidColorBrush x:Key="SmoothHoverOverlayBrush" Color="#1218162A" />
+    <SolidColorBrush x:Key="SmoothScrollThumbBrush" Color="#5218162A" />
+    <SolidColorBrush x:Key="SmoothHoverOverlayBrush" Color="#1718162A" />
 
     <!--  Modern Gradients  -->
     <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
@@ -836,6 +836,98 @@
                             <Setter TargetName="CheckBoxBd" Property="Background" Value="{DynamicResource SmoothAccentBrush}" />
                             <Setter TargetName="CheckBoxBd" Property="BorderBrush" Value="{DynamicResource SmoothAccentBrush}" />
                             <Setter TargetName="IndeterminateMark" Property="Opacity" Value="1" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SmoothToggleSwitch" TargetType="{x:Type CheckBox}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, system-ui" />
+        <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                        <Border
+                            x:Name="Track"
+                            Width="38"
+                            Height="22"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="11"
+                            SnapsToDevicePixels="True">
+                            <Border
+                                x:Name="Knob"
+                                Width="16"
+                                Height="16"
+                                Margin="3,0,0,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Background="White"
+                                CornerRadius="8">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="KnobTransform" X="0" />
+                                </Border.RenderTransform>
+                            </Border>
+                        </Border>
+                        <ContentPresenter
+                            x:Name="ContentHost"
+                            Margin="8,0,0,0"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            RecognizesAccessKey="True" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasContent" Value="False">
+                            <Setter TargetName="ContentHost" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource SmoothAccentBrush}" />
+                            <Setter TargetName="Track" Property="BorderBrush" Value="Transparent" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation
+                                            Storyboard.TargetName="KnobTransform"
+                                            Storyboard.TargetProperty="X"
+                                            To="16"
+                                            Duration="0:0:0.16">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation
+                                            Storyboard.TargetName="KnobTransform"
+                                            Storyboard.TargetProperty="X"
+                                            To="0"
+                                            Duration="0:0:0.16">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.45" />

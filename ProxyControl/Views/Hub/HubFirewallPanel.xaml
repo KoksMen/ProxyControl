@@ -62,7 +62,7 @@
                         <Border
                             x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="8">
+                            CornerRadius="14">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -119,6 +119,54 @@
             </Setter>
         </Style>
 
+        <Style x:Key="HubCompactPill" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="11,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="14">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style
+            x:Key="HubCompactDangerPill"
+            BasedOn="{StaticResource HubCompactPill}"
+            TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+            <Setter Property="BorderBrush" Value="#4DF25F5C" />
+        </Style>
+
         <Style x:Key="HubHashAcceptPill" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -162,7 +210,7 @@
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Height" Value="34" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="14,0" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="White" />
@@ -223,6 +271,131 @@
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubPillComboItem" TargetType="ComboBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border
+                            x:Name="ItemBd"
+                            Margin="0,1"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="8">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <ControlTemplate x:Key="HubPillComboToggle" TargetType="ToggleButton">
+            <Border
+                x:Name="Bd"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="17"
+                SnapsToDevicePixels="True">
+                <Grid>
+                    <TextBlock
+                        Margin="0,0,11,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        FontFamily="Segoe MDL2 Assets"
+                        FontSize="9"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        Text="&#xE70D;" />
+                </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
+        <Style x:Key="HubPillCombo" TargetType="ComboBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0,28,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource HubPillComboItem}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton
+                                Name="ToggleButton"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                ClickMode="Press"
+                                Focusable="False"
+                                IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                Template="{StaticResource HubPillComboToggle}" />
+                            <ContentPresenter
+                                Name="ContentSite"
+                                Margin="{TemplateBinding Padding}"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                IsHitTestVisible="False" />
+                            <Popup
+                                Name="Popup"
+                                AllowsTransparency="True"
+                                Focusable="False"
+                                IsOpen="{TemplateBinding IsDropDownOpen}"
+                                Placement="Bottom"
+                                PopupAnimation="Fade"
+                                VerticalOffset="4">
+                                <Border
+                                    MinWidth="{TemplateBinding ActualWidth}"
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                    Padding="4"
+                                    Background="{DynamicResource SmoothGlassOverBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Effect="{DynamicResource SmoothPillShadowEffect}">
+                                    <ScrollViewer SnapsToDevicePixels="True">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -296,7 +469,7 @@
             </Grid.RowDefinitions>
 
             <!--  Заголовок  -->
-            <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid Grid.Row="0" Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -331,7 +504,8 @@
                     MinWidth="136"
                     Height="34"
                     ItemsSource="{Binding AvailableProtectionModes}"
-                    SelectedItem="{Binding SelectedProtectionMode}" />
+                    SelectedItem="{Binding SelectedProtectionMode}"
+                    Style="{StaticResource HubPillCombo}" />
 
                 <TextBlock
                     Grid.Column="1"
@@ -368,7 +542,7 @@
             <!--  Предупреждение о службе WFP  -->
             <Grid
                 Grid.Row="2"
-                Margin="0,0,0,12"
+                Margin="0,0,0,10"
                 Visibility="{Binding ShowFirewallServiceWarning, Converter={StaticResource BoolToVis}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -394,12 +568,16 @@
             <Grid x:Name="EventsPanel" Grid.Row="3">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="0,0,0,10">
+                <!--  Ряд 1: поиск + направление  -->
+                <Grid Grid.Row="0" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
@@ -452,17 +630,94 @@
                         </Grid>
                     </Border>
 
-                    <CheckBox
-                        Grid.Column="1"
-                        Margin="12,0,0,0"
-                        VerticalAlignment="Center"
-                        Content="Только блок"
-                        FontSize="12"
-                        IsChecked="{Binding BlockedOnly}" />
+                    <ComboBox
+                        Grid.Column="2"
+                        MinWidth="128"
+                        Height="34"
+                        ItemsSource="{Binding AvailableDirectionFilters}"
+                        SelectedItem="{Binding SelectedDirectionFilter, Mode=TwoWay}"
+                        Style="{StaticResource HubPillCombo}"
+                        ToolTip="Направление трафика" />
                 </Grid>
 
-                <Border
+                <!--  Ряд 2: тумблеры фильтров  -->
+                <WrapPanel
                     Grid.Row="1"
+                    Margin="0,0,0,8"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <CheckBox
+                        Margin="0,0,12,4"
+                        VerticalAlignment="Center"
+                        Content="Только блок"
+                        FontSize="11.5"
+                        IsChecked="{Binding BlockedOnly}"
+                        Style="{DynamicResource SmoothToggleSwitch}" />
+                    <CheckBox
+                        Margin="0,0,12,4"
+                        VerticalAlignment="Center"
+                        Content="Активные"
+                        FontSize="11.5"
+                        IsChecked="{Binding ActiveOnly}"
+                        Style="{DynamicResource SmoothToggleSwitch}" />
+                    <CheckBox
+                        Margin="0,0,12,4"
+                        VerticalAlignment="Center"
+                        Content="Proxy"
+                        FontSize="11.5"
+                        IsChecked="{Binding ProxyOnly}"
+                        Style="{DynamicResource SmoothToggleSwitch}" />
+                    <CheckBox
+                        Margin="0,0,12,4"
+                        VerticalAlignment="Center"
+                        Content="TUN"
+                        FontSize="11.5"
+                        IsChecked="{Binding TunOnly}"
+                        Style="{DynamicResource SmoothToggleSwitch}" />
+                    <CheckBox
+                        Margin="0,0,12,4"
+                        VerticalAlignment="Center"
+                        Content="WFP"
+                        FontSize="11.5"
+                        IsChecked="{Binding WfpOnly}"
+                        Style="{DynamicResource SmoothToggleSwitch}" />
+                    <CheckBox
+                        Margin="0,0,0,4"
+                        VerticalAlignment="Center"
+                        Content="Уникальные"
+                        FontSize="11.5"
+                        IsChecked="{Binding HideDuplicates}"
+                        Style="{DynamicResource SmoothToggleSwitch}" />
+                </WrapPanel>
+
+                <!--  Ряд 3: компактные кнопки действий  -->
+                <StackPanel
+                    Grid.Row="2"
+                    Margin="0,0,0,10"
+                    Orientation="Horizontal">
+                    <Button
+                        Margin="0,0,6,0"
+                        Command="{Binding RefreshCommand}"
+                        Content="Обновить"
+                        Style="{StaticResource HubCompactPill}" />
+                    <Button
+                        Margin="0,0,6,0"
+                        Command="{Binding ClearCommand}"
+                        Content="Очистить"
+                        Style="{StaticResource HubCompactPill}" />
+                    <Button
+                        Margin="0,0,6,0"
+                        Command="{Binding ExportHistoryCommand}"
+                        Content="Экспорт"
+                        Style="{StaticResource HubCompactPill}" />
+                    <Button
+                        Command="{Binding OpenLogsFolderCommand}"
+                        Content="Логи"
+                        Style="{StaticResource HubCompactPill}" />
+                </StackPanel>
+
+                <Border
+                    Grid.Row="3"
                     Padding="0,6,0,0"
                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                     BorderThickness="0,1,0,0">
@@ -571,13 +826,17 @@
                 Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Margin="0,0,0,10">
+                <!--  Ряд 1: поиск + фильтр действия + +Правило  -->
+                <Grid Grid.Row="0" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
@@ -630,23 +889,61 @@
                         </Grid>
                     </Border>
 
-                    <Button
-                        Grid.Column="1"
-                        Margin="8,0,0,0"
-                        Command="{Binding VerifyAllHashesCommand}"
-                        Content="Проверить хэши"
-                        Style="{StaticResource HubActionPill}" />
+                    <ComboBox
+                        Grid.Column="2"
+                        MinWidth="112"
+                        Height="34"
+                        ItemsSource="{Binding AvailableFirewallActionFilters}"
+                        SelectedItem="{Binding SelectedFirewallActionFilter, Mode=TwoWay}"
+                        Style="{StaticResource HubPillCombo}"
+                        ToolTip="Фильтр по действию правила" />
 
                     <Button
-                        Grid.Column="2"
-                        Margin="8,0,0,0"
+                        Grid.Column="4"
                         Command="{Binding AddFirewallRuleCommand}"
                         Content="+ Правило"
                         Style="{StaticResource HubPrimaryPill}" />
                 </Grid>
 
+                <!--  Ряд 2: тумблер Из Proxy + компактные кнопки  -->
+                <Grid Grid.Row="1" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <CheckBox
+                        Grid.Column="0"
+                        VerticalAlignment="Center"
+                        Content="Из Proxy"
+                        FontSize="11.5"
+                        IsChecked="{Binding ShowProxySyncedRules}"
+                        Style="{DynamicResource SmoothToggleSwitch}" />
+
+                    <StackPanel
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <Button
+                            Margin="0,0,6,0"
+                            Command="{Binding ImportProxyToFirewallCommand}"
+                            Content="Импорт из Proxy"
+                            Style="{StaticResource HubCompactPill}" />
+                        <Button
+                            Margin="0,0,6,0"
+                            Command="{Binding VerifyAllHashesCommand}"
+                            Content="Проверить хэши"
+                            Style="{StaticResource HubCompactPill}" />
+                        <Button
+                            Command="{Binding DeleteAllFirewallRulesCommand}"
+                            Content="Удалить все"
+                            Style="{StaticResource HubCompactDangerPill}" />
+                    </StackPanel>
+                </Grid>
+
                 <Border
-                    Grid.Row="1"
+                    Grid.Row="2"
                     Padding="0,6,0,0"
                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                     BorderThickness="0,1,0,0">

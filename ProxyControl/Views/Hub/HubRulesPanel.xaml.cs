@@ -28,6 +28,18 @@ public partial class HubRulesPanel : UserControl
         }
     }
 
+    private void OnSubTabChanged(object sender, RoutedEventArgs e)
+    {
+        if (RulesMainGrid == null || SimulatorPanel == null)
+        {
+            return;
+        }
+
+        bool showSimulator = TabSimulatorRadio?.IsChecked == true;
+        RulesMainGrid.Visibility = showSimulator ? Visibility.Collapsed : Visibility.Visible;
+        SimulatorPanel.Visibility = showSimulator ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void RuleListItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left)

@@ -103,6 +103,73 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         </Style>
+
+        <Style x:Key="SoftPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="17">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GhostPillBtn" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundSubtleBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="17">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.78" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <Border
@@ -165,55 +232,85 @@
                     ToolTip="Закрыть" />
             </Grid>
 
-            <!--  Search Pill  -->
-            <Border
-                Grid.Row="1"
-                Height="34"
-                Margin="0,0,0,14"
-                Padding="12,0"
-                Background="{DynamicResource SmoothRecessedBgBrush}"
-                CornerRadius="17">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock
-                        Grid.Column="0"
+            <!--  Search & Filters Row  -->
+            <Grid Grid.Row="1" Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="160" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border
+                    Grid.Column="0"
+                    Height="34"
+                    Margin="0,0,10,0"
+                    Padding="12,0"
+                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                    CornerRadius="17">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            FontFamily="Segoe MDL2 Assets"
+                            FontSize="12"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="&#xE721;" />
+                        <TextBox
+                            Grid.Column="1"
+                            Style="{StaticResource PillTextBox}"
+                            Text="{Binding MonitorSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="2,0,0,0"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            IsHitTestVisible="False"
+                            Text="Поиск по процессам или хостам...">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding MonitorSearchText}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding MonitorSearchText}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Border>
+
+                <StackPanel
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <ComboBox
+                        MinWidth="130"
+                        Height="34"
                         Margin="0,0,8,0"
-                        VerticalAlignment="Center"
-                        FontFamily="Segoe MDL2 Assets"
-                        FontSize="12"
-                        Foreground="{DynamicResource ForegroundMutedBrush}"
-                        Text="&#xE721;" />
-                    <TextBox
-                        Grid.Column="1"
-                        Style="{StaticResource PillTextBox}"
-                        Text="{Binding MonitorSearchText, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock
-                        Grid.Column="1"
-                        Margin="2,0,0,0"
-                        VerticalAlignment="Center"
-                        FontSize="12"
-                        Foreground="{DynamicResource ForegroundMutedBrush}"
-                        IsHitTestVisible="False"
-                        Text="Поиск по процессам или хостам...">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding MonitorSearchText}" Value="">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding MonitorSearchText}" Value="{x:Null}">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
-            </Border>
+                        VerticalContentAlignment="Center"
+                        ItemsSource="{Binding TrafficPeriodModes}"
+                        SelectedItem="{Binding SelectedPeriodMode}"
+                        ToolTip="Период статистики" />
+                    <Button
+                        Margin="0,0,6,0"
+                        Command="{Binding ApplyFilterCommand}"
+                        Content="Применить"
+                        Style="{StaticResource SoftPillBtn}" />
+                    <Button
+                        Command="{Binding ClearMonitorFiltersCommand}"
+                        Content="Сброс"
+                        Style="{StaticResource GhostPillBtn}" />
+                </StackPanel>
+            </Grid>
 
             <!--  2-Column Split: Processes | Connections  -->
             <Grid Grid.Row="2">
@@ -301,7 +398,13 @@
 
                 <!--  Connections  -->
                 <Grid Grid.Column="2" Margin="14,0,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
                     <TextBlock
+                        Grid.RowSpan="2"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         FontSize="12.5"
@@ -310,7 +413,59 @@
                         TextWrapping="Wrap"
                         Visibility="{Binding SelectedMonitorProcess, Converter={StaticResource NullToBool}, ConverterParameter=InverseVisible}" />
 
+                    <!--  Selected Process Summary  -->
+                    <Border
+                        Grid.Row="0"
+                        Height="34"
+                        Margin="0,0,0,10"
+                        Padding="12,0"
+                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                        CornerRadius="17"
+                        Visibility="{Binding SelectedMonitorProcess, Converter={StaticResource NullToBool}, ConverterParameter=Visible}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Grid.Column="0"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                Text="{Binding SelectedMonitorProcess.ProcessName}"
+                                TextTrimming="CharacterEllipsis" />
+                            <StackPanel
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal">
+                                <TextBlock
+                                    Margin="0,0,10,0"
+                                    FontSize="11.5"
+                                    FontWeight="Medium"
+                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                    Style="{DynamicResource SmoothTabularText}"
+                                    Text="{Binding SelectedMonitorProcess.TotalTrafficFormatted, StringFormat='Всего: {0}'}" />
+                                <TextBlock
+                                    Margin="0,0,10,0"
+                                    FontSize="11.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource SuccessBrush}"
+                                    Style="{DynamicResource SmoothTabularText}"
+                                    Text="{Binding SelectedMonitorProcess.DownloadSpeedFormatted, StringFormat='↓ {0}'}" />
+                                <TextBlock
+                                    FontSize="11.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource SmoothAccentBrush}"
+                                    Style="{DynamicResource SmoothTabularText}"
+                                    Text="{Binding SelectedMonitorProcess.UploadSpeedFormatted, StringFormat='↑ {0}'}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
                     <ListBox
+                        Grid.Row="1"
                         Background="Transparent"
                         BorderThickness="0"
                         ItemContainerStyle="{StaticResource CleanListItem}"

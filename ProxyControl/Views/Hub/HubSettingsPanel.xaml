@@ -432,7 +432,64 @@
                                     <CheckBox
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding IsAutoStart}" />
+                                        IsChecked="{Binding IsAutoStart}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Мгновенное переприменение правил" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Применять изменения правил сразу без задержки" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding UseImmediateRuleReapplyV350}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="URL проверки прокси" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Адрес для проверки доступности и пинга узла" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding ProxyCheckUrl, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="URL теста скорости" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Адрес для замера пропускной способности" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="220"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding ProxySpeedTestUrl, UpdateSourceTrigger=PropertyChanged}" />
                                 </Grid>
                             </Border>
 
@@ -463,7 +520,8 @@
                                     <CheckBox
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding IsDnsProtectionEnabled}" />
+                                        IsChecked="{Binding IsDnsProtectionEnabled}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
                                 </Grid>
                             </Border>
 
@@ -494,13 +552,70 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Основной DNS" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Адрес основного DNS-сервера" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="180"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Резервный DNS" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Используется, если основной недоступен" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="180"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding DnsFallbackHost, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Приоритет основного DNS" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Предпочитать основной сервер при восстановлении" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding PreferPrimaryDns}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitle}" Text="Отключить IPv6 DNS" />
                                         <TextBlock Style="{StaticResource RowDesc}" Text="Блокировать запросы AAAA в обход защиты" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding DisableIpv6Dns}" />
+                                        IsChecked="{Binding DisableIpv6Dns}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
                                 </Grid>
                             </Border>
 
@@ -517,7 +632,8 @@
                                     <CheckBox
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding IsDohEnabled}" />
+                                        IsChecked="{Binding IsDohEnabled}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
                                 </Grid>
                             </Border>
 
@@ -561,17 +677,62 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Разрешить системный DHCP" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Не блокировать получение IP-адреса системой" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding AllowSystemDhcp}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Разрешить системный DNS" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Пропускать системные запросы DNS" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding AllowSystemDns}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Button
+                                    HorizontalAlignment="Right"
+                                    Command="{Binding ApplySystemExceptionsCommand}"
+                                    Content="Применить исключения"
+                                    Style="{StaticResource SoftPillBtn}" />
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitle}" Text="Сохранять WFP при выходе" />
                                         <TextBlock Style="{StaticResource RowDesc}" Text="Оставлять правила фильтрации активными после закрытия" />
                                     </StackPanel>
                                     <CheckBox
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding KeepWfpOnExit}" />
+                                        IsChecked="{Binding KeepWfpOnExit}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
                                 </Grid>
                             </Border>
 
-                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                            <Border Style="{StaticResource PrefRow}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -584,8 +745,30 @@
                                     <CheckBox
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding AskWfpOnExit}" />
+                                        IsChecked="{Binding AskWfpOnExit}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
                                 </Grid>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RegisterFirewallServiceCommand}"
+                                        Content="Установить службу"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding UnregisterFirewallServiceCommand}"
+                                        Content="Удалить службу"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,0,6"
+                                        Command="{Binding FullFirewallCleanupCommand}"
+                                        Content="Полная очистка"
+                                        Foreground="{DynamicResource ErrorBrush}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
                             </Border>
                         </StackPanel>
                     </Border>
@@ -658,6 +841,85 @@
                         </StackPanel>
                     </Border>
 
+                    <!--  ПРОФИЛИ  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="Профили" />
+                    <Border Style="{StaticResource SectionCard}">
+                        <StackPanel>
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Выбранный профиль" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{Binding ActiveProfileName, StringFormat='Активный: {0}'}" />
+                                    </StackPanel>
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        MinWidth="180"
+                                        Height="34"
+                                        VerticalAlignment="Center"
+                                        DisplayMemberPath="Name"
+                                        ItemsSource="{Binding Profiles}"
+                                        SelectedItem="{Binding SelectedProfile}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding LoadProfileCommand}"
+                                        Content="Загрузить"
+                                        IsEnabled="{Binding HasSelectedProfile}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding DeleteProfileCommand}"
+                                        Content="Удалить"
+                                        Foreground="{DynamicResource ErrorBrush}"
+                                        IsEnabled="{Binding HasSelectedProfile}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Имя профиля" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Название для сохранения или создания нового" />
+                                    </StackPanel>
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Width="180"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource PrefInput}"
+                                        Text="{Binding ProfileName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding SaveProfileCommand}"
+                                        Content="Сохранить профиль"
+                                        Style="{StaticResource PrimaryPillBtn}" />
+                                    <Button
+                                        Margin="0,0,0,6"
+                                        Command="{Binding CreateEmptyProfileCommand}"
+                                        Content="Создать пустой"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
                     <!--  ДАННЫЕ И ОБНОВЛЕНИЯ  -->
                     <TextBlock Style="{StaticResource SectionLabel}" Text="Данные и обновления" />
                     <Border Style="{StaticResource SectionCard}">
@@ -705,16 +967,23 @@
                                     <CheckBox
                                         Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        IsChecked="{Binding CheckUpdateOnStartup}" />
+                                        IsChecked="{Binding CheckUpdateOnStartup}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
                                 </Grid>
                             </Border>
 
                             <Border BorderThickness="0" Style="{StaticResource PrefRow}">
-                                <Button
-                                    HorizontalAlignment="Right"
-                                    Command="{Binding CheckUpdateCommand}"
-                                    Content="Проверить обновления"
-                                    Style="{StaticResource SoftPillBtn}" />
+                                <WrapPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,0"
+                                        Command="{Binding OpenWhatsNewModalCommand}"
+                                        Content="Что нового"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Command="{Binding CheckUpdateCommand}"
+                                        Content="Проверить обновления"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </WrapPanel>
                             </Border>
                         </StackPanel>
                     </Border>
