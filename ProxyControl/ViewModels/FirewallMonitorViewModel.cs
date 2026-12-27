@@ -135,6 +135,9 @@ public sealed class FirewallMonitorRuleRequest
 
 public sealed class ActiveRuleItem
 {
+    private bool _appIconResolved;
+    private System.Windows.Media.ImageSource? _appIcon;
+
     public string RuleId { get; init; } = string.Empty;
     public string Scope { get; init; } = string.Empty;
     public string ScopeDisplay => string.IsNullOrWhiteSpace(Scope) || Scope == "*"
@@ -142,6 +145,24 @@ public sealed class ActiveRuleItem
         : (System.IO.Path.IsPathRooted(Scope.Trim())
             ? (System.IO.Path.GetFileName(Scope.Trim()) is { Length: > 0 } fileName ? fileName : Scope.Trim())
             : Scope.Trim());
+    public System.Windows.Media.ImageSource? AppIcon
+    {
+        get
+        {
+            if (!_appIconResolved)
+            {
+                _appIconResolved = true;
+                string trimmed = Scope?.Trim() ?? string.Empty;
+                if (!string.IsNullOrEmpty(trimmed) && trimmed != "*")
+                {
+                    _appIcon = ProxyControl.Helpers.IconHelper.GetIconByProcessName(trimmed);
+                }
+            }
+
+            return _appIcon;
+        }
+    }
+    public bool HasAppIcon => AppIcon != null;
     public string Pattern { get; init; } = string.Empty;
     public string Action { get; init; } = string.Empty;
     public string Direction { get; init; } = "Both";
