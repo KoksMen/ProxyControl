@@ -32,6 +32,13 @@
    - Экспонирует: ключи `Hub_*` в обоих `.resx` и подписка на `App.LocalizationReloaded` для динамических строк из code-behind.
    - Шов для тестов: `LocalizationParityTests`.
 
+## Реализованные интерфейсы (по таскам)
+- **T03 (`R07`):** `HubProxiesPanel` экспонирует `DependencyProperty FocusedProxyProperty` / `ProxyItem? FocusedProxy`.
+- **T02 (`R04`):** `IFirewallMonitorRuleApplier.UpdateRuleEnabledAsync(string ruleId, bool isEnabled, CancellationToken cancellationToken = default)`, `CoordinatorFirewallMonitorRuleApplier.UpdateRuleEnabledAsync(...)`, `FirewallMonitorViewModel.UpdateRuleEnabledAsync(...)`.
+- **T01 (`R02`, `R03`, `R05`, `R08`):** `public void HubWindow.InitializeTrayIcon()`, `internal void HubWindow.DisposeTrayIcon()`.
+- **T04 (`R06`):** `Style x:Key="SmoothCompactComboBox" TargetType="{x:Type ComboBox}"` (`Height=28`, `CornerRadius=14`) в `DarkTheme.xaml` и `LightTheme.xaml`.
+- **T05 (`R01`):** 273 ключа `Hub_*` в `Strings.resx` и `Strings.ru.resx`; `HubWindow.OnLocalizationReloaded()`, `HubFirewallPanel.OnLocalizationReloaded()`.
+
 ## Стек и команды проверки (из корня `ProxyControl`)
 - **Стек:** .NET 10 Windows (`net10.0-windows`), WPF, `Hardcodet.NotifyIcon.Wpf` 2.0.1.
 - **Сборка Release (после XAML-правок):**

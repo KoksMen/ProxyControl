@@ -1,30 +1,37 @@
 <!-- autopilot:progress -->
 # ProxyControl NEXT — что осталось
 
-Последняя сборка: `.autopilot/2026-12-27-smooth-ui-rearch/` — **полный архитектурный редизайн с нуля** в стиле `fursonek/smooth` (ветка `feat/smooth-ui-redesign`, версия **`4.0.0.57`**):
-- Единый 3-островковый парящий топ-бар (`40px` бренд/статус · **живая центральная пилюля `46px`** с узлом, пингом и скоростью ↓/↑ · `40px` действия/окно) вместо старых 3 этажей шапки.
-- Выдвижной **`ProxyFlyoutOverlay`** (`Glass::over`, `Panel.ZIndex="800"`) с подписками, карточками узлов, пингом, спиннером и всеми кнопками управления прокси.
-- Плавающий **левый стеклянный док-рейл (`84px`)** со скользящей вертикальной лавандовой капсулой (`Overview`, `Rules`, `Monitor`, `Logs`, `Firewall`, `Settings`).
-- Новый стартовый экран **`OverviewPanel` (Control Center)** в Bento-сетке: Hero-статус/трафик, карточки КПП 1 ↔ КПП 2, живой мини-список процессов и сетка `4×2` быстрых действий.
-- Категоризированный **Bento `Settings`** с пилюлями-фильтрами (`All`, `Core`, `Dns`, `Security`, `Appearance`, `System`).
-- Release-сборка чистая (`0 errors`), `52/52` UI/регрессионных тестов зелёные.
+Последняя сборка: `.autopilot/2026-12-27-hub-ui-polish-fixes/` — исправлены 8 проблем и доработок в `Views/Hub/*` (ветка `feat/smooth-ui-redesign`, версия **`4.0.0.82`**):
+- Полная RU/EN локализация `Views/Hub/*` (`273` ключа `Hub_*`, `1079/1079` паритет, живое обновление по `App.LocalizationReloaded`).
+- Надёжное создание `_trayIcon` в конструкторе `HubWindow` (работает и при `--autostart`) + `Visibility` пересчёт для `Hardcodet.NotifyIcon.Wpf 2.0.1`.
+- Остановка анимации `AmbientOrbsLayer` при скрытии в трей / сворачивании окна.
+- Галочка включения/выключения правил прямо в списке `HubFirewallPanel` (`UpdateRuleEnabledAsync`, откат при ошибке, 3 новых теста).
+- Плавные переключатели: `HubPowerSwitchBtn` и скользящая pill-подложка верхних вкладок режимов (`TranslateTransform`, учёт `IsReducedMotionEffective`).
+- Единые стеклянные стили `ComboBox`, `ComboBoxItem`, `SmoothCompactComboBox` и `Slider` в `DarkTheme.xaml`/`LightTheme.xaml` и `Views/Hub/*`.
+- Клавиатурная навигация в `HubProxiesPanel` (`Up`/`Down`/`Home`/`End`/`Enter`, включая раскрытые подписки, `BringIntoView`).
+- Кнопка «Применить» привязана к реальному `MainViewModel.IsApplyingRestart` (удалён фейковый таймер 600 мс).
+- Release-сборка (`--no-incremental`): `0 errors`, тесты: `69/69` зелёные, слепая приёмка G4: `8/8`.
 
 ## Договорились — не пересматривать
 
-- Для правил Firewall без хэша при первом запуске автоматически запоминать текущий SHA-256 (прошлый прогон).
-- Рядом с невалидным правилом Firewall должна быть кнопка «Принять новый хэш» (прошлый прогон).
-- В `WhiteList` разблокированное в Firewall приложение ходит напрямую (`Direct`); в `BlackList` — через выбранный прокси; если в `BlackList` прокси не выбран — блокируется и правило помечается как проблемное (прошлый прогон).
+- Для правил Firewall без хэша при первом запуске автоматически запоминать текущий SHA-256.
+- Рядом с невалидным правилом Firewall должна быть кнопка «Принять новый хэш».
+- В `WhiteList` разблокированное в Firewall приложение ходит напрямую (`Direct`); в `BlackList` — через выбранный прокси; если в `BlackList` прокси не выбран — блокируется и правило помечается как проблемное.
 - `ExternalIpv6Block`, `PCN Raw Socket Block`, `PCN loopback-core-block` не трогать.
 - В режиме `Normal` + `ProxyOnly` показывать бейдж `Только через локальный прокси` без изменения WFP.
+- Версия задаётся только в `Directory.Build.props` (`BuildNumber +1` после каждого тикета/правки).
+- Сохранять воздушный полупрозрачный Smooth Glass стиль (не делать Light Glass непрозрачным).
 
 ## Не доделано
 
-- Из прошлой сборки (`2026-12-25-audit-remediation`, не бралось): `R07` (`FirewallPlanBuilder.cs`), `R12` (`SingBox/Xray DoH`), `R14` (`CreateDefaultPipe`), `R16` (`FirewallServiceInstaller.cs`), `R17` (`ExecutableHashHelper.cs`).
+- Из прошлой сборки (`2026-12-25-audit-remediation`, не бралось): `R07`, `R12`, `R14`, `R16`, `R17`.
 
 ## Известные баги
 
-- В `OverviewPanel` empty state для `Overview_NoActiveProcesses` не показан, когда список процессов пуст.
-- Рекомендуется ручная проверка: drag окна вокруг `60px` 3-островкового топ-бара, высота/скролл `ProxyFlyoutOverlay` на минимальном размере `800×480`, живой рендер DWM Acrylic/Mica и DPI 100–150%.
+- Из ревью ветки (не блокирующие):
+  - `HubFirewallPanel.xaml.cs:127-135` — в `RefreshRuleExpirationBindings` у `TextBlock` обновляется `Text`, но не `ToolTip` MultiBinding (если он задан).
+  - `HubWindow.xaml.cs:159-168` — `DisposeTrayIcon()` вызывает `_trayIcon.Dispose()`, но отдельно созданный `System.Drawing.Icon` не освобождается явно.
+  - `FirewallMonitorViewModel.cs:3038` — в `UpdateRuleEnabledAsync` используется `LoadActiveRulesAsync(...).ConfigureAwait(false)` перед `ExitBusy()`/`LastActionStatus`.
 - Из прошлых сборок: `SmoothUiThemeTests.cs` (проверка схождения `SmoothValueAnimator`), `ProcessPickerWindow.OnThemeChanged` (`Dispatcher.CheckAccess()`), `FirewallRuleEngine.cs:429`, `TrafficMonitorService.cs:157`, `DnsProxyService.cs:1708`.
 
 ## Правки без автопилота
