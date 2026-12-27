@@ -2283,6 +2283,85 @@
                     </StackPanel>
                 </Border>
             </Grid>
+
+            <!--  10. Exit Progress Overlay (4000) — blocks UI except window drag  -->
+            <Grid
+                x:Name="ExitProgressModalOverlay"
+                Panel.ZIndex="4000"
+                Background="Transparent"
+                MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                Visibility="{Binding IsExitingApp, Converter={StaticResource BoolToVis}}">
+                <Border
+                    Background="{DynamicResource SmoothModalBackdropBrush}"
+                    CornerRadius="24"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown" />
+                <Border
+                    Width="360"
+                    Cursor="SizeAll"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                    Style="{StaticResource HubModalCard}">
+                    <StackPanel HorizontalAlignment="Center">
+                        <Grid
+                            Width="44"
+                            Height="44"
+                            Margin="0,0,0,14"
+                            HorizontalAlignment="Center">
+                            <Ellipse
+                                Stroke="{DynamicResource SmoothGlassRimBrush}"
+                                StrokeThickness="3.5" />
+                            <Path
+                                Data="M 22,2 A 20,20 0 0 1 42,22"
+                                RenderTransformOrigin="0.5,0.5"
+                                Stroke="{DynamicResource SmoothAccentBrush}"
+                                StrokeEndLineCap="Round"
+                                StrokeStartLineCap="Round"
+                                StrokeThickness="3.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform x:Name="ExitSpinnerRotate" Angle="0" />
+                                </Path.RenderTransform>
+                                <Path.Triggers>
+                                    <EventTrigger RoutedEvent="Loaded">
+                                        <BeginStoryboard>
+                                            <Storyboard RepeatBehavior="Forever">
+                                                <DoubleAnimation
+                                                    Duration="0:0:0.9"
+                                                    From="0"
+                                                    Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                    To="360" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                </Path.Triggers>
+                            </Path>
+                        </Grid>
+
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontSize="17"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundBrush}"
+                            Text="{DynamicResource Hub_Exit_ShuttingDownTitle}" />
+
+                        <TextBlock
+                            Margin="0,6,0,14"
+                            HorizontalAlignment="Center"
+                            FontSize="12.5"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{Binding ExitStatusText}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+
+                        <ProgressBar
+                            Width="260"
+                            Height="6"
+                            HorizontalAlignment="Center"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            BorderThickness="0"
+                            Foreground="{DynamicResource SmoothAccentBrush}"
+                            IsIndeterminate="True" />
+                    </StackPanel>
+                </Border>
+            </Grid>
             </Grid>
         </Grid>
     </Border>

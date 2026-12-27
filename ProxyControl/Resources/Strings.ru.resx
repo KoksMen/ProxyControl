@@ -1116,4 +1116,10 @@
   <data name="Hub_Rules_LoadPreset" xml:space="preserve"><value>Загрузить</value></data>
   <data name="Hub_Rules_SavePreset" xml:space="preserve"><value>Сохранить</value></data>
   <data name="Hub_Rules_DeletePreset" xml:space="preserve"><value>Удалить пресет</value></data>
+  <data name="Hub_Exit_ShuttingDownTitle" xml:space="preserve"><value>Завершение работы</value></data>
+  <data name="Hub_Exit_StepWfp" xml:space="preserve"><value>Снятие правил FireWall (WFP)...</value></data>
+  <data name="Hub_Exit_StepCore" xml:space="preserve"><value>Остановка прокси и ядра...</value></data>
+  <data name="Hub_Exit_StepDnsTun" xml:space="preserve"><value>Остановка DNS-прокси и TUN...</value></data>
+  <data name="Hub_Exit_StepRestore" xml:space="preserve"><value>Восстановление системных настроек...</value></data>
+  <data name="Hub_Exit_StepDone" xml:space="preserve"><value>Выход из приложения...</value></data>
 </root>

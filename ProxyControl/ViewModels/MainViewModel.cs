@@ -6834,6 +6834,30 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private bool _isExitingApp;
+        public bool IsExitingApp
+        {
+            get => _isExitingApp;
+            private set
+            {
+                if (_isExitingApp == value) return;
+                _isExitingApp = value;
+                OnPropertyChanged();
+            }
+        }
+
+        private string _exitStatusText = string.Empty;
+        public string ExitStatusText
+        {
+            get => _exitStatusText;
+            private set
+            {
+                if (_exitStatusText == value) return;
+                _exitStatusText = value;
+                OnPropertyChanged();
+            }
+        }
+
         internal async Task ExitApplicationAsync()
         {
             if (_isExitInProgress)
@@ -6865,6 +6889,10 @@ namespace ProxyControl.ViewModels
                     }
                 }
 
+                IsExitingApp = true;
+                ExitStatusText = GetLocalizedString("Hub_Exit_StepWfp", "Removing FireWall (WFP) rules...");
+                await Task.Yield();
+
                 bool needsCoreStopOnly = keepWfp;
                 if (!keepWfp)
                 {
@@ -6879,28 +6907,34 @@ namespace ProxyControl.ViewModels
 
                         if (!string.IsNullOrWhiteSpace(stopState?.LastError))
                         {
+                            IsExitingApp = false;
                             if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
                             {
                                 shouldShutdown = false;
                                 return;
                             }
+                            IsExitingApp = true;
                             needsCoreStopOnly = true;
                         }
                     }
                     catch (OperationCanceledException)
                     {
+                        IsExitingApp = false;
                         AppLoggerService.Instance.Warning("Lifecycle", "Exit WFP cleanup timed out after 25s.");
                         if (await ShouldAbortExitOnWfpCleanupFailureAsync("Таймаут снятия правил FireWall (служба не ответила за 25 сек).").ConfigureAwait(true))
                         {
                             shouldShutdown = false;
                             return;
                         }
+                        IsExitingApp = true;
                         needsCoreStopOnly = true;
                     }
                 }
 
                 if (needsCoreStopOnly)
                 {
+                    ExitStatusText = GetLocalizedString("Hub_Exit_StepCore", "Stopping proxy and core...");
+                    await Task.Yield();
                     using var coreStopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                     await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                     {
@@ -6911,19 +6945,29 @@ namespace ProxyControl.ViewModels
             }
             catch (Exception ex)
             {
+                IsExitingApp = false;
                 if (!keepWfp && await ShouldAbortExitOnWfpCleanupFailureAsync(ex.Message).ConfigureAwait(true))
                 {
                     shouldShutdown = false;
                     return;
                 }
+                IsExitingApp = true;
             }
             finally
             {
                 if (shouldShutdown)
                 {
+                    IsExitingApp = true;
                     await CleanupLocalNetworkOnExitAsync().ConfigureAwait(true);
+                    ExitStatusText = GetLocalizedString("Hub_Exit_StepDone", "Exiting...");
+                    await Task.Delay(120).ConfigureAwait(true);
                     MainWindow.AllowClose = true;
                     _lifecycleOps.ShutdownApplication();
+                }
+                else
+                {
+                    IsExitingApp = false;
+                    ExitStatusText = string.Empty;
                 }
                 _isExitInProgress = false;
             }
@@ -6931,15 +6975,21 @@ namespace ProxyControl.ViewModels
 
         private async Task CleanupLocalNetworkOnExitAsync()
         {
+            ExitStatusText = GetLocalizedString("Hub_Exit_StepCore", "Stopping proxy and core...");
+            await Task.Yield();
             try { _proxyService.Stop(); }
             catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Proxy stop warning on exit: {ex.Message}")); }
 
+            ExitStatusText = GetLocalizedString("Hub_Exit_StepDnsTun", "Stopping DNS proxy and TUN...");
+            await Task.Yield();
             try { _dnsProxyService.Stop(); }
             catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"DNS proxy stop warning on exit: {ex.Message}")); }
 
             try { await _tunService.StopAsync().ConfigureAwait(true); }
             catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"TUN stop warning on exit: {ex.Message}")); }
 
+            ExitStatusText = GetLocalizedString("Hub_Exit_StepRestore", "Restoring system network settings...");
+            await Task.Yield();
             try { _lifecycleOps.RestoreSystemProxy(); }
             catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"System proxy restore warning on exit: {ex.Message}")); }
 
