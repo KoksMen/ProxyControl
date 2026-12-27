@@ -14,6 +14,7 @@
 
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <root:InverseBooleanToVisibilityConverter x:Key="InvBoolToVis" />
         <local:RuleExpirationConverter x:Key="RuleExpirationConverter" />
         <root:LocalizedDisplayConverter x:Key="LocalizedDisplayConverter" />
 
