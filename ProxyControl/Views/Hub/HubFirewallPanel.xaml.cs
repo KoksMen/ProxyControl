@@ -1,7 +1,9 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace ProxyControl.Views.Hub;
 
@@ -36,5 +38,42 @@ public partial class HubFirewallPanel : UserControl
         bool showRules = TabRulesRadio?.IsChecked == true;
         EventsPanel.Visibility = showRules ? Visibility.Collapsed : Visibility.Visible;
         RulesPanel.Visibility = showRules ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RuleListItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        if (e.OriginalSource is DependencyObject dep && IsInsideInteractiveControl(dep))
+        {
+            return;
+        }
+
+        if (sender is ListBoxItem { DataContext: { } item })
+        {
+            var cmdProp = DataContext?.GetType().GetProperty("EditRuleCommand");
+            if (cmdProp?.GetValue(DataContext) is ICommand cmd && cmd.CanExecute(item))
+            {
+                cmd.Execute(item);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private static bool IsInsideInteractiveControl(DependencyObject element)
+    {
+        DependencyObject? current = element;
+        while (current != null)
+        {
+            if (current is ButtonBase)
+            {
+                return true;
+            }
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
     }
 }

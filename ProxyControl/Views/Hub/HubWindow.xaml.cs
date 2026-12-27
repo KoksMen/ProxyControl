@@ -188,9 +188,24 @@ public partial class HubWindow : Window
         }
     }
 
+    public void RestoreAndActivate()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+        UpdateUiPauseState();
+    }
+
     private void TrayButton_Click(object sender, RoutedEventArgs e) => Hide();
 
-    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => Hide();
 
     private void OpenPanel_Click(object sender, RoutedEventArgs e)
     {

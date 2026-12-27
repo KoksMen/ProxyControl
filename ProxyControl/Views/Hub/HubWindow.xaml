@@ -47,7 +47,7 @@
                         <Border
                             x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="15">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -72,7 +72,7 @@
                         <Border
                             x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="15">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -106,7 +106,7 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="Transparent"
                             BorderThickness="1"
-                            CornerRadius="999">
+                            CornerRadius="15">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -172,7 +172,7 @@
                             Background="{DynamicResource SmoothRecessedBgBrush}"
                             BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
-                            CornerRadius="999">
+                            CornerRadius="15">
                             <Grid Margin="3">
                                 <Ellipse
                                     x:Name="Knob"
@@ -444,8 +444,10 @@
                 Grid.ColumnSpan="2"
                 DoubleClickCommand="{Binding ShowWindowCommand}"
                 IconSource="pack://application:,,,/proxy.ico"
-                MenuActivation="LeftOrRightClick"
-                ToolTipText="ProxyControl">
+                LeftClickCommand="{Binding ShowWindowCommand}"
+                MenuActivation="RightClick"
+                ToolTipText="ProxyControl"
+                Visibility="Visible">
                 <tb:TaskbarIcon.ContextMenu>
                     <ContextMenu>
                         <ContextMenu.Resources>
@@ -585,15 +587,12 @@
                         ShadowDepth="6" />
                 </Border.Effect>
                 <Grid>
-                    <!--  Ambient Gradient Orbs (blurred behind content)  -->
+                    <!--  Ambient Gradient Orbs (pure vector radial gradients)  -->
                     <Canvas
                         x:Name="AmbientOrbsLayer"
                         ClipToBounds="True"
                         IsHitTestVisible="False"
                         Opacity="0.42">
-                        <Canvas.Effect>
-                            <BlurEffect Radius="64" />
-                        </Canvas.Effect>
                         <Ellipse
                             Canvas.Left="-90"
                             Canvas.Top="-70"
@@ -804,7 +803,7 @@
                             Background="{DynamicResource SmoothRecessedBgBrush}"
                             BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
-                            CornerRadius="999">
+                            CornerRadius="19">
                             <UniformGrid Columns="3">
                                 <RadioButton
                                     Command="{Binding TraySetSystemProxyModeCommand}"
@@ -1162,7 +1161,7 @@
                                                 x:Name="Bd"
                                                 Padding="{TemplateBinding Padding}"
                                                 Background="{TemplateBinding Background}"
-                                                CornerRadius="999">
+                                                CornerRadius="14">
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontSize="11.5"
@@ -1217,11 +1216,11 @@
                 </Grid>
             </Border>
 
-            <!--  Column 1: Sliding Glass Side Panel (620×600)  -->
+            <!--  Column 1: Sliding Glass Side Panel (700×600)  -->
             <Border
                 x:Name="SidePanelHost"
                 Grid.Column="1"
-                Width="620"
+                Width="700"
                 Height="600"
                 Margin="12,0,0,0"
                 Background="{DynamicResource SmoothGlassBgBrush}"

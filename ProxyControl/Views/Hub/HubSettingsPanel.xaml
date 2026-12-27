@@ -3,12 +3,15 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:ProxyControl"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
     Foreground="{DynamicResource ForegroundBrush}"
     mc:Ignorable="d">
 
     <UserControl.Resources>
+        <local:BooleanToVisibilityConverter x:Key="BoolToVis" />
+
         <Style x:Key="QuietIconBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -25,7 +28,7 @@
                         <Border
                             x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="15">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -105,7 +108,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="Transparent"
-                            CornerRadius="999">
+                            CornerRadius="12">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -140,7 +143,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="14">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -175,7 +178,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="14">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -260,7 +263,7 @@
                                 Padding="3"
                                 VerticalAlignment="Center"
                                 Background="{DynamicResource SmoothRecessedBgBrush}"
-                                CornerRadius="999">
+                                CornerRadius="14">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton
                                         x:Name="ThemeDarkRadio"
@@ -294,7 +297,7 @@
                                 Padding="3"
                                 VerticalAlignment="Center"
                                 Background="{DynamicResource SmoothRecessedBgBrush}"
-                                CornerRadius="999">
+                                CornerRadius="14">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton
                                         x:Name="SurfaceGlassRadio"
@@ -328,7 +331,7 @@
                                 Padding="3"
                                 VerticalAlignment="Center"
                                 Background="{DynamicResource SmoothRecessedBgBrush}"
-                                CornerRadius="999">
+                                CornerRadius="14">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton
                                         x:Name="MotionSmoothRadio"
@@ -365,7 +368,7 @@
                                 Padding="3"
                                 VerticalAlignment="Center"
                                 Background="{DynamicResource SmoothRecessedBgBrush}"
-                                CornerRadius="999">
+                                CornerRadius="14">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton
                                         Content="sing-box"
@@ -548,7 +551,7 @@
                         </Grid>
                     </Border>
 
-                    <Border Style="{StaticResource PrefRow}">
+                    <Border BorderThickness="0" Style="{StaticResource PrefRow}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -564,6 +567,9 @@
                                 IsChecked="{Binding AskWfpOnExit}" />
                         </Grid>
                     </Border>
+
+                    <!--  HOSTS  -->
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="Hosts" />
 
                     <Border Style="{StaticResource PrefRow}">
                         <Grid>
@@ -583,6 +589,48 @@
                                 ItemsSource="{Binding HostsPolicies}"
                                 SelectedItem="{Binding SelectedHostsPolicy}" />
                         </Grid>
+                    </Border>
+
+                    <Border
+                        Style="{StaticResource PrefRow}"
+                        Visibility="{Binding HostsHasConflict, Converter={StaticResource BoolToVis}}">
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource ErrorBrush}"
+                            Text="{Binding HostsConflictText}"
+                            TextWrapping="Wrap" />
+                    </Border>
+
+                    <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                        <WrapPanel Orientation="Horizontal">
+                            <Button
+                                Margin="0,0,6,6"
+                                Command="{Binding RefreshHostsStatusCommand}"
+                                Content="Обновить"
+                                Style="{StaticResource SoftPillBtn}" />
+                            <Button
+                                Margin="0,0,6,6"
+                                Command="{Binding ApproveHostsBaselineCommand}"
+                                Content="Утвердить базу"
+                                Style="{StaticResource SoftPillBtn}" />
+                            <Button
+                                Margin="0,0,6,6"
+                                Command="{Binding RestoreHostsBaselineCommand}"
+                                Content="Восстановить"
+                                Style="{StaticResource SoftPillBtn}" />
+                            <Button
+                                Margin="0,0,6,6"
+                                Command="{Binding RelockHostsCommand}"
+                                Content="Заблокировать"
+                                IsEnabled="{Binding CanRelockHosts}"
+                                Style="{StaticResource SoftPillBtn}" />
+                            <Button
+                                Margin="0,0,0,6"
+                                Command="{Binding TemporaryUnlockHostsCommand}"
+                                Content="Временно открыть"
+                                IsEnabled="{Binding CanTemporaryUnlockHosts}"
+                                Style="{StaticResource SoftPillBtn}" />
+                        </WrapPanel>
                     </Border>
 
                     <!--  ДАННЫЕ И ОБНОВЛЕНИЯ  -->

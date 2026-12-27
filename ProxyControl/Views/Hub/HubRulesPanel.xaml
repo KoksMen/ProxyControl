@@ -31,7 +31,7 @@
                         <Border
                             x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="15">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -98,7 +98,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="18">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -129,15 +129,34 @@
 
         <Style x:Key="HubCleanListItem" TargetType="ListBoxItem">
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,2" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <EventSetter Event="MouseDoubleClick" Handler="RuleListItem_MouseDoubleClick" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <ContentPresenter />
+                        <Border
+                            x:Name="ItemBd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -197,7 +216,7 @@
                     Background="{DynamicResource SmoothRecessedBgBrush}"
                     BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                     BorderThickness="1"
-                    CornerRadius="999">
+                    CornerRadius="18">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -266,7 +285,7 @@
                                 Margin="0,0,6,0"
                                 Padding="12,0"
                                 BorderThickness="1"
-                                CornerRadius="999"
+                                CornerRadius="15"
                                 Cursor="Hand">
                                 <Border.InputBindings>
                                     <MouseBinding
@@ -320,6 +339,8 @@
                     ItemsSource="{Binding SelectedGroupRules}"
                     ScrollViewer.CanContentScroll="True"
                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
+                    SelectionMode="Single"
                     VirtualizingPanel.IsVirtualizing="True"
                     VirtualizingPanel.ScrollUnit="Pixel"
                     VirtualizingPanel.VirtualizationMode="Recycling">
@@ -327,11 +348,11 @@
                         <DataTemplate>
                             <Border
                                 x:Name="RuleRow"
-                                Padding="10,10"
+                                Padding="10,9"
                                 Background="Transparent"
                                 BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                                 BorderThickness="0,0,0,1"
-                                CornerRadius="14">
+                                CornerRadius="12">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -369,7 +390,7 @@
                                         Margin="10,0,8,0"
                                         Padding="10,3"
                                         VerticalAlignment="Center"
-                                        CornerRadius="999">
+                                        CornerRadius="10">
                                         <Border.Style>
                                             <Style TargetType="Border">
                                                 <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
@@ -403,7 +424,7 @@
                                         </TextBlock>
                                     </Border>
 
-                                    <!--  Hover-иконки  -->
+                                    <!--  Кнопки действий  -->
                                     <StackPanel
                                         x:Name="RuleActions"
                                         Grid.Column="3"
@@ -411,9 +432,12 @@
                                         Orientation="Horizontal">
                                         <StackPanel.Style>
                                             <Style TargetType="StackPanel">
-                                                <Setter Property="Opacity" Value="0" />
+                                                <Setter Property="Opacity" Value="0.45" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsMouseOver, ElementName=RuleRow}" Value="True">
+                                                        <Setter Property="Opacity" Value="1" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                                                         <Setter Property="Opacity" Value="1" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -437,11 +461,6 @@
                                     </StackPanel>
                                 </Grid>
                             </Border>
-                            <DataTemplate.Triggers>
-                                <Trigger SourceName="RuleRow" Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="RuleRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
-                                </Trigger>
-                            </DataTemplate.Triggers>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

@@ -44,7 +44,7 @@
                         <Border
                             x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="15">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -77,7 +77,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="13">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -156,7 +156,7 @@
                     Margin="0,0,12,0"
                     Padding="14,0"
                     Background="{DynamicResource SmoothRecessedBgBrush}"
-                    CornerRadius="999">
+                    CornerRadius="18">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -295,7 +295,7 @@
                                     Padding="10,3"
                                     VerticalAlignment="Center"
                                     Background="{DynamicResource SmoothRecessedBgBrush}"
-                                    CornerRadius="999">
+                                    CornerRadius="10">
                                     <TextBlock
                                         FontSize="10.5"
                                         FontWeight="SemiBold"
@@ -317,6 +317,9 @@
                             <Trigger SourceName="LogRow" Property="IsMouseOver" Value="True">
                                 <Setter TargetName="LogRow" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                             </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                <Setter TargetName="LogRow" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                            </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

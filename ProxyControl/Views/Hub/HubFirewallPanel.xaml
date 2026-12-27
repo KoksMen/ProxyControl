@@ -29,7 +29,7 @@
                         <Border
                             x:Name="Bd"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="15">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -99,13 +99,52 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="999">
+                            CornerRadius="16">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HubHashAcceptPill" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+            <Setter Property="Background" Value="#26F59E0B" />
+            <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#3DF59E0B" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
@@ -136,7 +175,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="999">
+                            CornerRadius="16">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -170,7 +209,7 @@
                             x:Name="Bd"
                             Padding="{TemplateBinding Padding}"
                             Background="Transparent"
-                            CornerRadius="999">
+                            CornerRadius="14">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -201,18 +240,43 @@
 
         <Style x:Key="HubCleanListItem" TargetType="ListBoxItem">
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,2" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <ContentPresenter />
+                        <Border
+                            x:Name="ItemBd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter TargetName="ItemBd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style
+            x:Key="HubFwRuleListItem"
+            BasedOn="{StaticResource HubCleanListItem}"
+            TargetType="ListBoxItem">
+            <EventSetter Event="MouseDoubleClick" Handler="RuleListItem_MouseDoubleClick" />
         </Style>
     </UserControl.Resources>
 
@@ -282,7 +346,7 @@
                     Grid.Column="2"
                     Padding="3"
                     Background="{DynamicResource SmoothRecessedBgBrush}"
-                    CornerRadius="999">
+                    CornerRadius="17">
                     <StackPanel Orientation="Horizontal">
                         <RadioButton
                             x:Name="TabEventsRadio"
@@ -346,7 +410,7 @@
                         Background="{DynamicResource SmoothRecessedBgBrush}"
                         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                         BorderThickness="1"
-                        CornerRadius="999">
+                        CornerRadius="17">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -457,7 +521,7 @@
                                             Grid.Column="3"
                                             Padding="9,2"
                                             VerticalAlignment="Center"
-                                            CornerRadius="999">
+                                            CornerRadius="10">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
@@ -522,7 +586,7 @@
                         Background="{DynamicResource SmoothRecessedBgBrush}"
                         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                         BorderThickness="1"
-                        CornerRadius="999">
+                        CornerRadius="17">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -587,16 +651,18 @@
                     <ListBox
                         Background="Transparent"
                         BorderThickness="0"
-                        ItemContainerStyle="{StaticResource HubCleanListItem}"
+                        ItemContainerStyle="{StaticResource HubFwRuleListItem}"
                         ItemsSource="{Binding ActiveRules}"
                         ScrollViewer.CanContentScroll="True"
                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        SelectionMode="Single"
                         VirtualizingPanel.IsVirtualizing="True"
                         VirtualizingPanel.ScrollUnit="Pixel"
                         VirtualizingPanel.VirtualizationMode="Recycling">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border
+                                    x:Name="FwRuleRow"
                                     Padding="10,9"
                                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                                     BorderThickness="0,0,0,1">
@@ -634,7 +700,7 @@
                                                 Padding="8,2"
                                                 VerticalAlignment="Center"
                                                 Background="{DynamicResource SmoothRecessedBgBrush}"
-                                                CornerRadius="999">
+                                                CornerRadius="10">
                                                 <TextBlock
                                                     FontSize="10.5"
                                                     FontWeight="Medium"
@@ -653,14 +719,11 @@
                                             </Border>
 
                                             <Button
-                                                Height="24"
                                                 Margin="6,0,0,0"
-                                                Padding="9,0"
                                                 Command="{Binding DataContext.AcceptNewHashCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}"
                                                 Content="Принять хэш"
-                                                FontSize="10.5"
-                                                Style="{StaticResource HubActionPill}"
+                                                Style="{StaticResource HubHashAcceptPill}"
                                                 Visibility="{Binding CanAcceptNewHash, Converter={StaticResource BoolToVis}}" />
                                         </StackPanel>
 
@@ -670,7 +733,7 @@
                                             Margin="4,0,6,0"
                                             Padding="9,2"
                                             VerticalAlignment="Center"
-                                            CornerRadius="999">
+                                            CornerRadius="10">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="#2410B981" />
@@ -704,14 +767,40 @@
                                             </TextBlock>
                                         </Border>
 
-                                        <Button
+                                        <!--  Кнопки действий  -->
+                                        <StackPanel
                                             Grid.Column="3"
-                                            Command="{Binding DataContext.DeleteRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}"
-                                            Content="&#xE74D;"
-                                            Foreground="{DynamicResource ErrorBrush}"
-                                            Style="{StaticResource HubIconBtn}"
-                                            ToolTip="Удалить" />
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal">
+                                            <StackPanel.Style>
+                                                <Style TargetType="StackPanel">
+                                                    <Setter Property="Opacity" Value="0.45" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=FwRuleRow}" Value="True">
+                                                            <Setter Property="Opacity" Value="1" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                            <Setter Property="Opacity" Value="1" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </StackPanel.Style>
+
+                                            <Button
+                                                Command="{Binding DataContext.EditRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                Content="&#xE70F;"
+                                                Style="{StaticResource HubIconBtn}"
+                                                ToolTip="Изменить" />
+
+                                            <Button
+                                                Command="{Binding DataContext.DeleteRuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                Content="&#xE74D;"
+                                                Foreground="{DynamicResource ErrorBrush}"
+                                                Style="{StaticResource HubIconBtn}"
+                                                ToolTip="Удалить" />
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
