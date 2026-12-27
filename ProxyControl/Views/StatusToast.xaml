@@ -4,16 +4,18 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    Width="340"
-    MinHeight="84"
+    Width="360"
     Background="Transparent"
     BorderThickness="0"
     FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
+    UseLayoutRounding="True"
     mc:Ignorable="d">
 
     <UserControl.Resources>
-        <Style x:Key="DismissBtn" TargetType="Button">
+        <Style x:Key="ToastCloseButtonStyle" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -21,33 +23,50 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="10">
+                        <Border
+                            x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="13">
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                FontSize="13"
-                                Text="✕" />
+                                FontFamily="Segoe MDL2 Assets"
+                                FontSize="10"
+                                Foreground="{TemplateBinding Foreground}"
+                                Text="&#xE8BB;" />
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
-                    <Setter Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
-                </Trigger>
-            </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
     <Border
         x:Name="ToastRoot"
-        Padding="14"
-        Background="{DynamicResource SmoothGlassOverBrush}"
+        Margin="16"
+        Padding="16,14"
+        Background="{DynamicResource SmoothGlassBgBrush}"
         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
-        CornerRadius="18"
-        Effect="{DynamicResource SmoothCardShadowEffect}">
+        CornerRadius="20">
+        <Border.Effect>
+            <DropShadowEffect
+                BlurRadius="16"
+                Direction="270"
+                Opacity="0.22"
+                ShadowDepth="2"
+                Color="#000000" />
+        </Border.Effect>
+
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -56,47 +75,50 @@
             </Grid.ColumnDefinitions>
 
             <Border
-                Width="36"
-                Height="36"
+                Width="34"
+                Height="34"
                 VerticalAlignment="Center"
                 Background="{DynamicResource SmoothAccentSoftBrush}"
                 BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
                 BorderThickness="1"
-                CornerRadius="18">
+                CornerRadius="17">
                 <TextBlock
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    FontSize="17"
-                    Text="🛡️" />
+                    FontFamily="Segoe MDL2 Assets"
+                    FontSize="15"
+                    Foreground="{DynamicResource SmoothAccentBrush}"
+                    Text="&#xEA18;" />
             </Border>
 
             <StackPanel
                 Grid.Column="1"
-                Margin="12,0,8,0"
+                Margin="12,0,10,0"
                 VerticalAlignment="Center">
                 <TextBlock
                     x:Name="TitleText"
                     FontSize="13"
-                    FontWeight="Bold"
+                    FontWeight="SemiBold"
                     Foreground="{DynamicResource ForegroundBrush}"
                     TextTrimming="CharacterEllipsis"
                     Typography.NumeralAlignment="Tabular" />
                 <TextBlock
                     x:Name="MessageText"
                     Margin="0,3,0,0"
-                    FontSize="11.5"
+                    MaxHeight="36"
+                    FontSize="12"
                     Foreground="{DynamicResource ForegroundMutedBrush}"
+                    TextTrimming="CharacterEllipsis"
                     TextWrapping="Wrap"
                     Typography.NumeralAlignment="Tabular" />
             </StackPanel>
 
             <Button
                 Grid.Column="2"
-                Width="24"
-                Height="24"
                 VerticalAlignment="Top"
                 Click="OnDismissClick"
-                Style="{StaticResource DismissBtn}" />
+                Style="{StaticResource ToastCloseButtonStyle}"
+                ToolTip="Закрыть" />
         </Grid>
     </Border>
 </UserControl>

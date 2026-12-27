@@ -7,7 +7,7 @@ namespace ProxyControl.Views.Hub;
 
 public partial class HubSettingsPanel : UserControl
 {
-    private bool _isSyncingThemeControls;
+    private bool _isSyncingAppearance;
 
     public event Action? CloseRequested;
 
@@ -45,12 +45,14 @@ public partial class HubSettingsPanel : UserControl
     {
         if (ThemeDarkRadio == null || ThemeLightRadio == null ||
             SurfaceGlassRadio == null || SurfaceSolidRadio == null ||
-            MotionSmoothRadio == null || MotionCalmRadio == null)
+            MotionSmoothRadio == null || MotionCalmRadio == null ||
+            GlassOpacitySlider == null || GlassOpacityText == null ||
+            LanguageRuRadio == null || LanguageEnRadio == null)
         {
             return;
         }
 
-        _isSyncingThemeControls = true;
+        _isSyncingAppearance = true;
         try
         {
             ThemeDarkRadio.IsChecked = ThemeService.IsDark;
@@ -59,16 +61,24 @@ public partial class HubSettingsPanel : UserControl
             SurfaceSolidRadio.IsChecked = !ThemeService.IsGlassEnabled;
             MotionSmoothRadio.IsChecked = !ThemeService.IsReducedMotion;
             MotionCalmRadio.IsChecked = ThemeService.IsReducedMotion;
+
+            double opacity = Math.Clamp(ThemeService.GlassOpacity, GlassOpacitySlider.Minimum, GlassOpacitySlider.Maximum);
+            GlassOpacitySlider.Value = opacity;
+            GlassOpacityText.Text = $"{Math.Round(opacity * 100)}%";
+
+            bool isEnglish = string.Equals(ThemeService.Language, "en", StringComparison.OrdinalIgnoreCase);
+            LanguageRuRadio.IsChecked = !isEnglish;
+            LanguageEnRadio.IsChecked = isEnglish;
         }
         finally
         {
-            _isSyncingThemeControls = false;
+            _isSyncingAppearance = false;
         }
     }
 
     private void OnThemeChoiceClick(object sender, RoutedEventArgs e)
     {
-        if (_isSyncingThemeControls)
+        if (_isSyncingAppearance)
         {
             return;
         }
@@ -79,7 +89,7 @@ public partial class HubSettingsPanel : UserControl
 
     private void OnSurfaceChoiceClick(object sender, RoutedEventArgs e)
     {
-        if (_isSyncingThemeControls)
+        if (_isSyncingAppearance)
         {
             return;
         }
@@ -90,12 +100,44 @@ public partial class HubSettingsPanel : UserControl
 
     private void OnMotionChoiceClick(object sender, RoutedEventArgs e)
     {
-        if (_isSyncingThemeControls)
+        if (_isSyncingAppearance)
         {
             return;
         }
 
         bool isReducedMotion = ReferenceEquals(sender, MotionCalmRadio);
         ThemeService.ApplyTheme(ThemeService.IsDark, ThemeService.IsGlassEnabled, isReducedMotion);
+    }
+
+    private void GlassOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncingAppearance || GlassOpacityText == null)
+        {
+            return;
+        }
+
+        _isSyncingAppearance = true;
+        try
+        {
+            GlassOpacityText.Text = $"{Math.Round(e.NewValue * 100)}%";
+            ThemeService.SetGlassOpacity(e.NewValue);
+        }
+        finally
+        {
+            _isSyncingAppearance = false;
+        }
+    }
+
+    private void OnLanguageChoiceClick(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncingAppearance)
+        {
+            return;
+        }
+
+        if (sender is RadioButton { Tag: string language })
+        {
+            ThemeService.SetLanguage(language);
+        }
     }
 }

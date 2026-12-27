@@ -817,14 +817,54 @@
                     SelectedItem="{Binding SelectedProtectionMode}"
                     Style="{StaticResource HubPillCombo}" />
 
-                <TextBlock
+                <Border
                     Grid.Column="1"
-                    Margin="12,0"
+                    Height="26"
+                    Margin="10,0"
+                    Padding="10,0"
+                    HorizontalAlignment="Left"
                     VerticalAlignment="Center"
-                    FontSize="12"
-                    Foreground="{DynamicResource ForegroundMutedBrush}"
-                    Text="{Binding FirewallServiceStatusText}"
-                    TextTrimming="CharacterEllipsis" />
+                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                    BorderThickness="1"
+                    CornerRadius="13"
+                    ToolTip="{Binding FirewallServiceStatusText}">
+                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                        <Ellipse
+                            Width="7"
+                            Height="7"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="#10B981" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsFirewallServiceRunning}" Value="False">
+                                            <Setter Property="Fill" Value="#F25F5C" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="11.5"
+                            FontWeight="Medium">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="Активен" />
+                                    <Setter Property="Foreground" Value="#10B981" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsFirewallServiceRunning}" Value="False">
+                                            <Setter Property="Text" Value="Остановлен" />
+                                            <Setter Property="Foreground" Value="#F25F5C" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
 
                 <Border
                     Grid.Column="2"

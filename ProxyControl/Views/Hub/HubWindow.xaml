@@ -1155,45 +1155,49 @@
                                     Background="{DynamicResource SmoothGlassRimBrush}"
                                     Opacity="0.45" />
 
-                                <Button
-                                    x:Name="NavRowFirewall"
-                                    Click="OpenPanel_Click"
-                                    Style="{StaticResource HubNavRowBtn}"
-                                    Tag="Firewall">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock
-                                            Width="22"
-                                            FontFamily="Segoe MDL2 Assets"
-                                            FontSize="15"
-                                            Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                            Text="&#xEA18;" />
-                                        <TextBlock
-                                            Grid.Column="1"
-                                            Margin="8,0,0,0"
-                                            FontSize="13"
-                                            FontWeight="Medium"
-                                            Text="FireWall" />
-                                        <TextBlock
-                                            Grid.Column="2"
-                                            Margin="0,0,8,0"
-                                            VerticalAlignment="Center"
-                                            FontSize="11.5"
-                                            Foreground="{DynamicResource ForegroundMutedBrush}"
-                                            Text="{Binding SelectedFirewallMode, Converter={StaticResource FwModeRu}}" />
-                                        <TextBlock
-                                            Grid.Column="3"
-                                            FontFamily="Segoe MDL2 Assets"
-                                            FontSize="10"
-                                            Foreground="{DynamicResource ForegroundMutedBrush}"
-                                            Text="&#xE76C;" />
-                                    </Grid>
-                                </Button>
+                                <Grid>
+                                    <Button
+                                        x:Name="NavRowFirewall"
+                                        Click="OpenPanel_Click"
+                                        Style="{StaticResource HubNavRowBtn}"
+                                        Tag="Firewall">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock
+                                                Width="22"
+                                                FontFamily="Segoe MDL2 Assets"
+                                                FontSize="15"
+                                                Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                                Text="&#xEA18;" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Margin="8,0,140,0"
+                                                FontSize="13"
+                                                FontWeight="Medium"
+                                                Text="FireWall" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                FontFamily="Segoe MDL2 Assets"
+                                                FontSize="10"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="&#xE76C;" />
+                                        </Grid>
+                                    </Button>
+
+                                    <ComboBox
+                                        Width="128"
+                                        Height="28"
+                                        Margin="0,0,30,0"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        FontSize="11.5"
+                                        ItemsSource="{Binding FirewallMonitorVm.AvailableProtectionModes}"
+                                        SelectedItem="{Binding FirewallMonitorVm.SelectedProtectionMode, Mode=TwoWay}" />
+                                </Grid>
 
                                 <Border
                                     Height="1"

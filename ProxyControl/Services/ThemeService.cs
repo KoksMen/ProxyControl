@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -13,10 +14,16 @@ public sealed class SmoothUiPreferences
     public bool IsDark { get; set; } = true;
     public bool IsGlassEnabled { get; set; } = true;
     public bool IsReducedMotion { get; set; } = false;
+    public double GlassOpacity { get; set; } = 0.78;
+    public string Language { get; set; } = "ru";
 }
 
 public static class ThemeService
 {
+    private const double DefaultGlassOpacity = 0.78;
+    private const double MinGlassOpacity = 0.35;
+    private const double MaxGlassOpacity = 0.98;
+
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
@@ -37,6 +44,8 @@ public static class ThemeService
     public static bool IsDark { get; private set; } = true;
     public static bool IsGlassEnabled { get; private set; } = true;
     public static bool IsReducedMotion { get; private set; } = false;
+    public static double GlassOpacity { get; private set; } = DefaultGlassOpacity;
+    public static string Language { get; private set; } = "ru";
     public static bool IsReducedMotionEffective => IsReducedMotion || !SystemParameters.ClientAreaAnimation;
 
     public static event EventHandler? ThemeChanged;
@@ -48,6 +57,8 @@ public static class ThemeService
     {
         _app = app;
         var prefs = LoadPreferences(PreferencesPath);
+        GlassOpacity = ClampGlassOpacity(prefs.GlassOpacity);
+        ApplyCulture(prefs.Language);
         ApplyThemeCore(prefs.IsDark, prefs.IsGlassEnabled, prefs.IsReducedMotion, persist: false);
     }
 
@@ -69,6 +80,28 @@ public static class ThemeService
     public static void ToggleReducedMotion()
     {
         ApplyTheme(IsDark, IsGlassEnabled, !IsReducedMotion);
+    }
+
+    public static void SetGlassOpacity(double opacity)
+    {
+        GlassOpacity = ClampGlassOpacity(opacity);
+
+        var app = _app ?? Application.Current;
+        if (app?.Resources != null)
+        {
+            ApplySurfaceBrushes(app.Resources, IsDark, IsGlassEnabled, GlassOpacity);
+        }
+
+        PersistCurrentPreferences();
+        ThemeChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void SetLanguage(string language)
+    {
+        ApplyCulture(language);
+        App.LoadLocalizationResources();
+        PersistCurrentPreferences();
+        ThemeChanged?.Invoke(null, EventArgs.Empty);
     }
 
     public static void ApplyDwmAttributes(Window window)
@@ -152,17 +185,24 @@ public static class ThemeService
 
     internal static void ApplySurfaceBrushes(ResourceDictionary resources, bool isDark, bool isGlassEnabled)
     {
+        ApplySurfaceBrushes(resources, isDark, isGlassEnabled, GlassOpacity);
+    }
+
+    internal static void ApplySurfaceBrushes(ResourceDictionary resources, bool isDark, bool isGlassEnabled, double glassOpacity)
+    {
         if (resources == null)
         {
             return;
         }
 
+        double clampedOpacity = ClampGlassOpacity(glassOpacity);
+
         if (isDark)
         {
-            SetBrush(resources, "SmoothGlassBgBrush", isGlassEnabled ? 0xC2 : 0xFF, isGlassEnabled ? 0x0B : 0x0D, isGlassEnabled ? 0x0E : 0x10, isGlassEnabled ? 0x18 : 0x1B);
-            SetBrush(resources, "SmoothGlassIslandBrush", isGlassEnabled ? 0x7A : 0xFF, isGlassEnabled ? 0x14 : 0x16, isGlassEnabled ? 0x18 : 0x1A, isGlassEnabled ? 0x27 : 0x29);
-            SetBrush(resources, "SmoothGlassOverBrush", isGlassEnabled ? 0xCC : 0xFF, isGlassEnabled ? 0x1A : 0x1B, isGlassEnabled ? 0x1E : 0x1F, isGlassEnabled ? 0x30 : 0x32);
-            SetBrush(resources, "SmoothRecessedBgBrush", isGlassEnabled ? 0x4D : 0xFF, isGlassEnabled ? 0x09 : 0x0F, isGlassEnabled ? 0x0B : 0x12, isGlassEnabled ? 0x12 : 0x1D);
+            SetBrush(resources, "SmoothGlassBgBrush", isGlassEnabled ? ScaleAlpha(0xC2, clampedOpacity) : 0xFF, isGlassEnabled ? 0x0B : 0x0D, isGlassEnabled ? 0x0E : 0x10, isGlassEnabled ? 0x18 : 0x1B);
+            SetBrush(resources, "SmoothGlassIslandBrush", isGlassEnabled ? ScaleAlpha(0x7A, clampedOpacity) : 0xFF, isGlassEnabled ? 0x14 : 0x16, isGlassEnabled ? 0x18 : 0x1A, isGlassEnabled ? 0x27 : 0x29);
+            SetBrush(resources, "SmoothGlassOverBrush", isGlassEnabled ? ScaleAlpha(0xCC, clampedOpacity) : 0xFF, isGlassEnabled ? 0x1A : 0x1B, isGlassEnabled ? 0x1E : 0x1F, isGlassEnabled ? 0x30 : 0x32);
+            SetBrush(resources, "SmoothRecessedBgBrush", isGlassEnabled ? ScaleAlpha(0x4D, clampedOpacity) : 0xFF, isGlassEnabled ? 0x09 : 0x0F, isGlassEnabled ? 0x0B : 0x12, isGlassEnabled ? 0x12 : 0x1D);
             SetBrush(resources, "SmoothGlassRimBrush", 0x1C, 0xFF, 0xFF, 0xFF);
             SetBrush(resources, "SmoothGlassRimActiveBrush", 0x59, 0x8B, 0x7C, 0xFF);
             SetBrush(resources, "SmoothAccentBrush", 0xFF, 0x8B, 0x7C, 0xFF);
@@ -176,10 +216,10 @@ public static class ThemeService
         }
         else
         {
-            SetBrush(resources, "SmoothGlassBgBrush", isGlassEnabled ? 0xC8 : 0xFF, isGlassEnabled ? 0xEE : 0xF3, isGlassEnabled ? 0xF2 : 0xF5, isGlassEnabled ? 0xFB : 0xFA);
-            SetBrush(resources, "SmoothGlassIslandBrush", isGlassEnabled ? 0x8C : 0xFF, 0xFF, 0xFF, 0xFF);
-            SetBrush(resources, "SmoothGlassOverBrush", isGlassEnabled ? 0xCC : 0xFF, 0xFF, 0xFF, 0xFF);
-            SetBrush(resources, "SmoothRecessedBgBrush", isGlassEnabled ? 0x40 : 0xFF, isGlassEnabled ? 0xDC : 0xEA, isGlassEnabled ? 0xE2 : 0xED, isGlassEnabled ? 0xF2 : 0xF6);
+            SetBrush(resources, "SmoothGlassBgBrush", isGlassEnabled ? ScaleAlpha(0xC8, clampedOpacity) : 0xFF, isGlassEnabled ? 0xEE : 0xF3, isGlassEnabled ? 0xF2 : 0xF5, isGlassEnabled ? 0xFB : 0xFA);
+            SetBrush(resources, "SmoothGlassIslandBrush", isGlassEnabled ? ScaleAlpha(0x8C, clampedOpacity) : 0xFF, 0xFF, 0xFF, 0xFF);
+            SetBrush(resources, "SmoothGlassOverBrush", isGlassEnabled ? ScaleAlpha(0xCC, clampedOpacity) : 0xFF, 0xFF, 0xFF, 0xFF);
+            SetBrush(resources, "SmoothRecessedBgBrush", isGlassEnabled ? ScaleAlpha(0x40, clampedOpacity) : 0xFF, isGlassEnabled ? 0xDC : 0xEA, isGlassEnabled ? 0xE2 : 0xED, isGlassEnabled ? 0xF2 : 0xF6);
             SetBrush(resources, "SmoothGlassRimBrush", 0x99, 0xFF, 0xFF, 0xFF);
             SetBrush(resources, "SmoothGlassRimActiveBrush", 0x66, 0x7C, 0x6C, 0xF6);
             SetBrush(resources, "SmoothAccentBrush", 0xFF, 0x7C, 0x6C, 0xF6);
@@ -203,7 +243,7 @@ public static class ThemeService
         if (app?.Resources != null)
         {
             ReplaceThemeDictionary(app.Resources, isDark ? DarkThemeUri : LightThemeUri);
-            ApplySurfaceBrushes(app.Resources, isDark, isGlassEnabled);
+            ApplySurfaceBrushes(app.Resources, isDark, isGlassEnabled, GlassOpacity);
 
             try
             {
@@ -220,15 +260,52 @@ public static class ThemeService
 
         if (persist)
         {
-            SavePreferences(PreferencesPath, new SmoothUiPreferences
-            {
-                IsDark = IsDark,
-                IsGlassEnabled = IsGlassEnabled,
-                IsReducedMotion = IsReducedMotion
-            });
+            PersistCurrentPreferences();
         }
 
         ThemeChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    private static void PersistCurrentPreferences()
+    {
+        SavePreferences(PreferencesPath, new SmoothUiPreferences
+        {
+            IsDark = IsDark,
+            IsGlassEnabled = IsGlassEnabled,
+            IsReducedMotion = IsReducedMotion,
+            GlassOpacity = GlassOpacity,
+            Language = Language
+        });
+    }
+
+    private static double ClampGlassOpacity(double opacity)
+    {
+        if (double.IsNaN(opacity) || double.IsInfinity(opacity))
+        {
+            return DefaultGlassOpacity;
+        }
+
+        return Math.Clamp(opacity, MinGlassOpacity, MaxGlassOpacity);
+    }
+
+    private static int ScaleAlpha(int baseAlpha, double glassOpacity)
+    {
+        double factor = glassOpacity / DefaultGlassOpacity;
+        return Math.Clamp((int)Math.Round(baseAlpha * factor), 0, 255);
+    }
+
+    private static string NormalizeLanguage(string? language)
+    {
+        return string.Equals(language, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "ru";
+    }
+
+    private static void ApplyCulture(string? language)
+    {
+        string normalized = NormalizeLanguage(language);
+        Language = normalized;
+        var culture = CultureInfo.GetCultureInfo(normalized);
+        CultureInfo.CurrentUICulture = culture;
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
     }
 
     private static void ReplaceThemeDictionary(ResourceDictionary rootResources, Uri themeUri)

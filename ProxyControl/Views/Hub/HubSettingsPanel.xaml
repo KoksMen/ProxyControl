@@ -331,7 +331,7 @@
                                 </Grid>
                             </Border>
 
-                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                            <Border Style="{StaticResource PrefRow}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -362,6 +362,84 @@
                                                 Content="Спокойные"
                                                 GroupName="HubMotionGroup"
                                                 Style="{StaticResource SegToggle}" />
+                                        </UniformGrid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Прозрачность стекла" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Плотность полупрозрачного фона" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        Width="204"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal">
+                                        <Slider
+                                            x:Name="GlassOpacitySlider"
+                                            Width="150"
+                                            VerticalAlignment="Center"
+                                            LargeChange="0.05"
+                                            Maximum="0.98"
+                                            Minimum="0.35"
+                                            SmallChange="0.02"
+                                            ValueChanged="GlassOpacitySlider_ValueChanged" />
+                                        <TextBlock
+                                            x:Name="GlassOpacityText"
+                                            Width="42"
+                                            Margin="12,0,0,0"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            FontWeight="Medium"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="78%"
+                                            TextAlignment="Right"
+                                            Typography.NumeralAlignment="Tabular" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border BorderThickness="0" Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="Язык интерфейса" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="Язык подписей и разделов" />
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="1"
+                                        Width="204"
+                                        Padding="3"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        CornerRadius="17">
+                                        <UniformGrid Columns="2">
+                                            <RadioButton
+                                                x:Name="LanguageRuRadio"
+                                                Click="OnLanguageChoiceClick"
+                                                Content="Русский"
+                                                GroupName="HubLanguageGroup"
+                                                Style="{StaticResource SegToggle}"
+                                                Tag="ru" />
+                                            <RadioButton
+                                                x:Name="LanguageEnRadio"
+                                                Click="OnLanguageChoiceClick"
+                                                Content="English"
+                                                GroupName="HubLanguageGroup"
+                                                Style="{StaticResource SegToggle}"
+                                                Tag="en" />
                                         </UniformGrid>
                                     </Border>
                                 </Grid>
