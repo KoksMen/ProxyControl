@@ -21,7 +21,6 @@ public partial class HubWindow : Window
 {
     private string? _activePanelKey;
     private MainViewModel? _subscribedVm;
-    private DispatcherTimer? _applyResetTimer;
     private TaskbarIcon? _trayIcon;
 
     public HubWindow()
@@ -32,6 +31,7 @@ public partial class HubWindow : Window
         {
             _subscribedVm = vm;
             vm.RequestShowNotification += OnRequestShowNotification;
+            vm.PropertyChanged += OnViewModelPropertyChanged;
             vm.SetHiddenTabUiPauseEnabled(true);
         }
 
@@ -48,6 +48,7 @@ public partial class HubWindow : Window
         Closed += OnHubClosed;
         PreviewKeyDown += OnHubPreviewKeyDown;
         ThemeService.ThemeChanged += OnThemeChanged;
+        InitializeTrayIcon();
         UpdateUiPauseState();
     }
 
@@ -73,13 +74,44 @@ public partial class HubWindow : Window
         UpdateAmbientOrbsClip();
         UpdateAmbientOrbsAnimation();
         UpdateActiveRowHighlight();
+        UpdatePowerSwitchKnob(animate: false);
+        UpdateTransportSegmentIndicator(animate: false);
+        InitializeTrayIcon();
+    }
 
+    public void InitializeTrayIcon()
+    {
         try
         {
+            System.Drawing.Icon? resolvedIcon = _trayIcon?.Icon;
+            if (resolvedIcon == null)
+            {
+                string diskIconPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "proxy.ico");
+                if (System.IO.File.Exists(diskIconPath))
+                {
+                    resolvedIcon = new System.Drawing.Icon(diskIconPath);
+                }
+                else
+                {
+                    var streamInfo = Application.GetResourceStream(new Uri("pack://application:,,,/proxy.ico"));
+                    if (streamInfo?.Stream != null)
+                    {
+                        using var stream = streamInfo.Stream;
+                        resolvedIcon = new System.Drawing.Icon(stream);
+                    }
+                }
+            }
+
+            if (resolvedIcon == null && !string.IsNullOrEmpty(Environment.ProcessPath))
+            {
+                resolvedIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
+            }
+
             if (_trayIcon == null)
             {
                 _trayIcon = new TaskbarIcon
                 {
+                    Icon = resolvedIcon,
                     ToolTipText = "ProxyControl",
                     DataContext = DataContext,
                     MenuActivation = PopupActivationMode.RightClick,
@@ -98,44 +130,33 @@ public partial class HubWindow : Window
                     _trayIcon.ContextMenu = trayMenu;
                 }
             }
-
-            if (_trayIcon.Icon == null)
+            else
             {
-                string diskIconPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "proxy.ico");
-                if (System.IO.File.Exists(diskIconPath))
+                if (_trayIcon.Icon == null && resolvedIcon != null)
                 {
-                    _trayIcon.Icon = new System.Drawing.Icon(diskIconPath);
+                    _trayIcon.Icon = resolvedIcon;
                 }
-                else
-                {
-                    var streamInfo = Application.GetResourceStream(new Uri("pack://application:,,,/proxy.ico"));
-                    if (streamInfo?.Stream != null)
-                    {
-                        using var stream = streamInfo.Stream;
-                        _trayIcon.Icon = new System.Drawing.Icon(stream);
-                    }
-                }
-            }
 
-            if (_trayIcon.Icon == null)
-            {
-                _trayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+                if (_trayIcon.ContextMenu != null)
+                {
+                    _trayIcon.ContextMenu.DataContext = DataContext;
+                }
             }
 
             _trayIcon.Visibility = Visibility.Visible;
+            if (!_trayIcon.IsTaskbarIconCreated)
+            {
+                AppLoggerService.Instance.Warning("Hub", "TrayIcon was created but IsTaskbarIconCreated is false.");
+            }
         }
         catch (Exception ex)
         {
-            AppLoggerService.Instance.Warning($"Failed to initialize TrayIcon: {ex.Message}", "Hub");
+            AppLoggerService.Instance.Warning("Hub", $"Failed to initialize TrayIcon: {ex.Message}");
         }
     }
 
-    private void OnHubClosed(object? sender, EventArgs e)
+    internal void DisposeTrayIcon()
     {
-        ThemeService.ThemeChanged -= OnThemeChanged;
-        _applyResetTimer?.Stop();
-        _applyResetTimer = null;
-
         try
         {
             _trayIcon?.Dispose();
@@ -144,6 +165,12 @@ public partial class HubWindow : Window
         catch
         {
         }
+    }
+
+    private void OnHubClosed(object? sender, EventArgs e)
+    {
+        ThemeService.ThemeChanged -= OnThemeChanged;
+        DisposeTrayIcon();
 
         ProxiesPanel.CloseRequested -= CloseSidePanel;
         RulesPanel.CloseRequested -= CloseSidePanel;
@@ -155,8 +182,89 @@ public partial class HubWindow : Window
         if (_subscribedVm != null)
         {
             _subscribedVm.RequestShowNotification -= OnRequestShowNotification;
+            _subscribedVm.PropertyChanged -= OnViewModelPropertyChanged;
             _subscribedVm = null;
         }
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsProxyRunning))
+        {
+            Dispatcher.InvokeAsync(() => UpdatePowerSwitchKnob(animate: true));
+        }
+        else if (e.PropertyName == nameof(MainViewModel.IsSystemProxyMode)
+            || e.PropertyName == nameof(MainViewModel.IsTunOnlyMode)
+            || e.PropertyName == nameof(MainViewModel.IsMixedMode))
+        {
+            Dispatcher.InvokeAsync(() => UpdateTransportSegmentIndicator(animate: true));
+        }
+    }
+
+    private void UpdatePowerSwitchKnob(bool animate)
+    {
+        if (PowerSwitchButton == null || DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        if (PowerSwitchButton.Template?.FindName("KnobTransform", PowerSwitchButton) is not TranslateTransform transform)
+        {
+            return;
+        }
+
+        double targetX = vm.IsProxyRunning ? 22.0 : 0.0;
+        if (!animate || ThemeService.IsReducedMotionEffective)
+        {
+            transform.BeginAnimation(TranslateTransform.XProperty, null);
+            transform.X = targetX;
+            return;
+        }
+
+        var anim = new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        transform.BeginAnimation(TranslateTransform.XProperty, anim);
+    }
+
+    private void TransportSegmentHost_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateTransportSegmentIndicator(animate: false);
+
+    private void UpdateTransportSegmentIndicator(bool animate)
+    {
+        if (TransportSegmentHost == null
+            || TransportSegmentIndicator == null
+            || TransportSegmentIndicatorTransform == null
+            || DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        double totalWidth = TransportSegmentHost.ActualWidth;
+        if (totalWidth <= 0)
+        {
+            return;
+        }
+
+        double segmentWidth = totalWidth / 3.0;
+        TransportSegmentIndicator.Width = segmentWidth;
+
+        int index = vm.IsTunOnlyMode ? 1 : (vm.IsMixedMode ? 2 : 0);
+        double targetX = index * segmentWidth;
+
+        if (!animate || ThemeService.IsReducedMotionEffective)
+        {
+            TransportSegmentIndicatorTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            TransportSegmentIndicatorTransform.X = targetX;
+            return;
+        }
+
+        var anim = new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(200))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        TransportSegmentIndicatorTransform.BeginAnimation(TranslateTransform.XProperty, anim);
     }
 
     private void OnThemeChanged(object? sender, EventArgs e)
@@ -211,7 +319,12 @@ public partial class HubWindow : Window
         bool showOrbs = ThemeService.IsGlassEnabled;
         AmbientOrbsLayer.Visibility = showOrbs ? Visibility.Visible : Visibility.Collapsed;
 
-        if (!showOrbs || ThemeService.IsReducedMotionEffective)
+        bool shouldAnimate = showOrbs
+            && IsVisible
+            && WindowState != WindowState.Minimized
+            && !ThemeService.IsReducedMotionEffective;
+
+        if (!shouldAnimate)
         {
             StopOrbDrift(Orb1Transform);
             StopOrbDrift(Orb2Transform);
@@ -349,17 +462,6 @@ public partial class HubWindow : Window
             var pulse = new DoubleAnimation(0.76, 1.0, TimeSpan.FromMilliseconds(240));
             btn.BeginAnimation(UIElement.OpacityProperty, pulse);
         }
-
-        btn.Content = "Применяется...";
-        _applyResetTimer?.Stop();
-        _applyResetTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-        _applyResetTimer.Tick += (_, _) =>
-        {
-            _applyResetTimer?.Stop();
-            _applyResetTimer = null;
-            btn.Content = "Применить";
-        };
-        _applyResetTimer.Start();
     }
 
     public void RestoreAndActivate()
@@ -684,6 +786,8 @@ public partial class HubWindow : Window
         {
             vm.SetUiUpdatesPaused(!IsVisible || WindowState == WindowState.Minimized);
         }
+
+        UpdateAmbientOrbsAnimation();
     }
 
     protected override void OnSourceInitialized(EventArgs e)

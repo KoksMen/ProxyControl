@@ -261,6 +261,11 @@ namespace ProxyControl
                 _mutex.Dispose();
             }
             // --- TUN Cleanup ---
+            if (MainWindow is Views.Hub.HubWindow hubWindow)
+            {
+                hubWindow.DisposeTrayIcon();
+            }
+
             if (MainWindow?.DataContext is MainViewModel vm)
             {
                 vm.Cleanup();

@@ -113,8 +113,6 @@
                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothAccentOutlineBrush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
                             </Trigger>
@@ -179,14 +177,17 @@
                                     Height="22"
                                     HorizontalAlignment="Left"
                                     VerticalAlignment="Center"
-                                    Fill="{DynamicResource ForegroundSubtleBrush}" />
+                                    Fill="{DynamicResource ForegroundSubtleBrush}">
+                                    <Ellipse.RenderTransform>
+                                        <TranslateTransform x:Name="KnobTransform" X="0" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <DataTrigger Binding="{Binding IsProxyRunning}" Value="True">
                                 <Setter TargetName="Track" Property="Background" Value="{DynamicResource SmoothAccentBrush}" />
                                 <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource SmoothAccentBrush}" />
-                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
                                 <Setter TargetName="Knob" Property="Fill" Value="White" />
                             </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -809,6 +810,7 @@
                                 </Button>
 
                                 <Button
+                                    x:Name="PowerSwitchButton"
                                     Grid.Column="1"
                                     VerticalAlignment="Center"
                                     Command="{Binding ToggleProxyCommand}"
@@ -827,26 +829,40 @@
                             BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
                             CornerRadius="19">
-                            <UniformGrid Columns="3">
-                                <RadioButton
-                                    Command="{Binding TraySetSystemProxyModeCommand}"
-                                    Content="Прокси"
-                                    GroupName="HubTransportMode"
-                                    IsChecked="{Binding IsSystemProxyMode, Mode=OneWay}"
-                                    Style="{StaticResource HubSegRadio}" />
-                                <RadioButton
-                                    Command="{Binding TraySetTunModeCommand}"
-                                    Content="TUN"
-                                    GroupName="HubTransportMode"
-                                    IsChecked="{Binding IsTunOnlyMode, Mode=OneWay}"
-                                    Style="{StaticResource HubSegRadio}" />
-                                <RadioButton
-                                    Command="{Binding TraySetMixedModeCommand}"
-                                    Content="Смешанный"
-                                    GroupName="HubTransportMode"
-                                    IsChecked="{Binding IsMixedMode, Mode=OneWay}"
-                                    Style="{StaticResource HubSegRadio}" />
-                            </UniformGrid>
+                            <Grid x:Name="TransportSegmentHost" SizeChanged="TransportSegmentHost_SizeChanged">
+                                <Border
+                                    x:Name="TransportSegmentIndicator"
+                                    HorizontalAlignment="Left"
+                                    Background="{DynamicResource SmoothAccentSoftBrush}"
+                                    BorderBrush="{DynamicResource SmoothAccentOutlineBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="15"
+                                    IsHitTestVisible="False">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="TransportSegmentIndicatorTransform" X="0" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <UniformGrid Columns="3">
+                                    <RadioButton
+                                        Command="{Binding TraySetSystemProxyModeCommand}"
+                                        Content="Прокси"
+                                        GroupName="HubTransportMode"
+                                        IsChecked="{Binding IsSystemProxyMode, Mode=OneWay}"
+                                        Style="{StaticResource HubSegRadio}" />
+                                    <RadioButton
+                                        Command="{Binding TraySetTunModeCommand}"
+                                        Content="TUN"
+                                        GroupName="HubTransportMode"
+                                        IsChecked="{Binding IsTunOnlyMode, Mode=OneWay}"
+                                        Style="{StaticResource HubSegRadio}" />
+                                    <RadioButton
+                                        Command="{Binding TraySetMixedModeCommand}"
+                                        Content="Смешанный"
+                                        GroupName="HubTransportMode"
+                                        IsChecked="{Binding IsMixedMode, Mode=OneWay}"
+                                        Style="{StaticResource HubSegRadio}" />
+                                </UniformGrid>
+                            </Grid>
                         </Border>
 
                         <!--  4. Quick Tiles 2×2  -->
@@ -1256,13 +1272,23 @@
                                         BorderThickness="0"
                                         Click="ApplyPendingRestart_Click"
                                         Command="{Binding ApplyPendingRestartCommand}"
-                                        Content="Применить"
                                         FontWeight="Bold"
                                         Foreground="#1A1205"
+                                        IsEnabled="{Binding IsApplyingRestart, Converter={StaticResource InvBool}}"
                                         PreviewMouseLeftButtonDown="ApplyPendingRestart_PreviewMouseLeftButtonDown"
                                         RenderTransformOrigin="0.5,0.5"
                                         ToolTip="Применить ожидающие изменения"
                                         Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Content" Value="Применить" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsApplyingRestart}" Value="True">
+                                                        <Setter Property="Content" Value="Применяется..." />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
                                         <Button.RenderTransform>
                                             <ScaleTransform ScaleX="1" ScaleY="1" />
                                         </Button.RenderTransform>
@@ -1291,6 +1317,9 @@
                                                     </Trigger>
                                                     <Trigger Property="IsPressed" Value="True">
                                                         <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter TargetName="Bd" Property="Opacity" Value="0.65" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
