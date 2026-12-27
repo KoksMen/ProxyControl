@@ -38,17 +38,17 @@
     <SolidColorBrush x:Key="IconBrush" Color="{StaticResource IconColor}" />
 
     <!--  Smooth UI Glass Tokens (Light)  -->
-    <SolidColorBrush x:Key="SmoothGlassBgBrush" Color="#E2E7F2" />
-    <SolidColorBrush x:Key="SmoothGlassIslandBrush" Color="#FFFFFFFF" />
-    <SolidColorBrush x:Key="SmoothGlassOverBrush" Color="#FFFFFFFF" />
-    <SolidColorBrush x:Key="SmoothRecessedBgBrush" Color="#D6DCEB" />
-    <SolidColorBrush x:Key="SmoothGlassRimBrush" Color="#3818162A" />
-    <SolidColorBrush x:Key="SmoothGlassRimActiveBrush" Color="#AA6D5AE6" />
+    <SolidColorBrush x:Key="SmoothGlassBgBrush" Color="#DCF2F4FB" />
+    <SolidColorBrush x:Key="SmoothGlassIslandBrush" Color="#C2FFFFFF" />
+    <SolidColorBrush x:Key="SmoothGlassOverBrush" Color="#EEFFFFFF" />
+    <SolidColorBrush x:Key="SmoothRecessedBgBrush" Color="#66E6E9F4" />
+    <SolidColorBrush x:Key="SmoothGlassRimBrush" Color="#B8FFFFFF" />
+    <SolidColorBrush x:Key="SmoothGlassRimActiveBrush" Color="#807C6CF6" />
     <SolidColorBrush x:Key="SmoothAccentBrush" Color="#7C6CF6" />
-    <SolidColorBrush x:Key="SmoothAccentSoftBrush" Color="#3A6D5AE6" />
-    <SolidColorBrush x:Key="SmoothAccentOutlineBrush" Color="#806D5AE6" />
-    <SolidColorBrush x:Key="SmoothScrollThumbBrush" Color="#5C18162A" />
-    <SolidColorBrush x:Key="SmoothHoverOverlayBrush" Color="#1E18162A" />
+    <SolidColorBrush x:Key="SmoothAccentSoftBrush" Color="#1F7C6CF6" />
+    <SolidColorBrush x:Key="SmoothAccentOutlineBrush" Color="#597C6CF6" />
+    <SolidColorBrush x:Key="SmoothScrollThumbBrush" Color="#4018162A" />
+    <SolidColorBrush x:Key="SmoothHoverOverlayBrush" Color="#1218162A" />
 
     <!--  Modern Gradients  -->
     <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
