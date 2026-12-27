@@ -1203,9 +1203,9 @@
                                         Margin="0,0,30,0"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
-                                        FontSize="11.5"
                                         ItemsSource="{Binding FirewallMonitorVm.AvailableProtectionModes}"
-                                        SelectedItem="{Binding FirewallMonitorVm.SelectedProtectionMode, Mode=TwoWay}" />
+                                        SelectedItem="{Binding FirewallMonitorVm.SelectedProtectionMode, Mode=TwoWay}"
+                                        Style="{StaticResource SmoothCompactComboBox}" />
                                 </Grid>
 
                                 <Border
@@ -1491,7 +1491,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
                                         <TextBlock Style="{StaticResource HubModalLabel}" Text="Действие" />
-                                        <ComboBox MinHeight="34" Padding="8,5" ItemsSource="{Binding ActionTypes}" SelectedItem="{Binding ModalAction}">
+                                        <ComboBox ItemsSource="{Binding ActionTypes}" SelectedItem="{Binding ModalAction}">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
@@ -1501,7 +1501,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Style="{StaticResource HubModalLabel}" Text="Целевой список" />
-                                        <ComboBox MinHeight="34" Padding="8,5" ItemsSource="{Binding ModeTypes}" SelectedItem="{Binding ModalTargetMode}">
+                                        <ComboBox ItemsSource="{Binding ModeTypes}" SelectedItem="{Binding ModalTargetMode}">
                                             <ComboBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
@@ -1513,7 +1513,7 @@
 
                                 <StackPanel Margin="0,0,0,12" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
                                     <TextBlock Style="{StaticResource HubModalLabel}" Text="Направление трафика" />
-                                    <ComboBox MinHeight="34" Padding="8,5" ItemsSource="{Binding BlockDirectionTypes}" SelectedItem="{Binding ModalBlockDirection}">
+                                    <ComboBox ItemsSource="{Binding BlockDirectionTypes}" SelectedItem="{Binding ModalBlockDirection}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
@@ -1524,7 +1524,7 @@
 
                                 <StackPanel Margin="0,0,0,12" Visibility="{Binding IsModalProxyRequired, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Style="{StaticResource HubModalLabel}" Text="Узел прокси" />
-                                    <ComboBox MinHeight="34" Padding="8,5" ItemsSource="{Binding AvailableRuleProxies}" SelectedItem="{Binding ModalSelectedProxy}">
+                                    <ComboBox ItemsSource="{Binding AvailableRuleProxies}" SelectedItem="{Binding ModalSelectedProxy}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding Name}" />
@@ -1546,7 +1546,7 @@
                                         IsChecked="{Binding ModalIsTemporary}"
                                         Visibility="{Binding IsModalProxyMode, Converter={StaticResource BoolToVis}}" />
                                     <TextBlock Style="{StaticResource HubModalLabel}" Text="Срок действия" />
-                                    <ComboBox MinHeight="34" Padding="8,5" ItemsSource="{Binding AvailableExpirationModes}" SelectedItem="{Binding ModalExpirationMode}" />
+                                    <ComboBox ItemsSource="{Binding AvailableExpirationModes}" SelectedItem="{Binding ModalExpirationMode}" />
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
@@ -1600,8 +1600,6 @@
                             <TextBlock Style="{StaticResource HubModalLabel}" Text="Тип" />
                             <ComboBox
                                 Margin="0,0,0,12"
-                                MinHeight="34"
-                                Padding="8,5"
                                 IsEnabled="{Binding CanChangeProxyModalKind}"
                                 ItemsSource="{Binding ProxyModalTypeOptions}"
                                 SelectedItem="{Binding SelectedProxyModalKind}">

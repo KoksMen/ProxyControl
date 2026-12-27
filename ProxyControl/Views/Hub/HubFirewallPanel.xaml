@@ -384,10 +384,14 @@
                             Margin="0,1"
                             Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
-                            CornerRadius="8">
+                            CornerRadius="9"
+                            SnapsToDevicePixels="True">
                             <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter TargetName="ItemBd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                             </Trigger>
@@ -411,11 +415,12 @@
                 SnapsToDevicePixels="True">
                 <Grid>
                     <TextBlock
+                        x:Name="Chevron"
                         Margin="0,0,11,0"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         FontFamily="Segoe MDL2 Assets"
-                        FontSize="9"
+                        FontSize="9.5"
                         Foreground="{DynamicResource ForegroundMutedBrush}"
                         Text="&#xE70D;" />
                 </Grid>
@@ -424,10 +429,12 @@
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                     <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                    <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                 </Trigger>
                 <Trigger Property="IsChecked" Value="True">
                     <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
                     <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                    <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                 </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -470,23 +477,28 @@
                                 Name="Popup"
                                 AllowsTransparency="True"
                                 Focusable="False"
+                                HorizontalOffset="-8"
                                 IsOpen="{TemplateBinding IsDropDownOpen}"
                                 Placement="Bottom"
                                 PopupAnimation="Fade"
                                 VerticalOffset="4">
-                                <Border
+                                <Grid
                                     MinWidth="{TemplateBinding ActualWidth}"
-                                    MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                                    Padding="4"
-                                    Background="{DynamicResource SmoothGlassOverBrush}"
-                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="12"
-                                    Effect="{DynamicResource SmoothPillShadowEffect}">
-                                    <ScrollViewer SnapsToDevicePixels="True">
-                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
-                                    </ScrollViewer>
-                                </Border>
+                                    Margin="8,4,8,12"
+                                    SnapsToDevicePixels="True">
+                                    <Border
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                        Padding="4"
+                                        Background="{DynamicResource SmoothGlassOverBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="14"
+                                        Effect="{DynamicResource SmoothPillShadowEffect}">
+                                        <ScrollViewer SnapsToDevicePixels="True">
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
                             </Popup>
                         </Grid>
                     </ControlTemplate>
@@ -520,11 +532,12 @@
                                             CornerRadius="13"
                                             SnapsToDevicePixels="True">
                                             <TextBlock
+                                                x:Name="Chevron"
                                                 Margin="0,0,8,0"
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Center"
                                                 FontFamily="Segoe MDL2 Assets"
-                                                FontSize="8"
+                                                FontSize="8.5"
                                                 Foreground="{DynamicResource ForegroundMutedBrush}"
                                                 Text="&#xE70D;" />
                                         </Border>
@@ -532,10 +545,12 @@
                                             <Trigger Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
                                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                                <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                                             </Trigger>
                                             <Trigger Property="IsChecked" Value="True">
                                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
                                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                                <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -554,23 +569,28 @@
                                 Name="Popup"
                                 AllowsTransparency="True"
                                 Focusable="False"
+                                HorizontalOffset="-8"
                                 IsOpen="{TemplateBinding IsDropDownOpen}"
                                 Placement="Bottom"
                                 PopupAnimation="Fade"
                                 VerticalOffset="4">
-                                <Border
+                                <Grid
                                     MinWidth="{TemplateBinding ActualWidth}"
-                                    MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                                    Padding="4"
-                                    Background="{DynamicResource SmoothGlassOverBrush}"
-                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="12"
-                                    Effect="{DynamicResource SmoothPillShadowEffect}">
-                                    <ScrollViewer SnapsToDevicePixels="True">
-                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
-                                    </ScrollViewer>
-                                </Border>
+                                    Margin="8,4,8,12"
+                                    SnapsToDevicePixels="True">
+                                    <Border
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                        Padding="4"
+                                        Background="{DynamicResource SmoothGlassOverBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="14"
+                                        Effect="{DynamicResource SmoothPillShadowEffect}">
+                                        <ScrollViewer SnapsToDevicePixels="True">
+                                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
