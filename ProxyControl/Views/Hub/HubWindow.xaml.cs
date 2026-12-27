@@ -413,7 +413,7 @@ public partial class HubWindow : Window
 
     private void SidePanelHost_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ButtonState != MouseButtonState.Pressed)
+        if (e.ButtonState != MouseButtonState.Pressed || e.ClickCount >= 2)
         {
             return;
         }

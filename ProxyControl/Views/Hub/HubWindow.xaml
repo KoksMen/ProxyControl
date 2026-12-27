@@ -562,6 +562,143 @@
                 IsCheckable="True"
                 IsChecked="{Binding IsMixedMode, Mode=OneWay}" />
             <Separator />
+            <MenuItem Header="{DynamicResource Tray_FirewallMenu}">
+                <MenuItem.Template>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border
+                            x:Name="Bd"
+                            Padding="12,8"
+                            Background="Transparent"
+                            CornerRadius="8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter VerticalAlignment="Center" ContentSource="Header" />
+                                <Path
+                                    Grid.Column="1"
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Data="M0,0 L4,4 L0,8"
+                                    Stroke="{DynamicResource ForegroundMutedBrush}"
+                                    StrokeThickness="1.4" />
+                                <Popup
+                                    x:Name="Popup"
+                                    AllowsTransparency="True"
+                                    Focusable="False"
+                                    IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                    Placement="Right"
+                                    PopupAnimation="Fade">
+                                    <Border
+                                        Margin="4,0,0,0"
+                                        Padding="5"
+                                        Background="{DynamicResource SmoothGlassOverBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Effect="{DynamicResource SmoothPillShadowEffect}">
+                                        <StackPanel IsItemsHost="True" />
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </MenuItem.Template>
+                <MenuItem
+                    Command="{Binding TrayOpenConnectionsCommand}"
+                    Header="{DynamicResource Tray_OpenConnections}" />
+                <MenuItem
+                    Command="{Binding TrayToggleLocalTrafficCommand}"
+                    Header="{DynamicResource Tray_AllowLocalTraffic}"
+                    IsCheckable="True"
+                    IsChecked="{Binding AllowLocalTraffic, Mode=OneWay}" />
+                <Separator />
+                <MenuItem
+                    Command="{Binding TraySetFirewallModeCommand}"
+                    CommandParameter="Normal"
+                    Header="{DynamicResource Fw_Mode_Normal}"
+                    IsCheckable="True">
+                    <MenuItem.Style>
+                        <Style TargetType="MenuItem">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="Normal">
+                                    <Setter Property="IsChecked" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </MenuItem.Style>
+                </MenuItem>
+                <MenuItem
+                    Command="{Binding TraySetFirewallModeCommand}"
+                    CommandParameter="Minimal"
+                    Header="{DynamicResource Fw_Mode_Minimal}"
+                    IsCheckable="True">
+                    <MenuItem.Style>
+                        <Style TargetType="MenuItem">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="Minimal">
+                                    <Setter Property="IsChecked" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </MenuItem.Style>
+                </MenuItem>
+                <MenuItem
+                    Command="{Binding TraySetFirewallModeCommand}"
+                    CommandParameter="AllowOutgoing"
+                    Header="{DynamicResource Fw_Mode_AllowOutgoing}"
+                    IsCheckable="True">
+                    <MenuItem.Style>
+                        <Style TargetType="MenuItem">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="AllowOutgoing">
+                                    <Setter Property="IsChecked" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </MenuItem.Style>
+                </MenuItem>
+                <MenuItem
+                    Command="{Binding TraySetFirewallModeCommand}"
+                    CommandParameter="BlockAll"
+                    Header="{DynamicResource Fw_Mode_BlockAll}"
+                    IsCheckable="True">
+                    <MenuItem.Style>
+                        <Style TargetType="MenuItem">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="BlockAll">
+                                    <Setter Property="IsChecked" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </MenuItem.Style>
+                </MenuItem>
+                <MenuItem
+                    Command="{Binding TraySetFirewallModeCommand}"
+                    CommandParameter="Disabled"
+                    Header="{DynamicResource Fw_Mode_Disabled}"
+                    IsCheckable="True">
+                    <MenuItem.Style>
+                        <Style TargetType="MenuItem">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedFirewallMode}" Value="Disabled">
+                                    <Setter Property="IsChecked" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </MenuItem.Style>
+                </MenuItem>
+                <Separator />
+                <MenuItem Command="{Binding RestartFirewallCommand}" Header="{DynamicResource Hub_Common_RestartFirewall}" />
+            </MenuItem>
+            <MenuItem Command="{Binding RestartProxyCommand}" Header="{DynamicResource Hub_Common_RestartProxy}" />
+            <Separator />
             <MenuItem Command="{Binding ExitAppCommand}" Header="{DynamicResource Hub_Tray_Exit}" />
         </ContextMenu>
     </Window.Resources>
@@ -1183,6 +1320,9 @@
                                                                 <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
                                                                     <Setter Property="Fill" Value="#10B981" />
                                                                 </DataTrigger>
+                                                                <DataTrigger Binding="{Binding FirewallMonitorVm.SelectedProtectionMode}" Value="Disabled">
+                                                                    <Setter Property="Fill" Value="#94A3B8" />
+                                                                </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Ellipse.Style>
@@ -1205,7 +1345,13 @@
                                         VerticalAlignment="Center"
                                         ItemsSource="{Binding FirewallMonitorVm.AvailableProtectionModes}"
                                         SelectedItem="{Binding FirewallMonitorVm.SelectedProtectionMode, Mode=TwoWay}"
-                                        Style="{StaticResource SmoothCompactComboBox}" />
+                                        Style="{StaticResource SmoothCompactComboBox}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                 </Grid>
 
                                 <Border

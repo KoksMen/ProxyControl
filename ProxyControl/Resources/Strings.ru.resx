@@ -1103,4 +1103,10 @@
   <data name="Hub_Settings_CheckUpdates" xml:space="preserve"><value>Проверять обновления при запуске</value></data>
   <data name="Hub_Settings_VersionPrefix" xml:space="preserve"><value>Версия:</value></data>
   <data name="Hub_Settings_CheckUpdatesBtn" xml:space="preserve"><value>Проверить обновления</value></data>
+  <data name="Loc_Val_Minimal" xml:space="preserve"><value>Минимальный</value></data>
+  <data name="Hub_Settings_ApplyExceptionsTitle" xml:space="preserve"><value>Системные исключения</value></data>
+  <data name="Hub_Settings_ApplyExceptionsDesc" xml:space="preserve"><value>Применить исключения для системных DHCP и DNS</value></data>
+  <data name="Hub_Common_RestartProxy" xml:space="preserve"><value>Перезагрузить прокси</value></data>
+  <data name="Hub_Common_RestartFirewall" xml:space="preserve"><value>Перезагрузить FireWall</value></data>
+  <data name="Hub_Fw_StatusDisabled" xml:space="preserve"><value>Выключен</value></data>
 </root>

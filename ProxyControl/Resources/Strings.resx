@@ -1103,4 +1103,10 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Settings_CheckUpdates" xml:space="preserve"><value>Check for updates on startup</value></data>
   <data name="Hub_Settings_VersionPrefix" xml:space="preserve"><value>Version:</value></data>
   <data name="Hub_Settings_CheckUpdatesBtn" xml:space="preserve"><value>Check updates</value></data>
+  <data name="Loc_Val_Minimal" xml:space="preserve"><value>Minimal</value></data>
+  <data name="Hub_Settings_ApplyExceptionsTitle" xml:space="preserve"><value>System exceptions</value></data>
+  <data name="Hub_Settings_ApplyExceptionsDesc" xml:space="preserve"><value>Apply system DHCP and DNS bypass rules</value></data>
+  <data name="Hub_Common_RestartProxy" xml:space="preserve"><value>Restart proxy</value></data>
+  <data name="Hub_Common_RestartFirewall" xml:space="preserve"><value>Restart FireWall</value></data>
+  <data name="Hub_Fw_StatusDisabled" xml:space="preserve"><value>Disabled</value></data>
 </root>

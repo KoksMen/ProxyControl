@@ -5,6 +5,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="clr-namespace:ProxyControl.Views.Hub"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:root="clr-namespace:ProxyControl"
     Focusable="True"
     FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
     Foreground="{DynamicResource ForegroundBrush}"
@@ -14,6 +15,7 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <local:RuleExpirationConverter x:Key="RuleExpirationConverter" />
+        <root:LocalizedDisplayConverter x:Key="LocalizedDisplayConverter" />
 
         <Style x:Key="HubCloseBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -709,7 +711,7 @@
         <ContextMenu
             x:Key="HubEventRuleContextMenu"
             x:Shared="False"
-            HasDropShadow="True"
+            HasDropShadow="False"
             Placement="MousePoint">
             <ContextMenu.Template>
                 <ControlTemplate TargetType="ContextMenu">
@@ -785,11 +787,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassBgBrush}"
-        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-        BorderThickness="1"
-        CornerRadius="24"
-        Effect="{DynamicResource SmoothPillShadowEffect}">
+        Background="Transparent">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -813,12 +811,19 @@
                     Foreground="{DynamicResource ForegroundBrush}"
                     Text="FireWall" />
 
-                <Button
-                    Grid.Column="1"
-                    Click="CloseButton_Click"
-                    Content="&#xE8BB;"
-                    Style="{StaticResource HubCloseBtn}"
-                    ToolTip="{DynamicResource Hub_Common_Close}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                    <Button
+                        Margin="0,0,6,0"
+                        Command="{Binding DataContext.RestartFirewallCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        Content="&#xE72C;"
+                        Style="{StaticResource HubIconBtn}"
+                        ToolTip="{DynamicResource Hub_Common_RestartFirewall}" />
+                    <Button
+                        Click="CloseButton_Click"
+                        Content="&#xE8BB;"
+                        Style="{StaticResource HubCloseBtn}"
+                        ToolTip="{DynamicResource Hub_Common_Close}" />
+                </StackPanel>
             </Grid>
 
             <!--  Полоса режима, статуса и подвкладок  -->
@@ -835,7 +840,13 @@
                     Height="34"
                     ItemsSource="{Binding AvailableProtectionModes}"
                     SelectedItem="{Binding SelectedProtectionMode}"
-                    Style="{StaticResource HubPillCombo}" />
+                    Style="{StaticResource HubPillCombo}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
 
                 <Border
                     Grid.Column="1"
@@ -859,6 +870,9 @@
                                 <Style TargetType="Ellipse">
                                     <Setter Property="Fill" Value="#10B981" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedProtectionMode}" Value="Disabled">
+                                            <Setter Property="Fill" Value="#94A3B8" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsFirewallServiceRunning}" Value="False">
                                             <Setter Property="Fill" Value="#F25F5C" />
                                         </DataTrigger>
@@ -875,6 +889,10 @@
                                     <Setter Property="Text" Value="{DynamicResource Hub_Fw_StatusActive}" />
                                     <Setter Property="Foreground" Value="#10B981" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedProtectionMode}" Value="Disabled">
+                                            <Setter Property="Text" Value="{DynamicResource Hub_Fw_StatusDisabled}" />
+                                            <Setter Property="Foreground" Value="#94A3B8" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsFirewallServiceRunning}" Value="False">
                                             <Setter Property="Text" Value="{DynamicResource Hub_Fw_StatusStopped}" />
                                             <Setter Property="Foreground" Value="#F25F5C" />
@@ -1736,7 +1754,13 @@
                                             SelectedItem="{Binding Direction, Mode=OneWay}"
                                             SelectionChanged="ActiveRuleDirection_SelectionChanged"
                                             Style="{StaticResource HubCompactRuleCombo}"
-                                            ToolTip="{DynamicResource Hub_Common_TrafficDirection}" />
+                                            ToolTip="{DynamicResource Hub_Common_TrafficDirection}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
 
                                         <!--  Инлайн ComboBox: Action (Allow / LanOnly / Block)  -->
                                         <ComboBox
@@ -1750,6 +1774,11 @@
                                             SelectionChanged="ActiveRuleAction_SelectionChanged"
                                             Style="{StaticResource HubCompactRuleCombo}"
                                             ToolTip="{DynamicResource Hub_Fw_RuleActionTip}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
                                             <ComboBox.ItemContainerStyle>
                                                 <Style BasedOn="{StaticResource HubPillComboItem}" TargetType="ComboBoxItem" />
                                             </ComboBox.ItemContainerStyle>

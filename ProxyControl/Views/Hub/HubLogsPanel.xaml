@@ -260,7 +260,7 @@
         <Style x:Key="GlassContextMenu" TargetType="ContextMenu">
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
-            <Setter Property="HasDropShadow" Value="True" />
+            <Setter Property="HasDropShadow" Value="False" />
             <Setter Property="Background" Value="{DynamicResource SmoothGlassOverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -292,11 +292,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassBgBrush}"
-        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-        BorderThickness="1"
-        CornerRadius="24"
-        Effect="{DynamicResource SmoothPillShadowEffect}">
+        Background="Transparent">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />

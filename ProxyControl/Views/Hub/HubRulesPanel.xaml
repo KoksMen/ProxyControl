@@ -444,11 +444,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassBgBrush}"
-        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-        BorderThickness="1"
-        CornerRadius="24"
-        Effect="{DynamicResource SmoothPillShadowEffect}">
+        Background="Transparent">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />

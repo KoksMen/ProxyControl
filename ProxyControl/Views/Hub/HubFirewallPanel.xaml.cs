@@ -334,11 +334,13 @@ public partial class HubFirewallPanel : UserControl
         DependencyObject? current = element;
         while (current != null)
         {
-            if (current is ButtonBase or ComboBox)
+            if (current is ButtonBase or ComboBox or ComboBoxItem)
             {
                 return true;
             }
-            current = VisualTreeHelper.GetParent(current);
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
         }
         return false;
     }

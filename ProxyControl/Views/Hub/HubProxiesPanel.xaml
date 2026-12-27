@@ -223,7 +223,7 @@
         <Style x:Key="GlassContextMenu" TargetType="ContextMenu">
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
-            <Setter Property="HasDropShadow" Value="True" />
+            <Setter Property="HasDropShadow" Value="False" />
             <Setter Property="Background" Value="{DynamicResource SmoothGlassOverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -435,11 +435,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassBgBrush}"
-        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-        BorderThickness="1"
-        CornerRadius="24"
-        Effect="{DynamicResource SmoothPillShadowEffect}">
+        Background="Transparent">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -463,12 +459,19 @@
                     Foreground="{DynamicResource ForegroundBrush}"
                     Text="{DynamicResource Hub_Proxies_Title}" />
 
-                <Button
-                    Grid.Column="1"
-                    Click="CloseButton_Click"
-                    Content="&#xE8BB;"
-                    Style="{StaticResource HubCloseBtn}"
-                    ToolTip="{DynamicResource Hub_Common_Close}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                    <Button
+                        Margin="0,0,6,0"
+                        Command="{Binding RestartProxyCommand}"
+                        Content="&#xE72C;"
+                        Style="{StaticResource HubIconBtn}"
+                        ToolTip="{DynamicResource Hub_Common_RestartProxy}" />
+                    <Button
+                        Click="CloseButton_Click"
+                        Content="&#xE8BB;"
+                        Style="{StaticResource HubCloseBtn}"
+                        ToolTip="{DynamicResource Hub_Common_Close}" />
+                </StackPanel>
             </Grid>
 
             <!--  Компактная строка действий  -->

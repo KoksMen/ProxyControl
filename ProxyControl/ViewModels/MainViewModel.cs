@@ -2951,6 +2951,8 @@ namespace ProxyControl.ViewModels
         public ICommand ExitPromptCancelCommand { get; }
         public ICommand ExitForceOnFailureCommand { get; }
         public ICommand ToggleProxyCommand { get; }
+        public ICommand RestartProxyCommand { get; }
+        public ICommand RestartFirewallCommand { get; }
         public ICommand ImportConfigCommand { get; }
         public ICommand ExportConfigCommand { get; }
         public ICommand CheckUpdateCommand { get; }
@@ -3422,6 +3424,8 @@ namespace ProxyControl.ViewModels
             ExitKeepWfpCommand = new RelayCommand(_ => CompleteExitWfpPrompt(ExitWfpChoice.KeepWfpAndExit));
             ExitDisableWfpCommand = new RelayCommand(_ => CompleteExitWfpPrompt(ExitWfpChoice.DisableWfpAndExit));
             ExitForceOnFailureCommand = new RelayCommand(_ => CompleteExitCleanupFailurePrompt(true));
+            RestartProxyCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(RestartProxyAsync, "Proxy"), _ => !IsApplyingRestart);
+            RestartFirewallCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(RestartFirewallAsync, "Firewall"), _ => !IsApplyingRestart);
             ExitPromptCancelCommand = new RelayCommand(_ =>
             {
                 if (IsExitWfpCleanupWarningMode)
@@ -6821,11 +6825,11 @@ namespace ProxyControl.ViewModels
                 bool needsCoreStopOnly = keepWfp;
                 if (!keepWfp)
                 {
-                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                     var stopState = await _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
                     {
                         KeepWfpPolicy = false,
-                        FullCleanup = false
+                        FullCleanup = true
                     }, cancellationToken: cleanupCts.Token).ConfigureAwait(true);
 
                     if (!string.IsNullOrWhiteSpace(stopState?.LastError))
@@ -6877,11 +6881,8 @@ namespace ProxyControl.ViewModels
             try { _dnsProxyService.Stop(); }
             catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"DNS proxy stop warning on exit: {ex.Message}")); }
 
-            if (IsTunMode)
-            {
-                try { await _tunService.StopAsync().ConfigureAwait(true); }
-                catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"TUN stop warning on exit: {ex.Message}")); }
-            }
+            try { await _tunService.StopAsync().ConfigureAwait(true); }
+            catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"TUN stop warning on exit: {ex.Message}")); }
 
             try { _lifecycleOps.RestoreSystemProxy(); }
             catch (Exception ex) { AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"System proxy restore warning on exit: {ex.Message}")); }
@@ -10314,6 +10315,20 @@ namespace ProxyControl.ViewModels
             SyncUiIndicatorsFromEnvelope(state);
 
         internal Task ApplyPendingRestartForTestAsync() => ApplyPendingRestartAsync();
+
+        private async Task RestartProxyAsync()
+        {
+            await ApplyPendingRestartAsync().ConfigureAwait(true);
+        }
+
+        private async Task RestartFirewallAsync()
+        {
+            await ApplyPendingRestartAsync().ConfigureAwait(true);
+            if (FirewallMonitorVm?.RefreshCommand?.CanExecute(null) == true)
+            {
+                FirewallMonitorVm.RefreshCommand.Execute(null);
+            }
+        }
 
         private async Task ApplyPendingRestartAsync()
         {

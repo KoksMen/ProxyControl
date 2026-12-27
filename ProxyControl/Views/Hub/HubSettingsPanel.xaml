@@ -213,11 +213,7 @@
 
     <Border
         Padding="20"
-        Background="{DynamicResource SmoothGlassBgBrush}"
-        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-        BorderThickness="1"
-        CornerRadius="24"
-        Effect="{DynamicResource SmoothPillShadowEffect}">
+        Background="Transparent">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -807,11 +803,23 @@
                             </Border>
 
                             <Border Style="{StaticResource PrefRow}">
-                                <Button
-                                    HorizontalAlignment="Right"
-                                    Command="{Binding ApplySystemExceptionsCommand}"
-                                    Content="{DynamicResource Hub_Settings_ApplyExceptions}"
-                                    Style="{StaticResource SoftPillBtn}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_ApplyExceptionsTitle}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ApplyExceptionsDesc}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Command="{Binding ApplySystemExceptionsCommand}"
+                                        Content="{DynamicResource Hub_Settings_ApplyExceptions}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </Grid>
                             </Border>
 
                             <Border Style="{StaticResource PrefRow}">
@@ -865,6 +873,9 @@
                                                         <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
                                                             <Setter Property="Fill" Value="#10B981" />
                                                         </DataTrigger>
+                                                        <DataTrigger Binding="{Binding FirewallMonitorVm.SelectedProtectionMode}" Value="Disabled">
+                                                            <Setter Property="Fill" Value="#94A3B8" />
+                                                        </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </Ellipse.Style>
@@ -888,6 +899,16 @@
 
                             <Border BorderThickness="0" Style="{StaticResource PrefRow}">
                                 <WrapPanel Orientation="Horizontal">
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RestartProxyCommand}"
+                                        Content="{DynamicResource Hub_Common_RestartProxy}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                    <Button
+                                        Margin="0,0,6,6"
+                                        Command="{Binding RestartFirewallCommand}"
+                                        Content="{DynamicResource Hub_Common_RestartFirewall}"
+                                        Style="{StaticResource SoftPillBtn}" />
                                     <Button
                                         Margin="0,0,6,6"
                                         Command="{Binding RegisterFirewallServiceCommand}"
