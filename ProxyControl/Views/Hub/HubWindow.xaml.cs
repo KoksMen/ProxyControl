@@ -445,27 +445,110 @@ public partial class HubWindow : Window
 
     private void OnHubPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || _activePanelKey == null)
+        if (DataContext is not MainViewModel vm)
         {
             return;
         }
 
-        if (DataContext is MainViewModel vm &&
-            (vm.IsModalVisible ||
-             vm.IsProxyModalVisible ||
-             vm.FirewallMonitorVm?.IsPresetModalVisible == true ||
-             vm.IsDeleteModalVisible ||
-             vm.IsUpdateFoundModalVisible ||
-             vm.IsWhatsNewModalVisible ||
-             vm.IsUpdateModalVisible ||
-             vm.IsExitPromptModalVisible ||
-             vm.IsConfirmModalVisible))
+        if (e.Key == Key.Escape)
         {
+            if (vm.IsConfirmModalVisible && vm.CloseConfirmModalCommand?.CanExecute(null) == true)
+            {
+                vm.CloseConfirmModalCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (vm.IsExitPromptModalVisible && vm.ExitPromptCancelCommand?.CanExecute(null) == true)
+            {
+                vm.ExitPromptCancelCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (vm.IsWhatsNewModalVisible && vm.CloseWhatsNewModalCommand?.CanExecute(null) == true)
+            {
+                vm.CloseWhatsNewModalCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (vm.IsUpdateFoundModalVisible && vm.DismissUpdateFoundModalCommand?.CanExecute(null) == true)
+            {
+                vm.DismissUpdateFoundModalCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (vm.IsDeleteModalVisible && vm.CloseDeleteModalCommand?.CanExecute(null) == true)
+            {
+                vm.CloseDeleteModalCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (vm.FirewallMonitorVm?.IsPresetModalVisible == true &&
+                vm.FirewallMonitorVm.CancelPresetModalCommand?.CanExecute(null) == true)
+            {
+                vm.FirewallMonitorVm.CancelPresetModalCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (vm.IsProxyModalVisible && vm.CloseProxyModalCommand?.CanExecute(null) == true)
+            {
+                vm.CloseProxyModalCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (vm.IsModalVisible && vm.CloseModalCommand?.CanExecute(null) == true)
+            {
+                vm.CloseModalCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (_activePanelKey != null)
+            {
+                CloseSidePanel();
+                e.Handled = true;
+            }
             return;
         }
 
-        CloseSidePanel();
-        e.Handled = true;
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            switch (e.Key)
+            {
+                case Key.D1:
+                    TogglePanel("Rules");
+                    e.Handled = true;
+                    break;
+                case Key.D2:
+                    TogglePanel("Activity");
+                    e.Handled = true;
+                    break;
+                case Key.D3:
+                    TogglePanel("Logs");
+                    e.Handled = true;
+                    break;
+                case Key.D4:
+                    TogglePanel("Firewall");
+                    e.Handled = true;
+                    break;
+                case Key.D5:
+                    TogglePanel("Settings");
+                    e.Handled = true;
+                    break;
+                case Key.P:
+                    TogglePanel("Proxies");
+                    e.Handled = true;
+                    break;
+            }
+            return;
+        }
+
+        if (e.Key == Key.F5 && string.Equals(_activePanelKey, "Firewall", StringComparison.Ordinal))
+        {
+            if (vm.FirewallMonitorVm?.RefreshCommand?.CanExecute(null) == true)
+            {
+                vm.FirewallMonitorVm.RefreshCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
     }
 
     private void OnRequestShowNotification(string tag, string url, long size)

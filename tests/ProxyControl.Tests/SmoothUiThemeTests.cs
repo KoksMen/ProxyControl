@@ -250,7 +250,7 @@ public sealed class SmoothUiThemeTests
 
             ThemeService.ApplySurfaceBrushes(resources, isDark: true, isGlassEnabled: true);
             var darkGlassBg = Assert.IsType<SolidColorBrush>(resources["SmoothGlassBgBrush"]);
-            Assert.Equal(Color.FromArgb(0xD8, 0x0B, 0x0E, 0x18), darkGlassBg.Color);
+            Assert.Equal(Color.FromArgb(0xC2, 0x0B, 0x0E, 0x18), darkGlassBg.Color);
             Assert.Equal("LocalizedValue", resources["KeepMe_LocalizationKey"]);
 
             ThemeService.ApplySurfaceBrushes(resources, isDark: true, isGlassEnabled: false);
@@ -259,9 +259,9 @@ public sealed class SmoothUiThemeTests
 
             ThemeService.ApplySurfaceBrushes(resources, isDark: false, isGlassEnabled: true);
             var lightGlassBg = Assert.IsType<SolidColorBrush>(resources["SmoothGlassBgBrush"]);
-            Assert.Equal(Color.FromArgb(0xDC, 0xF2, 0xF4, 0xFB), lightGlassBg.Color);
+            Assert.Equal(Color.FromArgb(0xC8, 0xEE, 0xF2, 0xFB), lightGlassBg.Color);
             var lightThumb = Assert.IsType<SolidColorBrush>(resources["SmoothScrollThumbBrush"]);
-            Assert.Equal(Color.FromArgb(0x40, 0x18, 0x16, 0x2A), lightThumb.Color);
+            Assert.Equal(Color.FromArgb(0x33, 0x18, 0x16, 0x2A), lightThumb.Color);
             Assert.Equal(lightThumb.Color, Assert.IsType<SolidColorBrush>(resources["ScrollBarThumbBrush"]).Color);
 
             ThemeService.ApplySurfaceBrushes(resources, isDark: false, isGlassEnabled: false);

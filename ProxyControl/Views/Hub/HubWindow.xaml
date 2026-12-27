@@ -466,7 +466,7 @@
     </Window.Resources>
 
     <!--  Outer transparent margin for soft window shadow  -->
-    <Border Padding="14" Background="Transparent">
+    <Border Padding="28" Background="Transparent">
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -615,10 +615,10 @@
                 CornerRadius="24">
                 <Border.Effect>
                     <DropShadowEffect
-                        BlurRadius="22"
+                        BlurRadius="18"
                         Color="#000000"
-                        Opacity="0.38"
-                        ShadowDepth="6" />
+                        Opacity="0.22"
+                        ShadowDepth="2" />
                 </Border.Effect>
                 <Grid>
                     <!--  Ambient Gradient Orbs (pure vector radial gradients)  -->
@@ -1352,10 +1352,10 @@
                 Visibility="Collapsed">
                 <Border.Effect>
                     <DropShadowEffect
-                        BlurRadius="22"
+                        BlurRadius="18"
                         Color="#000000"
-                        Opacity="0.38"
-                        ShadowDepth="6" />
+                        Opacity="0.22"
+                        ShadowDepth="2" />
                 </Border.Effect>
                 <Grid>
                     <hub:HubProxiesPanel x:Name="ProxiesPanel" Visibility="Collapsed" />
