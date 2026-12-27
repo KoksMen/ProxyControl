@@ -50,6 +50,7 @@ namespace ProxyControl.Services
         private bool _isWebRtcBlockingEnabled = true;
         private bool _isTunMode = false;
         private bool _isDohEnabled = false;
+        private ProxyControl.Domain.DnsManagementMode _dnsManagementMode = ProxyControl.Domain.DnsManagementMode.System;
         private bool _isSystemProxyEnabled = true;
         private readonly ProcessMonitorService _processMonitor;
         private readonly TrafficMonitorService _trafficMonitor;
@@ -220,6 +221,9 @@ namespace ProxyControl.Services
             _isWebRtcBlockingEnabled = config.IsWebRtcBlockingEnabled;
             _isTunMode = config.IsTunMode;
             _isDohEnabled = config.EnableDoh;
+            _dnsManagementMode = config.EnableDnsProtection
+                ? AppConfig.NormalizeDnsManager(config.DnsManager)
+                : ProxyControl.Domain.DnsManagementMode.System;
             _isSystemProxyEnabled = config.IsSystemProxyEnabled;
             UseImmediateRuleReapplyV350 = config.UseImmediateRuleReapplyV350;
             bool portChanged = false;
@@ -737,8 +741,8 @@ namespace ProxyControl.Services
             }
             catch (SocketException)
             {
-                // Fail closed: do not fall back to plaintext direct UDP:53 when DoH or TUN mode is enforced.
-                if (_isDohEnabled || _isTunMode)
+                // Fail closed: do not fall back to plaintext direct UDP:53 when DNS is managed by ProxyControl, DoH, or TUN mode.
+                if (_isDohEnabled || _isTunMode || _dnsManagementMode == ProxyControl.Domain.DnsManagementMode.ProxyControl)
                 {
                     throw;
                 }
@@ -1230,59 +1234,67 @@ namespace ProxyControl.Services
                             ctx.Remote = remoteServer;
                             Stream remoteStream = remoteServer.GetStream();
 
-                            if (targetProxy.UseTls || targetProxy.UseSsl)
+                            SslStream? sslStream = null;
+                            try
                             {
-                                var sslStream = new SslStream(remoteStream, false, ProxyTlsValidator.Validate);
-                                using var tlsCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.Cts.Token);
-                                tlsCts.CancelAfter(TimeSpan.FromSeconds(10));
-                                await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                                if (targetProxy.UseTls || targetProxy.UseSsl)
                                 {
-                                    TargetHost = targetProxy.IpAddress
-                                }, tlsCts.Token);
-                                remoteStream = sslStream;
-                            }
+                                    sslStream = new SslStream(remoteStream, false, ProxyTlsValidator.Validate);
+                                    using var tlsCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.Cts.Token);
+                                    tlsCts.CancelAfter(TimeSpan.FromSeconds(10));
+                                    await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                                    {
+                                        TargetHost = targetProxy.IpAddress
+                                    }, tlsCts.Token);
+                                    remoteStream = sslStream;
+                                }
 
-                            byte[]? leftover = await EstablishHttpConnectTunnelAsync(
-                                remoteStream,
-                                targetHost,
-                                targetPort,
-                                targetProxy.Username,
-                                targetProxy.Password,
-                                ctx.Cts.Token);
+                                byte[]? leftover = await EstablishHttpConnectTunnelAsync(
+                                    remoteStream,
+                                    targetHost,
+                                    targetPort,
+                                    targetProxy.Username,
+                                    targetProxy.Password,
+                                    ctx.Cts.Token);
 
-                            if (isConnectMethod)
-                            {
-                                byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
-                                await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
-                                tunnelEstablished = true;
-                            }
-                            else
-                            {
-                                if (decision.BlockDir != BlockDirection.Outbound)
+                                if (isConnectMethod)
                                 {
-                                    await remoteStream.WriteAsync(buffer, 0, bytesRead, ctx.Cts.Token);
+                                    byte[] ok = Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n");
+                                    await clientStream.WriteAsync(ok, 0, ok.Length, ctx.Cts.Token);
+                                    tunnelEstablished = true;
+                                }
+                                else
+                                {
+                                    if (decision.BlockDir != BlockDirection.Outbound)
+                                    {
+                                        await remoteStream.WriteAsync(buffer, 0, bytesRead, ctx.Cts.Token);
+                                        if (historyItem != null)
+                                        {
+                                            historyItem.BytesUp += bytesRead;
+                                            _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
+                                        }
+                                    }
+                                    tunnelEstablished = true;
+                                }
+
+                                if (leftover is { Length: > 0 } && decision.BlockDir != BlockDirection.Inbound)
+                                {
+                                    await clientStream.WriteAsync(leftover, 0, leftover.Length, ctx.Cts.Token);
+                                    initialBytesDown += leftover.Length;
+                                    _trafficMonitor.AddLiveTraffic(processName, leftover.Length, true);
                                     if (historyItem != null)
                                     {
-                                        historyItem.BytesUp += bytesRead;
-                                        _trafficMonitor.AddLiveTraffic(processName, bytesRead, false);
+                                        historyItem.BytesDown += leftover.Length;
                                     }
                                 }
-                                tunnelEstablished = true;
-                            }
 
-                            if (leftover is { Length: > 0 } && decision.BlockDir != BlockDirection.Inbound)
+                                EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
+                                tunnelErrorLogged = await BridgeAndRecordFailureAsync(clientStream, remoteStream, tunnelLogCtx, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
+                            }
+                            finally
                             {
-                                await clientStream.WriteAsync(leftover, 0, leftover.Length, ctx.Cts.Token);
-                                initialBytesDown += leftover.Length;
-                                _trafficMonitor.AddLiveTraffic(processName, leftover.Length, true);
-                                if (historyItem != null)
-                                {
-                                    historyItem.BytesDown += leftover.Length;
-                                }
+                                sslStream?.Dispose();
                             }
-
-                            EmitConnectionLog(logResult, logColor, decision.Action == RuleAction.Block ? decision.Explanation : null);
-                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(clientStream, remoteStream, tunnelLogCtx, decision.BlockDir, ctx.Cts.Token, initialBytesDown);
                         }
                     }
                     else
@@ -1508,6 +1520,85 @@ namespace ProxyControl.Services
             });
         }
 
+        private sealed class BridgeWatchdogEntry
+        {
+            public long LastActivityTicks;
+            public readonly long IdleTimeoutMs;
+            public readonly CancellationTokenSource Cts;
+            public int TimedOut;
+
+            public BridgeWatchdogEntry(long initialActivityTicks, long idleTimeoutMs, CancellationTokenSource cts)
+            {
+                LastActivityTicks = initialActivityTicks;
+                IdleTimeoutMs = idleTimeoutMs;
+                Cts = cts;
+            }
+        }
+
+        private static readonly ConcurrentDictionary<long, BridgeWatchdogEntry> ActiveBridgeWatchdogs = new();
+        private static readonly object BridgeWatchdogTimerSync = new();
+        private static readonly TimeSpan BridgeWatchdogScanInterval = TimeSpan.FromSeconds(1);
+        private static Timer? _sharedBridgeWatchdogTimer;
+        private static long _nextBridgeWatchdogId;
+
+        private static long RegisterBridgeWatchdog(BridgeWatchdogEntry entry)
+        {
+            long id = Interlocked.Increment(ref _nextBridgeWatchdogId);
+            ActiveBridgeWatchdogs[id] = entry;
+            lock (BridgeWatchdogTimerSync)
+            {
+                _sharedBridgeWatchdogTimer ??= new Timer(
+                    ScanBridgeWatchdogs,
+                    null,
+                    Timeout.InfiniteTimeSpan,
+                    Timeout.InfiniteTimeSpan);
+                if (ActiveBridgeWatchdogs.Count == 1)
+                {
+                    _sharedBridgeWatchdogTimer.Change(BridgeWatchdogScanInterval, BridgeWatchdogScanInterval);
+                }
+            }
+            return id;
+        }
+
+        private static void UnregisterBridgeWatchdog(long id)
+        {
+            ActiveBridgeWatchdogs.TryRemove(id, out _);
+            if (ActiveBridgeWatchdogs.IsEmpty)
+            {
+                lock (BridgeWatchdogTimerSync)
+                {
+                    if (ActiveBridgeWatchdogs.IsEmpty)
+                    {
+                        _sharedBridgeWatchdogTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                    }
+                }
+            }
+        }
+
+        private static void ScanBridgeWatchdogs(object? state)
+        {
+            long now = Environment.TickCount64;
+            foreach (var kvp in ActiveBridgeWatchdogs)
+            {
+                BridgeWatchdogEntry entry = kvp.Value;
+                long elapsedMs = now - Interlocked.Read(ref entry.LastActivityTicks);
+                if (elapsedMs >= entry.IdleTimeoutMs)
+                {
+                    if (Interlocked.Exchange(ref entry.TimedOut, 1) == 0)
+                    {
+                        try
+                        {
+                            entry.Cts.Cancel();
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                        }
+                    }
+                    UnregisterBridgeWatchdog(kvp.Key);
+                }
+            }
+        }
+
         private async Task<TunnelFailure?> BridgeStreams(
             NetworkStream clientStream,
             Stream remoteStream,
@@ -1524,89 +1615,75 @@ namespace ProxyControl.Services
 
             long lastActivityTicks = Environment.TickCount64;
             long idleTimeoutMs = (long)Math.Max(1, effectiveIdleTimeout.TotalMilliseconds);
-            bool timedOut = false;
 
-            Task? idleWatchdog = null;
+            BridgeWatchdogEntry? watchdogEntry = null;
+            long watchdogId = 0;
             Action? onActivity = null;
             if (effectiveIdleTimeout > TimeSpan.Zero && effectiveIdleTimeout != Timeout.InfiniteTimeSpan)
             {
-                onActivity = () => Interlocked.Exchange(ref lastActivityTicks, Environment.TickCount64);
-                idleWatchdog = Task.Run(async () =>
-                {
-                    try
-                    {
-                        while (!bridgeToken.IsCancellationRequested)
-                        {
-                            long elapsedMs = Environment.TickCount64 - Interlocked.Read(ref lastActivityTicks);
-                            long remainingMs = idleTimeoutMs - elapsedMs;
-                            if (remainingMs <= 0)
-                            {
-                                Volatile.Write(ref timedOut, true);
-                                bridgeCts.Cancel();
-                                return;
-                            }
-
-                            await Task.Delay((int)Math.Min(remainingMs, int.MaxValue), bridgeToken).ConfigureAwait(false);
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        // Bridge completed or was canceled normally.
-                    }
-                }, CancellationToken.None);
+                watchdogEntry = new BridgeWatchdogEntry(lastActivityTicks, idleTimeoutMs, bridgeCts);
+                watchdogId = RegisterBridgeWatchdog(watchdogEntry);
+                onActivity = () => Interlocked.Exchange(ref watchdogEntry.LastActivityTicks, Environment.TickCount64);
             }
 
-            var uploadTask = (blockDir == BlockDirection.Outbound)
-                ? DiscardAsync(clientStream, bridgeToken, onActivity)
-                : CopyAndTrackAsync(clientStream, remoteStream, processName, isDownload: false, historyItem, bridgeToken, onActivity);
-
-            var downloadTask = (blockDir == BlockDirection.Inbound)
-                ? DiscardAsync(remoteStream, bridgeToken, onActivity)
-                : CopyAndTrackAsync(remoteStream, clientStream, processName, isDownload: true, historyItem, bridgeToken, onActivity);
-
-            Task<CopyOutcome> completed = await Task.WhenAny(uploadTask, downloadTask);
-            bridgeCts.Cancel();
-            if (idleWatchdog != null)
-            {
-                try { await idleWatchdog.ConfigureAwait(false); } catch { }
-            }
-            CopyOutcome outcome = await completed;
-
-            Task losingTask = ReferenceEquals(completed, uploadTask) ? downloadTask : uploadTask;
             try
             {
-                await losingTask.WaitAsync(TimeSpan.FromSeconds(2));
-            }
-            catch
-            {
-                // Best-effort cancellation drain; socket close below will unblock any stuck read.
-            }
+                var uploadTask = (blockDir == BlockDirection.Outbound)
+                    ? DiscardAsync(clientStream, bridgeToken, onActivity)
+                    : CopyAndTrackAsync(clientStream, remoteStream, processName, isDownload: false, historyItem, bridgeToken, onActivity);
 
-            if (token.IsCancellationRequested || Volatile.Read(ref timedOut) || outcome.WasCanceled)
-            {
+                var downloadTask = (blockDir == BlockDirection.Inbound)
+                    ? DiscardAsync(remoteStream, bridgeToken, onActivity)
+                    : CopyAndTrackAsync(remoteStream, clientStream, processName, isDownload: true, historyItem, bridgeToken, onActivity);
+
+                Task<CopyOutcome> completed = await Task.WhenAny(uploadTask, downloadTask);
+                bridgeCts.Cancel();
+                CopyOutcome outcome = await completed;
+
+                Task losingTask = ReferenceEquals(completed, uploadTask) ? downloadTask : uploadTask;
+                try
+                {
+                    await losingTask.WaitAsync(TimeSpan.FromSeconds(2));
+                }
+                catch
+                {
+                    // Best-effort cancellation drain; socket close below will unblock any stuck read.
+                }
+
+                bool timedOut = watchdogEntry != null && Volatile.Read(ref watchdogEntry.TimedOut) != 0;
+                if (token.IsCancellationRequested || timedOut || outcome.WasCanceled)
+                {
+                    return null;
+                }
+
+                if (ReferenceEquals(completed, downloadTask) && blockDir != BlockDirection.Inbound)
+                {
+                    if (outcome.Error != null && !outcome.IsDestinationError)
+                    {
+                        return new TunnelFailure("Failed (Upstream Error)", $"Upstream read error: {outcome.Error.Message}");
+                    }
+                    if (outcome.Error == null && outcome.BytesCopied == 0 && initialBytesDown == 0)
+                    {
+                        return new TunnelFailure("Failed (Empty Response)", "Upstream closed connection with 0 bytes received after tunnel was established.");
+                    }
+                }
+                else if (ReferenceEquals(completed, uploadTask) && blockDir != BlockDirection.Outbound)
+                {
+                    if (outcome.Error != null && outcome.IsDestinationError)
+                    {
+                        return new TunnelFailure("Failed (Upstream Error)", $"Upstream write error: {outcome.Error.Message}");
+                    }
+                }
+
                 return null;
             }
-
-            if (ReferenceEquals(completed, downloadTask) && blockDir != BlockDirection.Inbound)
+            finally
             {
-                if (outcome.Error != null && !outcome.IsDestinationError)
+                if (watchdogEntry != null)
                 {
-                    return new TunnelFailure("Failed (Upstream Error)", $"Upstream read error: {outcome.Error.Message}");
-                }
-                if (outcome.Error == null && outcome.BytesCopied == 0 && initialBytesDown == 0)
-                {
-                    return new TunnelFailure("Failed (Empty Response)", "Upstream closed connection with 0 bytes received after tunnel was established.");
+                    UnregisterBridgeWatchdog(watchdogId);
                 }
             }
-            else if (ReferenceEquals(completed, uploadTask) && blockDir != BlockDirection.Outbound)
-            {
-                if (outcome.Error != null && outcome.IsDestinationError)
-                {
-                    return new TunnelFailure("Failed (Upstream Error)", $"Upstream write error: {outcome.Error.Message}");
-                }
-            }
-
-            return null;
         }
 
         private async Task<CopyOutcome> DiscardAsync(Stream source, CancellationToken token, Action? onActivity = null)
@@ -2331,7 +2408,7 @@ namespace ProxyControl.Services
                 try
                 {
                     string encodedIp = Uri.EscapeDataString(parsedGeoIp.ToString());
-                    var geoResponse = await _geoHttpClient.GetAsync($"https://ipwho.is/{encodedIp}");
+                    using var geoResponse = await _geoHttpClient.GetAsync($"https://ipwho.is/{encodedIp}");
                     if (geoResponse.IsSuccessStatusCode)
                     {
                         var json = await geoResponse.Content.ReadAsStringAsync();
@@ -3051,35 +3128,43 @@ namespace ProxyControl.Services
                         ctx.Remote = remote;
                         remoteStream = remote.GetStream();
 
-                        if (decision.Proxy.UseTls || decision.Proxy.UseSsl)
+                        SslStream? ssl = null;
+                        try
                         {
-                            var ssl = new SslStream(remoteStream, false, ProxyTlsValidator.Validate);
-                            using var tlsCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                            tlsCts.CancelAfter(TimeSpan.FromSeconds(10));
-                            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                            if (decision.Proxy.UseTls || decision.Proxy.UseSsl)
                             {
-                                TargetHost = decision.Proxy.IpAddress
-                            }, tlsCts.Token);
-                            remoteStream = ssl;
+                                ssl = new SslStream(remoteStream, false, ProxyTlsValidator.Validate);
+                                using var tlsCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                                tlsCts.CancelAfter(TimeSpan.FromSeconds(10));
+                                await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                                {
+                                    TargetHost = decision.Proxy.IpAddress
+                                }, tlsCts.Token);
+                                remoteStream = ssl;
+                            }
+
+                            // Perform HTTP CONNECT Handshake
+                            byte[]? leftover = await EstablishHttpConnectTunnelAsync(remoteStream, targetHost, targetPort, decision.Proxy.Username, decision.Proxy.Password, token);
+
+                            // If we reached here, upstream is ready. Send Success to Client.
+                            byte[] successRep = { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
+                            await stream.WriteAsync(successRep, 0, successRep.Length, token);
+                            tunnelEstablished = true;
+
+                            if (leftover != null && leftover.Length > 0)
+                            {
+                                await stream.WriteAsync(leftover, 0, leftover.Length, token);
+                                initialBytesDown += leftover.Length;
+                            }
+
+                            if (remoteStream != null)
+                            {
+                                tunnelErrorLogged = await BridgeAndRecordFailureAsync(stream, remoteStream, tunnelLogCtx, decision.BlockDir, token, initialBytesDown);
+                            }
                         }
-
-                        // Perform HTTP CONNECT Handshake
-                        byte[]? leftover = await EstablishHttpConnectTunnelAsync(remoteStream, targetHost, targetPort, decision.Proxy.Username, decision.Proxy.Password, token);
-
-                        // If we reached here, upstream is ready. Send Success to Client.
-                        byte[] successRep = { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
-                        await stream.WriteAsync(successRep, 0, successRep.Length, token);
-                        tunnelEstablished = true;
-
-                        if (leftover != null && leftover.Length > 0)
+                        finally
                         {
-                            await stream.WriteAsync(leftover, 0, leftover.Length, token);
-                            initialBytesDown += leftover.Length;
-                        }
-
-                        if (remoteStream != null)
-                        {
-                            tunnelErrorLogged = await BridgeAndRecordFailureAsync(stream, remoteStream, tunnelLogCtx, decision.BlockDir, token, initialBytesDown);
+                            ssl?.Dispose();
                         }
                     }
                 }

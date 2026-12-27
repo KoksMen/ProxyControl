@@ -1165,6 +1165,13 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     {
                         cleanupResp = await _firewallClient.SendAsync(IpcCommands.FirewallCleanup, correlationId: correlationId, cancellationToken: cancellationToken).ConfigureAwait(false);
                         lastCleanupEx = null;
+                        if (attempt == 0
+                            && !cleanupResp.Success
+                            && (cleanupResp.ErrorCode == IpcErrorCode.DependencyUnavailable || cleanupResp.ErrorCode == IpcErrorCode.Timeout))
+                        {
+                            await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+                            continue;
+                        }
                         break;
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -1174,7 +1181,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     catch (IOException ex) when (attempt == 0)
                     {
                         lastCleanupEx = ex;
-                        await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+                        await Task.Delay(150, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {

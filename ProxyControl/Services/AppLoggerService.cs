@@ -54,6 +54,9 @@ namespace ProxyControl.Services
         private readonly string _firewallDeltaStatePath;
         private readonly FirewallEventDeltaTracker _firewallDeltaTracker = new();
         private readonly object _deltaStateSync = new object();
+        private readonly Timer _deltaSaveTimer;
+        private int _deltaSaveDirty;
+        private const int DeltaSaveDebounceMs = 500;
         private readonly object _uiLock = new object();
         private readonly Task _writerTask;
         private readonly ConcurrentQueue<LogEntry> _pendingUiEntries = new();
@@ -110,6 +113,7 @@ namespace ProxyControl.Services
             });
             _writerTask = Task.Run(ProcessLogQueue);
             _uiFlushTimer = new Timer(_ => ScheduleUiBatchFlush(), null, UiBatchIntervalMs, UiBatchIntervalMs);
+            _deltaSaveTimer = new Timer(OnDeltaSaveTimerTick, null, Timeout.Infinite, Timeout.Infinite);
 
             if (emitStartupEntry)
             {
@@ -157,7 +161,7 @@ namespace ProxyControl.Services
             _firewallDeltaTracker.MarkDirectRecorded(ev);
             string category = FirewallHistoryLogFormatter.GetBlockedEventCategory(ev);
             _firewallFileLogger.Log("Info", category, FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
-            SaveFirewallDeltaState();
+            ScheduleSaveFirewallDeltaState();
         }
 
         public int RecordFirewallBlockedEventsDelta(IEnumerable<BlockedConnectionEventDto>? chronologicalEvents)
@@ -170,7 +174,7 @@ namespace ProxyControl.Services
             }
             if (delta.Count > 0)
             {
-                SaveFirewallDeltaState();
+                ScheduleSaveFirewallDeltaState();
             }
             return delta.Count;
         }
@@ -195,8 +199,31 @@ namespace ProxyControl.Services
             }
         }
 
+        private void ScheduleSaveFirewallDeltaState()
+        {
+            Interlocked.Exchange(ref _deltaSaveDirty, 1);
+            try
+            {
+                _deltaSaveTimer.Change(DeltaSaveDebounceMs, Timeout.Infinite);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        private void OnDeltaSaveTimerTick(object? state)
+        {
+            if (Interlocked.Exchange(ref _deltaSaveDirty, 0) == 0)
+            {
+                return;
+            }
+
+            SaveFirewallDeltaState();
+        }
+
         private void SaveFirewallDeltaState()
         {
+            Interlocked.Exchange(ref _deltaSaveDirty, 0);
             lock (_deltaStateSync)
             {
                 try
@@ -227,9 +254,14 @@ namespace ProxyControl.Services
         internal async Task StopAndFlushAsync()
         {
             _uiFlushTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            _deltaSaveTimer.Change(Timeout.Infinite, Timeout.Infinite);
             _logChannel.Writer.TryComplete();
             await _writerTask.ConfigureAwait(false);
             FlushPendingUiEntries();
+            if (Interlocked.Exchange(ref _deltaSaveDirty, 0) != 0)
+            {
+                SaveFirewallDeltaState();
+            }
             _firewallFileLogger.Flush();
             _firewallFileLogger.Dispose();
         }
@@ -237,6 +269,11 @@ namespace ProxyControl.Services
         public void Dispose()
         {
             _uiFlushTimer.Dispose();
+            _deltaSaveTimer.Dispose();
+            if (Interlocked.Exchange(ref _deltaSaveDirty, 0) != 0)
+            {
+                SaveFirewallDeltaState();
+            }
             _logChannel.Writer.TryComplete();
             _firewallFileLogger.Dispose();
         }
@@ -333,29 +370,23 @@ namespace ProxyControl.Services
                 }
                 else
                 {
-                    int total = _logEntries.Count + batch.Count;
-                    if (total > maxEntries)
+                    int overflow = (_logEntries.Count + batch.Count) - maxEntries;
+                    if (overflow >= _logEntries.Count)
                     {
-                        int keepFromExisting = Math.Max(0, maxEntries - batch.Count);
-                        var combined = new List<LogEntry>(maxEntries);
-                        int startIdx = _logEntries.Count - keepFromExisting;
-                        for (int i = startIdx; i < _logEntries.Count; i++)
-                        {
-                            combined.Add(_logEntries[i]);
-                        }
-                        combined.AddRange(batch);
-                        _logEntries.ReplaceAll(combined);
-                    }
-                    else if (batch.Count == 1)
-                    {
-                        _logEntries.Add(batch[0]);
+                        _logEntries.Clear();
                     }
                     else
                     {
-                        var combined = new List<LogEntry>(total);
-                        combined.AddRange(_logEntries);
-                        combined.AddRange(batch);
-                        _logEntries.ReplaceAll(combined);
+                        while (overflow > 0 && _logEntries.Count > 0)
+                        {
+                            _logEntries.RemoveAt(0);
+                            overflow--;
+                        }
+                    }
+
+                    for (int i = 0; i < batch.Count; i++)
+                    {
+                        _logEntries.Add(batch[i]);
                     }
                 }
 

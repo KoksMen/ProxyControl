@@ -423,32 +423,10 @@ public partial class HubWindow : Window
         bool showOrbs = ThemeService.IsGlassEnabled;
         AmbientOrbsLayer.Visibility = showOrbs ? Visibility.Visible : Visibility.Collapsed;
 
-        bool shouldAnimate = showOrbs
-            && IsVisible
-            && WindowState != WindowState.Minimized
-            && !ThemeService.IsReducedMotionEffective;
-
-        if (!shouldAnimate)
-        {
-            StopOrbDrift(Orb1Transform);
-            StopOrbDrift(Orb2Transform);
-            return;
-        }
-
-        StartOrbDrift(Orb1Transform, 28, 18, TimeSpan.FromSeconds(14));
-        StartOrbDrift(Orb2Transform, -24, -20, TimeSpan.FromSeconds(18));
-    }
-
-    private static void StartOrbDrift(TranslateTransform? transform, double dx, double dy, TimeSpan duration)
-    {
-        if (transform == null)
-        {
-            return;
-        }
-
-        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
-        transform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, dx, duration) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
-        transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, dy, duration) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
+        // Keep ambient orbs as static gradients inside the AllowsTransparency window
+        // to avoid continuous full-window repaints from infinite DoubleAnimation drift.
+        StopOrbDrift(Orb1Transform);
+        StopOrbDrift(Orb2Transform);
     }
 
     private static void StopOrbDrift(TranslateTransform? transform)

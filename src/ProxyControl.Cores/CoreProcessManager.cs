@@ -445,13 +445,15 @@ public sealed class CoreProcessManager : IDisposable
                 validationPid = proc.Id;
                 ActiveValidationPids[validationPid] = 0;
             }
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
             using (proc)
             try
             {
-                Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(cancellationToken);
-                Task<string> stderrTask = proc.StandardError.ReadToEndAsync(cancellationToken);
+                Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+                Task<string> stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
 
-                await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
                 string combined = SecretSanitizer.Sanitize((await stdoutTask.ConfigureAwait(false)) + "\n" + (await stderrTask.ConfigureAwait(false))).Trim();
 
                 _diagnostics.Record(
@@ -461,6 +463,33 @@ public sealed class CoreProcessManager : IDisposable
                     $"CLI config validation exited with code {proc.ExitCode}.");
 
                 return new(proc.ExitCode == 0, proc.ExitCode, combined);
+            }
+            catch (OperationCanceledException)
+            {
+                try
+                {
+                    if (!proc.HasExited)
+                    {
+                        proc.Kill(entireProcessTree: true);
+                    }
+                }
+                catch
+                {
+                    // Process may have exited concurrently.
+                }
+
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+
+                _diagnostics.Record(
+                    "Warning",
+                    $"CoreValidator:{core}",
+                    correlationId,
+                    "CLI config validation timed out after 15s and process tree was killed.");
+
+                return new(false, -1, "Core CLI config validation timed out after 15s.");
             }
             finally
             {

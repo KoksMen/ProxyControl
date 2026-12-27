@@ -49,14 +49,7 @@ internal sealed class WindowsFirewallRuleSync
                     string profile = rule.NetworkZone == FirewallNetworkZone.Lan ? "private" : "any";
                     string ruleName = BuildRuleName(rule.RuleId);
 
-                    // Only re-hash executables when adding/updating a rule (avoid blocking UI/apply on repeated full-file SHA-256 reads).
-                    bool alreadySyncedUnchanged =
-                        _syncedRules.TryGetValue(ruleName, out var existingSynced)
-                        && string.Equals(existingSynced.Path, path, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(existingSynced.Profile, profile, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(existingSynced.ExpectedHash, expectedHash, StringComparison.OrdinalIgnoreCase);
-
-                    if (!alreadySyncedUnchanged && expectedHash.Length > 0)
+                    if (expectedHash.Length > 0)
                     {
                         FirewallRuleHashStatus hashStatus = ExecutableHashHelper.VerifyFileHash(path, expectedHash, out _);
                         if (hashStatus != FirewallRuleHashStatus.Valid)

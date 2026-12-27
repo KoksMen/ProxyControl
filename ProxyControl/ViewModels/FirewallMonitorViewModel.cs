@@ -722,7 +722,7 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
     public async Task<IReadOnlyList<ActiveRuleItem>> GetActiveRulesAsync(CancellationToken cancellationToken = default)
     {
         var doc = await LoadPolicyDocAsync(cancellationToken).ConfigureAwait(false);
-        return BuildActiveRuleItems(doc);
+        return await Task.Run(() => BuildActiveRuleItems(doc), cancellationToken).ConfigureAwait(false);
     }
 
     public static IReadOnlyList<ActiveRuleItem> BuildActiveRuleItems(
