@@ -492,6 +492,95 @@
             </Setter>
         </Style>
 
+        <Style x:Key="HubCompactRuleCombo" BasedOn="{StaticResource HubPillCombo}" TargetType="ComboBox">
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="9,0,22,0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton
+                                Name="ToggleButton"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                ClickMode="Press"
+                                Focusable="False"
+                                IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border
+                                            x:Name="Bd"
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            CornerRadius="13"
+                                            SnapsToDevicePixels="True">
+                                            <TextBlock
+                                                Margin="0,0,8,0"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                FontFamily="Segoe MDL2 Assets"
+                                                FontSize="8"
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text="&#xE70D;" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter
+                                Name="ContentSite"
+                                Margin="{TemplateBinding Padding}"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                IsHitTestVisible="False" />
+                            <Popup
+                                Name="Popup"
+                                AllowsTransparency="True"
+                                Focusable="False"
+                                IsOpen="{TemplateBinding IsDropDownOpen}"
+                                Placement="Bottom"
+                                PopupAnimation="Fade"
+                                VerticalOffset="4">
+                                <Border
+                                    MinWidth="{TemplateBinding ActualWidth}"
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                    Padding="4"
+                                    Background="{DynamicResource SmoothGlassOverBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Effect="{DynamicResource SmoothPillShadowEffect}">
+                                    <ScrollViewer SnapsToDevicePixels="True">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.72" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="HubSearchTextBox" TargetType="TextBox">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
@@ -598,7 +687,8 @@
         <ContextMenu
             x:Key="HubEventRuleContextMenu"
             x:Shared="False"
-            HasDropShadow="True">
+            HasDropShadow="True"
+            Placement="MousePoint">
             <ContextMenu.Template>
                 <ControlTemplate TargetType="ContextMenu">
                     <Border
@@ -1064,8 +1154,8 @@
                                     Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="58" />
-                                            <ColumnDefinition Width="136" />
+                                            <ColumnDefinition Width="52" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
@@ -1074,32 +1164,87 @@
                                         <TextBlock
                                             Grid.Column="0"
                                             VerticalAlignment="Center"
-                                            FontSize="11.5"
+                                            FontSize="11"
                                             Foreground="{DynamicResource ForegroundMutedBrush}"
                                             Style="{DynamicResource SmoothTabularText}"
                                             Text="{Binding TimeText}" />
 
-                                        <TextBlock
+                                        <!--  Компактный чип направления (↓ Вход / ↑ Выход)  -->
+                                        <Border
                                             Grid.Column="1"
-                                            Margin="6,0,8,0"
+                                            Height="22"
+                                            Margin="4,0,8,0"
+                                            Padding="7,0"
                                             VerticalAlignment="Center"
-                                            FontSize="12.5"
-                                            FontWeight="Medium"
-                                            Foreground="{DynamicResource ForegroundBrush}"
-                                            Text="{Binding ProcessName}"
-                                            TextTrimming="CharacterEllipsis"
-                                            ToolTip="{Binding ProcessName}" />
+                                            CornerRadius="11"
+                                            ToolTip="{Binding DirectionDisplay}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#220EA5E9" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Direction}" Value="Inbound">
+                                                            <Setter Property="Background" Value="#26A855F7" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Direction}" Value="Both">
+                                                            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                FontSize="10.5"
+                                                FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#38BDF8" />
+                                                        <Setter Property="Text" Value="{Binding DirectionDisplay}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Direction}" Value="Outbound">
+                                                                <Setter Property="Text" Value="↑ Выход" />
+                                                                <Setter Property="Foreground" Value="#38BDF8" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Direction}" Value="Inbound">
+                                                                <Setter Property="Text" Value="↓ Вход" />
+                                                                <Setter Property="Foreground" Value="#C084FC" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Direction}" Value="Both">
+                                                                <Setter Property="Text" Value="↕ Оба" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
 
+                                        <!--  Кто → Куда  -->
                                         <TextBlock
                                             Grid.Column="2"
                                             Margin="0,0,8,0"
                                             VerticalAlignment="Center"
                                             FontSize="12"
-                                            Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                            Text="{Binding DestinationDisplay}"
-                                            TextTrimming="CharacterEllipsis"
-                                            ToolTip="{Binding DestinationDisplay}" />
+                                            TextTrimming="CharacterEllipsis">
+                                            <TextBlock.ToolTip>
+                                                <TextBlock>
+                                                    <Run Text="{Binding ProcessName, Mode=OneWay}" />
+                                                    <Run Text=" → " />
+                                                    <Run Text="{Binding DestinationDisplay, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </TextBlock.ToolTip>
+                                            <Run
+                                                FontWeight="Medium"
+                                                Foreground="{DynamicResource ForegroundBrush}"
+                                                Text="{Binding ProcessName, Mode=OneWay}" />
+                                            <Run
+                                                Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                Text=" → " />
+                                            <Run
+                                                Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                                Text="{Binding DestinationDisplay, Mode=OneWay}" />
+                                        </TextBlock>
 
+                                        <!--  Пилюля результата  -->
                                         <Border
                                             Grid.Column="3"
                                             Height="22"
@@ -1116,6 +1261,9 @@
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding Decision}" Value="AllowedDirect">
                                                             <Setter Property="Background" Value="#2410B981" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Decision}" Value="AllowedProxy">
+                                                            <Setter Property="Background" Value="#26A78BFA" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
@@ -1134,6 +1282,9 @@
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding Decision}" Value="AllowedDirect">
                                                                 <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Decision}" Value="AllowedProxy">
+                                                                <Setter Property="Foreground" Value="#C4B5FD" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -1272,7 +1423,7 @@
 
                     <Button
                         Grid.Column="4"
-                        Command="{Binding AddFirewallRuleCommand}"
+                        Click="AddRuleButton_Click"
                         Content="+ Правило"
                         Style="{StaticResource HubPrimaryPill}" />
                 </Grid>
@@ -1343,27 +1494,42 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                        <!--  Кто → Куда (с полным путём в ToolTip)  -->
+                                        <StackPanel
+                                            Grid.Column="0"
+                                            Margin="0,0,8,0"
+                                            VerticalAlignment="Center"
+                                            Orientation="Vertical">
                                             <TextBlock
-                                                FontSize="12.5"
-                                                FontWeight="Medium"
-                                                Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="{Binding ScopeDisplay}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
-                                                Margin="0,2,0,0"
-                                                FontSize="11"
-                                                Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text="{Binding Pattern}"
-                                                TextTrimming="CharacterEllipsis" />
+                                                FontSize="12"
+                                                TextTrimming="CharacterEllipsis">
+                                                <TextBlock.ToolTip>
+                                                    <TextBlock>
+                                                        <Run Text="{Binding Scope, Mode=OneWay}" />
+                                                        <Run Text=" → " />
+                                                        <Run Text="{Binding Pattern, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </TextBlock.ToolTip>
+                                                <Run
+                                                    FontWeight="Medium"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{Binding ScopeDisplay, Mode=OneWay}" />
+                                                <Run
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text=" → " />
+                                                <Run
+                                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                                    Text="{Binding Pattern, Mode=OneWay}" />
+                                            </TextBlock>
                                         </StackPanel>
 
                                         <!--  Бейдж хэша  -->
                                         <StackPanel
                                             Grid.Column="1"
-                                            Margin="8,0"
+                                            Margin="4,0,6,0"
                                             VerticalAlignment="Center"
                                             Orientation="Horizontal"
                                             Visibility="{Binding HasHashBadge, Converter={StaticResource BoolToVis}}">
@@ -1372,7 +1538,8 @@
                                                 Padding="8,0"
                                                 VerticalAlignment="Center"
                                                 Background="{DynamicResource SmoothRecessedBgBrush}"
-                                                CornerRadius="11">
+                                                CornerRadius="11"
+                                                ToolTip="{Binding HashTooltipText}">
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontSize="10.5"
@@ -1400,56 +1567,42 @@
                                                 Visibility="{Binding CanAcceptNewHash, Converter={StaticResource BoolToVis}}" />
                                         </StackPanel>
 
-                                        <!--  Бейдж действия  -->
-                                        <Border
+                                        <!--  Инлайн ComboBox: Direction (Outbound / Inbound / Both)  -->
+                                        <ComboBox
                                             Grid.Column="2"
-                                            Height="22"
-                                            Margin="4,0,6,0"
-                                            Padding="8,0"
+                                            MinWidth="86"
+                                            Margin="0,0,6,0"
                                             VerticalAlignment="Center"
-                                            CornerRadius="11">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="#2410B981" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Action}" Value="Block">
-                                                            <Setter Property="Background" Value="#28F25F5C" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding ActionDisplay}" Value="LanOnly">
-                                                            <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                FontSize="10.5"
-                                                FontWeight="SemiBold"
-                                                Text="{Binding ActionDisplay}">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Action}" Value="Block">
-                                                                <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding ActionDisplay}" Value="LanOnly">
-                                                                <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Border>
+                                            ItemsSource="{Binding DataContext.AvailableDirections, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            SelectedItem="{Binding Direction, Mode=OneWay}"
+                                            SelectionChanged="ActiveRuleDirection_SelectionChanged"
+                                            Style="{StaticResource HubCompactRuleCombo}"
+                                            ToolTip="Направление трафика" />
+
+                                        <!--  Инлайн ComboBox: Action (Allow / LanOnly / Block, только чтение — init-only в ActiveRuleItem)  -->
+                                        <ComboBox
+                                            Grid.Column="3"
+                                            MinWidth="76"
+                                            Margin="0,0,6,0"
+                                            VerticalAlignment="Center"
+                                            IsEnabled="False"
+                                            ItemsSource="{Binding DataContext.AvailablePresetFirewallActions, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            SelectedItem="{Binding ActionDisplay, Mode=OneWay}"
+                                            Style="{StaticResource HubCompactRuleCombo}"
+                                            ToolTip="Действие (для изменения нажмите «Изменить»)">
+                                            <ComboBox.ItemContainerStyle>
+                                                <Style BasedOn="{StaticResource HubPillComboItem}" TargetType="ComboBoxItem" />
+                                            </ComboBox.ItemContainerStyle>
+                                        </ComboBox>
 
                                         <!--  Кнопки действий  -->
                                         <StackPanel
-                                            Grid.Column="3"
+                                            Grid.Column="4"
                                             VerticalAlignment="Center"
                                             Orientation="Horizontal">
                                             <StackPanel.Style>
                                                 <Style TargetType="StackPanel">
-                                                    <Setter Property="Opacity" Value="0.45" />
+                                                    <Setter Property="Opacity" Value="0.65" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding IsMouseOver, ElementName=FwRuleRow}" Value="True">
                                                             <Setter Property="Opacity" Value="1" />

@@ -1349,6 +1349,7 @@
                 BorderThickness="1"
                 ClipToBounds="True"
                 CornerRadius="24"
+                MouseLeftButtonDown="SidePanelHost_MouseLeftButtonDown"
                 Visibility="Collapsed">
                 <Border.Effect>
                     <DropShadowEffect

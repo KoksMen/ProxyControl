@@ -373,6 +373,7 @@
         <Style x:Key="HubRuleContextMenu" TargetType="ContextMenu">
             <Setter Property="HasDropShadow" Value="False" />
             <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Placement" Value="MousePoint" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -795,7 +796,7 @@
                                             CornerRadius="12"
                                             Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}">
                                             <Border.ContextMenu>
-                                                <ContextMenu Style="{StaticResource HubRuleContextMenu}">
+                                                <ContextMenu Placement="MousePoint" Style="{StaticResource HubRuleContextMenu}">
                                                     <MenuItem
                                                         Command="{Binding PlacementTarget.Tag.EditRuleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                         CommandParameter="{Binding}"

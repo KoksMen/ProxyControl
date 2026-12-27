@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using ProxyControl.Contracts;
+using ProxyControl.ViewModels;
 
 namespace ProxyControl.Views.Hub;
 
@@ -49,14 +51,71 @@ public partial class HubFirewallPanel : UserControl
         RulesPanel.Visibility = showRules ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private async void AddRuleButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not FirewallMonitorViewModel vm)
+        {
+            return;
+        }
+
+        try
+        {
+            await vm.OpenPresetModalAsync(new FirewallMonitorEvent
+            {
+                ProcessName = string.Empty,
+                Destination = string.Empty,
+                Transport = MonitorTransport.Wfp,
+                Direction = TrafficDirection.Both,
+                Decision = MonitorDecision.BlockedWfp
+            }, actionKind: null);
+        }
+        catch (Exception ex)
+        {
+            ProxyControl.Services.AppLoggerService.Instance.Warning(
+                "FirewallMonitor",
+                ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Failed to open preset modal: {ex.Message}"));
+        }
+    }
+
     private void EventRuleMenuButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { ContextMenu: { } menu } btn)
         {
             menu.PlacementTarget = btn;
             menu.Placement = PlacementMode.Bottom;
+            menu.HorizontalOffset = 0;
+            menu.VerticalOffset = 4;
             menu.IsOpen = true;
             e.Handled = true;
+        }
+    }
+
+    private async void ActiveRuleDirection_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 0
+            || sender is not ComboBox combo
+            || !combo.IsLoaded
+            || e.RemovedItems.Count == 0
+            || (!combo.IsDropDownOpen && !combo.IsKeyboardFocusWithin))
+        {
+            return;
+        }
+
+        if (DataContext is FirewallMonitorViewModel vm
+            && combo.DataContext is ActiveRuleItem rule
+            && e.AddedItems[0] is string newDirection
+            && !string.Equals(newDirection, rule.Direction, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                await vm.UpdateRuleDirectionAsync(rule, newDirection);
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning(
+                    "FirewallMonitor",
+                    ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Failed to update rule direction ({rule.RuleId}): {ex.Message}"));
+            }
         }
     }
 
@@ -88,7 +147,7 @@ public partial class HubFirewallPanel : UserControl
         DependencyObject? current = element;
         while (current != null)
         {
-            if (current is ButtonBase)
+            if (current is ButtonBase or ComboBox)
             {
                 return true;
             }

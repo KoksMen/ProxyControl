@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -168,6 +169,44 @@ public partial class HubWindow : Window
         if (e.ButtonState == MouseButtonState.Pressed)
         {
             DragMove();
+        }
+    }
+
+    private void SidePanelHost_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        DependencyObject? current = e.OriginalSource as DependencyObject;
+        while (current != null)
+        {
+            if (current is ButtonBase
+                || current is TextBox
+                || current is ComboBox
+                || current is ComboBoxItem
+                || current is ListBoxItem
+                || current is ScrollBar
+                || current is Thumb
+                || current is ToggleButton
+                || current is CheckBox
+                || current is MenuItem)
+            {
+                return;
+            }
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        try
+        {
+            DragMove();
+        }
+        catch (InvalidOperationException)
+        {
         }
     }
 
