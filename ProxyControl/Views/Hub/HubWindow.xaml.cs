@@ -181,19 +181,54 @@ public partial class HubWindow : Window
 
     private void OnPreviewTrayContextMenuOpen(object sender, RoutedEventArgs e)
     {
-        if (IsVisible && WindowState != WindowState.Minimized)
+        if (_trayIcon?.ContextMenu is not { } menu)
         {
-            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            if (hwnd != IntPtr.Zero)
-            {
-                _ = SetForegroundWindow(hwnd);
-            }
+            return;
         }
 
-        if (_trayIcon?.ContextMenu is { } menu)
+        // Cancel Hardcodet's synchronous open during WM_RBUTTONUP (which loses focus when
+        // HubWindow is visible with AllowsTransparency=True) and open on the next dispatcher turn.
+        e.Handled = true;
+        menu.DataContext = DataContext;
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
-            menu.DataContext = DataContext;
-        }
+            if (_trayIcon?.ContextMenu is not { } ctx)
+            {
+                return;
+            }
+
+            if (ctx.IsOpen)
+            {
+                ctx.IsOpen = false;
+            }
+
+            bool isMainVisible = IsVisible && WindowState != WindowState.Minimized;
+            if (isMainVisible)
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                if (hwnd != IntPtr.Zero)
+                {
+                    _ = SetForegroundWindow(hwnd);
+                }
+
+                ctx.PlacementTarget = this;
+            }
+            else
+            {
+                ctx.PlacementTarget = null;
+            }
+
+            ctx.Placement = PlacementMode.MousePoint;
+            ctx.StaysOpen = false;
+            ctx.IsOpen = true;
+
+            if (!isMainVisible
+                && PresentationSource.FromVisual(ctx) is System.Windows.Interop.HwndSource source)
+            {
+                _ = SetForegroundWindow(source.Handle);
+            }
+        }));
     }
 
     internal void DisposeTrayIcon()
