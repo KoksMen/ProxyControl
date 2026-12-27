@@ -54,6 +54,25 @@ public partial class HubWindow : Window
         UpdateAppearanceVisuals();
         UpdateAmbientOrbsAnimation();
         UpdateActiveRowHighlight();
+
+        try
+        {
+            if (TrayIcon.Icon == null)
+            {
+                var streamInfo = Application.GetResourceStream(new Uri("pack://application:,,,/proxy.ico"));
+                if (streamInfo?.Stream != null)
+                {
+                    using var stream = streamInfo.Stream;
+                    TrayIcon.Icon = new System.Drawing.Icon(stream);
+                }
+            }
+
+            TrayIcon.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            AppLoggerService.Instance.Warning($"Failed to initialize TrayIcon: {ex.Message}", "Hub");
+        }
     }
 
     private void OnHubClosed(object? sender, EventArgs e)
@@ -61,6 +80,14 @@ public partial class HubWindow : Window
         ThemeService.ThemeChanged -= OnThemeChanged;
         _applyResetTimer?.Stop();
         _applyResetTimer = null;
+
+        try
+        {
+            TrayIcon?.Dispose();
+        }
+        catch
+        {
+        }
 
         ProxiesPanel.CloseRequested -= CloseSidePanel;
         RulesPanel.CloseRequested -= CloseSidePanel;

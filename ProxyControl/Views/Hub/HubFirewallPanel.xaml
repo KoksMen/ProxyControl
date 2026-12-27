@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:ProxyControl.Views.Hub"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     Focusable="True"
     FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
@@ -12,6 +13,7 @@
 
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:RuleExpirationConverter x:Key="RuleExpirationConverter" />
 
         <Style x:Key="HubCloseBtn" TargetType="Button">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -1524,6 +1526,72 @@
                                                     Foreground="{DynamicResource ForegroundSubtleBrush}"
                                                     Text="{Binding Pattern, Mode=OneWay}" />
                                             </TextBlock>
+
+                                            <!--  Метаданные правила: наследование дочерним процессам и срок действия  -->
+                                            <WrapPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                                <Border
+                                                    Height="20"
+                                                    Margin="0,0,5,0"
+                                                    Padding="7,0"
+                                                    VerticalAlignment="Center"
+                                                    CornerRadius="10">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+                                                            <Setter Property="ToolTip" Value="Только для указанного процесса" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding InheritToChildren}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                                                    <Setter Property="ToolTip" Value="Правило распространяется на дочерние процессы" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        FontSize="10"
+                                                        FontWeight="Medium">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="без дочерних" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding InheritToChildren}" Value="True">
+                                                                        <Setter Property="Text" Value="+ дочерние" />
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+
+                                                <Border
+                                                    Height="20"
+                                                    Padding="7,0"
+                                                    VerticalAlignment="Center"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                    CornerRadius="10">
+                                                    <Border.ToolTip>
+                                                        <MultiBinding Converter="{StaticResource RuleExpirationConverter}" ConverterParameter="tooltip">
+                                                            <Binding Path="ExpirationMode" />
+                                                            <Binding Path="ExpiresAtUtc" />
+                                                        </MultiBinding>
+                                                    </Border.ToolTip>
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        FontSize="10"
+                                                        FontWeight="Medium"
+                                                        Foreground="{DynamicResource ForegroundMutedBrush}">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource RuleExpirationConverter}">
+                                                                <Binding Path="ExpirationMode" />
+                                                                <Binding Path="ExpiresAtUtc" />
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
+                                                </Border>
+                                            </WrapPanel>
                                         </StackPanel>
 
                                         <!--  Бейдж хэша  -->
@@ -1579,17 +1647,18 @@
                                             Style="{StaticResource HubCompactRuleCombo}"
                                             ToolTip="Направление трафика" />
 
-                                        <!--  Инлайн ComboBox: Action (Allow / LanOnly / Block, только чтение — init-only в ActiveRuleItem)  -->
+                                        <!--  Инлайн ComboBox: Action (Allow / LanOnly / Block)  -->
                                         <ComboBox
                                             Grid.Column="3"
                                             MinWidth="76"
                                             Margin="0,0,6,0"
                                             VerticalAlignment="Center"
-                                            IsEnabled="False"
+                                            IsEnabled="True"
                                             ItemsSource="{Binding DataContext.AvailablePresetFirewallActions, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             SelectedItem="{Binding ActionDisplay, Mode=OneWay}"
+                                            SelectionChanged="ActiveRuleAction_SelectionChanged"
                                             Style="{StaticResource HubCompactRuleCombo}"
-                                            ToolTip="Действие (для изменения нажмите «Изменить»)">
+                                            ToolTip="Действие правила">
                                             <ComboBox.ItemContainerStyle>
                                                 <Style BasedOn="{StaticResource HubPillComboItem}" TargetType="ComboBoxItem" />
                                             </ComboBox.ItemContainerStyle>

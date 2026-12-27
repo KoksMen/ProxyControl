@@ -1,7 +1,9 @@
 using System;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using ProxyControl.Contracts;
@@ -9,8 +11,75 @@ using ProxyControl.ViewModels;
 
 namespace ProxyControl.Views.Hub;
 
+public sealed class RuleExpirationConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        bool isTooltip = string.Equals(parameter as string, "tooltip", StringComparison.OrdinalIgnoreCase);
+
+        RuleExpirationMode mode = values.Length > 0 && values[0] is RuleExpirationMode m
+            ? m
+            : RuleExpirationMode.Permanent;
+        DateTimeOffset? expiresAtUtc = values.Length > 1 && values[1] is DateTimeOffset dto
+            ? dto
+            : null;
+
+        if (expiresAtUtc.HasValue)
+        {
+            var localText = expiresAtUtc.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", culture);
+            var remaining = expiresAtUtc.Value - DateTimeOffset.UtcNow;
+
+            if (isTooltip)
+            {
+                return remaining <= TimeSpan.Zero
+                    ? $"Истекло: {localText}"
+                    : $"Действует до: {localText}";
+            }
+
+            if (remaining <= TimeSpan.Zero)
+            {
+                return "Истекло";
+            }
+
+            if (remaining.TotalDays >= 1)
+            {
+                return $"Осталось: {(int)remaining.TotalDays} д {remaining.Hours} ч";
+            }
+
+            if (remaining.TotalHours >= 1)
+            {
+                return $"Осталось: {(int)remaining.TotalHours} ч {remaining.Minutes} мин";
+            }
+
+            if (remaining.TotalMinutes >= 1)
+            {
+                return $"Осталось: {(int)remaining.TotalMinutes} мин";
+            }
+
+            return $"Осталось: {Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds))} с";
+        }
+
+        return mode switch
+        {
+            RuleExpirationMode.UntilAppRestart => isTooltip
+                ? "Действует до перезапуска приложения"
+                : "До перезапуска",
+            RuleExpirationMode.UntilSystemReboot => isTooltip
+                ? "Действует до перезагрузки системы"
+                : "До перезагрузки",
+            _ => isTooltip
+                ? "Без ограничения срока действия"
+                : "Навсегда"
+        };
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
 public partial class HubFirewallPanel : UserControl
 {
+    private bool _isUpdatingRuleAction;
     public event Action? CloseRequested;
 
     public HubFirewallPanel()
@@ -115,6 +184,41 @@ public partial class HubFirewallPanel : UserControl
                 ProxyControl.Services.AppLoggerService.Instance.Warning(
                     "FirewallMonitor",
                     ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Failed to update rule direction ({rule.RuleId}): {ex.Message}"));
+            }
+        }
+    }
+
+    private async void ActiveRuleAction_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isUpdatingRuleAction
+            || e.AddedItems.Count == 0
+            || sender is not ComboBox combo
+            || !combo.IsLoaded
+            || e.RemovedItems.Count == 0
+            || (!combo.IsDropDownOpen && !combo.IsKeyboardFocusWithin))
+        {
+            return;
+        }
+
+        if (DataContext is FirewallMonitorViewModel vm
+            && combo.DataContext is ActiveRuleItem rule
+            && e.AddedItems[0] is string selectedAction
+            && !string.Equals(selectedAction, rule.ActionDisplay, StringComparison.OrdinalIgnoreCase))
+        {
+            _isUpdatingRuleAction = true;
+            try
+            {
+                await vm.UpdateRuleActionAsync(rule, selectedAction);
+            }
+            catch (Exception ex)
+            {
+                ProxyControl.Services.AppLoggerService.Instance.Warning(
+                    "FirewallMonitor",
+                    ProxyControl.Diagnostics.SecretSanitizer.Sanitize($"Failed to update rule action ({rule.RuleId}): {ex.Message}"));
+            }
+            finally
+            {
+                _isUpdatingRuleAction = false;
             }
         }
     }
