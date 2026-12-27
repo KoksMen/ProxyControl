@@ -23,9 +23,6 @@ public partial class HubWindow : Window
     private MainViewModel? _subscribedVm;
     private TaskbarIcon? _trayIcon;
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
-
     public HubWindow()
     {
         InitializeComponent();
@@ -132,16 +129,7 @@ public partial class HubWindow : Window
                 {
                     trayMenu.DataContext = DataContext;
                     trayMenu.StaysOpen = true;
-                    trayMenu.Opened += (_, _) =>
-                    {
-                        trayMenu.StaysOpen = false;
-                        if (PresentationSource.FromVisual(trayMenu) is System.Windows.Interop.HwndSource source)
-                        {
-                            _ = SetForegroundWindow(source.Handle);
-                        }
-                        trayMenu.Focus();
-                    };
-                    trayMenu.Closed += (_, _) => trayMenu.StaysOpen = true;
+                    trayMenu.Placement = PlacementMode.MousePoint;
                     _trayIcon.ContextMenu = trayMenu;
                 }
             }

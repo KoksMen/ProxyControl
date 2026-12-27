@@ -535,10 +535,25 @@
             </ContextMenu.Template>
 
             <MenuItem Command="{Binding ShowWindowCommand}" Header="{DynamicResource Hub_Tray_Open}" />
-            <MenuItem
-                Command="{Binding ToggleProxyCommand}"
-                IsCheckable="True"
-                IsChecked="{Binding IsProxyRunning, Mode=OneWay}">
+            <MenuItem Command="{Binding ToggleProxyCommand}">
+                <MenuItem.Icon>
+                    <Ellipse
+                        Width="8"
+                        Height="8"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="#94A3B8" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsProxyRunning}" Value="True">
+                                        <Setter Property="Fill" Value="#10B981" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                </MenuItem.Icon>
                 <MenuItem.Style>
                     <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem">
                         <Setter Property="Header" Value="{DynamicResource Hub_Tray_ProxyOff}" />
