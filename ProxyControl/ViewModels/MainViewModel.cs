@@ -3893,6 +3893,7 @@ namespace ProxyControl.ViewModels
         internal async Task TogglePinServerAsync(ProxyItem server)
         {
             if (string.IsNullOrEmpty(server.Id)) return;
+            if (SubscriptionsVm?.IsBusy == true) return;
             bool isUnpinning = server.IsPinned;
             server.IsPinned = !server.IsPinned;
             var parentSub = Proxies.FirstOrDefault(p => p.IsSubscription && string.Equals(p.SubscriptionId, server.SubscriptionId, StringComparison.OrdinalIgnoreCase));
@@ -3977,6 +3978,17 @@ namespace ProxyControl.ViewModels
 
         private bool _isSyncingSubscriptions;
 
+        private static ProxyType MapProtocolBadgeToProxyType(string? badge)
+        {
+            if (string.IsNullOrWhiteSpace(badge)) return ProxyType.Http;
+            return badge.Trim().ToUpperInvariant() switch
+            {
+                "SOCKS5" => ProxyType.Socks5,
+                "SOCKS4" => ProxyType.Socks4,
+                _ => ProxyType.Http
+            };
+        }
+
         public void SyncSubscriptionsToProxies()
         {
             if (SubscriptionsVm == null) return;
@@ -4022,6 +4034,7 @@ namespace ProxyControl.ViewModels
                             Name = s.Name,
                             IpAddress = parts.Length > 0 ? parts[0] : "",
                             Port = port,
+                            Type = MapProtocolBadgeToProxyType(s.ProtocolBadge),
                             IsEnabled = s.IsEnabled,
                             IsPinned = s.IsPinned,
                             SubscriptionId = sub.SubscriptionId,
@@ -4070,7 +4083,9 @@ namespace ProxyControl.ViewModels
                 ProxyModalTitle = GetLocalizedString("MainVm_EditProxyTitle", "Edit Proxy"); ProxyModalIp = item.IpAddress; ProxyModalPort = item.Port;
                 ProxyModalName = item.Name;
                 ProxyModalUser = item.Username; ProxyModalPass = item.Password; ProxyModalUseTls = item.UseTls; ProxyModalUseSsl = item.UseSsl;
-                SelectedProxyModalKind = item.Type == ProxyType.Socks5 ? "SOCKS5" : "HTTP";
+                SelectedProxyModalKind = !string.IsNullOrEmpty(item.SubscriptionId) && !string.IsNullOrWhiteSpace(item.ProtocolBadge)
+                    ? item.ProtocolBadge
+                    : (item.Type == ProxyType.Socks5 ? "SOCKS5" : "HTTP");
             }
             IsProxyModalVisible = true;
         }

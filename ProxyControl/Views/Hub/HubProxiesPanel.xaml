@@ -414,6 +414,30 @@
                         </StackPanel.Style>
 
                         <Button
+                            Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=local:HubProxiesPanel}}"
+                            CommandParameter="{Binding}"
+                            Content="&#xE718;"
+                            ToolTip="{DynamicResource Hub_Proxies_PinUnpin}">
+                            <Button.Style>
+                                <Style BasedOn="{StaticResource HubIconBtn}" TargetType="Button">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SubscriptionId}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding SubscriptionId}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button
                             Command="{Binding DataContext.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=local:HubProxiesPanel}}"
                             CommandParameter="{Binding}"
                             Content="&#xE70F;"
