@@ -7,7 +7,7 @@
     xmlns:local="clr-namespace:ProxyControl"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="clr-namespace:ProxyControl.ViewModels"
-    Title="ProxyControl"
+    Title="ProxyControl NEXT"
     AllowsTransparency="True"
     Background="Transparent"
     FontFamily="Segoe UI Variable Text, Segoe UI, system-ui"
@@ -806,7 +806,7 @@
                                         FontSize="15"
                                         FontWeight="SemiBold"
                                         Foreground="{DynamicResource ForegroundBrush}"
-                                        Text="ProxyControl" />
+                                        Text="ProxyControl NEXT" />
                                     <TextBlock
                                         Margin="0,1,0,0"
                                         FontSize="11.5"

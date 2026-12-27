@@ -9,7 +9,7 @@ namespace ProxyControl.Tests;
 
 public sealed class Ticket17aVersioningTests
 {
-    private static readonly Regex FourPart400Regex = new(@"^4\.0\.0\.\d+$", RegexOptions.Compiled);
+    private static readonly Regex FourPart400Regex = new(@"^4\.2\.0\.\d+$", RegexOptions.Compiled);
 
     [Fact]
     public void FormatVersion_UsesFourDigits()
@@ -55,7 +55,7 @@ public sealed class Ticket17aVersioningTests
         Assert.True(File.Exists(propsPath));
 
         string content = File.ReadAllText(propsPath);
-        Assert.Contains("<VersionPrefix>4.0.0</VersionPrefix>", content, StringComparison.Ordinal);
+        Assert.Contains("<VersionPrefix>4.2.0</VersionPrefix>", content, StringComparison.Ordinal);
         Assert.Contains("<BuildNumber>", content, StringComparison.Ordinal);
     }
 }

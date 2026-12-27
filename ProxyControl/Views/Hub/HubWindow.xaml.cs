@@ -116,7 +116,7 @@ public partial class HubWindow : Window
                 _trayIcon = new TaskbarIcon
                 {
                     Icon = resolvedIcon,
-                    ToolTipText = "ProxyControl",
+                    ToolTipText = "ProxyControl NEXT",
                     DataContext = DataContext,
                     MenuActivation = PopupActivationMode.RightClick,
                     Visibility = Visibility.Visible

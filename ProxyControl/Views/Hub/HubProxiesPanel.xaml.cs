@@ -293,6 +293,28 @@ public partial class HubProxiesPanel : UserControl
         }
     }
 
+    private void SubscriptionHeader_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && IsInsideButton(source))
+        {
+            return;
+        }
+
+        if (sender is FrameworkElement { DataContext: ProxyItem sub } && sub.IsSubscription)
+        {
+            sub.IsExpanded = !sub.IsExpanded;
+            e.Handled = true;
+        }
+    }
+
+    private void SubscriptionToggleMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { CommandParameter: ProxyItem sub } && sub.IsSubscription)
+        {
+            sub.IsExpanded = !sub.IsExpanded;
+        }
+    }
+
     private static bool IsTextInputOrPopupElement(DependencyObject? element)
     {
         var current = element;
