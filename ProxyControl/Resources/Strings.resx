@@ -1123,4 +1123,8 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Exit_StepRestore" xml:space="preserve"><value>Restoring system network settings...</value></data>
   <data name="Hub_Exit_StepDone" xml:space="preserve"><value>Exiting...</value></data>
   <data name="Hub_Exit_StepCounter" xml:space="preserve"><value>Step {0} of {1}</value></data>
+  <data name="Hub_Common_All" xml:space="preserve"><value>All</value></data>
+  <data name="Hub_Common_AllDomainsTip" xml:space="preserve"><value>Match all domains (*)</value></data>
+  <data name="Hub_Tray_ProxyOn" xml:space="preserve"><value>Proxy: ON</value></data>
+  <data name="Hub_Tray_ProxyOff" xml:space="preserve"><value>Proxy: OFF</value></data>
 </root>

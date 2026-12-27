@@ -680,6 +680,14 @@ public partial class HubWindow : Window
         }
     }
 
+    private void RuleModalAllDomains_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            vm.ModalHost = "*";
+        }
+    }
+
     private void UpdateActiveRowHighlight()
     {
         var activeBrush = TryFindResource("SmoothAccentSoftBrush") as Brush ?? Brushes.Transparent;
