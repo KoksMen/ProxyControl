@@ -1,0 +1,393 @@
+using System;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using ProxyControl.Contracts;
+using ProxyControl.Helpers;
+using ProxyControl.Services;
+using ProxyControl.ViewModels;
+
+namespace ProxyControl.Views.Hub;
+
+public partial class HubWindow : Window
+{
+    private string? _activePanelKey;
+    private MainViewModel? _subscribedVm;
+
+    public HubWindow()
+    {
+        InitializeComponent();
+
+        if (DataContext is MainViewModel vm)
+        {
+            _subscribedVm = vm;
+            vm.RequestShowNotification += OnRequestShowNotification;
+            vm.SetHiddenTabUiPauseEnabled(true);
+        }
+
+        ProxiesPanel.CloseRequested += CloseSidePanel;
+        RulesPanel.CloseRequested += CloseSidePanel;
+        ActivityPanel.CloseRequested += CloseSidePanel;
+        LogsPanel.CloseRequested += CloseSidePanel;
+        FirewallPanel.CloseRequested += CloseSidePanel;
+        SettingsPanel.CloseRequested += CloseSidePanel;
+
+        IsVisibleChanged += (_, _) => UpdateUiPauseState();
+        Loaded += OnHubLoaded;
+        Closed += OnHubClosed;
+        PreviewKeyDown += OnHubPreviewKeyDown;
+        ThemeService.ThemeChanged += OnThemeChanged;
+        UpdateUiPauseState();
+    }
+
+    private void OnHubLoaded(object sender, RoutedEventArgs e)
+    {
+        ThemeService.ApplyDwmAttributes(this);
+        UpdateAppearanceVisuals();
+        UpdateAmbientOrbsAnimation();
+        UpdateActiveRowHighlight();
+    }
+
+    private void OnHubClosed(object? sender, EventArgs e)
+    {
+        ThemeService.ThemeChanged -= OnThemeChanged;
+
+        ProxiesPanel.CloseRequested -= CloseSidePanel;
+        RulesPanel.CloseRequested -= CloseSidePanel;
+        ActivityPanel.CloseRequested -= CloseSidePanel;
+        LogsPanel.CloseRequested -= CloseSidePanel;
+        FirewallPanel.CloseRequested -= CloseSidePanel;
+        SettingsPanel.CloseRequested -= CloseSidePanel;
+
+        if (_subscribedVm != null)
+        {
+            _subscribedVm.RequestShowNotification -= OnRequestShowNotification;
+            _subscribedVm = null;
+        }
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.Invoke(() => OnThemeChanged(sender, e));
+            return;
+        }
+
+        ThemeService.ApplyDwmAttributes(this);
+        UpdateAppearanceVisuals();
+        UpdateAmbientOrbsAnimation();
+        UpdateActiveRowHighlight();
+    }
+
+    private void UpdateAppearanceVisuals()
+    {
+        if (ThemeToggleGlyph != null)
+        {
+            ThemeToggleGlyph.Text = ThemeService.IsDark ? "\uE708" : "\uE706";
+        }
+
+        if (GlassTileGlyph != null)
+        {
+            GlassTileGlyph.Text = ThemeService.IsGlassEnabled ? "\uE8B9" : "\uE7C8";
+        }
+
+        if (GlassTileStatusText != null)
+        {
+            GlassTileStatusText.Text = ThemeService.IsGlassEnabled ? "Вкл" : "Плотный";
+        }
+    }
+
+    private void UpdateAmbientOrbsAnimation()
+    {
+        if (AmbientOrbsLayer == null)
+        {
+            return;
+        }
+
+        bool showOrbs = ThemeService.IsGlassEnabled;
+        AmbientOrbsLayer.Visibility = showOrbs ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!showOrbs || ThemeService.IsReducedMotionEffective)
+        {
+            StopOrbDrift(Orb1Transform);
+            StopOrbDrift(Orb2Transform);
+            return;
+        }
+
+        StartOrbDrift(Orb1Transform, 28, 18, TimeSpan.FromSeconds(14));
+        StartOrbDrift(Orb2Transform, -24, -20, TimeSpan.FromSeconds(18));
+    }
+
+    private static void StartOrbDrift(TranslateTransform? transform, double dx, double dy, TimeSpan duration)
+    {
+        if (transform == null)
+        {
+            return;
+        }
+
+        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+        transform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, dx, duration) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
+        transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, dy, duration) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = ease });
+    }
+
+    private static void StopOrbDrift(TranslateTransform? transform)
+    {
+        if (transform == null)
+        {
+            return;
+        }
+
+        transform.BeginAnimation(TranslateTransform.XProperty, null);
+        transform.BeginAnimation(TranslateTransform.YProperty, null);
+        transform.X = 0;
+        transform.Y = 0;
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed)
+        {
+            DragMove();
+        }
+    }
+
+    private void ThemeToggleButton_Click(object sender, RoutedEventArgs e)
+        => ThemeService.ToggleDarkLight();
+
+    private void GlassTile_Click(object sender, RoutedEventArgs e)
+        => ThemeService.ToggleGlass();
+
+    private void FilterTile_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        ICommand? cmd = vm.IsBlackListMode
+            ? vm.TraySetWhiteListModeCommand
+            : vm.TraySetBlackListModeCommand;
+
+        if (cmd?.CanExecute(null) == true)
+        {
+            cmd.Execute(null);
+        }
+    }
+
+    private void DnsTile_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            vm.IsDnsProtectionEnabled = !vm.IsDnsProtectionEnabled;
+        }
+    }
+
+    private void TrayButton_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void OpenPanel_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is string panelKey)
+        {
+            TogglePanel(panelKey);
+        }
+    }
+
+    private void TogglePanel(string panelKey)
+    {
+        if (string.Equals(_activePanelKey, panelKey, StringComparison.Ordinal))
+        {
+            CloseSidePanel();
+            return;
+        }
+
+        _activePanelKey = panelKey;
+
+        UIElement? activePanel = panelKey switch
+        {
+            "Proxies" => ProxiesPanel,
+            "Rules" => RulesPanel,
+            "Activity" => ActivityPanel,
+            "Logs" => LogsPanel,
+            "Firewall" => FirewallPanel,
+            "Settings" => SettingsPanel,
+            _ => null
+        };
+
+        if (activePanel == null)
+        {
+            CloseSidePanel();
+            return;
+        }
+
+        ProxiesPanel.Visibility = ReferenceEquals(activePanel, ProxiesPanel) ? Visibility.Visible : Visibility.Collapsed;
+        RulesPanel.Visibility = ReferenceEquals(activePanel, RulesPanel) ? Visibility.Visible : Visibility.Collapsed;
+        ActivityPanel.Visibility = ReferenceEquals(activePanel, ActivityPanel) ? Visibility.Visible : Visibility.Collapsed;
+        LogsPanel.Visibility = ReferenceEquals(activePanel, LogsPanel) ? Visibility.Visible : Visibility.Collapsed;
+        FirewallPanel.Visibility = ReferenceEquals(activePanel, FirewallPanel) ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.Visibility = ReferenceEquals(activePanel, SettingsPanel) ? Visibility.Visible : Visibility.Collapsed;
+
+        SidePanelHost.Visibility = Visibility.Visible;
+        UpdateActiveRowHighlight();
+        SmoothMotionHelper.AnimateFadeSlideIn(activePanel, 10, SmoothMotionHelper.TabDuration);
+    }
+
+    private void CloseSidePanel()
+    {
+        _activePanelKey = null;
+        SidePanelHost.Visibility = Visibility.Collapsed;
+        ProxiesPanel.Visibility = Visibility.Collapsed;
+        RulesPanel.Visibility = Visibility.Collapsed;
+        ActivityPanel.Visibility = Visibility.Collapsed;
+        LogsPanel.Visibility = Visibility.Collapsed;
+        FirewallPanel.Visibility = Visibility.Collapsed;
+        SettingsPanel.Visibility = Visibility.Collapsed;
+        UpdateActiveRowHighlight();
+    }
+
+    private void UpdateActiveRowHighlight()
+    {
+        var activeBrush = TryFindResource("SmoothAccentSoftBrush") as Brush ?? Brushes.Transparent;
+
+        SetRowHighlight(NavRowRules, string.Equals(_activePanelKey, "Rules", StringComparison.Ordinal), activeBrush);
+        SetRowHighlight(NavRowActivity, string.Equals(_activePanelKey, "Activity", StringComparison.Ordinal), activeBrush);
+        SetRowHighlight(NavRowLogs, string.Equals(_activePanelKey, "Logs", StringComparison.Ordinal), activeBrush);
+        SetRowHighlight(NavRowSettings, string.Equals(_activePanelKey, "Settings", StringComparison.Ordinal), activeBrush);
+    }
+
+    private static void SetRowHighlight(Button? button, bool isActive, Brush activeBrush)
+    {
+        if (button == null)
+        {
+            return;
+        }
+
+        button.Background = isActive ? activeBrush : Brushes.Transparent;
+    }
+
+    private void OnHubPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || _activePanelKey == null)
+        {
+            return;
+        }
+
+        if (DataContext is MainViewModel vm &&
+            (vm.IsModalVisible ||
+             vm.IsProxyModalVisible ||
+             vm.FirewallMonitorVm?.IsPresetModalVisible == true ||
+             vm.IsDeleteModalVisible ||
+             vm.IsUpdateFoundModalVisible ||
+             vm.IsWhatsNewModalVisible ||
+             vm.IsUpdateModalVisible ||
+             vm.IsExitPromptModalVisible ||
+             vm.IsConfirmModalVisible))
+        {
+            return;
+        }
+
+        CloseSidePanel();
+        e.Handled = true;
+    }
+
+    private void OnRequestShowNotification(string tag, string url, long size)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            if (_subscribedVm == null)
+            {
+                return;
+            }
+
+            bool isAppUpdate = size > 0 ||
+                (!string.IsNullOrWhiteSpace(url) &&
+                 (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                  url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)));
+
+            if (isAppUpdate)
+            {
+                _subscribedVm.LatestVersion = tag;
+                var toast = new UpdateToast { DataContext = _subscribedVm };
+                TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 8000);
+            }
+            else
+            {
+                var toast = new StatusToast(tag, url);
+                TrayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 5000);
+            }
+        });
+    }
+
+    private void UpdateUiPauseState()
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            vm.SetUiUpdatesPaused(!IsVisible || WindowState == WindowState.Minimized);
+        }
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        ThemeService.ApplyDwmAttributes(this);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!MainWindow.AllowClose)
+        {
+            if (DataContext is MainViewModel vm && vm.IsExitPromptModalVisible)
+            {
+                vm.ExitPromptCancelCommand?.Execute(null);
+            }
+
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        base.OnClosing(e);
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            Hide();
+        }
+
+        base.OnStateChanged(e);
+        UpdateUiPauseState();
+    }
+}
+
+public sealed class HubFirewallModeTextConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is FirewallMode mode)
+        {
+            return mode switch
+            {
+                FirewallMode.Normal => "Обычный",
+                FirewallMode.BlockAll => "Блок всего",
+                FirewallMode.AllowOutgoing => "Исходящие",
+                FirewallMode.Disabled => "Выключен",
+                FirewallMode.Minimal => "Минимальный",
+                _ => mode.ToString()
+            };
+        }
+
+        return value?.ToString() ?? "Выключен";
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}

@@ -102,7 +102,7 @@ namespace ProxyControl
             ThemeService.Initialize(this);
             LoadLocalizationResources();
 
-            var mainWindow = new Views.Smooth.SmoothShellWindow();
+            var mainWindow = new Views.Hub.HubWindow();
             bool isAutostart = e.Args.Contains("--autostart");
 
             if (!isAutostart)
