@@ -9311,7 +9311,7 @@ namespace ProxyControl.ViewModels
             var dispatcher = Application.Current?.Dispatcher;
             if (dispatcher != null && !dispatcher.HasShutdownStarted)
             {
-                _ = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, action);
+                _ = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Normal, action);
             }
             else
             {

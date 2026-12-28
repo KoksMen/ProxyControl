@@ -174,7 +174,7 @@ public partial class HubWindow : Window
         e.Handled = true;
         menu.DataContext = DataContext;
 
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
             if (_trayIcon?.ContextMenu is not { } ctx)
             {
