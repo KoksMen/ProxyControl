@@ -67,6 +67,7 @@ namespace ProxyControl.Models
         public bool KeepWfpOnExit { get; set; } = false;
         public bool AskWfpOnExit { get; set; } = true;
         public bool AllowLocalTraffic { get; set; } = false;
+        public bool AllowDirectRulesInProxyOnlyMode { get; set; } = false;
         public bool HostsProtectionInitialized { get; set; } = false;
         // Null indicates a settings file created before explicit routing modes.
         public ProxyRoutingMode? RoutingMode { get; set; }

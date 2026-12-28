@@ -957,6 +957,17 @@
                                         Text="&#xE708;" />
                                 </Button>
                                 <Button
+                                    x:Name="PinTopmostButton"
+                                    Click="PinTopmostButton_Click"
+                                    Style="{StaticResource HubIconBtn}"
+                                    ToolTip="{DynamicResource Hub_Tip_PinOnTop}">
+                                    <TextBlock
+                                        x:Name="PinTopmostGlyph"
+                                        FontFamily="Segoe MDL2 Assets"
+                                        FontSize="12.5"
+                                        Text="&#xE718;" />
+                                </Button>
+                                <Button
                                     Margin="2,0,0,0"
                                     Click="TrayButton_Click"
                                     Style="{StaticResource HubIconBtn}"

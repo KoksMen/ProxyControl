@@ -5635,6 +5635,28 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        public bool AllowDirectRulesInProxyOnlyMode
+        {
+            get => _config.AllowDirectRulesInProxyOnlyMode;
+            set
+            {
+                if (_config.AllowDirectRulesInProxyOnlyMode == value) return;
+                _config.AllowDirectRulesInProxyOnlyMode = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+                var (applySeq, applyToken) = BeginFirewallModeApply();
+                LastFirewallSettingsApplyTask = ApplyFirewallSettingsCoreAsync(
+                    targetMode: _selectedFirewallMode,
+                    firewallOnly: true,
+                    rollbackMode: null,
+                    syncUiConfigBeforeApply: true,
+                    notifyOnSuccess: true,
+                    notifyOnError: true,
+                    applySeq: applySeq,
+                    cancellationToken: applyToken);
+            }
+        }
+
         private CancellationTokenSource? _firewallModeApplyCts;
         private long _firewallModeApplySeq;
 

@@ -546,6 +546,17 @@ public partial class HubWindow : Window
 
     private void TrayButton_Click(object sender, RoutedEventArgs e) => Hide();
 
+    private void PinTopmostButton_Click(object sender, RoutedEventArgs e)
+    {
+        Topmost = !Topmost;
+        if (PinTopmostGlyph != null)
+        {
+            PinTopmostGlyph.Foreground = Topmost
+                ? (TryFindResource("SmoothAccentBrush") as Brush ?? Brushes.MediumPurple)
+                : (TryFindResource("ForegroundMutedBrush") as Brush ?? Brushes.Gray);
+        }
+    }
+
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Hide();
 
     private void OpenPanel_Click(object sender, RoutedEventArgs e)

@@ -398,6 +398,7 @@ public static class FirewallPlanBuilder
             bool isProxyOnlyNormalThirdPartyOutboundAllow =
                 policy.ProtectionMode == FirewallProtectionMode.Normal
                 && policy.GlobalTransportMode == TransportMode.ProxyOnly
+                && !policy.AllowDirectRulesInProxyOnlyMode
                 && !isEssentialRule
                 && !isUnresolvedConflict
                 && r.Decision.Action != RouteAction.Block

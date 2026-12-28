@@ -576,6 +576,24 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_AllowDirectInProxyOnly}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_AllowDirectInProxyOnlyDesc}" />
+                                    </StackPanel>
+                                    <CheckBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding AllowDirectRulesInProxyOnlyMode}"
+                                        Style="{DynamicResource SmoothToggleSwitch}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_ImmediateReapply}" />
                                         <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_ImmediateReapplyDesc}" />
                                     </StackPanel>

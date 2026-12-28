@@ -1136,4 +1136,11 @@
   <data name="Hub_Tip_RestartFirewall" xml:space="preserve"><value>Перезапустить FireWall</value></data>
   <data name="Hub_Settings_DisableFileLogging" xml:space="preserve"><value>Только в ОЗУ (без записи на диск)</value></data>
   <data name="Hub_Settings_DisableFileLoggingDesc" xml:space="preserve"><value>Отключает запись любых логов в файлы; новые записи хранятся только в памяти с автоочисткой старых</value></data>
+  <data name="Hub_Tip_PinOnTop" xml:space="preserve"><value>Закрепить поверх всех окон</value></data>
+  <data name="Hub_Fw_IgnoreFilter" xml:space="preserve"><value>Игнорировать</value></data>
+  <data name="Hub_Fw_IgnoreIpv6" xml:space="preserve"><value>Скрыть IPv6</value></data>
+  <data name="Hub_Fw_IgnoreLoopback" xml:space="preserve"><value>Скрыть Loopback (127.0.0.1 / ::1)</value></data>
+  <data name="Hub_Fw_IgnoreDns" xml:space="preserve"><value>Скрыть DNS (порт 53)</value></data>
+  <data name="Hub_Settings_AllowDirectInProxyOnly" xml:space="preserve"><value>Разрешать Allow-правила напрямую (в «Системное прокси»)</value></data>
+  <data name="Hub_Settings_AllowDirectInProxyOnlyDesc" xml:space="preserve"><value>В режиме «Системное прокси» + Normal пропускает правила Разрешить в WFP напрямую, даже без активного прокси</value></data>
 </root>

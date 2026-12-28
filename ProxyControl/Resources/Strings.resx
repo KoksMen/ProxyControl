@@ -1136,4 +1136,11 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Tip_RestartFirewall" xml:space="preserve"><value>Restart FireWall</value></data>
   <data name="Hub_Settings_DisableFileLogging" xml:space="preserve"><value>RAM-only logs (no disk writes)</value></data>
   <data name="Hub_Settings_DisableFileLoggingDesc" xml:space="preserve"><value>Disables writing any logs to files; entries stay only in memory with automatic trimming of old records</value></data>
+  <data name="Hub_Tip_PinOnTop" xml:space="preserve"><value>Pin window always on top</value></data>
+  <data name="Hub_Fw_IgnoreFilter" xml:space="preserve"><value>Ignore</value></data>
+  <data name="Hub_Fw_IgnoreIpv6" xml:space="preserve"><value>Hide IPv6</value></data>
+  <data name="Hub_Fw_IgnoreLoopback" xml:space="preserve"><value>Hide Loopback (127.0.0.1 / ::1)</value></data>
+  <data name="Hub_Fw_IgnoreDns" xml:space="preserve"><value>Hide DNS (port 53)</value></data>
+  <data name="Hub_Settings_AllowDirectInProxyOnly" xml:space="preserve"><value>Allow direct Allow-rules in System Proxy mode</value></data>
+  <data name="Hub_Settings_AllowDirectInProxyOnlyDesc" xml:space="preserve"><value>In System Proxy + Normal mode, emits direct WFP Allow rules instead of restricting apps to loopback proxy only</value></data>
 </root>
