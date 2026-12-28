@@ -277,8 +277,65 @@
                                        FontSize="11"
                                        Foreground="{DynamicResource ForegroundMutedBrush}"
                                        Margin="0,0,0,4"/>
-                            <TextBox Text="{Binding SimulatorAppId, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource SmoothRoundedTextBox}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="SimulatorAppTextBox"
+                                         Grid.Column="0"
+                                         Text="{Binding SimulatorAppId, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource SmoothRoundedTextBox}"/>
+                                <Button x:Name="DiagPickProcessBtn"
+                                        Grid.Column="1"
+                                        Margin="6,0,0,0"
+                                        Padding="10,0"
+                                        Height="34"
+                                        Click="PickProcessButton_Click"
+                                        Content="{DynamicResource Hub_Diag_PickProcess}"
+                                        Style="{StaticResource SmoothAccentCtaBtn}"
+                                        FontSize="11.5"/>
+                                <Button Grid.Column="2"
+                                        Margin="6,0,0,0"
+                                        Padding="10,0"
+                                        Height="34"
+                                        Click="BrowseAppButton_Click"
+                                        Content="{DynamicResource Hub_Diag_Browse}"
+                                        Style="{StaticResource SmoothAccentCtaBtn}"
+                                        FontSize="11.5"/>
+                            </Grid>
+                            <Popup x:Name="DiagProcessPopup"
+                                   AllowsTransparency="True"
+                                   Placement="Bottom"
+                                   PlacementTarget="{Binding ElementName=DiagPickProcessBtn}"
+                                   StaysOpen="False">
+                                <Border Width="280"
+                                        MaxHeight="280"
+                                        Margin="0,4,0,0"
+                                        Padding="8"
+                                        Background="{DynamicResource SmoothGlassOverBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12">
+                                    <ListBox x:Name="DiagProcessListBox"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Foreground="{DynamicResource ForegroundBrush}"
+                                             ItemContainerStyle="{StaticResource SmoothConflictListBoxItemStyle}"
+                                             SelectionChanged="DiagProcessListBox_SelectionChanged"
+                                             ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}"
+                                                           ToolTip="{Binding FullPath}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           FontSize="12"/>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Border>
+                            </Popup>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="{DynamicResource RulesNext_SimulatorDestinationLabel}"

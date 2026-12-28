@@ -1543,26 +1543,40 @@
                 </Grid>
 
                 <!--  Ряд 2: компактные кнопки  -->
-                <StackPanel
+                <WrapPanel
                     Grid.Row="1"
-                    Margin="0,0,0,10"
+                    Margin="0,0,0,8"
                     HorizontalAlignment="Left"
                     Orientation="Horizontal">
                     <Button
-                        Margin="0,0,6,0"
+                        Margin="0,0,6,4"
+                        Command="{Binding AllowEssentialsCommand}"
+                        Content="{DynamicResource Hub_Fw_AllowEssentials}"
+                        Style="{StaticResource HubCompactPill}"
+                        ToolTip="{Binding AllowEssentialsTooltipText}" />
+                    <Button
+                        Margin="0,0,6,4"
                         Command="{Binding ImportProxyToFirewallCommand}"
                         Content="{DynamicResource Hub_Fw_ImportFromProxy}"
                         Style="{StaticResource HubCompactPill}" />
                     <Button
-                        Margin="0,0,6,0"
+                        Margin="0,0,6,4"
                         Command="{Binding VerifyAllHashesCommand}"
                         Content="{DynamicResource Hub_Fw_CheckHashes}"
                         Style="{StaticResource HubCompactPill}" />
+                    <CheckBox
+                        Margin="4,0,10,4"
+                        VerticalAlignment="Center"
+                        Content="{DynamicResource Hub_Fw_AllowLan}"
+                        Foreground="{DynamicResource ForegroundBrush}"
+                        IsChecked="{Binding DataContext.AllowLocalTraffic, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                        ToolTip="{DynamicResource Hub_Fw_AllowLanTip}" />
                     <Button
+                        Margin="0,0,0,4"
                         Command="{Binding DeleteAllFirewallRulesCommand}"
                         Content="{DynamicResource Hub_Fw_DeleteAll}"
                         Style="{StaticResource HubCompactDangerPill}" />
-                </StackPanel>
+                </WrapPanel>
 
                 <Border
                     Grid.Row="2"

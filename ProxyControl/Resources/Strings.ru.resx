@@ -1127,4 +1127,9 @@
   <data name="Hub_Common_AllDomainsTip" xml:space="preserve"><value>Все домены (*)</value></data>
   <data name="Hub_Tray_ProxyOn" xml:space="preserve"><value>Прокси: ВКЛ</value></data>
   <data name="Hub_Tray_ProxyOff" xml:space="preserve"><value>Прокси: ВЫКЛ</value></data>
+  <data name="Hub_Fw_AllowEssentials" xml:space="preserve"><value>Allow Essentials</value></data>
+  <data name="Hub_Fw_AllowLan" xml:space="preserve"><value>Локальная сеть (LAN)</value></data>
+  <data name="Hub_Fw_AllowLanTip" xml:space="preserve"><value>Разрешает доступ к роутеру, принтерам и локальным серверам (192.168.x.x, 10.x.x.x, 172.16.x.x, 127.0.0.1). Не действует в режиме «Блокировать всё».</value></data>
+  <data name="Hub_Diag_PickProcess" xml:space="preserve"><value>Процессы</value></data>
+  <data name="Hub_Diag_Browse" xml:space="preserve"><value>Обзор</value></data>
 </root>

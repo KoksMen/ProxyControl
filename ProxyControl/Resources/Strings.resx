@@ -1127,4 +1127,9 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Common_AllDomainsTip" xml:space="preserve"><value>Match all domains (*)</value></data>
   <data name="Hub_Tray_ProxyOn" xml:space="preserve"><value>Proxy: ON</value></data>
   <data name="Hub_Tray_ProxyOff" xml:space="preserve"><value>Proxy: OFF</value></data>
+  <data name="Hub_Fw_AllowEssentials" xml:space="preserve"><value>Allow Essentials</value></data>
+  <data name="Hub_Fw_AllowLan" xml:space="preserve"><value>Local Network (LAN)</value></data>
+  <data name="Hub_Fw_AllowLanTip" xml:space="preserve"><value>Allows access to routers, printers, and local servers (192.168.x.x, 10.x.x.x, 172.16.x.x, 127.0.0.1). Inactive in Block All mode.</value></data>
+  <data name="Hub_Diag_PickProcess" xml:space="preserve"><value>Processes</value></data>
+  <data name="Hub_Diag_Browse" xml:space="preserve"><value>Browse</value></data>
 </root>
