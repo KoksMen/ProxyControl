@@ -5501,10 +5501,11 @@ namespace ProxyControl.ViewModels
 
             if (UseAdvancedLogFilters)
             {
-                return MatchesText(log.ProcessName, LogProcessFilter)
+                bool matchesAdvanced = MatchesText(log.ProcessName, LogProcessFilter)
                     && MatchesText(log.Host, LogHostFilter)
                     && MatchesText(log.Result, LogResultTextFilter)
                     && MatchesText(log.CountryFlagUrl, LogCountryFilter);
+                if (!matchesAdvanced) return false;
             }
 
             return MatchesAny(LogSearchText, log.ProcessName, log.Host, log.Result, log.TypeStr, log.DirectionStr, log.CountryFlagUrl, log.BlockReason);
