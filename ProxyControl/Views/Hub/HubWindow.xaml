@@ -6,6 +6,7 @@
     xmlns:hub="clr-namespace:ProxyControl.Views.Hub"
     xmlns:local="clr-namespace:ProxyControl"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:tb="http://www.hardcodet.net/taskbar"
     xmlns:vm="clr-namespace:ProxyControl.ViewModels"
     Title="ProxyControl NEXT"
     AllowsTransparency="True"
@@ -537,22 +538,52 @@
             <MenuItem Command="{Binding ShowWindowCommand}" Header="{DynamicResource Hub_Tray_Open}" />
             <MenuItem Command="{Binding ToggleProxyCommand}">
                 <MenuItem.Icon>
-                    <Ellipse
-                        Width="8"
-                        Height="8"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="#94A3B8" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsProxyRunning}" Value="True">
-                                        <Setter Property="Fill" Value="#10B981" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
+                    <Grid Width="12" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Ellipse
+                            Width="8"
+                            Height="8"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding IsTrayProxyBusy, Converter={StaticResource InvBoolToVis}}">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="#94A3B8" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsProxyRunning}" Value="True">
+                                            <Setter Property="Fill" Value="#10B981" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <Path
+                            Width="12"
+                            Height="12"
+                            Data="M 6,1 A 5,5 0 0 1 11,6"
+                            RenderTransformOrigin="0.5,0.5"
+                            Stroke="{DynamicResource SmoothAccentBrush}"
+                            StrokeEndLineCap="Round"
+                            StrokeStartLineCap="Round"
+                            StrokeThickness="1.8"
+                            Visibility="{Binding IsTrayProxyBusy, Converter={StaticResource BoolToVis}}">
+                            <Path.RenderTransform>
+                                <RotateTransform Angle="0" />
+                            </Path.RenderTransform>
+                            <Path.Triggers>
+                                <EventTrigger RoutedEvent="Loaded">
+                                    <BeginStoryboard>
+                                        <Storyboard RepeatBehavior="Forever">
+                                            <DoubleAnimation
+                                                Duration="0:0:0.85"
+                                                From="0"
+                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                To="360" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </EventTrigger>
+                            </Path.Triggers>
+                        </Path>
+                    </Grid>
                 </MenuItem.Icon>
                 <MenuItem.Style>
                     <Style BasedOn="{StaticResource TrayGlassMenuItem}" TargetType="MenuItem">
@@ -607,26 +638,60 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Ellipse
+                                <Grid
                                     Grid.Column="0"
-                                    Width="8"
-                                    Height="8"
+                                    Width="12"
+                                    Height="12"
                                     Margin="0,0,8,0"
                                     VerticalAlignment="Center">
-                                    <Ellipse.Style>
-                                        <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="#F25F5C" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
-                                                    <Setter Property="Fill" Value="#10B981" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding FirewallMonitorVm.SelectedProtectionMode}" Value="Disabled">
-                                                    <Setter Property="Fill" Value="#94A3B8" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Ellipse.Style>
-                                </Ellipse>
+                                    <Ellipse
+                                        Width="8"
+                                        Height="8"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding IsTrayFirewallBusy, Converter={StaticResource InvBoolToVis}}">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="#F25F5C" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding FirewallMonitorVm.IsFirewallServiceRunning}" Value="True">
+                                                        <Setter Property="Fill" Value="#10B981" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding FirewallMonitorVm.SelectedProtectionMode}" Value="Disabled">
+                                                        <Setter Property="Fill" Value="#94A3B8" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <Path
+                                        Width="12"
+                                        Height="12"
+                                        Data="M 6,1 A 5,5 0 0 1 11,6"
+                                        RenderTransformOrigin="0.5,0.5"
+                                        Stroke="{DynamicResource SmoothAccentBrush}"
+                                        StrokeEndLineCap="Round"
+                                        StrokeStartLineCap="Round"
+                                        StrokeThickness="1.8"
+                                        Visibility="{Binding IsTrayFirewallBusy, Converter={StaticResource BoolToVis}}">
+                                        <Path.RenderTransform>
+                                            <RotateTransform Angle="0" />
+                                        </Path.RenderTransform>
+                                        <Path.Triggers>
+                                            <EventTrigger RoutedEvent="Loaded">
+                                                <BeginStoryboard>
+                                                    <Storyboard RepeatBehavior="Forever">
+                                                        <DoubleAnimation
+                                                            Duration="0:0:0.85"
+                                                            From="0"
+                                                            Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                            To="360" />
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </EventTrigger>
+                                        </Path.Triggers>
+                                    </Path>
+                                </Grid>
                                 <ContentPresenter Grid.Column="1" VerticalAlignment="Center" ContentSource="Header" />
                                 <Path
                                     Grid.Column="2"
@@ -762,6 +827,17 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+
+            <tb:TaskbarIcon
+                x:Name="HubTrayIcon"
+                ContextMenu="{StaticResource TrayContextMenu}"
+                DoubleClickCommand="{Binding ShowWindowCommand}"
+                IconSource="pack://application:,,,/proxy.ico"
+                LeftClickCommand="{Binding ShowWindowCommand}"
+                MenuActivation="RightClick"
+                PreviewTrayContextMenuOpen="OnPreviewTrayContextMenuOpen"
+                ToolTipText="ProxyControl NEXT"
+                Visibility="Visible" />
 
             <!--  Column 0: Compact Floating Glass Hub (430×650)  -->
             <Border
@@ -2237,6 +2313,14 @@
                     </Grid>
                 </Border>
             </Grid>
+            </Grid>
+
+            <!--  ==================== GLOBAL WINDOW MODALS (always cover Hub + SidePanel) ====================  -->
+            <Grid
+                x:Name="GlobalModalHost"
+                Grid.Column="0"
+                Grid.ColumnSpan="2"
+                Panel.ZIndex="2000">
 
             <!--  7. Update Progress Modal (2000)  -->
             <Grid
