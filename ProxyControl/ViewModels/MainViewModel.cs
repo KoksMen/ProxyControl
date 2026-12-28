@@ -5855,6 +5855,7 @@ namespace ProxyControl.ViewModels
             bool allowDnsSnapshot = AllowSystemDns;
 
             PolicyDocument? savedDraft = null;
+            SetTrayFirewallBusy(true);
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -6005,6 +6006,10 @@ namespace ProxyControl.ViewModels
                             0)).ConfigureAwait(false);
                 }
                 return (false, sanitized);
+            }
+            finally
+            {
+                SetTrayFirewallBusy(false);
             }
         }
 
@@ -9319,10 +9324,67 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private int _trayProxyBusyCount;
+        private bool _isTrayProxyBusy;
+        public bool IsTrayProxyBusy
+        {
+            get => _isTrayProxyBusy;
+            private set { if (_isTrayProxyBusy != value) { _isTrayProxyBusy = value; OnPropertyChanged(); } }
+        }
+
+        private int _trayFirewallBusyCount;
+        private bool _isTrayFirewallBusy;
+        public bool IsTrayFirewallBusy
+        {
+            get => _isTrayFirewallBusy;
+            private set { if (_isTrayFirewallBusy != value) { _isTrayFirewallBusy = value; OnPropertyChanged(); } }
+        }
+
+        private void SetTrayProxyBusy(bool busy)
+        {
+            int count = busy ? Interlocked.Increment(ref _trayProxyBusyCount) : Interlocked.Decrement(ref _trayProxyBusyCount);
+            if (count < 0)
+            {
+                Interlocked.Exchange(ref _trayProxyBusyCount, 0);
+                count = 0;
+            }
+            bool next = count > 0;
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                _ = dispatcher.BeginInvoke(new Action(() => IsTrayProxyBusy = next));
+            }
+            else
+            {
+                IsTrayProxyBusy = next;
+            }
+        }
+
+        private void SetTrayFirewallBusy(bool busy)
+        {
+            int count = busy ? Interlocked.Increment(ref _trayFirewallBusyCount) : Interlocked.Decrement(ref _trayFirewallBusyCount);
+            if (count < 0)
+            {
+                Interlocked.Exchange(ref _trayFirewallBusyCount, 0);
+                count = 0;
+            }
+            bool next = count > 0;
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                _ = dispatcher.BeginInvoke(new Action(() => IsTrayFirewallBusy = next));
+            }
+            else
+            {
+                IsTrayFirewallBusy = next;
+            }
+        }
+
         private void ToggleService()
         {
             bool targetRunning = !IsProxyRunning;
             IsProxyRunning = targetRunning;
+            SetTrayProxyBusy(true);
             if (targetRunning)
             {
                 _ = Task.Run(async () =>
@@ -9348,6 +9410,10 @@ namespace ProxyControl.ViewModels
                         }
                         ReportSanitizedError("Proxy", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
                     }
+                    finally
+                    {
+                        SetTrayProxyBusy(false);
+                    }
                 });
             }
             else
@@ -9364,6 +9430,10 @@ namespace ProxyControl.ViewModels
                     catch (Exception ex)
                     {
                         AppLoggerService.Instance.Warning("Proxy", SecretSanitizer.Sanitize($"Failed to stop proxy service: {ex.Message}"));
+                    }
+                    finally
+                    {
+                        SetTrayProxyBusy(false);
                     }
                 });
             }
