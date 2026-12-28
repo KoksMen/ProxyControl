@@ -827,30 +827,42 @@ public partial class HubWindow : Window
 
     private void OnRequestShowNotification(string tag, string url, long size)
     {
-        Dispatcher.Invoke(() =>
+        if (Dispatcher.HasShutdownStarted)
         {
-            if (_subscribedVm == null)
+            return;
+        }
+
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (_subscribedVm == null || _trayIcon == null || !_trayIcon.IsTaskbarIconCreated)
             {
                 return;
             }
 
-            bool isAppUpdate = size > 0 ||
-                (!string.IsNullOrWhiteSpace(url) &&
-                 (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                  url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)));
+            try
+            {
+                bool isAppUpdate = size > 0 ||
+                    (!string.IsNullOrWhiteSpace(url) &&
+                     (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                      url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)));
 
-            if (isAppUpdate)
-            {
-                _subscribedVm.LatestVersion = tag;
-                var toast = new UpdateToast { DataContext = _subscribedVm };
-                _trayIcon?.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 8000);
+                if (isAppUpdate)
+                {
+                    _subscribedVm.LatestVersion = tag;
+                    var toast = new UpdateToast { DataContext = _subscribedVm };
+                    _trayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.None, 8000);
+                }
+                else
+                {
+                    var toast = new StatusToast(tag, url);
+                    _trayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.None, 5000);
+                }
             }
-            else
+            catch (Exception ex)
             {
-                var toast = new StatusToast(tag, url);
-                _trayIcon?.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.Slide, 5000);
+                AppLoggerService.Instance.Debug("Hub", $"Skipped tray notification: {ex.Message}");
             }
-        });
+        }));
     }
 
     private void UpdateUiPauseState()
