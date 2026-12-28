@@ -1143,4 +1143,6 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Fw_IgnoreDns" xml:space="preserve"><value>Hide DNS (port 53)</value></data>
   <data name="Hub_Settings_AllowDirectInProxyOnly" xml:space="preserve"><value>Allow direct Allow-rules in System Proxy mode</value></data>
   <data name="Hub_Settings_AllowDirectInProxyOnlyDesc" xml:space="preserve"><value>In System Proxy + Normal mode, emits direct WFP Allow rules instead of restricting apps to loopback proxy only</value></data>
+  <data name="Hub_Settings_PreventScreenCapture" xml:space="preserve"><value>Screenshot &amp; recording protection</value></data>
+  <data name="Hub_Settings_PreventScreenCaptureDesc" xml:space="preserve"><value>Hides ProxyControl NEXT from screenshots, OBS, and screen sharing (WDA_EXCLUDEFROMCAPTURE)</value></data>
 </root>

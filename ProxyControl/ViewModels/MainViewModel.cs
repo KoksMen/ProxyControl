@@ -2555,6 +2555,19 @@ namespace ProxyControl.ViewModels
         private bool _isAutoStart;
         private bool _autoStartProxyOnLaunch = true;
         private bool _disableFileLogging;
+        private bool _preventScreenCapture;
+
+        public bool PreventScreenCapture
+        {
+            get => _preventScreenCapture;
+            set
+            {
+                if (_preventScreenCapture == value) return;
+                _preventScreenCapture = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
+        }
 
         public bool DisableFileLogging
         {
@@ -8463,6 +8476,7 @@ namespace ProxyControl.ViewModels
                 IsAutoStart = IsAutoStart,
                 AutoStartProxyOnLaunch = AutoStartProxyOnLaunch,
                 DisableFileLogging = DisableFileLogging,
+                PreventScreenCapture = PreventScreenCapture,
                 IsProxyRunning = IsProxyRunning,
                 CheckUpdateOnStartup = CheckUpdateOnStartup,
                 LastSeenVersion = _lastSeenVersion,
@@ -9716,6 +9730,7 @@ namespace ProxyControl.ViewModels
 
                 AutoStartProxyOnLaunch = d.AutoStartProxyOnLaunch;
                 DisableFileLogging = d.DisableFileLogging;
+                PreventScreenCapture = d.PreventScreenCapture;
                 IsProxyRunning = d.AutoStartProxyOnLaunch && d.IsProxyRunning;
             }
             finally

@@ -34,6 +34,7 @@ namespace ProxyControl.Models
         public bool IsAutoStart { get; set; }
         public bool AutoStartProxyOnLaunch { get; set; } = true;
         public bool DisableFileLogging { get; set; } = false;
+        public bool PreventScreenCapture { get; set; } = false;
         public bool IsProxyRunning { get; set; } // Persist proxy state
         public bool CheckUpdateOnStartup { get; set; } = true;
         public string? LastSeenVersion { get; set; }
