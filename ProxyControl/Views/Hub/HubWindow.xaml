@@ -1165,18 +1165,54 @@
                                             Foreground="{DynamicResource ForegroundBrush}"
                                             Text="{DynamicResource Hub_Tile_Filter}" />
                                     </StackPanel>
-                                    <TextBlock Margin="20,2,0,0" FontSize="11" Foreground="{DynamicResource ForegroundMutedBrush}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="{DynamicResource Hub_Tray_WhiteList}" />
+                                    <Border
+                                        Margin="0,5,0,0"
+                                        Padding="7,2"
+                                        HorizontalAlignment="Left"
+                                        CornerRadius="8">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#2210B981" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsBlackListMode}" Value="True">
-                                                        <Setter Property="Text" Value="{DynamicResource Hub_Tray_BlackList}" />
+                                                        <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                        </Border.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse
+                                                Width="6"
+                                                Height="6"
+                                                Margin="0,0,5,0"
+                                                VerticalAlignment="Center">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="#10B981" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsBlackListMode}" Value="True">
+                                                                <Setter Property="Fill" Value="{DynamicResource SmoothAccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <TextBlock FontSize="11" FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{DynamicResource Hub_Tray_WhiteList}" />
+                                                        <Setter Property="Foreground" Value="#10B981" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsBlackListMode}" Value="True">
+                                                                <Setter Property="Text" Value="{DynamicResource Hub_Tray_BlackList}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Button>
 
@@ -1193,8 +1229,18 @@
                                         <TextBlock
                                             FontFamily="Segoe MDL2 Assets"
                                             FontSize="13"
-                                            Foreground="{DynamicResource SmoothAccentBrush}"
-                                            Text="&#xE774;" />
+                                            Text="&#xE774;">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsDnsProtectionEnabled}" Value="True">
+                                                            <Setter Property="Foreground" Value="#10B981" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <TextBlock
                                             Margin="7,0,0,0"
                                             FontSize="12.5"
@@ -1202,18 +1248,54 @@
                                             Foreground="{DynamicResource ForegroundBrush}"
                                             Text="DNS" />
                                     </StackPanel>
-                                    <TextBlock Margin="20,2,0,0" FontSize="11" Foreground="{DynamicResource ForegroundMutedBrush}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="{DynamicResource Hub_Status_Disabled}" />
+                                    <Border
+                                        Margin="0,5,0,0"
+                                        Padding="7,2"
+                                        HorizontalAlignment="Left"
+                                        CornerRadius="8">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsDnsProtectionEnabled}" Value="True">
-                                                        <Setter Property="Text" Value="{DynamicResource Hub_Status_Enabled}" />
+                                                        <Setter Property="Background" Value="#2210B981" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                        </Border.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse
+                                                Width="6"
+                                                Height="6"
+                                                Margin="0,0,5,0"
+                                                VerticalAlignment="Center">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="Ellipse">
+                                                        <Setter Property="Fill" Value="#94A3B8" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDnsProtectionEnabled}" Value="True">
+                                                                <Setter Property="Fill" Value="#10B981" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <TextBlock FontSize="11" FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{DynamicResource Hub_Status_Disabled}" />
+                                                        <Setter Property="Foreground" Value="#94A3B8" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDnsProtectionEnabled}" Value="True">
+                                                                <Setter Property="Text" Value="{DynamicResource Hub_Status_Enabled}" />
+                                                                <Setter Property="Foreground" Value="#10B981" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
                             </Button>
 
