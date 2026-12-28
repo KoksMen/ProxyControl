@@ -1442,7 +1442,7 @@
                                             HorizontalAlignment="Stretch"
                                             VerticalAlignment="Center"
                                             CornerRadius="11"
-                                            ToolTip="{Binding DecisionDisplay}">
+                                            ToolTip="{Binding RuleIdOrReason}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
