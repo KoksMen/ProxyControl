@@ -87,9 +87,25 @@ public partial class HubWindow : Window
     {
         try
         {
-            System.Drawing.Icon? resolvedIcon = _trayIcon?.Icon;
-            if (resolvedIcon == null)
+            if (_trayIcon == null)
             {
+                _trayIcon = HubTrayIcon;
+            }
+
+            if (_trayIcon == null)
+            {
+                return;
+            }
+
+            _trayIcon.DataContext = DataContext;
+            if (_trayIcon.ContextMenu != null)
+            {
+                _trayIcon.ContextMenu.DataContext = DataContext;
+            }
+
+            if (_trayIcon.Icon == null)
+            {
+                System.Drawing.Icon? resolvedIcon = null;
                 string diskIconPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "proxy.ico");
                 if (System.IO.File.Exists(diskIconPath))
                 {
@@ -104,48 +120,15 @@ public partial class HubWindow : Window
                         resolvedIcon = new System.Drawing.Icon(stream);
                     }
                 }
-            }
 
-            if (resolvedIcon == null && !string.IsNullOrEmpty(Environment.ProcessPath))
-            {
-                resolvedIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
-            }
-
-            if (_trayIcon == null)
-            {
-                _trayIcon = new TaskbarIcon
+                if (resolvedIcon == null && !string.IsNullOrEmpty(Environment.ProcessPath))
                 {
-                    Icon = resolvedIcon,
-                    ToolTipText = "ProxyControl NEXT",
-                    DataContext = DataContext,
-                    MenuActivation = PopupActivationMode.RightClick,
-                    Visibility = Visibility.Visible
-                };
-
-                if (DataContext is MainViewModel vm)
-                {
-                    _trayIcon.LeftClickCommand = vm.ShowWindowCommand;
-                    _trayIcon.DoubleClickCommand = vm.ShowWindowCommand;
+                    resolvedIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
                 }
 
-                if (TryFindResource("TrayContextMenu") is ContextMenu trayMenu)
-                {
-                    trayMenu.DataContext = DataContext;
-                    _trayIcon.ContextMenu = trayMenu;
-                }
-
-                _trayIcon.PreviewTrayContextMenuOpen += OnPreviewTrayContextMenuOpen;
-            }
-            else
-            {
-                if (_trayIcon.Icon == null && resolvedIcon != null)
+                if (resolvedIcon != null)
                 {
                     _trayIcon.Icon = resolvedIcon;
-                }
-
-                if (_trayIcon.ContextMenu != null)
-                {
-                    _trayIcon.ContextMenu.DataContext = DataContext;
                 }
             }
 

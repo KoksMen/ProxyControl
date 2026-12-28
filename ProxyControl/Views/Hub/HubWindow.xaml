@@ -6,6 +6,7 @@
     xmlns:hub="clr-namespace:ProxyControl.Views.Hub"
     xmlns:local="clr-namespace:ProxyControl"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:tb="http://www.hardcodet.net/taskbar"
     xmlns:vm="clr-namespace:ProxyControl.ViewModels"
     Title="ProxyControl NEXT"
     AllowsTransparency="True"
@@ -762,6 +763,17 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+
+            <tb:TaskbarIcon
+                x:Name="HubTrayIcon"
+                ContextMenu="{StaticResource TrayContextMenu}"
+                DoubleClickCommand="{Binding ShowWindowCommand}"
+                IconSource="pack://application:,,,/proxy.ico"
+                LeftClickCommand="{Binding ShowWindowCommand}"
+                MenuActivation="RightClick"
+                PreviewTrayContextMenuOpen="OnPreviewTrayContextMenuOpen"
+                ToolTipText="ProxyControl NEXT"
+                Visibility="Visible" />
 
             <!--  Column 0: Compact Floating Glass Hub (430×650)  -->
             <Border
@@ -2237,6 +2249,14 @@
                     </Grid>
                 </Border>
             </Grid>
+            </Grid>
+
+            <!--  ==================== GLOBAL WINDOW MODALS (always cover Hub + SidePanel) ====================  -->
+            <Grid
+                x:Name="GlobalModalHost"
+                Grid.Column="0"
+                Grid.ColumnSpan="2"
+                Panel.ZIndex="2000">
 
             <!--  7. Update Progress Modal (2000)  -->
             <Grid

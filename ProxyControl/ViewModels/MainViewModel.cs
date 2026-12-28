@@ -235,7 +235,6 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged(nameof(IsTunOnlyMode));
                 OnPropertyChanged(nameof(IsMixedMode));
                 OnPropertyChanged(nameof(TunModeStatus));
-                ApplyConfig();
                 RequestSaveSettings();
                 if (UseImmediateRuleReapplyV350)
                 {
@@ -2673,7 +2672,6 @@ namespace ProxyControl.ViewModels
                 ReloadRulesForCurrentMode();
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(CanEnableTunMode)); // Notify dependency
-                ApplyConfig();
                 RequestSaveSettings();
 
                 RefreshTunIfRunning();
@@ -10497,18 +10495,30 @@ namespace ProxyControl.ViewModels
 
         private async Task SyncUiPolicyToCoordinatorAsync(AppConfig runtimeConfig, List<ProxyItem> proxies)
         {
-            await _policyDraftSyncGate.WaitAsync();
+            await _policyDraftSyncGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync();
-                PolicyDocument baseDoc = DeserializePolicyDocument(currentState.DraftPolicyJson, currentState.ActivePolicyJson);
-
-                PolicyDocument proposed = BuildPolicyDocumentFromUi(baseDoc, runtimeConfig, proxies);
-                PolicyStateEnvelopeDto nextState = await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                PolicyStateEnvelopeDto nextState = await Task.Run(async () =>
                 {
-                    PolicyJson = JsonSerializer.Serialize(proposed, CoordinatorJsonOptions)
-                });
-                HasPendingRestart = nextState.HasPendingRestart;
+                    PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync().ConfigureAwait(false);
+                    PolicyDocument baseDoc = DeserializePolicyDocument(currentState.DraftPolicyJson, currentState.ActivePolicyJson);
+
+                    PolicyDocument proposed = BuildPolicyDocumentFromUi(baseDoc, runtimeConfig, proxies);
+                    return await _networkCoordinator.SaveDraftAsync(new PolicySaveRequestDto
+                    {
+                        PolicyJson = JsonSerializer.Serialize(proposed, CoordinatorJsonOptions)
+                    }).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher != null && !dispatcher.CheckAccess())
+                {
+                    await dispatcher.InvokeAsync(() => HasPendingRestart = nextState.HasPendingRestart);
+                }
+                else
+                {
+                    HasPendingRestart = nextState.HasPendingRestart;
+                }
             }
             catch (Exception ex)
             {

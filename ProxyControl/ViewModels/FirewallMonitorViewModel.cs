@@ -161,6 +161,11 @@ public sealed class ActiveRuleItem
 
             return _appIcon;
         }
+        init
+        {
+            _appIcon = value;
+            _appIconResolved = true;
+        }
     }
     public bool HasAppIcon => AppIcon != null;
     public string Pattern { get; init; } = string.Empty;
@@ -781,10 +786,20 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                     && r.Direction != TrafficDirection.Inbound
                     && (string.IsNullOrWhiteSpace(r.DestinationPattern) || r.DestinationPattern.Trim() == "*");
 
+                string ruleScope = r.ScopeKind == ProxyControl.Domain.RuleScopeKind.App ? (r.ScopeId ?? "App") : "Global";
+                System.Windows.Media.ImageSource? preloadedIcon = null;
+                if (!string.IsNullOrWhiteSpace(ruleScope)
+                    && ruleScope != "*"
+                    && !string.Equals(ruleScope, "Global", StringComparison.OrdinalIgnoreCase))
+                {
+                    preloadedIcon = ProxyControl.Helpers.IconHelper.GetIconByProcessName(ruleScope.Trim());
+                }
+
                 return new ActiveRuleItem
                 {
                     RuleId = r.RuleId,
-                    Scope = r.ScopeKind == ProxyControl.Domain.RuleScopeKind.App ? (r.ScopeId ?? "App") : "Global",
+                    Scope = ruleScope,
+                    AppIcon = preloadedIcon,
                     Pattern = r.DestinationPattern,
                     Action = r.Decision.Action.ToString(),
                     Direction = r.Direction.ToString(),
@@ -2829,8 +2844,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
         try
         {
-            ExecutableHashHelper.ClearCache();
-            await LoadActiveRulesAsync(cancellationToken);
+            await Task.Run(() => ExecutableHashHelper.ClearCache(), cancellationToken).ConfigureAwait(false);
+            await LoadActiveRulesAsync(cancellationToken).ConfigureAwait(false);
 
             int total = 0;
             int okCount = 0;
