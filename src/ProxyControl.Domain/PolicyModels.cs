@@ -157,7 +157,8 @@ public sealed record PolicyDocument(
     IReadOnlyList<PolicyRule>? FirewallRules = null,
     IReadOnlyList<PolicyRule>? ProxyRules = null,
     DnsManagementMode? DnsManagementMode = null,
-    bool AllowLocalTraffic = false)
+    bool AllowLocalTraffic = false,
+    bool AllowDirectRulesInProxyOnlyMode = false)
 {
     public static PolicyDocument CreateEmpty() => new(
         SchemaVersion: 1,

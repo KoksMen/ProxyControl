@@ -398,6 +398,7 @@ public static class FirewallPlanBuilder
             bool isProxyOnlyNormalThirdPartyOutboundAllow =
                 policy.ProtectionMode == FirewallProtectionMode.Normal
                 && policy.GlobalTransportMode == TransportMode.ProxyOnly
+                && !policy.AllowDirectRulesInProxyOnlyMode
                 && !isEssentialRule
                 && !isUnresolvedConflict
                 && r.Decision.Action != RouteAction.Block
@@ -407,6 +408,33 @@ public static class FirewallPlanBuilder
 
             if (isProxyOnlyNormalThirdPartyOutboundAllow)
             {
+                // Keep the Inbound half of a Both rule in WFP so incoming traffic (e.g. Syncthing/LAN)
+                // is still allowed while Outbound stays restricted to the loopback proxy.
+                if (r.Direction == TrafficDirection.Both
+                    && TryMapFirewallDecisionToAction(
+                        r.Decision,
+                        policy.GlobalTransportMode,
+                        policy.ProtectionMode,
+                        isUnresolvedConflict: false,
+                        out FirewallRuleAction inboundFwAction,
+                        out _))
+                {
+                    rules.Add(new FirewallRuleEntryDto
+                    {
+                        RuleId = r.RuleId + "-inbound",
+                        Action = inboundFwAction,
+                        Direction = TrafficDirection.Inbound,
+                        ScopeKind = MapScopeKind(r.ScopeKind),
+                        AppPathOrId = scopeAppPath,
+                        DestinationPattern = r.DestinationPattern,
+                        NetworkZone = FirewallNetworkZone.Any,
+                        IsProxyOnlyBypassBlock = false,
+                        Reason = $"User rule {r.RuleId} ({r.Decision.Action}, Inbound half of Both)",
+                        ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
+                        InheritToChildren = r.InheritToChildren
+                    });
+                }
+
                 continue;
             }
 

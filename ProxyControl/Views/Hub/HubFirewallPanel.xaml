@@ -969,10 +969,12 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!--  Ряд 1: поиск + направление  -->
+                <!--  Ряд 1: поиск + направление + +Правило  -->
                 <Grid Grid.Row="0" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
@@ -1033,7 +1035,19 @@
                         ItemsSource="{Binding AvailableDirectionFilters}"
                         SelectedItem="{Binding SelectedDirectionFilter, Mode=TwoWay}"
                         Style="{StaticResource HubPillCombo}"
-                        ToolTip="{DynamicResource Hub_Common_TrafficDirection}" />
+                        ToolTip="{DynamicResource Hub_Common_TrafficDirection}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <Button
+                        Grid.Column="4"
+                        Click="AddRuleButton_Click"
+                        Content="{DynamicResource Hub_Common_AddRule}"
+                        Style="{StaticResource HubPrimaryPill}" />
                 </Grid>
 
                 <!--  Ряд 2: тумблеры фильтров  -->
@@ -1078,12 +1092,78 @@
                         IsChecked="{Binding WfpOnly}"
                         Style="{DynamicResource SmoothToggleSwitch}" />
                     <CheckBox
-                        Margin="0,0,0,4"
+                        Margin="0,0,10,4"
                         VerticalAlignment="Center"
                         Content="{DynamicResource Hub_Common_Unique}"
                         FontSize="11.5"
                         IsChecked="{Binding HideDuplicates}"
                         Style="{DynamicResource SmoothToggleSwitch}" />
+                    <ToggleButton
+                        x:Name="IgnoreEventsDropBtn"
+                        Height="26"
+                        Margin="0,0,0,4"
+                        Padding="10,0"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                        BorderThickness="1"
+                        Content="{DynamicResource Hub_Fw_IgnoreFilter}"
+                        Cursor="Hand"
+                        FontSize="11.5"
+                        Foreground="{DynamicResource ForegroundBrush}">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border
+                                    Padding="{TemplateBinding Padding}"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="13">
+                                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                        <ContentPresenter VerticalAlignment="Center" />
+                                        <Path
+                                            Margin="6,1,0,0"
+                                            VerticalAlignment="Center"
+                                            Data="M0,0 L3.5,3.5 L7,0"
+                                            Stroke="{DynamicResource ForegroundMutedBrush}"
+                                            StrokeThickness="1.3" />
+                                    </StackPanel>
+                                </Border>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
+                    <Popup
+                        AllowsTransparency="True"
+                        IsOpen="{Binding IsChecked, ElementName=IgnoreEventsDropBtn, Mode=TwoWay}"
+                        Placement="Bottom"
+                        PlacementTarget="{Binding ElementName=IgnoreEventsDropBtn}"
+                        StaysOpen="False">
+                        <Border
+                            Margin="0,4,0,0"
+                            Padding="10,8"
+                            Background="{DynamicResource SmoothGlassOverBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Effect="{DynamicResource SmoothPillShadowEffect}">
+                            <StackPanel>
+                                <CheckBox
+                                    Margin="0,0,0,6"
+                                    Content="{DynamicResource Hub_Fw_IgnoreIpv6}"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    IsChecked="{Binding IgnoreIpv6Events}" />
+                                <CheckBox
+                                    Margin="0,0,0,6"
+                                    Content="{DynamicResource Hub_Fw_IgnoreLoopback}"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    IsChecked="{Binding IgnoreLoopbackEvents}" />
+                                <CheckBox
+                                    Content="{DynamicResource Hub_Fw_IgnoreDns}"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    IsChecked="{Binding IgnoreDnsPortEvents}" />
+                            </StackPanel>
+                        </Border>
+                    </Popup>
                 </WrapPanel>
 
                 <!--  Ряд 3: компактные кнопки действий  -->
@@ -1362,7 +1442,7 @@
                                             HorizontalAlignment="Stretch"
                                             VerticalAlignment="Center"
                                             CornerRadius="11"
-                                            ToolTip="{Binding DecisionDisplay}">
+                                            ToolTip="{Binding RuleIdOrReason}">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
@@ -1533,7 +1613,13 @@
                         ItemsSource="{Binding AvailableFirewallActionFilters}"
                         SelectedItem="{Binding SelectedFirewallActionFilter, Mode=TwoWay}"
                         Style="{StaticResource HubPillCombo}"
-                        ToolTip="{DynamicResource Hub_Fw_ActionFilterTip}" />
+                        ToolTip="{DynamicResource Hub_Fw_ActionFilterTip}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
 
                     <Button
                         Grid.Column="4"
@@ -1543,26 +1629,40 @@
                 </Grid>
 
                 <!--  Ряд 2: компактные кнопки  -->
-                <StackPanel
+                <WrapPanel
                     Grid.Row="1"
-                    Margin="0,0,0,10"
+                    Margin="0,0,0,8"
                     HorizontalAlignment="Left"
                     Orientation="Horizontal">
                     <Button
-                        Margin="0,0,6,0"
+                        Margin="0,0,6,4"
+                        Command="{Binding AllowEssentialsCommand}"
+                        Content="{DynamicResource Hub_Fw_AllowEssentials}"
+                        Style="{StaticResource HubCompactPill}"
+                        ToolTip="{Binding AllowEssentialsTooltipText}" />
+                    <Button
+                        Margin="0,0,6,4"
                         Command="{Binding ImportProxyToFirewallCommand}"
                         Content="{DynamicResource Hub_Fw_ImportFromProxy}"
                         Style="{StaticResource HubCompactPill}" />
                     <Button
-                        Margin="0,0,6,0"
+                        Margin="0,0,6,4"
                         Command="{Binding VerifyAllHashesCommand}"
                         Content="{DynamicResource Hub_Fw_CheckHashes}"
                         Style="{StaticResource HubCompactPill}" />
+                    <CheckBox
+                        Margin="4,0,10,4"
+                        VerticalAlignment="Center"
+                        Content="{DynamicResource Hub_Fw_AllowLan}"
+                        Foreground="{DynamicResource ForegroundBrush}"
+                        IsChecked="{Binding DataContext.AllowLocalTraffic, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                        ToolTip="{DynamicResource Hub_Fw_AllowLanTip}" />
                     <Button
+                        Margin="0,0,0,4"
                         Command="{Binding DeleteAllFirewallRulesCommand}"
                         Content="{DynamicResource Hub_Fw_DeleteAll}"
                         Style="{StaticResource HubCompactDangerPill}" />
-                </StackPanel>
+                </WrapPanel>
 
                 <Border
                     Grid.Row="2"

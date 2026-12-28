@@ -1127,4 +1127,22 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Common_AllDomainsTip" xml:space="preserve"><value>Match all domains (*)</value></data>
   <data name="Hub_Tray_ProxyOn" xml:space="preserve"><value>Proxy: ON</value></data>
   <data name="Hub_Tray_ProxyOff" xml:space="preserve"><value>Proxy: OFF</value></data>
+  <data name="Hub_Fw_AllowEssentials" xml:space="preserve"><value>Allow Essentials</value></data>
+  <data name="Hub_Fw_AllowLan" xml:space="preserve"><value>Local Network (LAN)</value></data>
+  <data name="Hub_Fw_AllowLanTip" xml:space="preserve"><value>Allows access to routers, printers, and local servers (192.168.x.x, 10.x.x.x, 172.16.x.x, 127.0.0.1). Inactive in Block All mode.</value></data>
+  <data name="Hub_Diag_PickProcess" xml:space="preserve"><value>Processes</value></data>
+  <data name="Hub_Diag_Browse" xml:space="preserve"><value>Browse</value></data>
+  <data name="Hub_Tip_RestartProxy" xml:space="preserve"><value>Restart proxy</value></data>
+  <data name="Hub_Tip_RestartFirewall" xml:space="preserve"><value>Restart FireWall</value></data>
+  <data name="Hub_Settings_DisableFileLogging" xml:space="preserve"><value>RAM-only logs (no disk writes)</value></data>
+  <data name="Hub_Settings_DisableFileLoggingDesc" xml:space="preserve"><value>Disables writing any logs to files; entries stay only in memory with automatic trimming of old records</value></data>
+  <data name="Hub_Tip_PinOnTop" xml:space="preserve"><value>Pin window always on top</value></data>
+  <data name="Hub_Fw_IgnoreFilter" xml:space="preserve"><value>Ignore</value></data>
+  <data name="Hub_Fw_IgnoreIpv6" xml:space="preserve"><value>Hide IPv6</value></data>
+  <data name="Hub_Fw_IgnoreLoopback" xml:space="preserve"><value>Hide Loopback (127.0.0.1 / ::1)</value></data>
+  <data name="Hub_Fw_IgnoreDns" xml:space="preserve"><value>Hide DNS (port 53)</value></data>
+  <data name="Hub_Settings_AllowDirectInProxyOnly" xml:space="preserve"><value>Allow direct Allow-rules in System Proxy mode</value></data>
+  <data name="Hub_Settings_AllowDirectInProxyOnlyDesc" xml:space="preserve"><value>In System Proxy + Normal mode, emits direct WFP Allow rules instead of restricting apps to loopback proxy only</value></data>
+  <data name="Hub_Settings_PreventScreenCapture" xml:space="preserve"><value>Screenshot &amp; recording protection</value></data>
+  <data name="Hub_Settings_PreventScreenCaptureDesc" xml:space="preserve"><value>Hides ProxyControl NEXT from screenshots, OBS, and screen sharing (WDA_EXCLUDEFROMCAPTURE)</value></data>
 </root>

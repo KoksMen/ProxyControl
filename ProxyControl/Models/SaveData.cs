@@ -33,6 +33,8 @@ namespace ProxyControl.Models
     {
         public bool IsAutoStart { get; set; }
         public bool AutoStartProxyOnLaunch { get; set; } = true;
+        public bool DisableFileLogging { get; set; } = false;
+        public bool PreventScreenCapture { get; set; } = false;
         public bool IsProxyRunning { get; set; } // Persist proxy state
         public bool CheckUpdateOnStartup { get; set; } = true;
         public string? LastSeenVersion { get; set; }
@@ -66,6 +68,7 @@ namespace ProxyControl.Models
         public bool KeepWfpOnExit { get; set; } = false;
         public bool AskWfpOnExit { get; set; } = true;
         public bool AllowLocalTraffic { get; set; } = false;
+        public bool AllowDirectRulesInProxyOnlyMode { get; set; } = false;
         public bool HostsProtectionInitialized { get; set; } = false;
         // Null indicates a settings file created before explicit routing modes.
         public ProxyRoutingMode? RoutingMode { get; set; }

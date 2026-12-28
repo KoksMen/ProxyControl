@@ -1127,4 +1127,22 @@
   <data name="Hub_Common_AllDomainsTip" xml:space="preserve"><value>Все домены (*)</value></data>
   <data name="Hub_Tray_ProxyOn" xml:space="preserve"><value>Прокси: ВКЛ</value></data>
   <data name="Hub_Tray_ProxyOff" xml:space="preserve"><value>Прокси: ВЫКЛ</value></data>
+  <data name="Hub_Fw_AllowEssentials" xml:space="preserve"><value>Allow Essentials</value></data>
+  <data name="Hub_Fw_AllowLan" xml:space="preserve"><value>Локальная сеть (LAN)</value></data>
+  <data name="Hub_Fw_AllowLanTip" xml:space="preserve"><value>Разрешает доступ к роутеру, принтерам и локальным серверам (192.168.x.x, 10.x.x.x, 172.16.x.x, 127.0.0.1). Не действует в режиме «Блокировать всё».</value></data>
+  <data name="Hub_Diag_PickProcess" xml:space="preserve"><value>Процессы</value></data>
+  <data name="Hub_Diag_Browse" xml:space="preserve"><value>Обзор</value></data>
+  <data name="Hub_Tip_RestartProxy" xml:space="preserve"><value>Перезапустить прокси</value></data>
+  <data name="Hub_Tip_RestartFirewall" xml:space="preserve"><value>Перезапустить FireWall</value></data>
+  <data name="Hub_Settings_DisableFileLogging" xml:space="preserve"><value>Только в ОЗУ (без записи на диск)</value></data>
+  <data name="Hub_Settings_DisableFileLoggingDesc" xml:space="preserve"><value>Отключает запись любых логов в файлы; новые записи хранятся только в памяти с автоочисткой старых</value></data>
+  <data name="Hub_Tip_PinOnTop" xml:space="preserve"><value>Закрепить поверх всех окон</value></data>
+  <data name="Hub_Fw_IgnoreFilter" xml:space="preserve"><value>Игнорировать</value></data>
+  <data name="Hub_Fw_IgnoreIpv6" xml:space="preserve"><value>Скрыть IPv6</value></data>
+  <data name="Hub_Fw_IgnoreLoopback" xml:space="preserve"><value>Скрыть Loopback (127.0.0.1 / ::1)</value></data>
+  <data name="Hub_Fw_IgnoreDns" xml:space="preserve"><value>Скрыть DNS (порт 53)</value></data>
+  <data name="Hub_Settings_AllowDirectInProxyOnly" xml:space="preserve"><value>Разрешать Allow-правила напрямую (в «Системное прокси»)</value></data>
+  <data name="Hub_Settings_AllowDirectInProxyOnlyDesc" xml:space="preserve"><value>В режиме «Системное прокси» + Normal пропускает правила Разрешить в WFP напрямую, даже без активного прокси</value></data>
+  <data name="Hub_Settings_PreventScreenCapture" xml:space="preserve"><value>Защита от скриншотов и записи</value></data>
+  <data name="Hub_Settings_PreventScreenCaptureDesc" xml:space="preserve"><value>Скрывает окно ProxyControl NEXT со скриншотов, OBS и демонстрации экрана (WDA_EXCLUDEFROMCAPTURE)</value></data>
 </root>

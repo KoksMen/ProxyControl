@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <VersionPrefix>4.2.0</VersionPrefix>
-    <BuildNumber>22</BuildNumber>
+    <BuildNumber>29</BuildNumber>
     <Version>$(VersionPrefix).$(BuildNumber)</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>

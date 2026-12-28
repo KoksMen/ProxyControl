@@ -1425,6 +1425,27 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private bool _blockedOnly;
     private bool _activeOnly;
     private bool _proxyOnly;
+    private bool _ignoreIpv6Events;
+    private bool _ignoreLoopbackEvents;
+    private bool _ignoreDnsPortEvents;
+
+    public bool IgnoreIpv6Events
+    {
+        get => _ignoreIpv6Events;
+        set { if (SetProperty(ref _ignoreIpv6Events, value)) { _filterStateVersion++; RefreshFilterOrDefer(); } }
+    }
+
+    public bool IgnoreLoopbackEvents
+    {
+        get => _ignoreLoopbackEvents;
+        set { if (SetProperty(ref _ignoreLoopbackEvents, value)) { _filterStateVersion++; RefreshFilterOrDefer(); } }
+    }
+
+    public bool IgnoreDnsPortEvents
+    {
+        get => _ignoreDnsPortEvents;
+        set { if (SetProperty(ref _ignoreDnsPortEvents, value)) { _filterStateVersion++; RefreshFilterOrDefer(); } }
+    }
     private bool _tunOnly;
     private bool _wfpOnly;
     private string _selectedDirectionFilter = "All";
@@ -3443,6 +3464,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             .Where(e => !_proxyOnly || e.Transport == MonitorTransport.Proxy)
             .Where(e => !_tunOnly || e.Transport == MonitorTransport.Tun)
             .Where(e => !_wfpOnly || e.Transport == MonitorTransport.Wfp)
+            .Where(e => !_ignoreIpv6Events || string.IsNullOrEmpty(e.Destination) || !e.Destination.Contains(':'))
+            .Where(e => !_ignoreLoopbackEvents || (!e.Destination.StartsWith("127.", StringComparison.Ordinal) && !string.Equals(e.Destination, "::1", StringComparison.Ordinal) && !e.Destination.StartsWith("[::1]", StringComparison.Ordinal)))
+            .Where(e => !_ignoreDnsPortEvents || e.Port != 53)
             .Where(e => WfpPathAndEndpointHelper.MatchesDirectionFilter(e.Direction, _selectedDirectionFilter))
             .Where(e => string.IsNullOrEmpty(query)
                 || e.ProcessName.Contains(query, StringComparison.OrdinalIgnoreCase)

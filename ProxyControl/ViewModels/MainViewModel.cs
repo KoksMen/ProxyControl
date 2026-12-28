@@ -2554,6 +2554,33 @@ namespace ProxyControl.ViewModels
 
         private bool _isAutoStart;
         private bool _autoStartProxyOnLaunch = true;
+        private bool _disableFileLogging;
+        private bool _preventScreenCapture;
+
+        public bool PreventScreenCapture
+        {
+            get => _preventScreenCapture;
+            set
+            {
+                if (_preventScreenCapture == value) return;
+                _preventScreenCapture = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
+        }
+
+        public bool DisableFileLogging
+        {
+            get => _disableFileLogging;
+            set
+            {
+                if (_disableFileLogging == value) return;
+                _disableFileLogging = value;
+                AppLoggerService.Instance.IsFileLoggingEnabled = !value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
+        }
 
         public bool AutoStartProxyOnLaunch
         {
@@ -5474,10 +5501,11 @@ namespace ProxyControl.ViewModels
 
             if (UseAdvancedLogFilters)
             {
-                return MatchesText(log.ProcessName, LogProcessFilter)
+                bool matchesAdvanced = MatchesText(log.ProcessName, LogProcessFilter)
                     && MatchesText(log.Host, LogHostFilter)
                     && MatchesText(log.Result, LogResultTextFilter)
                     && MatchesText(log.CountryFlagUrl, LogCountryFilter);
+                if (!matchesAdvanced) return false;
             }
 
             return MatchesAny(LogSearchText, log.ProcessName, log.Host, log.Result, log.TypeStr, log.DirectionStr, log.CountryFlagUrl, log.BlockReason);
@@ -5614,6 +5642,28 @@ namespace ProxyControl.ViewModels
                     firewallOnly: true,
                     rollbackMode: null,
                     syncUiConfigBeforeApply: false,
+                    notifyOnSuccess: true,
+                    notifyOnError: true,
+                    applySeq: applySeq,
+                    cancellationToken: applyToken);
+            }
+        }
+
+        public bool AllowDirectRulesInProxyOnlyMode
+        {
+            get => _config.AllowDirectRulesInProxyOnlyMode;
+            set
+            {
+                if (_config.AllowDirectRulesInProxyOnlyMode == value) return;
+                _config.AllowDirectRulesInProxyOnlyMode = value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+                var (applySeq, applyToken) = BeginFirewallModeApply();
+                LastFirewallSettingsApplyTask = ApplyFirewallSettingsCoreAsync(
+                    targetMode: _selectedFirewallMode,
+                    firewallOnly: true,
+                    rollbackMode: null,
+                    syncUiConfigBeforeApply: true,
                     notifyOnSuccess: true,
                     notifyOnError: true,
                     applySeq: applySeq,
@@ -8426,6 +8476,8 @@ namespace ProxyControl.ViewModels
             {
                 IsAutoStart = IsAutoStart,
                 AutoStartProxyOnLaunch = AutoStartProxyOnLaunch,
+                DisableFileLogging = DisableFileLogging,
+                PreventScreenCapture = PreventScreenCapture,
                 IsProxyRunning = IsProxyRunning,
                 CheckUpdateOnStartup = CheckUpdateOnStartup,
                 LastSeenVersion = _lastSeenVersion,
@@ -9678,6 +9730,8 @@ namespace ProxyControl.ViewModels
                 _dnsProxyService?.UpdateConfig(initialRuntimeConfig, initialProxies);
 
                 AutoStartProxyOnLaunch = d.AutoStartProxyOnLaunch;
+                DisableFileLogging = d.DisableFileLogging;
+                PreventScreenCapture = d.PreventScreenCapture;
                 IsProxyRunning = d.AutoStartProxyOnLaunch && d.IsProxyRunning;
             }
             finally

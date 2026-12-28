@@ -535,7 +535,8 @@ public sealed class UiPolicySynchronizer
             Rules = Array.Empty<PolicyRule>(),
             FirewallRules = mappedFirewallRules,
             ProxyRules = mappedProxyRules,
-            AllowLocalTraffic = config.AllowLocalTraffic
+            AllowLocalTraffic = config.AllowLocalTraffic,
+            AllowDirectRulesInProxyOnlyMode = config.AllowDirectRulesInProxyOnlyMode
         };
     }
 

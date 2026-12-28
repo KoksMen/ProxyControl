@@ -26,6 +26,12 @@ public partial class HubWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    private const uint WDA_NONE = 0x00000000;
+    private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+
     public HubWindow()
     {
         InitializeComponent();
@@ -262,6 +268,10 @@ public partial class HubWindow : Window
             || e.PropertyName == nameof(MainViewModel.IsMixedMode))
         {
             Dispatcher.InvokeAsync(() => UpdateTransportSegmentIndicator(animate: true));
+        }
+        else if (e.PropertyName == nameof(MainViewModel.PreventScreenCapture))
+        {
+            Dispatcher.InvokeAsync(ApplyScreenCaptureProtection);
         }
     }
 
@@ -545,6 +555,17 @@ public partial class HubWindow : Window
     }
 
     private void TrayButton_Click(object sender, RoutedEventArgs e) => Hide();
+
+    private void PinTopmostButton_Click(object sender, RoutedEventArgs e)
+    {
+        Topmost = !Topmost;
+        if (PinTopmostGlyph != null)
+        {
+            PinTopmostGlyph.Foreground = Topmost
+                ? (TryFindResource("SmoothAccentBrush") as Brush ?? Brushes.MediumPurple)
+                : (TryFindResource("ForegroundMutedBrush") as Brush ?? Brushes.Gray);
+        }
+    }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Hide();
 
@@ -875,10 +896,25 @@ public partial class HubWindow : Window
         UpdateAmbientOrbsAnimation();
     }
 
+    private void ApplyScreenCaptureProtection()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            bool protect = DataContext is MainViewModel vm && vm.PreventScreenCapture;
+            _ = SetWindowDisplayAffinity(hwnd, protect ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+        }
+        catch
+        {
+        }
+    }
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
         ThemeService.ApplyDwmAttributes(this);
+        ApplyScreenCaptureProtection();
     }
 
     private bool _isExitAnimationRunning;
