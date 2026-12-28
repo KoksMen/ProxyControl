@@ -969,10 +969,12 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!--  Ряд 1: поиск + направление  -->
+                <!--  Ряд 1: поиск + направление + +Правило  -->
                 <Grid Grid.Row="0" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="8" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
@@ -1033,7 +1035,19 @@
                         ItemsSource="{Binding AvailableDirectionFilters}"
                         SelectedItem="{Binding SelectedDirectionFilter, Mode=TwoWay}"
                         Style="{StaticResource HubPillCombo}"
-                        ToolTip="{DynamicResource Hub_Common_TrafficDirection}" />
+                        ToolTip="{DynamicResource Hub_Common_TrafficDirection}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <Button
+                        Grid.Column="4"
+                        Click="AddRuleButton_Click"
+                        Content="{DynamicResource Hub_Common_AddRule}"
+                        Style="{StaticResource HubPrimaryPill}" />
                 </Grid>
 
                 <!--  Ряд 2: тумблеры фильтров  -->
@@ -1533,7 +1547,13 @@
                         ItemsSource="{Binding AvailableFirewallActionFilters}"
                         SelectedItem="{Binding SelectedFirewallActionFilter, Mode=TwoWay}"
                         Style="{StaticResource HubPillCombo}"
-                        ToolTip="{DynamicResource Hub_Fw_ActionFilterTip}" />
+                        ToolTip="{DynamicResource Hub_Fw_ActionFilterTip}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
 
                     <Button
                         Grid.Column="4"

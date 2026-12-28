@@ -1693,6 +1693,26 @@
 
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
                                     <Button
+                                        Command="{Binding RestartProxyCommand}"
+                                        Style="{StaticResource HubIconBtn}"
+                                        ToolTip="{DynamicResource Hub_Tip_RestartProxy}">
+                                        <TextBlock
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="12.5"
+                                            Text="&#xE72C;" />
+                                    </Button>
+                                    <Button
+                                        Margin="2,0,0,0"
+                                        Command="{Binding RestartFirewallCommand}"
+                                        Style="{StaticResource HubIconBtn}"
+                                        ToolTip="{DynamicResource Hub_Tip_RestartFirewall}">
+                                        <TextBlock
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="12.5"
+                                            Text="&#xEA18;" />
+                                    </Button>
+                                    <Button
+                                        Margin="2,0,0,0"
                                         Command="{Binding CheckAllProxiesCommand}"
                                         Style="{StaticResource HubIconBtn}"
                                         ToolTip="{DynamicResource Hub_Tip_PingAll}">
@@ -1914,7 +1934,13 @@
                                         IsChecked="{Binding ModalIsTemporary}"
                                         Visibility="{Binding IsModalProxyMode, Converter={StaticResource BoolToVis}}" />
                                     <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Expiration}" />
-                                    <ComboBox ItemsSource="{Binding AvailableExpirationModes}" SelectedItem="{Binding ModalExpirationMode}" />
+                                    <ComboBox ItemsSource="{Binding AvailableExpirationModes}" SelectedItem="{Binding ModalExpirationMode}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>

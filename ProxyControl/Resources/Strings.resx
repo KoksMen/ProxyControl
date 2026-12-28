@@ -1132,4 +1132,6 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Fw_AllowLanTip" xml:space="preserve"><value>Allows access to routers, printers, and local servers (192.168.x.x, 10.x.x.x, 172.16.x.x, 127.0.0.1). Inactive in Block All mode.</value></data>
   <data name="Hub_Diag_PickProcess" xml:space="preserve"><value>Processes</value></data>
   <data name="Hub_Diag_Browse" xml:space="preserve"><value>Browse</value></data>
+  <data name="Hub_Tip_RestartProxy" xml:space="preserve"><value>Restart proxy</value></data>
+  <data name="Hub_Tip_RestartFirewall" xml:space="preserve"><value>Restart FireWall</value></data>
 </root>

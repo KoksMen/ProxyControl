@@ -6,14 +6,18 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
+using ProxyControl.Helpers;
 using ProxyControl.ViewModels;
 
 namespace ProxyControl.Views;
 
 public partial class RulesNextView : UserControl
 {
-    private sealed record DiagProcessEntry(string DisplayName, string FullPath);
+    private sealed record DiagProcessEntry(string DisplayName, string FullPath, ImageSource? Icon);
+
+    private List<DiagProcessEntry> _allDiagProcesses = new();
 
     public RulesNextView()
     {
@@ -43,6 +47,7 @@ public partial class RulesNextView : UserControl
             return;
         }
 
+        DiagProcessSearchBox.Text = string.Empty;
         DiagProcessPopup.IsOpen = true;
         List<DiagProcessEntry> items = await Task.Run(() =>
         {
@@ -55,7 +60,10 @@ public partial class RulesNextView : UserControl
                     string? path = p.MainModule?.FileName;
                     if (!string.IsNullOrWhiteSpace(path) && seen.Add(path))
                     {
-                        list.Add(new DiagProcessEntry(Path.GetFileName(path), path));
+                        list.Add(new DiagProcessEntry(
+                            Path.GetFileName(path),
+                            path,
+                            IconHelper.GetIconByPath(path)));
                     }
                 }
                 catch
@@ -70,7 +78,24 @@ public partial class RulesNextView : UserControl
             return list.OrderBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
         });
 
+        _allDiagProcesses = items;
         DiagProcessListBox.ItemsSource = items;
+        DiagProcessSearchBox.Focus();
+    }
+
+    private void DiagProcessSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        string q = (DiagProcessSearchBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(q))
+        {
+            DiagProcessListBox.ItemsSource = _allDiagProcesses;
+            return;
+        }
+
+        DiagProcessListBox.ItemsSource = _allDiagProcesses
+            .Where(i => i.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || i.FullPath.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 
     private void DiagProcessListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

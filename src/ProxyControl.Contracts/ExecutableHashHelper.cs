@@ -63,6 +63,35 @@ public static class ExecutableHashHelper
 
     public static void ClearCache() => HashCache.Clear();
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern uint QueryDosDeviceW(string? lpDeviceName, System.Text.StringBuilder lpTargetPath, int ucchMax);
+
+    private static string? TryResolveKernelDevicePath(string devicePath)
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder(1024);
+            foreach (string drive in Directory.GetLogicalDrives())
+            {
+                string driveName = drive.TrimEnd('\\');
+                if (driveName.Length == 0) continue;
+                sb.Clear();
+                uint len = QueryDosDeviceW(driveName, sb, sb.Capacity);
+                if (len == 0) continue;
+                string target = sb.ToString();
+                if (devicePath.StartsWith(target + "\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    return driveName + devicePath.Substring(target.Length);
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
     public static string? ComputeSha256Safe(string? filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -73,7 +102,13 @@ public static class ExecutableHashHelper
         string trimmed = filePath!.Trim();
         if (trimmed.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))
         {
-            return null;
+            string? resolved = TryResolveKernelDevicePath(trimmed);
+            if (string.IsNullOrWhiteSpace(resolved))
+            {
+                return null;
+            }
+
+            trimmed = resolved!;
         }
 
         string normalizedPath;
