@@ -3344,20 +3344,20 @@ namespace ProxyControl.ViewModels
 
             ApplyFilterCommand = new RelayCommand(_ => _ = ApplyMonitorPeriodAsync());
             TraySelectProxyCommand = new RelayCommand(p => SelectedBlackListMainProxy = (ProxyItem)p);
-            TraySetBlackListModeCommand = new RelayCommand(_ => IsBlackListMode = true);
-            TraySetWhiteListModeCommand = new RelayCommand(_ => IsBlackListMode = false);
-            TraySetSystemProxyModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.SystemProxy);
-            TraySetTunModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.Tun);
-            TraySetMixedModeCommand = new RelayCommand(_ => RoutingMode = ProxyRoutingMode.Mixed);
+            TraySetBlackListModeCommand = new RelayCommand(_ => DeferTrayAction(() => IsBlackListMode = true));
+            TraySetWhiteListModeCommand = new RelayCommand(_ => DeferTrayAction(() => IsBlackListMode = false));
+            TraySetSystemProxyModeCommand = new RelayCommand(_ => DeferTrayAction(() => RoutingMode = ProxyRoutingMode.SystemProxy));
+            TraySetTunModeCommand = new RelayCommand(_ => DeferTrayAction(() => RoutingMode = ProxyRoutingMode.Tun));
+            TraySetMixedModeCommand = new RelayCommand(_ => DeferTrayAction(() => RoutingMode = ProxyRoutingMode.Mixed));
             TraySetFirewallModeCommand = new RelayCommand(p =>
             {
                 if (p is FirewallMode mode)
                 {
-                    SelectedFirewallMode = mode;
+                    DeferTrayAction(() => SelectedFirewallMode = mode);
                 }
                 else if (p is string s && Enum.TryParse<FirewallMode>(s, true, out FirewallMode parsed))
                 {
-                    SelectedFirewallMode = parsed;
+                    DeferTrayAction(() => SelectedFirewallMode = parsed);
                 }
             });
             TrayOpenConnectionsCommand = new RelayCommand(_ =>
@@ -3372,7 +3372,7 @@ namespace ProxyControl.ViewModels
                 }
                 _ = NavigateToViewAsync("FirewallMonitor");
             });
-            TrayToggleLocalTrafficCommand = new RelayCommand(_ => AllowLocalTraffic = !AllowLocalTraffic);
+            TrayToggleLocalTrafficCommand = new RelayCommand(_ => DeferTrayAction(() => AllowLocalTraffic = !AllowLocalTraffic));
             SelectMonitorProcessCommand = new RelayCommand(p => SelectedMonitorProcess = p as ProcessTrafficData);
             EditRuleCommand = new RelayCommand(r => OpenRuleModal(r));
             BrowseAppCommand = new RelayCommand(_ => BrowseAppFile());
@@ -9306,31 +9306,66 @@ namespace ProxyControl.ViewModels
             OnPropertyChanged(nameof(IsBlackListMode));
         }
 
-        private void ToggleService()
+        private static void DeferTrayAction(Action action)
         {
-            IsProxyRunning = !IsProxyRunning;
-            if (IsProxyRunning)
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher != null && !dispatcher.HasShutdownStarted)
             {
-                try
-                {
-                    _proxyService.Start();
-                    UpdateDnsServiceState();
-                    // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray lifecycle in all modes
-                    _ = _tunService.StopAsync();
-                    _ = ApplyPendingRestartAsync();
-                }
-                catch (Exception ex)
-                {
-                    IsProxyRunning = false;
-                    ReportSanitizedError("Proxy", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
-                }
+                _ = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, action);
             }
             else
             {
-                _proxyService.Stop();
-                _dnsProxyService.Stop();
-                _ = _tunService.StopAsync();
-                _ = StopCoordinatorProtectionOnToggleOffAsync();
+                action();
+            }
+        }
+
+        private void ToggleService()
+        {
+            bool targetRunning = !IsProxyRunning;
+            IsProxyRunning = targetRunning;
+            if (targetRunning)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        _proxyService.Start();
+                        UpdateDnsServiceState();
+                        // Legacy TunService disabled: PolicyCoordinator owns sing-box / Xray lifecycle in all modes
+                        await _tunService.StopAsync().ConfigureAwait(false);
+                        await ApplyPendingRestartAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        var dispatcher = Application.Current?.Dispatcher;
+                        if (dispatcher != null && !dispatcher.CheckAccess())
+                        {
+                            _ = dispatcher.BeginInvoke(new Action(() => IsProxyRunning = false));
+                        }
+                        else
+                        {
+                            IsProxyRunning = false;
+                        }
+                        ReportSanitizedError("Proxy", "MainVm_ProxyServiceStartFailedFormat", "Failed to start proxy service: {0}", ex);
+                    }
+                });
+            }
+            else
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        _proxyService.Stop();
+                        _dnsProxyService.Stop();
+                        await _tunService.StopAsync().ConfigureAwait(false);
+                        await StopCoordinatorProtectionOnToggleOffAsync().ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLoggerService.Instance.Warning("Proxy", SecretSanitizer.Sanitize($"Failed to stop proxy service: {ex.Message}"));
+                    }
+                });
             }
         }
 
