@@ -710,9 +710,80 @@ namespace ProxyControl.Services
             RunPowerShell("Clear-DnsClientCache -ErrorAction SilentlyContinue");
         }
 
+        private static readonly Dictionary<string, string[]> SavedOriginalDnsByInterface = new(StringComparer.OrdinalIgnoreCase);
+
+        private static void CaptureOriginalDnsSnapshotIfNeeded()
+        {
+            foreach (var iface in GetActiveEthernetInterfaces())
+            {
+                try
+                {
+                    lock (ManagedDnsLock)
+                    {
+                        if (SavedOriginalDnsByInterface.ContainsKey(iface)) continue;
+                    }
+
+                    var networkInterface = NetworkInterface.GetAllNetworkInterfaces()
+                        .FirstOrDefault(n => n.Name == iface);
+                    if (networkInterface == null) continue;
+
+                    var ipv4Dns = networkInterface.GetIPProperties().DnsAddresses
+                        .Where(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                        .ToList();
+
+                    // Do not snapshot if DNS is already pointing at ProxyControl's loopback listener.
+                    if (ipv4Dns.Any(IsProxyControlDnsAddress)) continue;
+
+                    // Check via PowerShell whether the interface uses static DNS or DHCP.
+                    string escaped = EscapePowerShellSingleQuoted(iface);
+                    string output = RunPowerShellWithOutput(
+                        "$a = Get-DnsClientServerAddress -InterfaceAlias '" + escaped + "' -AddressFamily IPv4 -ErrorAction SilentlyContinue; " +
+                        "if ($a -and $a.ServerAddresses -and $a.ServerAddresses.Count -gt 0) { $a.ServerAddresses -join ',' }");
+                    string[] saved = !string.IsNullOrWhiteSpace(output)
+                        ? output.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                            .Where(s => IPAddress.TryParse(s, out var ip) && !IsProxyControlDnsAddress(ip))
+                            .ToArray()
+                        : Array.Empty<string>();
+
+                    lock (ManagedDnsLock)
+                    {
+                        if (!SavedOriginalDnsByInterface.ContainsKey(iface))
+                        {
+                            SavedOriginalDnsByInterface[iface] = saved;
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static void RestoreDnsForInterface(string iface)
+        {
+            string[]? originalServers;
+            lock (ManagedDnsLock)
+            {
+                SavedOriginalDnsByInterface.TryGetValue(iface, out originalServers);
+                SavedOriginalDnsByInterface.Remove(iface);
+            }
+
+            if (originalServers != null && originalServers.Length > 0)
+            {
+                string escaped = EscapePowerShellSingleQuoted(iface);
+                string dnsArray = ToPowerShellStringArray(originalServers);
+                RunPowerShell($"Set-DnsClientServerAddress -InterfaceAlias '{escaped}' -ServerAddresses @({dnsArray}) -ErrorAction SilentlyContinue | Out-Null");
+            }
+            else
+            {
+                RunNetsh("interface", "ip", "set", "dns", $"name={iface}", "source=dhcp");
+            }
+        }
+
         private static void SetSystemDnsServers(IReadOnlyList<string> dnsServers, bool markManaged)
         {
             if (dnsServers.Count == 0) return;
+            CaptureOriginalDnsSnapshotIfNeeded();
 
             var interfaceIndexes = GetActiveEthernetInterfaceIndexes().ToArray();
             if (interfaceIndexes.Length == 0) return;
@@ -877,7 +948,7 @@ namespace ProxyControl.Services
 
                     if (dnsAddresses?.Any(IsProxyControlDnsAddress) == true)
                     {
-                        RunNetsh("interface", "ip", "set", "dns", $"name={iface}", "source=dhcp");
+                        RestoreDnsForInterface(iface);
                     }
                 }
                 catch (Exception ex)
@@ -896,7 +967,7 @@ namespace ProxyControl.Services
             {
                 try
                 {
-                    RunNetsh("interface", "ip", "set", "dns", $"name={iface}", "source=dhcp");
+                    RestoreDnsForInterface(iface);
                 }
                 catch (Exception ex)
                 {

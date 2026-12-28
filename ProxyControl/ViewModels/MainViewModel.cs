@@ -2554,6 +2554,20 @@ namespace ProxyControl.ViewModels
 
         private bool _isAutoStart;
         private bool _autoStartProxyOnLaunch = true;
+        private bool _disableFileLogging;
+
+        public bool DisableFileLogging
+        {
+            get => _disableFileLogging;
+            set
+            {
+                if (_disableFileLogging == value) return;
+                _disableFileLogging = value;
+                AppLoggerService.Instance.IsFileLoggingEnabled = !value;
+                OnPropertyChanged();
+                RequestSaveSettings();
+            }
+        }
 
         public bool AutoStartProxyOnLaunch
         {
@@ -8426,6 +8440,7 @@ namespace ProxyControl.ViewModels
             {
                 IsAutoStart = IsAutoStart,
                 AutoStartProxyOnLaunch = AutoStartProxyOnLaunch,
+                DisableFileLogging = DisableFileLogging,
                 IsProxyRunning = IsProxyRunning,
                 CheckUpdateOnStartup = CheckUpdateOnStartup,
                 LastSeenVersion = _lastSeenVersion,
@@ -9678,6 +9693,7 @@ namespace ProxyControl.ViewModels
                 _dnsProxyService?.UpdateConfig(initialRuntimeConfig, initialProxies);
 
                 AutoStartProxyOnLaunch = d.AutoStartProxyOnLaunch;
+                DisableFileLogging = d.DisableFileLogging;
                 IsProxyRunning = d.AutoStartProxyOnLaunch && d.IsProxyRunning;
             }
             finally

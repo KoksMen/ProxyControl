@@ -1134,4 +1134,6 @@
   <data name="Hub_Diag_Browse" xml:space="preserve"><value>Обзор</value></data>
   <data name="Hub_Tip_RestartProxy" xml:space="preserve"><value>Перезапустить прокси</value></data>
   <data name="Hub_Tip_RestartFirewall" xml:space="preserve"><value>Перезапустить FireWall</value></data>
+  <data name="Hub_Settings_DisableFileLogging" xml:space="preserve"><value>Только в ОЗУ (без записи на диск)</value></data>
+  <data name="Hub_Settings_DisableFileLoggingDesc" xml:space="preserve"><value>Отключает запись любых логов в файлы; новые записи хранятся только в памяти с автоочисткой старых</value></data>
 </root>

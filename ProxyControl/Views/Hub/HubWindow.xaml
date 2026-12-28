@@ -1899,6 +1899,17 @@
                                     </StackPanel>
                                 </Grid>
 
+                                <StackPanel Margin="0,0,0,12" Visibility="{Binding ModalSaveAsFirewallOnly, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_FwAction}" />
+                                    <ComboBox ItemsSource="{Binding FirewallActionTypes}" SelectedItem="{Binding ModalFirewallAction}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+
                                 <StackPanel Margin="0,0,0,12" Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
                                     <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Common_TrafficDirection}" />
                                     <ComboBox ItemsSource="{Binding BlockDirectionTypes}" SelectedItem="{Binding ModalBlockDirection}">

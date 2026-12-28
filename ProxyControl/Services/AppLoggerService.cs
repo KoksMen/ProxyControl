@@ -77,6 +77,12 @@ namespace ProxyControl.Services
 
         public int MaxLogEntries { get; set; } = 10000;
         public LogLevel MinLevel { get; set; } = LogLevel.Debug;
+        private volatile bool _isFileLoggingEnabled = true;
+        public bool IsFileLoggingEnabled
+        {
+            get => _isFileLoggingEnabled;
+            set => _isFileLoggingEnabled = value;
+        }
 
         private AppLoggerService()
             : this(GetDefaultLogsDir(), emitStartupEntry: true, runMaintenance: true, clock: null)
@@ -151,7 +157,10 @@ namespace ProxyControl.Services
 
         public void LogFirewallAudit(string category, string message, LogLevel level = LogLevel.Info, DateTimeOffset? timestamp = null)
         {
-            _firewallFileLogger.Log(level.ToString(), category, message, timestamp);
+            if (_isFileLoggingEnabled)
+            {
+                _firewallFileLogger.Log(level.ToString(), category, message, timestamp);
+            }
             Log(level, category, message);
         }
 
@@ -159,6 +168,7 @@ namespace ProxyControl.Services
         {
             if (ev == null) return;
             _firewallDeltaTracker.MarkDirectRecorded(ev);
+            if (!_isFileLoggingEnabled) return;
             string category = FirewallHistoryLogFormatter.GetBlockedEventCategory(ev);
             _firewallFileLogger.Log("Info", category, FirewallHistoryLogFormatter.FormatBlockedEvent(ev), ev.TimestampUtc);
             ScheduleSaveFirewallDeltaState();
@@ -167,6 +177,7 @@ namespace ProxyControl.Services
         public int RecordFirewallBlockedEventsDelta(IEnumerable<BlockedConnectionEventDto>? chronologicalEvents)
         {
             List<BlockedConnectionEventDto> delta = _firewallDeltaTracker.CollectNewEvents(chronologicalEvents);
+            if (!_isFileLoggingEnabled) return delta.Count;
             foreach (BlockedConnectionEventDto ev in delta)
             {
                 string category = FirewallHistoryLogFormatter.GetBlockedEventCategory(ev);
@@ -181,6 +192,7 @@ namespace ProxyControl.Services
 
         public void FlushFirewallHistory()
         {
+            if (!_isFileLoggingEnabled) return;
             _firewallFileLogger.Flush();
             SaveFirewallDeltaState();
         }
@@ -201,6 +213,7 @@ namespace ProxyControl.Services
 
         private void ScheduleSaveFirewallDeltaState()
         {
+            if (!_isFileLoggingEnabled) return;
             Interlocked.Exchange(ref _deltaSaveDirty, 1);
             try
             {
@@ -224,6 +237,7 @@ namespace ProxyControl.Services
         private void SaveFirewallDeltaState()
         {
             Interlocked.Exchange(ref _deltaSaveDirty, 0);
+            if (!_isFileLoggingEnabled) return;
             lock (_deltaStateSync)
             {
                 try
@@ -280,20 +294,24 @@ namespace ProxyControl.Services
 
         private async Task ProcessLogQueue()
         {
+            StreamWriter? writer = null;
             try
             {
-                await using var writer = new StreamWriter(_logFilePath, append: true) { AutoFlush = false };
                 while (await _logChannel.Reader.WaitToReadAsync())
                 {
                     bool wroteAny = false;
                     while (_logChannel.Reader.TryRead(out var entry))
                     {
-                        await writer.WriteLineAsync($"[{entry.Timestamp:yyyy-MM-dd HH:mm:ss.fff}] [{entry.LevelStr}] [{entry.Source}] {entry.Message}");
-                        wroteAny = true;
+                        if (_isFileLoggingEnabled)
+                        {
+                            writer ??= new StreamWriter(_logFilePath, append: true) { AutoFlush = false };
+                            await writer.WriteLineAsync($"[{entry.Timestamp:yyyy-MM-dd HH:mm:ss.fff}] [{entry.LevelStr}] [{entry.Source}] {entry.Message}");
+                            wroteAny = true;
+                        }
                         EnqueuePendingUiEntry(entry);
                     }
 
-                    if (wroteAny)
+                    if (wroteAny && writer != null)
                     {
                         await writer.FlushAsync();
                     }
@@ -302,6 +320,13 @@ namespace ProxyControl.Services
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"AppLogger error: {ex.Message}");
+            }
+            finally
+            {
+                if (writer != null)
+                {
+                    await writer.DisposeAsync();
+                }
             }
         }
 

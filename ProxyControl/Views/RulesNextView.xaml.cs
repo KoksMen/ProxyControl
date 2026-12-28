@@ -1,24 +1,12 @@
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Microsoft.Win32;
-using ProxyControl.Helpers;
 using ProxyControl.ViewModels;
 
 namespace ProxyControl.Views;
 
 public partial class RulesNextView : UserControl
 {
-    private sealed record DiagProcessEntry(string DisplayName, string FullPath, ImageSource? Icon);
-
-    private List<DiagProcessEntry> _allDiagProcesses = new();
-
     public RulesNextView()
     {
         InitializeComponent();
@@ -39,72 +27,21 @@ public partial class RulesNextView : UserControl
         }
     }
 
-    private async void PickProcessButton_Click(object sender, RoutedEventArgs e)
+    private void PickProcessButton_Click(object sender, RoutedEventArgs e)
     {
-        if (DiagProcessPopup.IsOpen)
+        Window? owner = Window.GetWindow(this);
+        var picker = new ProcessPickerWindow
         {
-            DiagProcessPopup.IsOpen = false;
-            return;
-        }
+            Owner = owner,
+            DataContext = owner?.DataContext
+        };
 
-        DiagProcessSearchBox.Text = string.Empty;
-        DiagProcessPopup.IsOpen = true;
-        List<DiagProcessEntry> items = await Task.Run(() =>
+        if (picker.ShowDialog() == true && picker.SelectedProcess != null && DataContext is RulesNextViewModel vm)
         {
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var list = new List<DiagProcessEntry>();
-            foreach (Process p in Process.GetProcesses())
-            {
-                try
-                {
-                    string? path = p.MainModule?.FileName;
-                    if (!string.IsNullOrWhiteSpace(path) && seen.Add(path))
-                    {
-                        list.Add(new DiagProcessEntry(
-                            Path.GetFileName(path),
-                            path,
-                            IconHelper.GetIconByPath(path)));
-                    }
-                }
-                catch
-                {
-                }
-                finally
-                {
-                    p.Dispose();
-                }
-            }
-
-            return list.OrderBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
-        });
-
-        _allDiagProcesses = items;
-        DiagProcessListBox.ItemsSource = items;
-        DiagProcessSearchBox.Focus();
-    }
-
-    private void DiagProcessSearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        string q = (DiagProcessSearchBox.Text ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(q))
-        {
-            DiagProcessListBox.ItemsSource = _allDiagProcesses;
-            return;
-        }
-
-        DiagProcessListBox.ItemsSource = _allDiagProcesses
-            .Where(i => i.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || i.FullPath.Contains(q, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-    }
-
-    private void DiagProcessListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (DiagProcessListBox.SelectedItem is DiagProcessEntry entry && DataContext is RulesNextViewModel vm)
-        {
-            vm.SimulatorAppId = entry.FullPath;
-            DiagProcessPopup.IsOpen = false;
-            DiagProcessListBox.SelectedItem = null;
+            var proc = picker.SelectedProcess;
+            vm.SimulatorAppId = !string.IsNullOrWhiteSpace(proc.FilePath)
+                ? proc.FilePath
+                : proc.ProcessName;
         }
     }
 }

@@ -1134,4 +1134,6 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Diag_Browse" xml:space="preserve"><value>Browse</value></data>
   <data name="Hub_Tip_RestartProxy" xml:space="preserve"><value>Restart proxy</value></data>
   <data name="Hub_Tip_RestartFirewall" xml:space="preserve"><value>Restart FireWall</value></data>
+  <data name="Hub_Settings_DisableFileLogging" xml:space="preserve"><value>RAM-only logs (no disk writes)</value></data>
+  <data name="Hub_Settings_DisableFileLoggingDesc" xml:space="preserve"><value>Disables writing any logs to files; entries stay only in memory with automatic trimming of old records</value></data>
 </root>
