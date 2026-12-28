@@ -903,7 +903,7 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Tip_MinimizeToTray" xml:space="preserve"><value>Minimize to tray</value></data>
   <data name="Hub_Tip_CloseWindow" xml:space="preserve"><value>Close window</value></data>
   <data name="Hub_Tip_OpenProxyList" xml:space="preserve"><value>Open proxy node list</value></data>
-  <data name="Hub_Proxy_NotSelected" xml:space="preserve"><value>Not selected</value></data>
+  <data name="Hub_Proxy_NotSelected" xml:space="preserve"><value>No proxy selected</value></data>
   <data name="Hub_Proxy_HintTooltip" xml:space="preserve"><value>If a rule specifies its own proxy, that proxy is used</value></data>
   <data name="Hub_Proxy_NoRulesDirect" xml:space="preserve"><value>No rules — Direct</value></data>
   <data name="Hub_Proxy_DefaultViaProxy" xml:space="preserve"><value>Default — via this proxy</value></data>

@@ -903,7 +903,7 @@
   <data name="Hub_Tip_MinimizeToTray" xml:space="preserve"><value>Свернуть в трей</value></data>
   <data name="Hub_Tip_CloseWindow" xml:space="preserve"><value>Закрыть окно</value></data>
   <data name="Hub_Tip_OpenProxyList" xml:space="preserve"><value>Открыть список узлов</value></data>
-  <data name="Hub_Proxy_NotSelected" xml:space="preserve"><value>Не выбран</value></data>
+  <data name="Hub_Proxy_NotSelected" xml:space="preserve"><value>Прокси не выбран</value></data>
   <data name="Hub_Proxy_HintTooltip" xml:space="preserve"><value>Если у правила указан свой прокси, используется он</value></data>
   <data name="Hub_Proxy_NoRulesDirect" xml:space="preserve"><value>Без правил — напрямую (Direct)</value></data>
   <data name="Hub_Proxy_DefaultViaProxy" xml:space="preserve"><value>По умолчанию — через этот прокси</value></data>
