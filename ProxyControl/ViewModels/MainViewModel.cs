@@ -2494,7 +2494,7 @@ namespace ProxyControl.ViewModels
                     var dispatcher = Application.Current?.Dispatcher;
                     if (dispatcher != null)
                     {
-                        dispatcher.Invoke(() => SetDohTransportStatus(status));
+                        dispatcher.BeginInvoke(() => SetDohTransportStatus(status));
                     }
                     else
                     {
@@ -4169,6 +4169,14 @@ namespace ProxyControl.ViewModels
             OnPropertyChanged(nameof(CanEnableTunMode));
             OnPropertyChanged(nameof(AvailableRuleProxies));
             OnPropertyChanged(nameof(SelectedBlackListMainProxy));
+            var restoredMainProxy = SelectedBlackListMainProxy;
+            if (restoredMainProxy != null
+                && (SelectedProxy == null
+                    || (string.Equals(SelectedProxy.Id, _selectedBlackListProfileId, StringComparison.OrdinalIgnoreCase)
+                        && !ReferenceEquals(SelectedProxy, restoredMainProxy))))
+            {
+                SelectedProxy = restoredMainProxy;
+            }
         }
 
         private void OpenProxyModal(ProxyItem? item)
@@ -5637,7 +5645,9 @@ namespace ProxyControl.ViewModels
 
             if (proc.Connections != null)
             {
-                for (int i = 0; i < proc.Connections.Count; i++)
+                int count = proc.Connections.Count;
+                int start = Math.Max(0, count - 200);
+                for (int i = count - 1; i >= start; i--)
                 {
                     var item = proc.Connections[i];
                     if (MatchesAny(MonitorSearchText, item.Host, item.ResolvedDomain, item.HostDisplay, item.Status, item.Details, item.Type.ToString()))
@@ -9831,6 +9841,9 @@ namespace ProxyControl.ViewModels
                 _temporaryBlackListRules.Clear();
                 _temporaryWhiteListRules.Clear();
                 _config = AppConfig.Normalize(d.Config);
+                _selectedBlackListProfileId = !string.IsNullOrWhiteSpace(_config.DefaultProxyProfileId)
+                    ? _config.DefaultProxyProfileId
+                    : _config.BlackListSelectedProxyId?.ToString();
                 var nowUtc = DateTimeOffset.UtcNow;
                 var currentBootTimeUtc = nowUtc - TimeSpan.FromMilliseconds(Environment.TickCount64);
 
@@ -9845,6 +9858,12 @@ namespace ProxyControl.ViewModels
                 AddRegularProxiesFromSettings(d.Proxies);
 
                 LoadProfilesFromSettings(d);
+
+                var restoredMainProxy = SelectedBlackListMainProxy;
+                if (restoredMainProxy != null)
+                {
+                    SelectedProxy = restoredMainProxy;
+                }
 
                 OnPropertyChanged(nameof(SelectedBlackListMainProxy));
                 OnPropertyChanged(nameof(AllowLocalTraffic));
@@ -10765,13 +10784,20 @@ namespace ProxyControl.ViewModels
                     OnPropertyChanged(nameof(ActiveDnsEngineLabel));
                 }
 
-                if (!string.Equals(_selectedBlackListProfileId, sync.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase))
+                if (!state.IsInitialSetupRequired
+                    && !string.Equals(_selectedBlackListProfileId, sync.DefaultProxyProfileId, StringComparison.OrdinalIgnoreCase)
+                    && (string.IsNullOrWhiteSpace(_selectedBlackListProfileId) || !string.IsNullOrWhiteSpace(sync.DefaultProxyProfileId)))
                 {
                     _selectedBlackListProfileId = sync.DefaultProxyProfileId;
                     _config.DefaultProxyProfileId = sync.DefaultProxyProfileId;
                     _config.BlackListSelectedProxyId = Guid.TryParse(sync.DefaultProxyProfileId, out Guid g) ? g : null;
                     OnPropertyChanged(nameof(AvailableRuleProxies));
                     OnPropertyChanged(nameof(SelectedBlackListMainProxy));
+                }
+
+                if (SelectedProxy == null && SelectedBlackListMainProxy != null)
+                {
+                    SelectedProxy = SelectedBlackListMainProxy;
                 }
 
                 if (!state.IsInitialSetupRequired && _config.CurrentMode != sync.ListMode)

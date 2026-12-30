@@ -108,6 +108,7 @@ public partial class HubFirewallPanel : UserControl
     private int _previousEventCount;
     private double _savedVerticalOffset;
     private bool _wasScrolledDown;
+    private bool _isRestoringScroll;
     public event Action? CloseRequested;
 
     public HubFirewallPanel()
@@ -129,6 +130,11 @@ public partial class HubFirewallPanel : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         App.LocalizationReloaded -= OnLocalizationReloaded;
+        if (_eventsScrollViewer != null)
+        {
+            _eventsScrollViewer.ScrollChanged -= EventsScrollViewer_ScrollChanged;
+            _eventsScrollViewer = null;
+        }
         DetachVmEvents();
     }
 
@@ -185,12 +191,17 @@ public partial class HubFirewallPanel : UserControl
 
     private void EventsScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
+        if (_isRestoringScroll)
+        {
+            return;
+        }
+
         if (DataContext is not FirewallMonitorViewModel vm || sender is not ScrollViewer sv)
         {
             return;
         }
 
-        if (Math.Abs(e.VerticalChange) > 0.1 || e.ExtentHeightChange != 0)
+        if (Math.Abs(e.VerticalChange) > 0.1)
         {
             vm.SetFeedScrollPaused(sv.VerticalOffset > 1.0);
         }
@@ -201,7 +212,15 @@ public partial class HubFirewallPanel : UserControl
         ScrollViewer? sv = EnsureEventsScrollViewer();
         if (sv != null)
         {
-            sv.ScrollToTop();
+            _isRestoringScroll = true;
+            try
+            {
+                sv.ScrollToTop();
+            }
+            finally
+            {
+                _isRestoringScroll = false;
+            }
         }
         if (DataContext is FirewallMonitorViewModel vm)
         {
@@ -322,7 +341,15 @@ public partial class HubFirewallPanel : UserControl
             double clamped = Math.Clamp(targetOffset, 0, sv.ScrollableHeight);
             if (Math.Abs(sv.VerticalOffset - clamped) > 0.5)
             {
-                sv.ScrollToVerticalOffset(clamped);
+                _isRestoringScroll = true;
+                try
+                {
+                    sv.ScrollToVerticalOffset(clamped);
+                }
+                finally
+                {
+                    _isRestoringScroll = false;
+                }
             }
         }));
     }

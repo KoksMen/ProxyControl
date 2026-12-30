@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using ProxyControl.Contracts;
 
@@ -21,6 +22,7 @@ internal sealed class WindowsFirewallRuleSync
         new Dictionary<string, (string Path, string Profile, string ExpectedHash)>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _lastDesiredRuleNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private bool _orphansReconciled;
+    private int _reconcilingOrphans;
 
     public void SyncInboundAllowRules(
         IReadOnlyCollection<FirewallRuleEntryDto> rules,
@@ -135,28 +137,38 @@ internal sealed class WindowsFirewallRuleSync
 
     private void ReconcileOrphans(Action<string>? onDiagnosticLog)
     {
+        if (Interlocked.CompareExchange(ref _reconcilingOrphans, 1, 0) != 0)
+        {
+            return;
+        }
+
         try
         {
+            List<string> existingRules = EnumerateExistingPrefixedRules();
+            var orphans = new List<string>();
             lock (_sync)
             {
-                var orphans = new List<string>();
-                foreach (string existingName in EnumerateExistingPrefixedRules())
+                foreach (string existingName in existingRules)
                 {
                     if (!_syncedRules.ContainsKey(existingName) && !_lastDesiredRuleNames.Contains(existingName))
                     {
                         orphans.Add(existingName);
                     }
                 }
+            }
 
-                foreach (string ruleName in orphans)
-                {
-                    TryDeleteRule(ruleName, onDiagnosticLog);
-                }
+            foreach (string ruleName in orphans)
+            {
+                TryDeleteRule(ruleName, onDiagnosticLog);
             }
         }
         catch (Exception ex)
         {
             onDiagnosticLog?.Invoke($"[WindowsFirewallRuleSync] Background orphan reconciliation failed: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _reconcilingOrphans, 0);
         }
     }
 

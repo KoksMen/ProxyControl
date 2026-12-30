@@ -297,7 +297,7 @@ public static class FirewallServiceInstaller
         return "Unknown";
     }
 
-    private static async Task<bool> IsServiceHealthyOverPipeAsync(string? expectedVersion = null, int timeoutMs = 150)
+    private static async Task<bool> IsServiceHealthyOverPipeAsync(string? expectedVersion = null, int timeoutMs = 450)
     {
         try
         {
