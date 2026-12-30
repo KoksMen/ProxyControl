@@ -22,6 +22,12 @@ public partial class HubWindow : Window
     private string? _activePanelKey;
     private MainViewModel? _subscribedVm;
     private TaskbarIcon? _trayIcon;
+    private HubProxiesPanel? _proxiesPanel;
+    private HubRulesPanel? _rulesPanel;
+    private HubActivityPanel? _activityPanel;
+    private HubLogsPanel? _logsPanel;
+    private HubFirewallPanel? _firewallPanel;
+    private HubSettingsPanel? _settingsPanel;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -43,13 +49,6 @@ public partial class HubWindow : Window
             vm.PropertyChanged += OnViewModelPropertyChanged;
             vm.SetHiddenTabUiPauseEnabled(false);
         }
-
-        ProxiesPanel.CloseRequested += CloseSidePanel;
-        RulesPanel.CloseRequested += CloseSidePanel;
-        ActivityPanel.CloseRequested += CloseSidePanel;
-        LogsPanel.CloseRequested += CloseSidePanel;
-        FirewallPanel.CloseRequested += CloseSidePanel;
-        SettingsPanel.CloseRequested += CloseSidePanel;
 
         IsVisibleChanged += (_, _) => UpdateUiPauseState();
         HubCardBorder.SizeChanged += (_, _) => UpdateAmbientOrbsClip();
@@ -86,7 +85,6 @@ public partial class HubWindow : Window
         UpdateActiveRowHighlight();
         UpdatePowerSwitchKnob(animate: false);
         UpdateTransportSegmentIndicator(animate: false);
-        InitializeTrayIcon();
     }
 
     public void InitializeTrayIcon()
@@ -242,12 +240,12 @@ public partial class HubWindow : Window
         App.LocalizationReloaded -= OnLocalizationReloaded;
         DisposeTrayIcon();
 
-        ProxiesPanel.CloseRequested -= CloseSidePanel;
-        RulesPanel.CloseRequested -= CloseSidePanel;
-        ActivityPanel.CloseRequested -= CloseSidePanel;
-        LogsPanel.CloseRequested -= CloseSidePanel;
-        FirewallPanel.CloseRequested -= CloseSidePanel;
-        SettingsPanel.CloseRequested -= CloseSidePanel;
+        if (_proxiesPanel != null) _proxiesPanel.CloseRequested -= CloseSidePanel;
+        if (_rulesPanel != null) _rulesPanel.CloseRequested -= CloseSidePanel;
+        if (_activityPanel != null) _activityPanel.CloseRequested -= CloseSidePanel;
+        if (_logsPanel != null) _logsPanel.CloseRequested -= CloseSidePanel;
+        if (_firewallPanel != null) _firewallPanel.CloseRequested -= CloseSidePanel;
+        if (_settingsPanel != null) _settingsPanel.CloseRequested -= CloseSidePanel;
 
         if (_subscribedVm != null)
         {
@@ -577,6 +575,72 @@ public partial class HubWindow : Window
         }
     }
 
+    private UIElement? GetOrCreatePanel(string panelKey)
+    {
+        switch (panelKey)
+        {
+            case "Proxies":
+                if (_proxiesPanel == null)
+                {
+                    _proxiesPanel = new HubProxiesPanel();
+                    _proxiesPanel.CloseRequested += CloseSidePanel;
+                    ProxiesPanelHost.Content = _proxiesPanel;
+                }
+                return ProxiesPanelHost;
+
+            case "Rules":
+                if (_rulesPanel == null)
+                {
+                    _rulesPanel = new HubRulesPanel();
+                    _rulesPanel.CloseRequested += CloseSidePanel;
+                    RulesPanelHost.Content = _rulesPanel;
+                }
+                return RulesPanelHost;
+
+            case "Activity":
+                if (_activityPanel == null)
+                {
+                    _activityPanel = new HubActivityPanel();
+                    _activityPanel.CloseRequested += CloseSidePanel;
+                    ActivityPanelHost.Content = _activityPanel;
+                }
+                return ActivityPanelHost;
+
+            case "Logs":
+                if (_logsPanel == null)
+                {
+                    _logsPanel = new HubLogsPanel();
+                    _logsPanel.CloseRequested += CloseSidePanel;
+                    LogsPanelHost.Content = _logsPanel;
+                }
+                return LogsPanelHost;
+
+            case "Firewall":
+                if (_firewallPanel == null)
+                {
+                    _firewallPanel = new HubFirewallPanel();
+                    _firewallPanel.SetBinding(
+                        FrameworkElement.DataContextProperty,
+                        new Binding(nameof(MainViewModel.FirewallMonitorVm)));
+                    _firewallPanel.CloseRequested += CloseSidePanel;
+                    FirewallPanelHost.Content = _firewallPanel;
+                }
+                return FirewallPanelHost;
+
+            case "Settings":
+                if (_settingsPanel == null)
+                {
+                    _settingsPanel = new HubSettingsPanel();
+                    _settingsPanel.CloseRequested += CloseSidePanel;
+                    SettingsPanelHost.Content = _settingsPanel;
+                }
+                return SettingsPanelHost;
+
+            default:
+                return null;
+        }
+    }
+
     private void TogglePanel(string panelKey)
     {
         if (string.Equals(_activePanelKey, panelKey, StringComparison.Ordinal))
@@ -587,34 +651,24 @@ public partial class HubWindow : Window
 
         _activePanelKey = panelKey;
 
-        UIElement? activePanel = panelKey switch
-        {
-            "Proxies" => ProxiesPanel,
-            "Rules" => RulesPanel,
-            "Activity" => ActivityPanel,
-            "Logs" => LogsPanel,
-            "Firewall" => FirewallPanel,
-            "Settings" => SettingsPanel,
-            _ => null
-        };
-
-        if (activePanel == null)
+        UIElement? activeHost = GetOrCreatePanel(panelKey);
+        if (activeHost == null)
         {
             CloseSidePanel();
             return;
         }
 
-        ProxiesPanel.Visibility = ReferenceEquals(activePanel, ProxiesPanel) ? Visibility.Visible : Visibility.Collapsed;
-        RulesPanel.Visibility = ReferenceEquals(activePanel, RulesPanel) ? Visibility.Visible : Visibility.Collapsed;
-        ActivityPanel.Visibility = ReferenceEquals(activePanel, ActivityPanel) ? Visibility.Visible : Visibility.Collapsed;
-        LogsPanel.Visibility = ReferenceEquals(activePanel, LogsPanel) ? Visibility.Visible : Visibility.Collapsed;
-        FirewallPanel.Visibility = ReferenceEquals(activePanel, FirewallPanel) ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPanel.Visibility = ReferenceEquals(activePanel, SettingsPanel) ? Visibility.Visible : Visibility.Collapsed;
+        ProxiesPanelHost.Visibility = ReferenceEquals(activeHost, ProxiesPanelHost) ? Visibility.Visible : Visibility.Collapsed;
+        RulesPanelHost.Visibility = ReferenceEquals(activeHost, RulesPanelHost) ? Visibility.Visible : Visibility.Collapsed;
+        ActivityPanelHost.Visibility = ReferenceEquals(activeHost, ActivityPanelHost) ? Visibility.Visible : Visibility.Collapsed;
+        LogsPanelHost.Visibility = ReferenceEquals(activeHost, LogsPanelHost) ? Visibility.Visible : Visibility.Collapsed;
+        FirewallPanelHost.Visibility = ReferenceEquals(activeHost, FirewallPanelHost) ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanelHost.Visibility = ReferenceEquals(activeHost, SettingsPanelHost) ? Visibility.Visible : Visibility.Collapsed;
 
         SidePanelHost.Visibility = Visibility.Visible;
         UpdatePanelModalHostPosition();
         UpdateActiveRowHighlight();
-        SmoothMotionHelper.AnimateFadeSlideIn(activePanel, 10, SmoothMotionHelper.TabDuration);
+        SmoothMotionHelper.AnimateFadeSlideIn(activeHost, 10, SmoothMotionHelper.TabDuration);
 
         if (DataContext is MainViewModel vm)
         {
@@ -646,12 +700,12 @@ public partial class HubWindow : Window
         _activePanelKey = null;
         SidePanelHost.Visibility = Visibility.Collapsed;
         UpdatePanelModalHostPosition();
-        ProxiesPanel.Visibility = Visibility.Collapsed;
-        RulesPanel.Visibility = Visibility.Collapsed;
-        ActivityPanel.Visibility = Visibility.Collapsed;
-        LogsPanel.Visibility = Visibility.Collapsed;
-        FirewallPanel.Visibility = Visibility.Collapsed;
-        SettingsPanel.Visibility = Visibility.Collapsed;
+        ProxiesPanelHost.Visibility = Visibility.Collapsed;
+        RulesPanelHost.Visibility = Visibility.Collapsed;
+        ActivityPanelHost.Visibility = Visibility.Collapsed;
+        LogsPanelHost.Visibility = Visibility.Collapsed;
+        FirewallPanelHost.Visibility = Visibility.Collapsed;
+        SettingsPanelHost.Visibility = Visibility.Collapsed;
         UpdateActiveRowHighlight();
     }
 
@@ -894,10 +948,11 @@ public partial class HubWindow : Window
                                 {
                                     TogglePanel("Firewall");
                                 }
+                                _ = GetOrCreatePanel("Firewall");
 
                                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                                 {
-                                    FirewallPanel.ShowSkippedRulesModal();
+                                    _firewallPanel?.ShowSkippedRulesModal();
                                 }));
                             }));
                         };

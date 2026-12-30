@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using ProxyControl.Contracts;
 
 namespace ProxyControl.Firewall.Service;
@@ -353,26 +354,50 @@ public sealed class FirewallRuleEngine : IDisposable
             return;
         }
 
-        IDisposable? newWatcher = ChildProcessInheritanceTracker.TryStartProcessWatcher(OnProcessStarted, _onDiagnosticLog);
-        if (newWatcher == null)
+        _ = Task.Run(() =>
         {
-            return;
-        }
-
-        bool installed = false;
-        lock (_sync)
-        {
-            if (!_disposed && _processWatcherGeneration == startGeneration && _processWatcher == null)
+            bool stillNeeded;
+            lock (_sync)
             {
-                _processWatcher = newWatcher;
-                installed = true;
+                stillNeeded = !_disposed && _processWatcherGeneration == startGeneration && _processWatcher == null;
             }
-        }
 
-        if (!installed)
-        {
-            DisposeWatcherSafely(newWatcher);
-        }
+            if (!stillNeeded)
+            {
+                return;
+            }
+
+            IDisposable? newWatcher;
+            try
+            {
+                newWatcher = ChildProcessInheritanceTracker.TryStartProcessWatcher(OnProcessStarted, _onDiagnosticLog);
+            }
+            catch (Exception ex)
+            {
+                _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Error starting process watcher in background: {ex.Message}");
+                return;
+            }
+
+            if (newWatcher == null)
+            {
+                return;
+            }
+
+            bool installed = false;
+            lock (_sync)
+            {
+                if (!_disposed && _processWatcherGeneration == startGeneration && _processWatcher == null)
+                {
+                    _processWatcher = newWatcher;
+                    installed = true;
+                }
+            }
+
+            if (!installed)
+            {
+                DisposeWatcherSafely(newWatcher);
+            }
+        });
     }
 
     private void DisposeWatcherSafely(IDisposable watcher)

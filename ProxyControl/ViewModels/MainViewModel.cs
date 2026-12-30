@@ -3533,6 +3533,25 @@ namespace ProxyControl.ViewModels
                 return;
             }
 
+            // Query Task Scheduler off the UI thread to avoid blocking window creation for up to 5s.
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    bool isAutoStart = _settingsService.IsAutoStartEnabled();
+                    RunOnUiThreadIfAvailable(() =>
+                    {
+                        if (_isAutoStart == isAutoStart) return;
+                        _isAutoStart = isAutoStart;
+                        OnPropertyChanged(nameof(IsAutoStart));
+                    });
+                }
+                catch (Exception ex)
+                {
+                    AppLoggerService.Instance.Debug("Startup", SecretSanitizer.Sanitize($"Auto-start check failed: {ex.Message}"));
+                }
+            });
+
             var startupProxies = Proxies.ToList();
             foreach (var proxy in startupProxies)
             {
@@ -3553,6 +3572,10 @@ namespace ProxyControl.ViewModels
             }
         }
 
+        private bool _deferInitialFirewallRulesLoad;
+        private bool _startupFirewallRestoredByInit;
+        private bool _firewallServiceEnsuredOnStartup;
+
         internal async Task RunStartupPipelineAsync(
             List<ProxyItem> startupProxies,
             List<TrafficRule> startupRules,
@@ -3568,9 +3591,24 @@ namespace ProxyControl.ViewModels
                 await App.StartupPreCleanTask;
                 if (token.IsCancellationRequested) return;
 
+                // Ensure firewall service is running before InitializeCoordinatorAsync so its
+                // startup-restore ApplyPlan succeeds on the first pass instead of running twice.
+                await EnsureFirewallServiceRunningAsync();
+                _firewallServiceEnsuredOnStartup = true;
+                if (token.IsCancellationRequested) return;
+
                 // Initialize coordinator policy & WFP BEFORE starting local proxy/DNS
                 // so traffic cannot leak through an unprotected startup window.
-                await InitializeCoordinatorAsync();
+                _deferInitialFirewallRulesLoad = true;
+                _startupFirewallRestoredByInit = false;
+                try
+                {
+                    await InitializeCoordinatorAsync();
+                }
+                finally
+                {
+                    _deferInitialFirewallRulesLoad = false;
+                }
                 if (token.IsCancellationRequested) return;
 
                 if (IsProxyRunning)
@@ -3595,9 +3633,6 @@ namespace ProxyControl.ViewModels
                 StartEnforcementLoop();
                 _ = Task.Run(() => ProcessConnectionIconQueueAsync(_connectionIconCts.Token), token);
                 QueueRuleIconsLoadAsync(startupRules);
-
-                await LoadSubscriptionsOnStartupAsync();
-                if (token.IsCancellationRequested) return;
 
                 await RunOnUiThreadAsync(() =>
                 {
@@ -4687,16 +4722,25 @@ namespace ProxyControl.ViewModels
         {
             try
             {
-                await EnsureFirewallServiceRunningAsync();
+                bool firewallRestoredByInit = _startupFirewallRestoredByInit;
+                _startupFirewallRestoredByInit = false;
+                bool serviceEnsuredOnStartup = _firewallServiceEnsuredOnStartup;
+                _firewallServiceEnsuredOnStartup = false;
+
+                if (!serviceEnsuredOnStartup)
+                {
+                    await EnsureFirewallServiceRunningAsync();
+                }
                 await InitializeHostsProtectionOnStartupAsync();
 
-                if (UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config))
+                bool configHashesChanged = UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config);
+                if (configHashesChanged)
                 {
                     PersistSettingsWithoutCoordinatorSync();
                 }
 
                 PolicyStateEnvelopeDto currentState = await _networkCoordinator.GetPolicyStateAsync();
-                PolicyApplyResponseDto applyResp;
+                PolicyApplyResponseDto? applyResp = null;
                 if (currentState.IsInitialSetupRequired)
                 {
                     List<ProxyItem> proxiesSnapshot = new();
@@ -4776,10 +4820,22 @@ namespace ProxyControl.ViewModels
                         SyncFirewallRulesToConfig(hashedDraft);
                     }
 
-                    applyResp = await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto());
-                    if (applyResp.State != null)
+                    bool skipDuplicateApply = firewallRestoredByInit
+                        && serviceEnsuredOnStartup
+                        && !configHashesChanged
+                        && !draftHashesChanged
+                        && !draftExpiredPruned;
+                    if (!skipDuplicateApply)
                     {
-                        HasPendingRestart = applyResp.State.HasPendingRestart;
+                        applyResp = await _networkCoordinator.ApplyFirewallOnlyAsync(new PolicyApplyRestartRequestDto());
+                        if (applyResp.State != null)
+                        {
+                            HasPendingRestart = applyResp.State.HasPendingRestart;
+                        }
+                        else
+                        {
+                            HasPendingRestart = currentState.HasPendingRestart;
+                        }
                     }
                     else
                     {
@@ -4787,7 +4843,10 @@ namespace ProxyControl.ViewModels
                     }
                 }
 
-                RunOnUiThreadIfAvailable(() => UpdateFirewallServiceStatusFromApplyResponse(applyResp));
+                if (applyResp != null)
+                {
+                    RunOnUiThreadIfAvailable(() => UpdateFirewallServiceStatusFromApplyResponse(applyResp));
+                }
                 await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -9764,7 +9823,6 @@ namespace ProxyControl.ViewModels
         {
             _suppressSave = true;
             bool isFirstRunForNewVersion = false;
-            bool filledOldFirewallHashes = false;
             try
             {
                 var d = _settingsService.Load();
@@ -9780,9 +9838,7 @@ namespace ProxyControl.ViewModels
                 _config.BlackListRules?.RemoveAll(r => IsStartupRuleExpired(r.ExpirationMode, r.ExpiresAtUtc ?? r.ExpiresAt, nowUtc, currentBootTimeUtc));
                 _config.WhiteListRules?.RemoveAll(r => IsStartupRuleExpired(r.ExpirationMode, r.ExpiresAtUtc ?? r.ExpiresAt, nowUtc, currentBootTimeUtc));
                 _allowLocalTraffic = _config.AllowLocalTraffic;
-                filledOldFirewallHashes = UiPolicySynchronizer.EnsureMissingFirewallRuleHashes(_config);
                 NormalizeRoutingMode();
-                IsAutoStart = _settingsService.IsAutoStartEnabled();
                 CheckUpdateOnStartup = d.CheckUpdateOnStartup;
 
                 Proxies.Clear();
@@ -9853,11 +9909,6 @@ namespace ProxyControl.ViewModels
             finally
             {
                 _suppressSave = false;
-            }
-
-            if (filledOldFirewallHashes && !isFirstRunForNewVersion)
-            {
-                PersistSettingsWithoutCoordinatorSync();
             }
 
             if (isFirstRunForNewVersion && !skipFirstRunPopup)
@@ -10627,6 +10678,9 @@ namespace ProxyControl.ViewModels
             try
             {
                 PolicyStateEnvelopeDto state = await _networkCoordinator.InitializeAsync();
+                _startupFirewallRestoredByInit = state.AutoRestoredOnStartup
+                    && !state.IsInitialSetupRequired
+                    && state.ActiveGeneration > 0;
                 HasPendingRestart = state.HasPendingRestart;
                 if (state.AutoRestoredOnStartup && state.LocalProxyPort is >= 1 and <= 65535)
                 {
@@ -10652,7 +10706,10 @@ namespace ProxyControl.ViewModels
                     UpdateDnsServiceState();
                 }
                 await RulesNextVm.LoadAsync();
-                await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
+                if (!_deferInitialFirewallRulesLoad)
+                {
+                    await FirewallMonitorVm.LoadActiveRulesAsync().ConfigureAwait(false);
+                }
             }
             catch (Exception ex)
             {
