@@ -85,6 +85,10 @@ public partial class HubWindow : Window
         UpdateActiveRowHighlight();
         UpdatePowerSwitchKnob(animate: false);
         UpdateTransportSegmentIndicator(animate: false);
+        if (_trayIcon == null || !_trayIcon.IsTaskbarIconCreated)
+        {
+            InitializeTrayIcon();
+        }
     }
 
     public void InitializeTrayIcon()
@@ -173,26 +177,33 @@ public partial class HubWindow : Window
             return;
         }
 
+        menu.DataContext = DataContext;
+        bool isMainVisible = IsVisible && WindowState != WindowState.Minimized;
+        if (!isMainVisible)
+        {
+            // Let Hardcodet.NotifyIcon.Wpf open the context menu natively when the hub is hidden.
+            return;
+        }
+
         // Cancel Hardcodet's synchronous open during WM_RBUTTONUP (which loses focus when
         // HubWindow is visible with AllowsTransparency=True) and open on the next dispatcher turn.
         e.Handled = true;
-        menu.DataContext = DataContext;
 
         Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
-            if (_trayIcon?.ContextMenu is not { } ctx)
+            try
             {
-                return;
-            }
+                if (_trayIcon?.ContextMenu is not { } ctx)
+                {
+                    return;
+                }
 
-            if (ctx.IsOpen)
-            {
-                ctx.IsOpen = false;
-            }
+                if (ctx.IsOpen)
+                {
+                    ctx.IsOpen = false;
+                }
 
-            bool isMainVisible = IsVisible && WindowState != WindowState.Minimized;
-            if (isMainVisible)
-            {
+                ctx.DataContext = DataContext;
                 var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
                 if (hwnd != IntPtr.Zero)
                 {
@@ -200,20 +211,12 @@ public partial class HubWindow : Window
                 }
 
                 ctx.PlacementTarget = this;
+                ctx.Placement = PlacementMode.MousePoint;
+                ctx.IsOpen = true;
             }
-            else
+            catch (Exception ex)
             {
-                ctx.PlacementTarget = null;
-            }
-
-            ctx.Placement = PlacementMode.MousePoint;
-            ctx.StaysOpen = false;
-            ctx.IsOpen = true;
-
-            if (!isMainVisible
-                && PresentationSource.FromVisual(ctx) is System.Windows.Interop.HwndSource source)
-            {
-                _ = SetForegroundWindow(source.Handle);
+                AppLoggerService.Instance.Warning("Hub", $"Failed to open tray context menu: {ex.Message}");
             }
         }));
     }
