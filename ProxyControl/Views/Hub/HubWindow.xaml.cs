@@ -876,6 +876,33 @@ public partial class HubWindow : Window
                 else
                 {
                     var toast = new StatusToast(tag, url);
+                    bool isSkippedFirewallNotice =
+                        (!string.IsNullOrWhiteSpace(tag) &&
+                         (tag.Contains("skipped", StringComparison.OrdinalIgnoreCase) ||
+                          tag.Contains("пропустил", StringComparison.OrdinalIgnoreCase))) ||
+                        (!string.IsNullOrWhiteSpace(url) &&
+                         (url.Contains("skipped", StringComparison.OrdinalIgnoreCase) ||
+                          url.Contains("пропустил", StringComparison.OrdinalIgnoreCase)));
+                    if (isSkippedFirewallNotice)
+                    {
+                        toast.Clicked += () =>
+                        {
+                            Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+                            {
+                                RestoreAndActivate();
+                                if (!string.Equals(_activePanelKey, "Firewall", StringComparison.Ordinal))
+                                {
+                                    TogglePanel("Firewall");
+                                }
+
+                                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                                {
+                                    FirewallPanel.ShowSkippedRulesModal();
+                                }));
+                            }));
+                        };
+                    }
+
                     _trayIcon.ShowCustomBalloon(toast, System.Windows.Controls.Primitives.PopupAnimation.None, 5000);
                 }
             }

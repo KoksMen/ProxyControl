@@ -801,6 +801,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -960,8 +961,71 @@
                     Style="{StaticResource HubActionPill}" />
             </Grid>
 
+            <!--  G04: Кликабельное уведомление о пропущенных правилах FireWall  -->
+            <Button
+                Grid.Row="3"
+                Margin="0,0,0,10"
+                Padding="12,8"
+                HorizontalContentAlignment="Stretch"
+                Background="#22F59E0B"
+                BorderBrush="#66F59E0B"
+                BorderThickness="1"
+                Click="SkippedRulesBanner_Click"
+                Cursor="Hand"
+                FocusVisualStyle="{x:Null}"
+                Visibility="{Binding HasSkippedFirewallRules, Converter={StaticResource BoolToVis}}">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="12.5"
+                                    Foreground="#F59E0B"
+                                    Text="&#xE7BA;" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    FontWeight="Medium"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="{Binding SkippedFirewallBannerText}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <TextBlock
+                                    Grid.Column="2"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="10"
+                                    Foreground="#F59E0B"
+                                    Text="&#xE76C;" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#33F59E0B" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+
             <!--  Подвкладка: События  -->
-            <Grid x:Name="EventsPanel" Grid.Row="3">
+            <Grid x:Name="EventsPanel" Grid.Row="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -982,7 +1046,7 @@
                     <Border
                         Grid.Column="0"
                         Height="34"
-                        Padding="12,0"
+                        Padding="8,0"
                         Background="{DynamicResource SmoothRecessedBgBrush}"
                         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                         BorderThickness="1"
@@ -994,7 +1058,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Grid.Column="0"
-                                Margin="0,0,8,0"
+                                Margin="0,0,5,0"
                                 VerticalAlignment="Center"
                                 FontFamily="Segoe MDL2 Assets"
                                 FontSize="11"
@@ -1302,6 +1366,7 @@
                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                     BorderThickness="0,1,0,0">
                     <ListBox
+                        x:Name="EventsListBox"
                         Background="Transparent"
                         BorderThickness="0"
                         ItemContainerStyle="{StaticResource HubFwEventListItem}"
@@ -1316,6 +1381,7 @@
                                 <Border
                                     x:Name="EventRow"
                                     Padding="10,8"
+                                    Background="Transparent"
                                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                                     BorderThickness="0,0,0,1"
                                     ContextMenu="{StaticResource HubEventRuleContextMenu}"
@@ -1323,10 +1389,10 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="52" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="72" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="124" />
+                                            <ColumnDefinition Width="150" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
@@ -1344,6 +1410,7 @@
                                             Height="22"
                                             Margin="4,0,8,0"
                                             Padding="7,0"
+                                            HorizontalAlignment="Stretch"
                                             VerticalAlignment="Center"
                                             CornerRadius="11"
                                             ToolTip="{Binding DirectionDisplay}">
@@ -1361,9 +1428,11 @@
                                                 </Style>
                                             </Border.Style>
                                             <TextBlock
+                                                HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"
                                                 FontSize="10.5"
-                                                FontWeight="SemiBold">
+                                                FontWeight="SemiBold"
+                                                TextAlignment="Center">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Foreground" Value="#38BDF8" />
@@ -1432,59 +1501,111 @@
                                                 Text="{Binding DestinationDisplay, Mode=OneWay}" />
                                         </TextBlock>
 
-                                        <!--  Пилюля результата  -->
-                                        <Border
+                                        <!--  G02 + G05: Пилюля результата в фиксированной колонке + кнопка «i» для Blocked  -->
+                                        <Grid
                                             Grid.Column="4"
-                                            MinWidth="112"
-                                            Height="22"
                                             Margin="0,0,8,0"
-                                            Padding="8,0"
-                                            HorizontalAlignment="Stretch"
-                                            VerticalAlignment="Center"
-                                            CornerRadius="11"
-                                            ToolTip="{Binding RuleIdOrReason}">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsBlocked}" Value="True">
-                                                            <Setter Property="Background" Value="#28F25F5C" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Decision}" Value="AllowedDirect">
-                                                            <Setter Property="Background" Value="#2410B981" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Decision}" Value="AllowedProxy">
-                                                            <Setter Property="Background" Value="#26A78BFA" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock
-                                                HorizontalAlignment="Center"
+                                            VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="24" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border
+                                                Grid.Column="0"
+                                                Height="22"
+                                                Padding="8,0"
+                                                HorizontalAlignment="Stretch"
                                                 VerticalAlignment="Center"
-                                                FontSize="10.5"
-                                                FontWeight="SemiBold"
-                                                Text="{Binding DecisionDisplay}"
-                                                TextAlignment="Center"
-                                                TextTrimming="CharacterEllipsis">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+                                                CornerRadius="11"
+                                                ToolTip="{Binding RuleIdOrReason}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsBlocked}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                                <Setter Property="Background" Value="#28F25F5C" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsNetworkError}" Value="True">
+                                                                <Setter Property="Background" Value="#2AF59E0B" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding Decision}" Value="AllowedDirect">
-                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                <Setter Property="Background" Value="#2410B981" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding Decision}" Value="AllowedProxy">
-                                                                <Setter Property="Foreground" Value="#C4B5FD" />
+                                                                <Setter Property="Background" Value="#26A78BFA" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Border>
+                                                </Border.Style>
+                                                <TextBlock
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="10.5"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding DecisionDisplay}"
+                                                    TextAlignment="Center"
+                                                    TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsBlocked}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsNetworkError}" Value="True">
+                                                                    <Setter Property="Foreground" Value="#FBBF24" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Decision}" Value="AllowedDirect">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Decision}" Value="AllowedProxy">
+                                                                    <Setter Property="Foreground" Value="#C4B5FD" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+
+                                            <Button
+                                                Grid.Column="1"
+                                                Width="18"
+                                                Height="18"
+                                                Margin="4,0,0,0"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Click="BlockedInfoButton_Click"
+                                                Cursor="Hand"
+                                                FocusVisualStyle="{x:Null}"
+                                                ToolTip="{DynamicResource Hub_Fw_BlockedInfo_Tip}"
+                                                Visibility="{Binding HasInfoButton, Converter={StaticResource BoolToVis}}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border
+                                                            x:Name="InfoBd"
+                                                            Background="#28F25F5C"
+                                                            BorderBrush="#66F25F5C"
+                                                            BorderThickness="1"
+                                                            CornerRadius="9">
+                                                            <TextBlock
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="10"
+                                                                FontWeight="Bold"
+                                                                Foreground="{DynamicResource ErrorBrush}"
+                                                                Text="i" />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="InfoBd" Property="Background" Value="#48F25F5C" />
+                                                                <Setter TargetName="InfoBd" Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </Grid>
 
                                         <StackPanel
                                             Grid.Column="5"
@@ -1539,7 +1660,7 @@
             <!--  Подвкладка: Правила  -->
             <Grid
                 x:Name="RulesPanel"
-                Grid.Row="3"
+                Grid.Row="4"
                 Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -1560,7 +1681,7 @@
                     <Border
                         Grid.Column="0"
                         Height="34"
-                        Padding="12,0"
+                        Padding="8,0"
                         Background="{DynamicResource SmoothRecessedBgBrush}"
                         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                         BorderThickness="1"
@@ -1572,7 +1693,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Grid.Column="0"
-                                Margin="0,0,8,0"
+                                Margin="0,0,5,0"
                                 VerticalAlignment="Center"
                                 FontFamily="Segoe MDL2 Assets"
                                 FontSize="11"
@@ -1685,6 +1806,7 @@
                                 <Border
                                     x:Name="FwRuleRow"
                                     Padding="10,9"
+                                    Background="Transparent"
                                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                                     BorderThickness="0,0,0,1">
                                     <Grid>
@@ -1692,9 +1814,8 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="104" />
+                                            <ColumnDefinition Width="104" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
@@ -1754,6 +1875,46 @@
                                                 VerticalAlignment="Center"
                                                 DockPanel.Dock="Right"
                                                 Orientation="Horizontal">
+                                                <!--  Бейдж хэша  -->
+                                                <StackPanel
+                                                    Margin="0,0,4,0"
+                                                    VerticalAlignment="Center"
+                                                    Orientation="Horizontal"
+                                                    Visibility="{Binding HasHashBadge, Converter={StaticResource BoolToVis}}">
+                                                    <Border
+                                                        Height="20"
+                                                        Padding="7,0"
+                                                        VerticalAlignment="Center"
+                                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                        CornerRadius="10"
+                                                        ToolTip="{Binding HashTooltipText}">
+                                                        <TextBlock
+                                                            VerticalAlignment="Center"
+                                                            FontSize="10"
+                                                            FontWeight="Medium"
+                                                            Text="{Binding HashStatusText}">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsHashInvalid}" Value="True">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Border>
+
+                                                    <Button
+                                                        Margin="4,0,0,0"
+                                                        Command="{Binding DataContext.AcceptNewHashCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="{DynamicResource Hub_Fw_AcceptHash}"
+                                                        Style="{StaticResource HubHashAcceptPill}"
+                                                        Visibility="{Binding CanAcceptNewHash, Converter={StaticResource BoolToVis}}" />
+                                                </StackPanel>
+
                                                 <Border
                                                     Height="20"
                                                     Margin="0,0,4,0"
@@ -1842,52 +2003,11 @@
                                             </TextBlock>
                                         </DockPanel>
 
-                                        <!--  Бейдж хэша  -->
-                                        <StackPanel
-                                            Grid.Column="3"
-                                            Margin="4,0,6,0"
-                                            VerticalAlignment="Center"
-                                            Orientation="Horizontal"
-                                            Visibility="{Binding HasHashBadge, Converter={StaticResource BoolToVis}}">
-                                            <Border
-                                                Height="22"
-                                                Padding="8,0"
-                                                VerticalAlignment="Center"
-                                                Background="{DynamicResource SmoothRecessedBgBrush}"
-                                                CornerRadius="11"
-                                                ToolTip="{Binding HashTooltipText}">
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="10.5"
-                                                    FontWeight="Medium"
-                                                    Text="{Binding HashStatusText}">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsHashInvalid}" Value="True">
-                                                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </Border>
-
-                                            <Button
-                                                Margin="6,0,0,0"
-                                                Command="{Binding DataContext.AcceptNewHashCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"
-                                                Content="{DynamicResource Hub_Fw_AcceptHash}"
-                                                Style="{StaticResource HubHashAcceptPill}"
-                                                Visibility="{Binding CanAcceptNewHash, Converter={StaticResource BoolToVis}}" />
-                                        </StackPanel>
-
                                         <!--  Инлайн ComboBox: Direction (Outbound / Inbound / Both)  -->
                                         <ComboBox
-                                            Grid.Column="4"
-                                            MinWidth="86"
+                                            Grid.Column="3"
                                             Margin="0,0,6,0"
+                                            HorizontalAlignment="Stretch"
                                             VerticalAlignment="Center"
                                             ItemsSource="{Binding DataContext.AvailableDirections, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             SelectedItem="{Binding Direction, Mode=OneWay}"
@@ -1903,9 +2023,9 @@
 
                                         <!--  Инлайн ComboBox: Action (Allow / LanOnly / Block)  -->
                                         <ComboBox
-                                            Grid.Column="5"
-                                            MinWidth="76"
+                                            Grid.Column="4"
                                             Margin="0,0,6,0"
+                                            HorizontalAlignment="Stretch"
                                             VerticalAlignment="Center"
                                             IsEnabled="True"
                                             ItemsSource="{Binding DataContext.AvailablePresetFirewallActions, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -1925,7 +2045,7 @@
 
                                         <!--  Кнопки действий  -->
                                         <StackPanel
-                                            Grid.Column="6"
+                                            Grid.Column="5"
                                             VerticalAlignment="Center"
                                             Orientation="Horizontal">
                                             <StackPanel.Style>
@@ -1962,6 +2082,288 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
+                </Border>
+            </Grid>
+
+            <!--  G02: Модальное окно объяснения блокировки (Smooth Glass)  -->
+            <Grid
+                x:Name="BlockedInfoModalOverlay"
+                Grid.RowSpan="5"
+                Margin="-20"
+                Background="#B806080E"
+                MouseLeftButtonDown="BlockedInfoModalOverlay_MouseLeftButtonDown"
+                Visibility="Collapsed">
+                <Border
+                    MaxWidth="460"
+                    Margin="24"
+                    Padding="20"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="#F0161A26"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                    BorderThickness="1"
+                    CornerRadius="18"
+                    Effect="{DynamicResource SmoothPillShadowEffect}"
+                    MouseLeftButtonDown="ModalCard_SwallowClick">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                Grid.Column="0"
+                                Width="30"
+                                Height="30"
+                                Margin="0,0,10,0"
+                                Background="#28F25F5C"
+                                BorderBrush="#66F25F5C"
+                                BorderThickness="1"
+                                CornerRadius="15">
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="14"
+                                    FontWeight="Bold"
+                                    Foreground="{DynamicResource ErrorBrush}"
+                                    Text="i" />
+                            </Border>
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                Text="{DynamicResource Hub_Fw_BlockedInfo_Title}"
+                                TextWrapping="Wrap" />
+                            <Button
+                                Grid.Column="2"
+                                Click="CloseBlockedInfoModal_Click"
+                                Content="&#xE8BB;"
+                                Style="{StaticResource HubCloseBtn}"
+                                ToolTip="{DynamicResource Hub_Common_Close}" />
+                        </Grid>
+
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="12,10"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            CornerRadius="12">
+                            <StackPanel>
+                                <TextBlock
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{DynamicResource Hub_Fw_BlockedInfo_What}" />
+                                <TextBlock
+                                    x:Name="BlockedInfoWhatText"
+                                    Margin="0,3,0,0"
+                                    FontSize="12.5"
+                                    FontWeight="Medium"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    x:Name="BlockedInfoMetaText"
+                                    Margin="0,3,0,0"
+                                    FontSize="11"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="12,10"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            CornerRadius="12">
+                            <StackPanel>
+                                <TextBlock
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{DynamicResource Hub_Fw_BlockedInfo_Rule}" />
+                                <TextBlock
+                                    x:Name="BlockedInfoRuleText"
+                                    Margin="0,3,0,0"
+                                    FontSize="12"
+                                    FontWeight="Medium"
+                                    Foreground="{DynamicResource ErrorBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock
+                            FontSize="10.5"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{DynamicResource Hub_Fw_BlockedInfo_Why}" />
+                        <TextBlock
+                            x:Name="BlockedInfoWhyText"
+                            Margin="0,3,0,12"
+                            FontSize="12.5"
+                            Foreground="{DynamicResource ForegroundBrush}"
+                            TextWrapping="Wrap" />
+
+                        <TextBlock
+                            FontSize="10.5"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{DynamicResource Hub_Fw_BlockedInfo_Action}" />
+                        <TextBlock
+                            x:Name="BlockedInfoActionText"
+                            Margin="0,3,0,16"
+                            FontSize="12"
+                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                            TextWrapping="Wrap" />
+
+                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button
+                                Margin="0,0,8,0"
+                                Click="BlockedInfoCreateRule_Click"
+                                Content="{DynamicResource Hub_Fw_BlockedInfo_CreateRule}"
+                                Style="{StaticResource HubPrimaryPill}" />
+                            <Button
+                                Click="CloseBlockedInfoModal_Click"
+                                Content="{DynamicResource Hub_Common_Close}"
+                                Style="{StaticResource HubActionPill}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!--  G04: Модальное окно объяснения пропущенных правил FireWall (Smooth Glass)  -->
+            <Grid
+                x:Name="SkippedRulesModalOverlay"
+                Grid.RowSpan="5"
+                Margin="-20"
+                Background="#7A0A0D14"
+                MouseLeftButtonDown="SkippedRulesModalOverlay_MouseLeftButtonDown"
+                Visibility="Collapsed">
+                <Border
+                    MaxWidth="520"
+                    MaxHeight="480"
+                    Margin="24"
+                    Padding="20"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource SmoothGlassOverBrush}"
+                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                    BorderThickness="1"
+                    CornerRadius="18"
+                    Effect="{DynamicResource SmoothPillShadowEffect}"
+                    MouseLeftButtonDown="ModalCard_SwallowClick">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                Grid.Column="0"
+                                Width="30"
+                                Height="30"
+                                Margin="0,0,10,0"
+                                Background="#26F59E0B"
+                                BorderBrush="#66F59E0B"
+                                BorderThickness="1"
+                                CornerRadius="15">
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="13"
+                                    Foreground="#F59E0B"
+                                    Text="&#xE7BA;" />
+                            </Border>
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                Text="{DynamicResource Hub_Fw_SkippedModal_Title}" />
+                            <Button
+                                Grid.Column="2"
+                                Click="CloseSkippedRulesModal_Click"
+                                Content="&#xE8BB;"
+                                Style="{StaticResource HubCloseBtn}"
+                                ToolTip="{DynamicResource Hub_Common_Close}" />
+                        </Grid>
+
+                        <TextBlock
+                            Grid.Row="1"
+                            Margin="0,0,0,12"
+                            FontSize="12"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{DynamicResource Hub_Fw_SkippedModal_Subtitle}"
+                            TextWrapping="Wrap" />
+
+                        <ScrollViewer
+                            Grid.Row="2"
+                            MaxHeight="300"
+                            VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding SkippedFirewallRules}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            Margin="0,0,0,8"
+                                            Padding="12,10"
+                                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="12">
+                                            <StackPanel>
+                                                <TextBlock
+                                                    FontSize="12.5"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{Binding RuleDisplayName}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Margin="0,3,0,0"
+                                                    FontSize="11"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="{Binding Target}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Margin="0,6,0,0"
+                                                    FontSize="12"
+                                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                                    Text="{Binding HumanExplanation}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Margin="0,4,0,0"
+                                                    FontSize="10.5"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="{Binding RawReason}"
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <StackPanel
+                            Grid.Row="3"
+                            Margin="0,14,0,0"
+                            HorizontalAlignment="Right"
+                            Orientation="Horizontal">
+                            <Button
+                                Click="CloseSkippedRulesModal_Click"
+                                Content="{DynamicResource Hub_Common_Close}"
+                                Style="{StaticResource HubActionPill}" />
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>

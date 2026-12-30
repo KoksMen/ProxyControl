@@ -1062,7 +1062,7 @@ public static class WfpFilterPlanCompiler
 
         bool isLanZone = rule.NetworkZone == FirewallNetworkZone.Lan;
         bool isAllowOutgoingLanOnly = !isOverlay
-            && protectionMode == FirewallMode.AllowOutgoing
+            && (protectionMode == FirewallMode.AllowOutgoing || protectionMode == FirewallMode.Minimal)
             && isLanZone
             && action == FirewallRuleAction.Allow;
         ulong effectiveAllowWeight = isAllowOutgoingLanOnly ? WeightLanOnlyAllowOverride : weight;

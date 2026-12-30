@@ -304,9 +304,21 @@ internal static class RuleEvaluationHelpers
         return (null, null);
     }
 
+    public static bool IsRuleExpiredAt(PolicyRule rule, DateTimeOffset now, DateTimeOffset? currentBootTimeUtc = null)
+    {
+        if (rule.ExpirationMode == RuleExpirationMode.UntilSystemReboot)
+        {
+            DateTimeOffset bootTimeUtc = currentBootTimeUtc
+                ?? (DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64));
+            return !rule.ExpiresAtUtc.HasValue || rule.ExpiresAtUtc.Value < bootTimeUtc.AddSeconds(-30);
+        }
+
+        return rule.ExpiresAtUtc.HasValue && now >= rule.ExpiresAtUtc.Value;
+    }
+
     public static bool IsActiveGlobalOrAppRuleCandidate(PolicyRule r, DateTimeOffset now) =>
         r.IsEnabled
-        && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
+        && !IsRuleExpiredAt(r, now)
         && r.ScopeKind != RuleScopeKind.Group;
 
     public static bool IsLanOnlyBlockedForZone(bool isLanOnly, NetworkZone zone) =>

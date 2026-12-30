@@ -426,6 +426,50 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     BlockOverlays = Array.Empty<BlockOverlayEntry>()
                 };
 
+                string? fwErr = null;
+                FirewallPlanDto? fwPlan = null;
+                try
+                {
+                    fwPlan = CompileFirewallPlan(
+                        promoted,
+                        simulateFailure: false,
+                        coreInternalMixedPort: _coreInternalMixedPort,
+                        systemDohEndpoints: DiscoverWindowsSystemDohEndpoints());
+                    IpcResponse fwResp = await _firewallClient.SendAsync(
+                        IpcCommands.FirewallApplyPlan,
+                        fwPlan,
+                        correlationId: correlationId,
+                        connectTimeout: TimeSpan.FromMilliseconds(500),
+                        requestTimeout: TimeSpan.FromSeconds(2),
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                    if (!fwResp.Success)
+                    {
+                        fwErr = SecretSanitizer.Sanitize($"ImmediateV350 firewall sync returned error: {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    fwErr = SecretSanitizer.Sanitize($"ImmediateV350 firewall sync failed: {ex.Message}");
+                }
+
+                if (fwErr != null)
+                {
+                    _draftPolicy = proposed with
+                    {
+                        RuleApplicationMode = RuleApplicationMode.ImmediateV350,
+                        LocalProxyPort = _localProxyPort
+                    };
+                    _store.SaveDraft(_draftPolicy);
+                    _lastError = fwErr;
+                    _hasPendingRestart = true;
+                    _pendingRestartReasons = new List<string> { fwErr };
+                    _status = PolicyGenerationStatus.PendingRestart;
+                    _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fwErr);
+                    LogFirewallAudit("Warning", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={promoted.Generation} mode={promoted.ProtectionMode} failed (rolled back): {fwErr}");
+                    PolicyChanged?.Invoke();
+                    return GetStateEnvelope();
+                }
+
                 _activePolicy = promoted;
                 _draftPolicy = promoted;
                 _isInitialSetupRequired = false;
@@ -489,47 +533,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
                     }
                 }
 
-                try
-                {
-                    FirewallPlanDto fwPlan = CompileFirewallPlan(
-                        _activePolicy,
-                        simulateFailure: false,
-                        coreInternalMixedPort: _coreInternalMixedPort,
-                        systemDohEndpoints: DiscoverWindowsSystemDohEndpoints());
-                    IpcResponse fwResp = await _firewallClient.SendAsync(
-                        IpcCommands.FirewallApplyPlan,
-                        fwPlan,
-                        correlationId: correlationId,
-                        connectTimeout: TimeSpan.FromMilliseconds(500),
-                        requestTimeout: TimeSpan.FromSeconds(2),
-                        cancellationToken: cancellationToken).ConfigureAwait(false);
-                    bool fwOffline = fwResp.ErrorCode is IpcErrorCode.DependencyUnavailable or IpcErrorCode.Timeout;
-                    if (!fwResp.Success)
-                    {
-                        string fwErr = SecretSanitizer.Sanitize($"ImmediateV350 firewall sync returned error: {fwResp.ErrorMessage ?? fwResp.ErrorCode.ToString()}");
-                        _lastError = coreError != null ? $"{coreError}; {fwErr}" : fwErr;
-                        if (!fwOffline)
-                        {
-                            _hasPendingRestart = true;
-                            _pendingRestartReasons = new List<string> { fwErr };
-                            _status = PolicyGenerationStatus.PendingRestart;
-                        }
-                        _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fwErr);
-                        LogFirewallAudit("Warning", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} failed: {fwErr}");
-                    }
-                    else
-                    {
-                        _lastError = coreError;
-                        LogFirewallAudit("Info", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} rules={fwPlan.Rules.Count} overlays={fwPlan.BlockOverlayRules.Count} success=True");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    string fwErr = SecretSanitizer.Sanitize($"ImmediateV350 applied locally; firewall sync failed: {ex.Message}");
-                    _lastError = coreError != null ? $"{coreError}; {fwErr}" : fwErr;
-                    _diagnostics.Record("Warning", "PolicyCoordinator", correlationId, fwErr);
-                    LogFirewallAudit("Warning", "ApplyPlan", fwErr);
-                }
+                _lastError = coreError;
+                LogFirewallAudit("Info", "ApplyPlan", $"ImmediateV350 ApplyPlan gen={_activePolicy.Generation} mode={_activePolicy.ProtectionMode} rules={fwPlan?.Rules.Count ?? 0} overlays={fwPlan?.BlockOverlayRules.Count ?? 0} success=True");
 
                 PolicyChanged?.Invoke();
                 return GetStateEnvelope();
@@ -788,6 +793,8 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             {
                 Generation = targetGen,
                 ProtectionMode = _draftPolicy.ProtectionMode,
+                AllowLocalTraffic = _draftPolicy.AllowLocalTraffic,
+                AllowDirectRulesInProxyOnlyMode = _draftPolicy.AllowDirectRulesInProxyOnlyMode,
                 EnabledSystemExceptions = _draftPolicy.EnabledSystemExceptions,
                 Rules = Array.Empty<PolicyRule>(),
                 FirewallRules = draftFirewallRules,
@@ -1342,7 +1349,15 @@ public sealed class PolicyCoordinator : INetworkCoordinator
             || !string.Equals(active.DohEndpoint, proposed.DohEndpoint, StringComparison.OrdinalIgnoreCase)
             || active.EnableLocalDnsProxy != proposed.EnableLocalDnsProxy
             || active.LocalDnsPort != proposed.LocalDnsPort
-            || active.DnsManagementMode != proposed.DnsManagementMode)
+            || active.DnsManagementMode != proposed.DnsManagementMode
+            || active.AllowLocalTraffic != proposed.AllowLocalTraffic)
+        {
+            return true;
+        }
+
+        bool usesTunOrMixed = active.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
+            || proposed.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed;
+        if (usesTunOrMixed && active.ProtectionMode != proposed.ProtectionMode)
         {
             return true;
         }
@@ -1351,8 +1366,6 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         PolicyDocument normProposed = PolicyDocumentSchemaMigrator.Normalize(proposed);
 
         // Check if any core/tunnel-relevant rule or setting changed
-        bool usesTunOrMixed = normActive.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed
-            || normProposed.GlobalTransportMode is TransportMode.TunOnly or TransportMode.Mixed;
         IReadOnlyList<PolicyRule> activeFwForCore = usesTunOrMixed
             ? (normActive.FirewallRules ?? Array.Empty<PolicyRule>()).Where(r => !EssentialRuleConventions.IsEssentialRuleId(r.RuleId)).ToArray()
             : Array.Empty<PolicyRule>();
@@ -1364,7 +1377,7 @@ public sealed class PolicyCoordinator : INetworkCoordinator
         {
             Rules = Array.Empty<PolicyRule>(),
             FirewallRules = activeFwForCore,
-            ProtectionMode = normProposed.ProtectionMode,
+            ProtectionMode = usesTunOrMixed ? normActive.ProtectionMode : normProposed.ProtectionMode,
             EnabledSystemExceptions = normProposed.EnabledSystemExceptions
         };
         PolicyDocument proposedTunnelDoc = normProposed with

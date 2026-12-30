@@ -231,9 +231,14 @@ public static class SingBoxConfigGenerator
             }
         }
 
-        if (!isSystemDns)
+        if (!isSystemDns && options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed)
         {
-            rules.Add(new JsonObject { ["protocol"] = "dns", ["action"] = "hijack-dns" });
+            rules.Add(new JsonObject
+            {
+                ["inbound"] = new JsonArray { "tun-in" },
+                ["protocol"] = "dns",
+                ["action"] = "hijack-dns"
+            });
         }
 
         // Prevent loopback self-proxying loops targeting ProxyControl / core internal ports
@@ -271,16 +276,40 @@ public static class SingBoxConfigGenerator
 
         IReadOnlyList<CompiledCoreRuleSpec> preAuthRules = Array.Empty<CompiledCoreRuleSpec>();
         IReadOnlyList<CompiledCoreRuleSpec> postAuthGlobalRules = Array.Empty<CompiledCoreRuleSpec>();
+        bool allowLocalEmitted = false;
         if (policy != null)
         {
             (preAuthRules, postAuthGlobalRules) = CorePolicyCompilationHelper.CompilePolicyRules(policy, profileTagMap, effectiveNow);
             foreach (CompiledCoreRuleSpec spec in preAuthRules)
             {
+                if (!allowLocalEmitted
+                    && policy.AllowLocalTraffic
+                    && !isBlockAll
+                    && spec.MatchKind == DestinationMatchKind.Any
+                    && !string.Equals(spec.OutboundTag, "block", StringComparison.OrdinalIgnoreCase))
+                {
+                    rules.Add(new JsonObject
+                    {
+                        ["ip_is_private"] = true,
+                        ["outbound"] = "direct"
+                    });
+                    allowLocalEmitted = true;
+                }
+
                 foreach (JsonObject rule in BuildSingBoxRules(spec))
                 {
                     rules.Add(rule);
                 }
             }
+        }
+
+        if (!allowLocalEmitted && policy != null && policy.AllowLocalTraffic && !isBlockAll)
+        {
+            rules.Add(new JsonObject
+            {
+                ["ip_is_private"] = true,
+                ["outbound"] = "direct"
+            });
         }
 
         // Per-profile auth_user routing for LocalPolicyProxyServer / TcpProxyService -> sing-box forwarding
@@ -311,10 +340,16 @@ public static class SingBoxConfigGenerator
 
         string finalOutbound = CorePolicyCompilationHelper.ResolveFinalOutboundTag(policy, profileTagMap);
 
+        string? proxyDetourTag = !isBlockAll
+            ? (profileTagMap.Values.Contains("proxy", StringComparer.Ordinal)
+                ? "proxy"
+                : profileTagMap.Values.FirstOrDefault())
+            : null;
+
         var root = new JsonObject
         {
             ["log"] = new JsonObject { ["level"] = "info" },
-            ["dns"] = BuildDnsConfig(options, bootstrapServer, bootstrapIsIp, dnsMode),
+            ["dns"] = BuildDnsConfig(options, bootstrapServer, bootstrapIsIp, dnsMode, proxyDetourTag),
             ["inbounds"] = inbounds,
             ["outbounds"] = outbounds,
             ["route"] = new JsonObject
@@ -341,7 +376,8 @@ public static class SingBoxConfigGenerator
         SingBoxRuntimeOptions options,
         string bootstrapServer,
         bool bootstrapIsIp,
-        DnsManagementMode dnsMode)
+        DnsManagementMode dnsMode,
+        string? proxyDetourTag = null)
     {
         if (dnsMode == DnsManagementMode.System)
         {
@@ -406,7 +442,7 @@ public static class SingBoxConfigGenerator
                 ["server"] = dohHost,
                 ["server_port"] = dohPort,
                 ["path"] = dohPath,
-                ["detour"] = "direct"
+                ["detour"] = !string.IsNullOrWhiteSpace(proxyDetourTag) ? proxyDetourTag : "direct"
             };
             if (!IPAddress.TryParse(dohHost, out _))
             {
@@ -414,6 +450,22 @@ public static class SingBoxConfigGenerator
             }
             servers.Add(dohObj);
             finalDnsTag = "doh-dns";
+        }
+        else if (dnsMode == DnsManagementMode.ActiveEngine && !string.IsNullOrWhiteSpace(proxyDetourTag))
+        {
+            var remoteDnsObj = new JsonObject
+            {
+                ["type"] = "udp",
+                ["tag"] = "remote-dns",
+                ["server"] = bootstrapServer,
+                ["detour"] = proxyDetourTag
+            };
+            if (!bootstrapIsIp)
+            {
+                remoteDnsObj["domain_resolver"] = "bootstrap-dns";
+            }
+            servers.Add(remoteDnsObj);
+            finalDnsTag = "remote-dns";
         }
 
         var dnsObj = new JsonObject

@@ -162,6 +162,9 @@ internal static class CorePolicyCompilationHelper
 
         if (decision.Action == RouteAction.Proxy)
         {
+            bool disabledMode = policy?.ProtectionMode == FirewallProtectionMode.Disabled;
+            string missingProfileFallback = disabledMode ? "direct" : "block";
+
             string? resolvedProfileId = !string.IsNullOrWhiteSpace(decision.ProfileId)
                 ? decision.ProfileId
                 : (!string.IsNullOrWhiteSpace(policy?.DefaultProxyProfileId)
@@ -178,16 +181,16 @@ internal static class CorePolicyCompilationHelper
                         string.Equals(p.ProfileId, resolvedProfileId, StringComparison.OrdinalIgnoreCase));
                     if (profile != null && !string.IsNullOrEmpty(profile.SubscriptionId) && !profile.IsPinned)
                     {
-                        return "block";
+                        return missingProfileFallback;
                     }
                 }
 
                 return profileTagMap.TryGetValue(resolvedProfileId!, out string? mappedTag)
                     ? mappedTag
-                    : "block"; // Fail-closed when requested profile is missing/disabled/unsupported
+                    : missingProfileFallback; // Fail-closed when requested profile is missing/disabled/unsupported (or direct when Firewall is Disabled)
             }
 
-            return policy != null ? "block" : "proxy";
+            return policy != null ? missingProfileFallback : "proxy";
         }
 
         return fallbackOutbound;

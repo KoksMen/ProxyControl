@@ -393,7 +393,7 @@ public sealed class FirewallRuleEngine : IDisposable
         long capturedGeneration;
         lock (_sync)
         {
-            if (_disposed || !_explicitRules.Exists(r => r != null && r.InheritToChildren))
+            if (_disposed || _protectionMode == FirewallMode.Disabled || !_explicitRules.Exists(r => r != null && r.InheritToChildren))
             {
                 return;
             }
@@ -415,7 +415,7 @@ public sealed class FirewallRuleEngine : IDisposable
 
         lock (_sync)
         {
-            if (_disposed || _activeGeneration != capturedGeneration)
+            if (_disposed || _protectionMode == FirewallMode.Disabled || _activeGeneration != capturedGeneration)
             {
                 return;
             }
@@ -488,7 +488,7 @@ public sealed class FirewallRuleEngine : IDisposable
                 }
             }
 
-            if (overlayNewRules.Count > 0)
+            if (overlayNewRules.Count > 0 && _protectionMode != FirewallMode.Disabled)
             {
                 WfpCompiledPlan compiledOverlays = WfpFilterPlanCompiler.CompileOverlaysOnly(overlayNewRules);
                 additionalFilters.AddRange(compiledOverlays.Filters);
@@ -529,7 +529,7 @@ public sealed class FirewallRuleEngine : IDisposable
 
         lock (_sync)
         {
-            if (_disposed || _pendingMissingBlockRules.Count == 0)
+            if (_disposed || _protectionMode == FirewallMode.Disabled || _pendingMissingBlockRules.Count == 0)
             {
                 return 0;
             }
@@ -600,7 +600,7 @@ public sealed class FirewallRuleEngine : IDisposable
                 }
             }
 
-            if (readyOverlay.Count > 0)
+            if (readyOverlay.Count > 0 && _protectionMode != FirewallMode.Disabled)
             {
                 WfpCompiledPlan compiledOverlays = WfpFilterPlanCompiler.CompileOverlaysOnly(readyOverlay);
                 additionalFilters.AddRange(compiledOverlays.Filters);

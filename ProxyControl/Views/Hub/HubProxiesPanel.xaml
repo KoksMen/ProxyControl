@@ -335,7 +335,8 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="64" />
+                        <ColumnDefinition Width="64" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
@@ -344,41 +345,101 @@
                         Margin="0,0,11,0"
                         Style="{StaticResource HubStatusDot}" />
 
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border
+                            Grid.Column="0"
+                            Width="20"
+                            Height="14"
+                            Margin="0,0,6,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            BorderBrush="#22FFFFFF"
+                            BorderThickness="0.5"
+                            ClipToBounds="True"
+                            CornerRadius="2">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasCountryFlag}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Image
+                                Width="20"
+                                Height="14"
+                                RenderOptions.BitmapScalingMode="HighQuality"
+                                Source="{Binding CountryFlagImage}"
+                                Stretch="UniformToFill" />
+                        </Border>
                         <TextBlock
-                            MaxWidth="290"
+                            Grid.Column="0"
+                            Width="20"
+                            Margin="0,0,6,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontFamily="Segoe MDL2 Assets"
+                            FontSize="12.5"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="&#xE774;"
+                            TextAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasCountryFlag}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="0,0,8,0"
                             VerticalAlignment="Center"
                             FontSize="13"
                             FontWeight="Medium"
                             Foreground="{DynamicResource ForegroundBrush}"
                             Text="{Binding Name}"
                             TextTrimming="CharacterEllipsis" />
-                        <Border
-                            MinWidth="52"
-                            Height="22"
-                            Margin="8,0,0,0"
-                            Padding="8,0"
+                    </Grid>
+
+                    <Border
+                        Grid.Column="2"
+                        MinWidth="52"
+                        Height="22"
+                        Padding="8,0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                        CornerRadius="11">
+                        <TextBlock
+                            HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Background="{DynamicResource SmoothRecessedBgBrush}"
-                            CornerRadius="11">
-                            <TextBlock
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                FontSize="10"
-                                FontWeight="SemiBold"
-                                Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                Text="{Binding ProtocolBadge}"
-                                TextAlignment="Center" />
-                        </Border>
-                    </StackPanel>
+                            FontSize="10"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                            Text="{Binding ProtocolBadge}"
+                            TextAlignment="Center" />
+                    </Border>
 
                     <TextBlock
-                        Grid.Column="2"
-                        Margin="10,0,6,0"
+                        Grid.Column="3"
+                        Margin="6,0,6,0"
+                        HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         FontSize="12"
                         FontWeight="SemiBold"
-                        Text="{Binding PingFormatted}">
+                        Text="{Binding PingFormatted}"
+                        TextAlignment="Right">
                         <TextBlock.Style>
                             <Style BasedOn="{StaticResource SmoothTabularText}" TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
@@ -399,7 +460,7 @@
 
                     <StackPanel
                         x:Name="RowActions"
-                        Grid.Column="3"
+                        Grid.Column="4"
                         VerticalAlignment="Center"
                         Orientation="Horizontal">
                         <StackPanel.Style>
@@ -424,10 +485,10 @@
                                     <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding SubscriptionId}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Setter Property="Visibility" Value="Hidden" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding SubscriptionId}" Value="">
-                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Setter Property="Visibility" Value="Hidden" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsPinned}" Value="True">
                                             <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
@@ -523,7 +584,7 @@
             <StackPanel
                 Grid.Row="2"
                 Margin="0,0,0,12"
-                Visibility="{Binding IsProxyCheckInProgress, Converter={StaticResource BoolToVis}}">
+                Visibility="{Binding IsAnyProxyCheckRunning, Converter={StaticResource BoolToVis}}">
                 <ProgressBar
                     Height="2"
                     Background="{DynamicResource SmoothRecessedBgBrush}"
@@ -543,11 +604,12 @@
                 Padding="0,10,0,0"
                 BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                 BorderThickness="0,1,0,0">
-                <ScrollViewer
-                    x:Name="ProxiesScrollViewer"
-                    HorizontalScrollBarVisibility="Disabled"
-                    VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="ProxiesItemsControl" ItemsSource="{Binding Proxies}">
+                <Grid>
+                    <ScrollViewer
+                        x:Name="ProxiesScrollViewer"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="ProxiesItemsControl" ItemsSource="{Binding Proxies}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Grid>
@@ -719,6 +781,27 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="12.5"
+                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                        IsHitTestVisible="False"
+                        Text="{DynamicResource Hub_Empty_Proxies}"
+                        TextAlignment="Center"
+                        TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasItems, ElementName=ProxiesItemsControl}" Value="False">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
             </Border>
         </Grid>
     </Border>

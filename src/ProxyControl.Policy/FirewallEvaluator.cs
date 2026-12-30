@@ -212,15 +212,15 @@ public sealed class FirewallEvaluator
             return systemExceptionResult;
         }
 
-        // AllowLocalTraffic permits LAN subnet connections (below explicit Block rules, above DefaultDeny)
-        if (_policy.AllowLocalTraffic && query.Zone == NetworkZone.Lan)
+        // AllowLocalTraffic permits LAN and loopback connections (below explicit Block rules, above DefaultDeny)
+        if (_policy.AllowLocalTraffic && query.Zone is NetworkZone.Lan or NetworkZone.Loopback)
         {
             return new FirewallEvaluationResult(
                 FirewallCheckpointDecision.Allow,
                 PriorityLevel.GlobalDefault,
                 null,
                 "AllowLocalTraffic",
-                "Global AllowLocalTraffic setting permits LAN connection.",
+                "Global AllowLocalTraffic setting permits local/loopback connection.",
                 _policy.Generation,
                 AppliedFromBlockOverlay: false,
                 IsLanOnly: true);

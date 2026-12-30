@@ -1693,8 +1693,17 @@ namespace ProxyControl.Services
             int rcode = response[3] & 0x0F;
             if (anCount <= 0 || rcode != 0) return;
 
-            int sepIdx = cacheKey.IndexOf('|');
-            string? queriedDomain = sepIdx > 0 ? cacheKey[..sepIdx] : null;
+            string? queriedDomain = null;
+            int pipeIdx = cacheKey.IndexOf('|');
+            int colonIdx = cacheKey.IndexOf(':');
+            if (colonIdx > 0 && colonIdx + 1 < cacheKey.Length)
+            {
+                queriedDomain = cacheKey[(colonIdx + 1)..];
+            }
+            else if (pipeIdx > 0)
+            {
+                queriedDomain = cacheKey[..pipeIdx];
+            }
             DnsDomainCorrelationService.RecordDnsResponsePacket(queriedDomain, response);
 
             uint ttl = ExtractDnsTtl(response);

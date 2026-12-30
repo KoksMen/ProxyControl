@@ -389,7 +389,7 @@
             <Setter Property="CaretBrush" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Padding" Value="6,6" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -999,7 +999,8 @@
                             BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
                             CornerRadius="18">
-                            <Grid>
+                            <StackPanel>
+                                <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -1092,7 +1093,75 @@
                                     Command="{Binding ToggleProxyCommand}"
                                     Style="{StaticResource HubPowerSwitchBtn}"
                                     ToolTip="{DynamicResource Hub_Tip_ToggleProxy}" />
-                            </Grid>
+                                </Grid>
+
+                                <!--  R13: Пояснение при выключенном прокси и строгом FireWall  -->
+                                <Border
+                                    Margin="0,10,0,0"
+                                    Padding="10,7"
+                                    Background="#22F59E0B"
+                                    BorderBrush="#55F59E0B"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Visibility="{Binding IsNetworkRestrictedByFirewall, Converter={StaticResource BoolToVis}}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            Margin="0,0,7,0"
+                                            VerticalAlignment="Center"
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="12"
+                                            Foreground="#F59E0B"
+                                            Text="&#xE7BA;" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            FontSize="11"
+                                            FontWeight="Medium"
+                                            Foreground="{DynamicResource ForegroundBrush}"
+                                            Text="{DynamicResource Hub_FwRestricted_Title}"
+                                            TextWrapping="Wrap" />
+                                        <Button
+                                            Grid.Column="2"
+                                            Margin="8,0,0,0"
+                                            Padding="9,4"
+                                            Background="#33F59E0B"
+                                            BorderBrush="#66F59E0B"
+                                            BorderThickness="1"
+                                            Click="OpenPanel_Click"
+                                            Content="{DynamicResource Hub_FwRestricted_Action}"
+                                            Cursor="Hand"
+                                            FontSize="10.5"
+                                            FontWeight="SemiBold"
+                                            Foreground="{DynamicResource ForegroundBrush}"
+                                            Tag="Firewall">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border
+                                                        x:Name="Bd"
+                                                        Padding="{TemplateBinding Padding}"
+                                                        Background="{TemplateBinding Background}"
+                                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                                        CornerRadius="10">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Bd" Property="Background" Value="#55F59E0B" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
                         </Border>
 
                         <!--  3. Segmented Transport Pill  -->
@@ -2193,6 +2262,16 @@
                                             Foreground="{DynamicResource ForegroundBrush}"
                                             IsChecked="{Binding FirewallMonitorVm.PresetInheritToChildren}"
                                             IsEnabled="{Binding FirewallMonitorVm.PresetCreateFirewallRule}" />
+                                        <StackPanel Margin="0,10,0,0" IsEnabled="{Binding FirewallMonitorVm.PresetCreateFirewallRule}">
+                                            <TextBlock Style="{StaticResource HubModalLabel}" Text="{DynamicResource Hub_Modal_Expiration}" />
+                                            <ComboBox ItemsSource="{Binding FirewallMonitorVm.AvailableExpirationModes}" SelectedItem="{Binding FirewallMonitorVm.PresetExpirationMode}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
 

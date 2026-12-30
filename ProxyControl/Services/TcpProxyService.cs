@@ -1167,7 +1167,7 @@ namespace ProxyControl.Services
                 if (decision.Proxy != null)
                     _logger.Debug("Proxy", $"  ↳ Routing via {decision.Proxy.Name} [{decision.Proxy.Type}]: {decision.Proxy.Endpoint} ({decision.Proxy.CountryCode ?? "?"})");
 
-                if (decision.Action == RuleAction.Block && decision.BlockDir == BlockDirection.Both)
+                if (decision.Action == RuleAction.Block)
                 {
                     EmitConnectionLog(logResult, logColor, decision.Explanation);
                     string reasonText = !string.IsNullOrWhiteSpace(decision.ReasonCode)
@@ -3078,7 +3078,7 @@ namespace ProxyControl.Services
                 BlockReason = decision.Action == RuleAction.Block ? decision.Explanation : null
             });
 
-            if (decision.Action == RuleAction.Block && decision.BlockDir == BlockDirection.Both)
+            if (decision.Action == RuleAction.Block)
             {
                 byte[] rep = { 0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0 }; // 0x02 = Not allowed
                 await stream.WriteAsync(rep, 0, rep.Length, token);

@@ -147,7 +147,8 @@
   <data name="RulesNext_SelectWinnerButton" xml:space="preserve"><value>Select winner</value></data>
   <data name="RulesNext_NoConflicts" xml:space="preserve"><value>No policy conflicts detected.</value></data>
   <data name="RulesNext_SimulatorHeader" xml:space="preserve"><value>Simulator: Why this decision?</value></data>
-  <data name="RulesNext_SimulatorAppLabel" xml:space="preserve"><value>Application (AppId, e.g. chrome.exe)</value></data>
+  <data name="RulesNext_SimulatorAppLabel" xml:space="preserve"><value>App</value></data>
+  <data name="RulesNext_DiagTitle" xml:space="preserve"><value>Diagnostics &amp; Simulator</value></data>
   <data name="RulesNext_SimulatorDestinationLabel" xml:space="preserve"><value>Domain or IP (e.g. 1.1.1.1)</value></data>
   <data name="RulesNext_ZoneInternet" xml:space="preserve"><value>Internet</value></data>
   <data name="RulesNext_ZoneLan" xml:space="preserve"><value>LAN</value></data>
@@ -1145,4 +1146,93 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Settings_AllowDirectInProxyOnlyDesc" xml:space="preserve"><value>In System Proxy + Normal mode, emits direct WFP Allow rules instead of restricting apps to loopback proxy only</value></data>
   <data name="Hub_Settings_PreventScreenCapture" xml:space="preserve"><value>Screenshot &amp; recording protection</value></data>
   <data name="Hub_Settings_PreventScreenCaptureDesc" xml:space="preserve"><value>Hides ProxyControl NEXT from screenshots, OBS, and screen sharing (WDA_EXCLUDEFROMCAPTURE)</value></data>
+  <data name="Hub_FwRestricted_Title" xml:space="preserve"><value>Network access is restricted by FireWall</value></data>
+  <data name="Hub_FwRestricted_Action" xml:space="preserve"><value>FireWall mode</value></data>
+  <data name="Hub_Settings_DohAuto" xml:space="preserve"><value>Auto</value></data>
+  <data name="Hub_Settings_DohManual" xml:space="preserve"><value>Manual</value></data>
+  <data name="Hub_Settings_DohAutoHint" xml:space="preserve"><value>In Auto mode the Windows DoH template is used. Switch to Manual to enter a custom URL.</value></data>
+  <data name="Hub_PendingRestart_Apply" xml:space="preserve"><value>Apply changes</value></data>
+  <data name="Hub_Empty_Proxies" xml:space="preserve"><value>No proxy nodes yet. Paste a link or add a server.</value></data>
+  <data name="Hub_Empty_RuleGroups" xml:space="preserve"><value>No groups yet</value></data>
+  <data name="Hub_Empty_RuleApps" xml:space="preserve"><value>No apps in group</value></data>
+  <data name="Hub_Empty_Rules" xml:space="preserve"><value>No rules yet. Click "+ Rule" to add one.</value></data>
+  <data name="Hub_Empty_ActivityProcesses" xml:space="preserve"><value>No active processes</value></data>
+  <data name="Hub_Empty_ActivityConnections" xml:space="preserve"><value>No connections for this process</value></data>
+  <data name="Hub_Empty_Logs" xml:space="preserve"><value>No events matching the selected filters</value></data>
+  <data name="Hub_Fw_BlockedInfo_Tip" xml:space="preserve"><value>Why was this blocked?</value></data>
+  <data name="Hub_Fw_BlockedInfo_Title" xml:space="preserve"><value>Why was this connection blocked?</value></data>
+  <data name="Hub_Fw_BlockedInfo_What" xml:space="preserve"><value>What was blocked</value></data>
+  <data name="Hub_Fw_BlockedInfo_Rule" xml:space="preserve"><value>Rule / mode</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why" xml:space="preserve"><value>Explanation</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action" xml:space="preserve"><value>How to allow</value></data>
+  <data name="Hub_Fw_BlockedInfo_CreateRule" xml:space="preserve"><value>Create rule...</value></data>
+  <data name="Hub_Fw_BlockedInfo_DirOut" xml:space="preserve"><value>Outbound</value></data>
+  <data name="Hub_Fw_BlockedInfo_DirIn" xml:space="preserve"><value>Inbound</value></data>
+  <data name="Hub_Fw_BlockedInfo_DirBoth" xml:space="preserve"><value>Both</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_DefaultDeny" xml:space="preserve"><value>FireWall is running in a strict blocking mode where every connection is denied unless there is an explicit Allow rule for this app or address.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_DefaultDeny" xml:space="preserve"><value>Click "Create rule..." below to allow this app or domain via Proxy or Direct.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_BlockAll" xml:space="preserve"><value>FireWall is in Block All mode, which denies all network traffic regardless of individual Allow rules.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_BlockAll" xml:space="preserve"><value>Switch FireWall mode to Normal or Allow Outgoing to restore access.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_LanOnly" xml:space="preserve"><value>A LAN-only rule matches this app, so connections to external internet addresses are blocked.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_LanOnly" xml:space="preserve"><value>Change the rule action from LanOnly to Allow, or add a more specific rule for this destination.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ExternalWfp" xml:space="preserve"><value>This connection was blocked by a Windows Filtering Platform (WFP) filter outside of ProxyControl NEXT (for example, Windows Firewall, antivirus, or another VPN/firewall).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ExternalWfp" xml:space="preserve"><value>Check Windows Firewall or third-party security software rules for this app.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_UserRule" xml:space="preserve"><value>One of your active FireWall rules explicitly blocks this traffic ({0}).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_UserRule" xml:space="preserve"><value>Edit, disable, or delete that rule in the FireWall → Rules tab, or create a higher-priority Allow rule.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_Generic" xml:space="preserve"><value>A FireWall policy rule or Windows WFP filter denied this connection ({0}).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_Generic" xml:space="preserve"><value>Use "Create rule..." below to add an explicit Allow rule for this app or destination.</value></data>
+  <data name="Fw_DecisionNetworkError" xml:space="preserve"><value>Network Error</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_NetworkError" xml:space="preserve"><value>This connection was NOT blocked by FireWall rules. It failed due to a network, DNS, or upstream proxy error ({0}).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_NetworkError" xml:space="preserve"><value>Check whether the destination host exists and is reachable, verify DNS, or try another proxy node. No FireWall rule change is needed.</value></data>
+  <data name="Fw_ProxySyncedReadOnly" xml:space="preserve"><value>Synced proxy rules can only be edited in the Rules tab.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_DefaultDenyInbound" xml:space="preserve"><value>FireWall blocks incoming connections that do not have an explicit Allow rule for this app or address.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_DefaultDenyInbound" xml:space="preserve"><value>Click "Create rule..." below and set Direction to Inbound (or Both) with Allow.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_HashMismatch" xml:space="preserve"><value>The executable file changed on disk (SHA-256 hash mismatch) or is missing, so FireWall fail-closed it for security.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_HashMismatch" xml:space="preserve"><value>Open FireWall → Rules and click "Accept hash" after verifying the app update.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ProxyOnlyBypass" xml:space="preserve"><value>Strict proxy-only mode blocked a direct connection that tried to bypass the proxy.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ProxyOnlyBypass" xml:space="preserve"><value>Route this app or domain through a Proxy rule, or allow Direct access if intentional.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ExternalIpv6" xml:space="preserve"><value>External IPv6 traffic is blocked to prevent bypassing IPv4 proxy routing (leak protection).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ExternalIpv6" xml:space="preserve"><value>Keep this block enabled for leak protection, or disable IPv6 blocking in settings if you need direct IPv6.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_RawSocket" xml:space="preserve"><value>Raw socket traffic (ICMP/low-level packets) was blocked by FireWall leak protection.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_RawSocket" xml:space="preserve"><value>Usually safe to leave blocked; if a diagnostic tool needs it, add an explicit Allow rule.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_InboundSilentDrop" xml:space="preserve"><value>An unsolicited inbound packet was silently dropped by FireWall protection.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_InboundSilentDrop" xml:space="preserve"><value>If this app requires incoming connections (e.g., server or P2P), create an Inbound Allow rule.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_LoopbackCore" xml:space="preserve"><value>Direct loopback connection to the local proxy core port was blocked to prevent unauthorized bypass.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_LoopbackCore" xml:space="preserve"><value>This is an internal protection rule; normally it should remain enabled.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_UnknownPid" xml:space="preserve"><value>Windows did not report a process ID (PID) for this packet, so FireWall blocked it in fail-closed mode.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_UnknownPid" xml:space="preserve"><value>Often caused by kernel/driver traffic or terminating processes; create a destination rule only if needed.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ProxyUnavailable" xml:space="preserve"><value>The assigned proxy profile is missing, disabled, unpinned, or unavailable, so auto-protect blocked the connection.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ProxyUnavailable" xml:space="preserve"><value>Check that the proxy node is enabled and pinned in Proxies, or switch the rule to another proxy.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_WebRtc" xml:space="preserve"><value>WebRTC traffic was blocked to prevent leaking your real IP address.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_WebRtc" xml:space="preserve"><value>Disable WebRTC blocking in settings only if you need voice/video calls outside the proxy.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_DuplicateConflict" xml:space="preserve"><value>Conflicting duplicate rules with different decisions matched this connection, so FireWall blocked it safely.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_DuplicateConflict" xml:space="preserve"><value>Open FireWall → Rules and remove or reconcile duplicate rules for this app/destination.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ImmediateBlock" xml:space="preserve"><value>An immediate temporary/overlay Block rule is actively blocking this connection.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ImmediateBlock" xml:space="preserve"><value>Remove or disable the block overlay rule in FireWall → Rules.</value></data>
+  <data name="Hub_Fw_SkippedBannerFormat" xml:space="preserve"><value>FireWall skipped {0} rule(s) — click for details</value></data>
+  <data name="Hub_Fw_SkippedModal_Title" xml:space="preserve"><value>Skipped FireWall rules</value></data>
+  <data name="Hub_Fw_SkippedModal_Subtitle" xml:space="preserve"><value>These rules could not be applied to Windows Filtering Platform (WFP).</value></data>
+  <data name="Hub_Fw_SkippedModal_RuleLabel" xml:space="preserve"><value>Rule</value></data>
+  <data name="Hub_Fw_SkippedModal_TargetLabel" xml:space="preserve"><value>Target</value></data>
+  <data name="Hub_Fw_SkippedModal_ReasonLabel" xml:space="preserve"><value>Reason</value></data>
+  <data name="Hub_Fw_Skipped_Reason_InvalidPath" xml:space="preserve"><value>The executable file path is invalid, missing on disk, or inaccessible, so WFP cannot bind a filter to this program.</value></data>
+  <data name="Hub_Fw_Skipped_Reason_DomainOnly" xml:space="preserve"><value>This rule specifies only a domain without a program path. WFP operates on IP/app level and cannot filter pure domain rules directly — domain matching is handled by the Proxy/TUN layer.</value></data>
+  <data name="Hub_Fw_Skipped_Reason_NoProxy" xml:space="preserve"><value>The rule requires a proxy node, but no active or matching proxy is configured.</value></data>
+  <data name="Hub_Fw_Skipped_Reason_Generic" xml:space="preserve"><value>The rule could not be compiled into a valid WFP filter.</value></data>
+  <data name="Loc_Val_Permanent" xml:space="preserve"><value>Permanent</value></data>
+  <data name="Loc_Val_UntilAppRestart" xml:space="preserve"><value>Until app restart</value></data>
+  <data name="Loc_Val_UntilSystemReboot" xml:space="preserve"><value>Until system reboot</value></data>
+  <data name="Loc_Val_For5Minutes" xml:space="preserve"><value>5 minutes</value></data>
+  <data name="Loc_Val_For30Minutes" xml:space="preserve"><value>30 minutes</value></data>
+  <data name="Loc_Val_For1Hour" xml:space="preserve"><value>1 hour</value></data>
+  <data name="Loc_Val_For4Hours" xml:space="preserve"><value>4 hours</value></data>
+  <data name="Loc_Val_For9Hours" xml:space="preserve"><value>9 hours</value></data>
+  <data name="Loc_Val_For24Hours" xml:space="preserve"><value>24 hours</value></data>
+  <data name="Loc_Val_NotifyOnly" xml:space="preserve"><value>Notify only</value></data>
+  <data name="Loc_Val_RestoreBaseline" xml:space="preserve"><value>Restore baseline</value></data>
+  <data name="Hub_Info_ModalTitle" xml:space="preserve"><value>Event Details</value></data>
+  <data name="Hub_Info_What" xml:space="preserve"><value>Connection</value></data>
+  <data name="Hub_Info_Status" xml:space="preserve"><value>Status / Reason</value></data>
+  <data name="Hub_Info_Explain" xml:space="preserve"><value>Explanation</value></data>
+  <data name="Hub_Info_Action" xml:space="preserve"><value>What to do</value></data>
 </root>

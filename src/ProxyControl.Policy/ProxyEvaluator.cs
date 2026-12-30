@@ -171,13 +171,27 @@ public sealed class ProxyEvaluator
 
         if (app != null && app.DefaultRoute == null)
         {
-            return EvaluateModeDefault(
+            ProxyEvaluationResult appModeDefaultResult = EvaluateModeDefault(
                 transport,
                 PriorityLevel.AppDefault,
                 $"app:{app.AppId}:",
                 query,
                 app,
                 forceLanOnly);
+            if (_policy.ProtectionMode == FirewallProtectionMode.Disabled && appModeDefaultResult.Action == RouteAction.Block)
+            {
+                return new ProxyEvaluationResult(
+                    RouteAction.Direct,
+                    null,
+                    PriorityLevel.AppDefault,
+                    null,
+                    "ProtectionModeDisabled",
+                    "Firewall protection is disabled; unmatched connections default to Direct at Checkpoint 2.",
+                    AppliedFromBlockOverlay: false,
+                    IsLanOnly: forceLanOnly);
+            }
+
+            return appModeDefaultResult;
         }
 
         // Level 8: Global Direct / Proxy destination (weaker than App default)
@@ -332,6 +346,14 @@ public sealed class ProxyEvaluator
         bool forceLanOnly)
     {
         bool effectiveLanOnly = decision.LanOnly || forceLanOnly;
+        if (decision.Action == RouteAction.Proxy
+            && _policy.AllowLocalTraffic
+            && query.Zone is NetworkZone.Lan or NetworkZone.Loopback
+            && reasonCode is "BlackListModeDefaultProxy" or "AppDefaultRoute" or "AppAnyRule")
+        {
+            decision = decision with { Action = RouteAction.Direct, ProfileId = null };
+            reasonCode = "AllowLocalTrafficDirect";
+        }
         if (effectiveLanOnly && decision.Action == RouteAction.Proxy)
         {
             decision = decision with { Action = RouteAction.Direct, ProfileId = null };
@@ -537,7 +559,7 @@ public sealed class ProxyEvaluator
         foreach (PolicyRule rule in proxyRules.Where(r =>
             r.IsEnabled
             && r.ScopeKind != RuleScopeKind.Group
-            && (!r.ExpiresAtUtc.HasValue || now < r.ExpiresAtUtc.Value)
+            && !RuleEvaluationHelpers.IsRuleExpiredAt(r, now)
             && r.Decision.Action == RouteAction.Proxy
             && !r.Decision.LanOnly))
         {

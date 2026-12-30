@@ -151,7 +151,7 @@ public sealed class Ticket13bDualCoreRoutingTests
             s?["tag"]?.GetValue<string>() == "doh-dns"
             && s["type"]?.GetValue<string>() == "https"
             && s["server"]?.GetValue<string>() == "dns.google"
-            && s["detour"]?.GetValue<string>() == "direct");
+            && s["detour"]?.GetValue<string>() == "proxy");
 
         string? sbExe = FindCoreExe("sing-box.exe");
         Assert.NotNull(sbExe);

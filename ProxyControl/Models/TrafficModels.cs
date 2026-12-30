@@ -159,15 +159,79 @@ namespace ProxyControl.Models
         public string Status
         {
             get => _status;
-            set { if (_status == value) return; _status = value; OnPropertyChanged(); }
+            set
+            {
+                if (_status == value) return;
+                _status = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsBlocked));
+                OnPropertyChanged(nameof(IsNetworkError));
+                OnPropertyChanged(nameof(HasInfoButton));
+            }
         }
 
         private string _details = "";
         public string Details
         {
             get => _details;
-            set { if (_details == value) return; _details = value; OnPropertyChanged(); }
+            set
+            {
+                if (_details == value) return;
+                _details = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsBlocked));
+                OnPropertyChanged(nameof(IsNetworkError));
+                OnPropertyChanged(nameof(HasInfoButton));
+            }
         }
+
+        [JsonIgnore]
+        public bool IsBlocked
+        {
+            get
+            {
+                static bool Matches(string? text)
+                {
+                    if (string.IsNullOrEmpty(text)) return false;
+                    return text.Contains("DefaultDeny", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("Block", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("Denied", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("Forbidden", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("403", StringComparison.OrdinalIgnoreCase);
+                }
+
+                return Matches(Status) || Matches(Details);
+            }
+        }
+
+        [JsonIgnore]
+        public bool IsNetworkError
+        {
+            get
+            {
+                if (IsBlocked) return false;
+
+                static bool Matches(string? text)
+                {
+                    if (string.IsNullOrEmpty(text)) return false;
+                    return text.Contains("Failed", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("Error", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("Unknown", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("неизвестен", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("no such host", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("Upstream closed", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("refused", StringComparison.OrdinalIgnoreCase)
+                        || text.Contains("reset", StringComparison.OrdinalIgnoreCase);
+                }
+
+                return Matches(Status) || Matches(Details);
+            }
+        }
+
+        [JsonIgnore]
+        public bool HasInfoButton => IsBlocked || IsNetworkError;
 
         public string? FlagUrl { get; set; }
 

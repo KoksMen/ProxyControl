@@ -25,7 +25,8 @@ public enum MonitorDecision
     AllowedDirect,
     BlockedDefaultDeny,
     BlockedRule,
-    BlockedWfp
+    BlockedWfp,
+    NetworkError
 }
 
 public enum OneClickRuleActionKind
@@ -86,12 +87,13 @@ public sealed class FirewallMonitorEvent
     public MonitorDecision Decision { get; init; }
     public string DecisionDisplay => Decision switch
     {
-        MonitorDecision.AllowedProxy => "Allowed Proxy",
-        MonitorDecision.AllowedDirect => "Allowed Direct",
-        MonitorDecision.BlockedDefaultDeny => "Blocked DefaultDeny",
-        MonitorDecision.BlockedRule => "Blocked Rule",
+        MonitorDecision.AllowedProxy => FirewallMonitorViewModel.GetLocalizedString("Loc_Val_Allowed_Proxy", "Allowed Proxy"),
+        MonitorDecision.AllowedDirect => FirewallMonitorViewModel.GetLocalizedString("Loc_Val_Allowed_Direct", "Allowed Direct"),
+        MonitorDecision.BlockedDefaultDeny => FirewallMonitorViewModel.GetLocalizedString("Loc_Val_Blocked_DefaultDeny", "Blocked DefaultDeny"),
+        MonitorDecision.BlockedRule => FirewallMonitorViewModel.GetLocalizedString("Loc_Val_Blocked_Rule", "Blocked Rule"),
         MonitorDecision.BlockedWfp when string.Equals(RuleIdOrReason, ProxyControl.Contracts.WfpFilterAttributionTracker.ExternalOrUnknownReason, StringComparison.OrdinalIgnoreCase) => FirewallMonitorViewModel.GetLocalizedString("Fw_DecisionExternalWfp", nameof(MonitorDecision.BlockedWfp)),
-        MonitorDecision.BlockedWfp => "Blocked WFP",
+        MonitorDecision.BlockedWfp => FirewallMonitorViewModel.GetLocalizedString("Loc_Val_Blocked_WFP", "Blocked WFP"),
+        MonitorDecision.NetworkError => FirewallMonitorViewModel.GetLocalizedString("Fw_DecisionNetworkError", "Network Error"),
         _ => Decision.ToString()
     };
     public string RuleIdOrReason { get; set; } = string.Empty;
@@ -102,6 +104,8 @@ public sealed class FirewallMonitorEvent
     public bool IsBlocked => Decision is MonitorDecision.BlockedDefaultDeny
         or MonitorDecision.BlockedRule
         or MonitorDecision.BlockedWfp;
+    public bool IsNetworkError => Decision == MonitorDecision.NetworkError;
+    public bool HasInfoButton => IsBlocked || IsNetworkError;
 
     internal FirewallMonitorEvent CloneForAggregation() => new()
     {
@@ -132,6 +136,14 @@ public sealed class FirewallMonitorRuleRequest
     public int Port { get; init; }
     public TrafficDirection Direction { get; init; } = TrafficDirection.Both;
 }
+
+public sealed record SkippedFirewallRuleDetail(
+    string RuleId,
+    string Code,
+    string RuleDisplayName,
+    string Target,
+    string RawReason,
+    string HumanExplanation);
 
 public sealed class ActiveRuleItem
 {
@@ -674,7 +686,9 @@ public sealed class CoordinatorFirewallMonitorRuleApplier : IFirewallMonitorRule
                         IsEnabled: true,
                         Notes: null,
                         Direction: request.ProxyDirection,
-                        Origin: ProxyControl.Domain.PolicyRuleOrigin.Proxy));
+                        Origin: ProxyControl.Domain.PolicyRuleOrigin.Proxy,
+                        ExpiresAtUtc: request.ExpiresAtUtc,
+                        ExpirationMode: request.ExpirationMode));
                 }
             }
         }
@@ -1469,6 +1483,13 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         "UserRuleDomainOnlySkippedInWfp"
     };
     public event Action<string>? NotificationRequested;
+    public event Action? FilteredEventsAboutToReplace;
+    public event Action? FilteredEventsReplaced;
+    public ObservableCollection<SkippedFirewallRuleDetail> SkippedFirewallRules { get; } = new();
+    public bool HasSkippedFirewallRules => SkippedFirewallRules.Count > 0;
+    public string SkippedFirewallBannerText => string.Format(
+        GetLocalizedString("Hub_Fw_SkippedBannerFormat", "FireWall пропустил правил: {0} — нажмите для подробностей"),
+        SkippedFirewallRules.Count);
     private readonly Func<Task>? _enableFirewallServiceCallback;
     private readonly Func<Task>? _refreshCallback;
     private readonly Action<FirewallMonitorEvent>? _openRuleModalCallback;
@@ -2040,6 +2061,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
     internal async Task ExecuteAllowEssentialsSafeAsync(CancellationToken cancellationToken = default)
     {
+        if (!TryEnterBusy()) return;
         try
         {
             if (_allowEssentialsCallback != null)
@@ -2098,6 +2120,10 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 System.Globalization.CultureInfo.CurrentUICulture,
                 GetLocalizedString("Fw_AllowEssentialsFailedFormat", "Failed to allow essentials: {0}"),
                 safeMessage);
+        }
+        finally
+        {
+            ExitBusy();
         }
     }
     public ICommand BlockForeverCommand { get; }
@@ -2323,22 +2349,56 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             changed = true;
         }
 
+        IReadOnlyList<FirewallMonitorEvent>? latestOsBatch = null;
         while (_pendingOsConnectionsBatches.TryDequeue(out var osBatch))
         {
-            foreach (var evt in osBatch)
+            if (osBatch != null)
+            {
+                processed += osBatch.Count;
+                latestOsBatch = osBatch;
+            }
+        }
+
+        if (latestOsBatch != null)
+        {
+            var currentActiveKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var evt in latestOsBatch)
             {
                 var key = $"{evt.ProcessName}|{evt.Destination}|{evt.Port}";
-                if (_seenOsConnectionKeys.Count >= 4096)
-                {
-                    _seenOsConnectionKeys.Clear();
-                }
-                if (_seenOsConnectionKeys.Add(key))
+                currentActiveKeys.Add(key);
+                if (!_seenOsConnectionKeys.Contains(key))
                 {
                     AddStreamEvent(evt);
                     changed = true;
                 }
-                processed++;
             }
+
+            foreach (var existing in _streamEvents.GetRawOldestFirst())
+            {
+                if (!existing.IsActiveConnection) continue;
+                var existingKey = $"{existing.ProcessName}|{existing.Destination}|{existing.Port}";
+                if (!currentActiveKeys.Contains(existingKey))
+                {
+                    existing.IsActiveConnection = false;
+                    _filterStateVersion++;
+                    changed = true;
+                }
+            }
+
+            foreach (var existing in _streamEvents.GetAggregatedOldestFirst())
+            {
+                if (!existing.IsActiveConnection) continue;
+                var existingKey = $"{existing.ProcessName}|{existing.Destination}|{existing.Port}";
+                if (!currentActiveKeys.Contains(existingKey))
+                {
+                    existing.IsActiveConnection = false;
+                    _filterStateVersion++;
+                    changed = true;
+                }
+            }
+
+            _seenOsConnectionKeys.Clear();
+            _seenOsConnectionKeys.UnionWith(currentActiveKeys);
         }
 
         var wfpSnapshot = Interlocked.Exchange(ref _pendingWfpSnapshot, null);
@@ -2578,6 +2638,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             PresetSelectedProxyProfileId = !string.IsNullOrWhiteSpace(defaultProfileId)
                 ? defaultProfileId
                 : profiles.FirstOrDefault()?.ProfileId;
+            PresetExpirationMode = RuleExpirationMode.Permanent;
             PresetValidationError = string.Empty;
             IsPresetModalVisible = true;
         }
@@ -2798,6 +2859,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
 
         var skipped = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var skippedSummaries = new List<string>();
+        var skippedDetails = new List<SkippedFirewallRuleDetail>();
         foreach (WfpRuleDiagnostic diag in diagnostics)
         {
             if (diag == null || !SkippedUserRuleDiagnosticCodes.Contains(diag.Code))
@@ -2811,6 +2873,37 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                 skipped[diag.RuleId] = reason;
             }
 
+            ActiveRuleItem? matchedRule = !string.IsNullOrWhiteSpace(diag.RuleId)
+                ? _allActiveRules.FirstOrDefault(r => string.Equals(r.RuleId, diag.RuleId, StringComparison.OrdinalIgnoreCase))
+                : null;
+
+            string ruleDisplay = matchedRule != null
+                ? $"{matchedRule.ScopeDisplay} → {matchedRule.Pattern}"
+                : (string.IsNullOrWhiteSpace(diag.RuleId) ? diag.Code : diag.RuleId);
+            string target = matchedRule != null
+                ? (!string.IsNullOrWhiteSpace(matchedRule.Scope) && matchedRule.Scope != "*" ? matchedRule.Scope : matchedRule.Pattern)
+                : (string.IsNullOrWhiteSpace(diag.RuleId) ? "—" : diag.RuleId);
+            string humanExplanation = diag.Code switch
+            {
+                var c when string.Equals(c, "UserAppRuleSkippedInvalidPath", StringComparison.OrdinalIgnoreCase) =>
+                    GetLocalizedString("Hub_Fw_Skipped_Reason_InvalidPath", "Путь к файлу программы указан неверно, файл не найден на диске или недоступен."),
+                var c when string.Equals(c, "UserRuleDomainOnlySkippedInWfp", StringComparison.OrdinalIgnoreCase) =>
+                    GetLocalizedString("Hub_Fw_Skipped_Reason_DomainOnly", "В правиле указан только домен без программы. WFP работает на уровне приложений и IP-адресов."),
+                var c when string.Equals(c, "ExecutableHashMismatch", StringComparison.OrdinalIgnoreCase) =>
+                    GetLocalizedString("Fw_HashStatus_Mismatch", "Хэш исполняемого файла не совпадает с сохранённым SHA-256 — правило временно не применяется в WFP."),
+                _ when reason.Contains("proxy", StringComparison.OrdinalIgnoreCase) =>
+                    GetLocalizedString("Hub_Fw_Skipped_Reason_NoProxy", "Правило требует активный прокси-узел, но подходящий прокси не настроен."),
+                _ => GetLocalizedString("Hub_Fw_Skipped_Reason_Generic", "Не удалось скомпилировать это правило в корректный фильтр WFP.")
+            };
+
+            skippedDetails.Add(new SkippedFirewallRuleDetail(
+                diag.RuleId ?? string.Empty,
+                diag.Code ?? string.Empty,
+                ruleDisplay,
+                target,
+                reason,
+                humanExplanation));
+
             skippedSummaries.Add(string.IsNullOrWhiteSpace(diag.RuleId) ? diag.Code : diag.RuleId);
         }
 
@@ -2821,6 +2914,14 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             {
                 _wfpSkipReasonsByRuleId[kv.Key] = kv.Value;
             }
+
+            SkippedFirewallRules.Clear();
+            foreach (var detail in skippedDetails)
+            {
+                SkippedFirewallRules.Add(detail);
+            }
+            OnPropertyChanged(nameof(HasSkippedFirewallRules));
+            OnPropertyChanged(nameof(SkippedFirewallBannerText));
 
             ApplyWfpSkipReasonsToAllActiveRules();
             RefreshActiveRulesFilter();
@@ -2992,6 +3093,13 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         CancellationToken cancellationToken = default)
     {
         if (item == null || string.IsNullOrWhiteSpace(newAction)) return false;
+        if (item.IsProxySynced)
+        {
+            LastActionStatus = GetLocalizedString(
+                "Fw_ProxySyncedReadOnly",
+                "Proxy-synced rules are edited in the Rules tab.");
+            return false;
+        }
 
         string? normalizedAction = newAction.Trim().ToLowerInvariant() switch
         {
@@ -3476,7 +3584,12 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
             .OrderByDescending(e => e.TimestampUtc)
             .ToList();
 
-        _filteredEvents.ReplaceAll(filtered);
+        if (!AreFilteredEventsEqual(_filteredEvents, filtered))
+        {
+            FilteredEventsAboutToReplace?.Invoke();
+            _filteredEvents.ReplaceAll(filtered);
+            FilteredEventsReplaced?.Invoke();
+        }
 
         if (previousSelected != null)
         {
@@ -3492,6 +3605,32 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
                     string.Equals(e.Destination, prev.Destination, StringComparison.OrdinalIgnoreCase),
                 (e, prev) => string.Equals(e.Id, prev.Id, StringComparison.Ordinal));
         }
+    }
+
+    private static bool AreFilteredEventsEqual(
+        IReadOnlyList<FirewallMonitorEvent> current,
+        IReadOnlyList<FirewallMonitorEvent> next)
+    {
+        if (current.Count != next.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < current.Count; i++)
+        {
+            var a = current[i];
+            var b = next[i];
+            if (!string.Equals(a.Id, b.Id, StringComparison.Ordinal) ||
+                a.Decision != b.Decision ||
+                !string.Equals(a.RuleIdOrReason, b.RuleIdOrReason, StringComparison.Ordinal) ||
+                a.RepeatCount != b.RepeatCount ||
+                a.IsActiveConnection != b.IsActiveConnection)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private IEnumerable<FirewallMonitorEvent> BuildVisibleEventSource()

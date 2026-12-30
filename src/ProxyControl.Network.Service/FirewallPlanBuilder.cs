@@ -307,12 +307,16 @@ public static class FirewallPlanBuilder
 
         var loopbackAllowedApps = new List<string>();
         var loopbackAllowedAppSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var loopbackInheritApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var appsWithWildcardOutboundAllow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var firewallOverlayBlockedOutboundApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var firewallRuleBlockedOutboundWildcardApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var appsWithSpecificOutboundFirewallAllow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        List<FirewallRuleEntryDto> blockOverlayRules = CompileBlockOverlays(policy, effectiveNow);
+        bool isDisabledMode = policy.ProtectionMode == FirewallProtectionMode.Disabled;
+        List<FirewallRuleEntryDto> blockOverlayRules = isDisabledMode
+            ? new List<FirewallRuleEntryDto>()
+            : CompileBlockOverlays(policy, effectiveNow);
         foreach (FirewallRuleEntryDto overlay in blockOverlayRules)
         {
             if (overlay.ScopeKind == FirewallRuleScopeKind.App
@@ -329,7 +333,8 @@ public static class FirewallPlanBuilder
             RouteDecision decision,
             bool isUnresolvedConflict,
             TrafficDirection direction,
-            DestinationMatchKind matchKind)
+            DestinationMatchKind matchKind,
+            bool inheritToChildren)
         {
             if (policy.ProtectionMode != FirewallProtectionMode.Normal) return;
             if (policy.GlobalTransportMode is not (TransportMode.ProxyOnly or TransportMode.Mixed)) return;
@@ -342,6 +347,10 @@ public static class FirewallPlanBuilder
             if (matchKind != DestinationMatchKind.Any)
             {
                 appsWithSpecificOutboundFirewallAllow.Add(trimmed);
+            }
+            if (inheritToChildren && !isDisabledMode)
+            {
+                loopbackInheritApps.Add(trimmed);
             }
             if (loopbackAllowedAppSet.Add(trimmed))
             {
@@ -390,7 +399,7 @@ public static class FirewallPlanBuilder
 
             if (r.ScopeKind == RuleScopeKind.App && !isHashInvalid)
             {
-                ConsiderAppForLoopbackAccess(scopeAppPath, r.Decision, isUnresolvedConflict, r.Direction, r.MatchKind);
+                ConsiderAppForLoopbackAccess(scopeAppPath, r.Decision, isUnresolvedConflict, r.Direction, r.MatchKind, r.InheritToChildren);
             }
 
             // In ProxyOnly + Normal, permitted non-essential outbound/both apps (except LanOnly and narrow IP/CIDR)
@@ -431,7 +440,7 @@ public static class FirewallPlanBuilder
                         IsProxyOnlyBypassBlock = false,
                         Reason = $"User rule {r.RuleId} ({r.Decision.Action}, Inbound half of Both)",
                         ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
-                        InheritToChildren = r.InheritToChildren
+                        InheritToChildren = !isDisabledMode && r.InheritToChildren
                     });
                 }
 
@@ -461,7 +470,7 @@ public static class FirewallPlanBuilder
                 IsProxyOnlyBypassBlock = ruleProxyOnlyBypassBlock,
                 Reason = $"User rule {r.RuleId} ({r.Decision.Action}, {r.Direction})",
                 ExpectedFileHashSha256 = r.ExpectedFileHashSha256,
-                InheritToChildren = r.InheritToChildren
+                InheritToChildren = !isDisabledMode && r.InheritToChildren
             });
 
             if (r.ScopeKind == RuleScopeKind.App
@@ -488,7 +497,7 @@ public static class FirewallPlanBuilder
                     continue;
                 }
 
-                AddAppLoopbackQuad(rules, appLoopbackIdx, allowedAppPath, localProxyPort, localDnsPort);
+                AddAppLoopbackQuad(rules, appLoopbackIdx, allowedAppPath, localProxyPort, localDnsPort, loopbackInheritApps.Contains(allowedAppPath));
                 appLoopbackIdx++;
             }
         }
@@ -844,32 +853,37 @@ public static class FirewallPlanBuilder
         int appLoopbackIdx,
         string allowedAppPath,
         int localProxyPort,
-        int localDnsPort)
+        int localDnsPort,
+        bool inheritToChildren = false)
     {
         rules.Add(CreateLoopbackAllowRule(
             $"loopback-local-proxy-app-{appLoopbackIdx}",
             TrafficDirection.Outbound,
             allowedAppPath,
             $"127.0.0.1:{localProxyPort}",
-            "Allowed app access to local proxy endpoint (IPv4, Outbound)"));
+            "Allowed app access to local proxy endpoint (IPv4, Outbound)",
+            inheritToChildren: inheritToChildren));
         rules.Add(CreateLoopbackAllowRule(
             $"loopback-local-proxy-app-v6-{appLoopbackIdx}",
             TrafficDirection.Outbound,
             allowedAppPath,
             $"[::1]:{localProxyPort}",
-            "Allowed app access to local proxy endpoint (IPv6, Outbound)"));
+            "Allowed app access to local proxy endpoint (IPv6, Outbound)",
+            inheritToChildren: inheritToChildren));
         rules.Add(CreateLoopbackAllowRule(
             $"loopback-local-dns-app-{appLoopbackIdx}",
             TrafficDirection.Outbound,
             allowedAppPath,
             $"127.0.0.1:{localDnsPort}",
-            "Allowed app access to local DNS proxy endpoint (IPv4, Outbound)"));
+            "Allowed app access to local DNS proxy endpoint (IPv4, Outbound)",
+            inheritToChildren: inheritToChildren));
         rules.Add(CreateLoopbackAllowRule(
             $"loopback-local-dns-app-v6-{appLoopbackIdx}",
             TrafficDirection.Outbound,
             allowedAppPath,
             $"[::1]:{localDnsPort}",
-            "Allowed app access to local DNS proxy endpoint (IPv6, Outbound)"));
+            "Allowed app access to local DNS proxy endpoint (IPv6, Outbound)",
+            inheritToChildren: inheritToChildren));
     }
 
     private static FirewallRuleEntryDto CreateLoopbackAllowRule(
@@ -878,7 +892,8 @@ public static class FirewallPlanBuilder
         string? appPath,
         string destinationPattern,
         string reason,
-        bool isCoreLoopbackRule = false) =>
+        bool isCoreLoopbackRule = false,
+        bool inheritToChildren = false) =>
         new()
         {
             RuleId = ruleId,
@@ -890,6 +905,7 @@ public static class FirewallPlanBuilder
             NetworkZone = FirewallNetworkZone.Loopback,
             IsLoopbackProxyRule = true,
             IsCoreLoopbackRule = isCoreLoopbackRule,
+            InheritToChildren = inheritToChildren,
             Reason = reason
         };
 

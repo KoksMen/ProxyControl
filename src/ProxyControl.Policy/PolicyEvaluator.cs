@@ -145,7 +145,7 @@ public sealed class PolicyEvaluator
         rule.IsEnabled
         && rule.Decision.Action == RouteAction.Block
         && !rule.IsScheduleEnabled
-        && (!rule.ExpiresAtUtc.HasValue || now < rule.ExpiresAtUtc.Value);
+        && !RuleEvaluationHelpers.IsRuleExpiredAt(rule, now);
 
     public static PolicyChangeClassification ClassifyChanges(PolicyDocument active, PolicyDocument proposed) =>
         ClassifyChanges(active, proposed, now: null);
@@ -242,10 +242,10 @@ public sealed class PolicyEvaluator
                 || !PolicyRulesEqual(oldRule, rule);
             if (!isNewOrChanged) continue;
 
-            bool isExpired = rule.ExpiresAtUtc.HasValue && effectiveNow >= rule.ExpiresAtUtc.Value;
+            bool isExpired = RuleEvaluationHelpers.IsRuleExpiredAt(rule, effectiveNow);
             bool wasActive = oldRule != null
                 && oldRule.IsEnabled
-                && (!oldRule.ExpiresAtUtc.HasValue || effectiveNow < oldRule.ExpiresAtUtc.Value);
+                && !RuleEvaluationHelpers.IsRuleExpiredAt(oldRule, effectiveNow);
 
             if (rule.Decision.Action == RouteAction.Block)
             {
@@ -273,7 +273,7 @@ public sealed class PolicyEvaluator
                     effectiveNow.ToUniversalTime(),
                     $"ImmediateBlock:{rule.RuleId}",
                     rule.Direction,
-                    rule.ExpiresAtUtc,
+                    rule.ExpirationMode == RuleExpirationMode.UntilSystemReboot ? null : rule.ExpiresAtUtc,
                     PolicyRuleClassifier.ResolveOrigin(rule)));
             }
             else

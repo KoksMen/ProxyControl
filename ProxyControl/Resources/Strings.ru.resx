@@ -147,7 +147,8 @@
   <data name="RulesNext_SelectWinnerButton" xml:space="preserve"><value>Выбрать победителя</value></data>
   <data name="RulesNext_NoConflicts" xml:space="preserve"><value>Конфликтов политики не обнаружено.</value></data>
   <data name="RulesNext_SimulatorHeader" xml:space="preserve"><value>Симулятор: Почему это решение?</value></data>
-  <data name="RulesNext_SimulatorAppLabel" xml:space="preserve"><value>Приложение (AppId, напр. chrome.exe)</value></data>
+  <data name="RulesNext_SimulatorAppLabel" xml:space="preserve"><value>Приложение</value></data>
+  <data name="RulesNext_DiagTitle" xml:space="preserve"><value>Диагностика и симулятор</value></data>
   <data name="RulesNext_SimulatorDestinationLabel" xml:space="preserve"><value>Домен или IP (напр. 1.1.1.1)</value></data>
   <data name="RulesNext_ZoneInternet" xml:space="preserve"><value>Интернет</value></data>
   <data name="RulesNext_ZoneLan" xml:space="preserve"><value>Локальная сеть</value></data>
@@ -309,8 +310,8 @@
   <data name="Loc_Val_Unknown" xml:space="preserve"><value>Неизвестно</value></data>
   <data name="Loc_Val_New" xml:space="preserve"><value>Новый</value></data>
   <data name="Loc_Val_Updated" xml:space="preserve"><value>Обновлён</value></data>
-  <data name="Loc_Val_BlackList" xml:space="preserve"><value>BlackList</value></data>
-  <data name="Loc_Val_WhiteList" xml:space="preserve"><value>WhiteList</value></data>
+  <data name="Loc_Val_BlackList" xml:space="preserve"><value>Чёрный список</value></data>
+  <data name="Loc_Val_WhiteList" xml:space="preserve"><value>Белый список</value></data>
   <data name="Loc_Val_LiveSession" xml:space="preserve"><value>Текущая сессия</value></data>
   <data name="Loc_Val_Today" xml:space="preserve"><value>Сегодня</value></data>
   <data name="Loc_Val_Yesterday" xml:space="preserve"><value>Вчера</value></data>
@@ -1145,4 +1146,93 @@
   <data name="Hub_Settings_AllowDirectInProxyOnlyDesc" xml:space="preserve"><value>В режиме «Системное прокси» + Normal пропускает правила Разрешить в WFP напрямую, даже без активного прокси</value></data>
   <data name="Hub_Settings_PreventScreenCapture" xml:space="preserve"><value>Защита от скриншотов и записи</value></data>
   <data name="Hub_Settings_PreventScreenCaptureDesc" xml:space="preserve"><value>Скрывает окно ProxyControl NEXT со скриншотов, OBS и демонстрации экрана (WDA_EXCLUDEFROMCAPTURE)</value></data>
+  <data name="Hub_FwRestricted_Title" xml:space="preserve"><value>Доступ в сеть ограничен правилами FireWall</value></data>
+  <data name="Hub_FwRestricted_Action" xml:space="preserve"><value>Режим FireWall</value></data>
+  <data name="Hub_Settings_DohAuto" xml:space="preserve"><value>Автоматически</value></data>
+  <data name="Hub_Settings_DohManual" xml:space="preserve"><value>Вручную</value></data>
+  <data name="Hub_Settings_DohAutoHint" xml:space="preserve"><value>В автоматическом режиме используется шаблон Windows. Переключитесь на «Вручную», чтобы указать свой адрес.</value></data>
+  <data name="Hub_PendingRestart_Apply" xml:space="preserve"><value>Применить изменения</value></data>
+  <data name="Hub_Empty_Proxies" xml:space="preserve"><value>Узлов прокси пока нет. Вставьте ссылку или добавьте сервер.</value></data>
+  <data name="Hub_Empty_RuleGroups" xml:space="preserve"><value>Групп пока нет</value></data>
+  <data name="Hub_Empty_RuleApps" xml:space="preserve"><value>Нет приложений в группе</value></data>
+  <data name="Hub_Empty_Rules" xml:space="preserve"><value>Правил пока нет. Нажмите «+ Правило», чтобы добавить.</value></data>
+  <data name="Hub_Empty_ActivityProcesses" xml:space="preserve"><value>Нет активных процессов</value></data>
+  <data name="Hub_Empty_ActivityConnections" xml:space="preserve"><value>У этого процесса пока нет соединений</value></data>
+  <data name="Hub_Empty_Logs" xml:space="preserve"><value>Нет событий по выбранным фильтрам</value></data>
+  <data name="Hub_Fw_BlockedInfo_Tip" xml:space="preserve"><value>Почему это заблокировано?</value></data>
+  <data name="Hub_Fw_BlockedInfo_Title" xml:space="preserve"><value>Почему соединение заблокировано</value></data>
+  <data name="Hub_Fw_BlockedInfo_What" xml:space="preserve"><value>Что заблокировано</value></data>
+  <data name="Hub_Fw_BlockedInfo_Rule" xml:space="preserve"><value>Правило / режим</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why" xml:space="preserve"><value>Объяснение</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action" xml:space="preserve"><value>Как разрешить</value></data>
+  <data name="Hub_Fw_BlockedInfo_CreateRule" xml:space="preserve"><value>Создать правило...</value></data>
+  <data name="Hub_Fw_BlockedInfo_DirOut" xml:space="preserve"><value>Исходящий</value></data>
+  <data name="Hub_Fw_BlockedInfo_DirIn" xml:space="preserve"><value>Входящий</value></data>
+  <data name="Hub_Fw_BlockedInfo_DirBoth" xml:space="preserve"><value>Оба</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_DefaultDeny" xml:space="preserve"><value>FireWall работает в строгом режиме блокировки: любые соединения запрещены, если для программы или адреса нет явного правила «Разрешить».</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_DefaultDeny" xml:space="preserve"><value>Нажмите «Создать правило...» ниже, чтобы разрешить эту программу или домен (через Прокси или Директ).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_BlockAll" xml:space="preserve"><value>Включён режим «Блокировать всё» — он запрещает весь сетевой трафик независимо от отдельных разрешающих правил.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_BlockAll" xml:space="preserve"><value>Переключите режим FireWall на «Обычный» или «Разрешать исходящие», чтобы вернуть доступ.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_LanOnly" xml:space="preserve"><value>Для этого приложения действует правило «Только LAN», поэтому выход во внешний интернет блокируется.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_LanOnly" xml:space="preserve"><value>Измените действие правила с LanOnly на Allow или добавьте более точное правило для этого адреса.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ExternalWfp" xml:space="preserve"><value>Соединение заблокировано фильтром Windows (WFP) вне ProxyControl NEXT (например, Брандмауэром Windows, антивирусом или другим VPN/фаерволом).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ExternalWfp" xml:space="preserve"><value>Проверьте правила Брандмауэра Windows или стороннего защитного ПО для этой программы.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_UserRule" xml:space="preserve"><value>Трафик явно запрещён одним из ваших активных правил FireWall ({0}).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_UserRule" xml:space="preserve"><value>Измените, отключите или удалите это правило во вкладке FireWall → «Правила» либо добавьте разрешающее правило.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_Generic" xml:space="preserve"><value>Соединение отклонено политикой FireWall или фильтром Windows WFP ({0}).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_Generic" xml:space="preserve"><value>Нажмите «Создать правило...» ниже, чтобы явно разрешить доступ для этой программы или адреса.</value></data>
+  <data name="Fw_DecisionNetworkError" xml:space="preserve"><value>Ошибка сети</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_NetworkError" xml:space="preserve"><value>Это соединение НЕ было заблокировано правилами FireWall. Ошибка произошла на уровне сети, DNS или удалённого сервера/прокси ({0}).</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_NetworkError" xml:space="preserve"><value>Проверьте, существует ли и доступен ли адрес, работу DNS или попробуйте другой прокси-узел. Менять правила FireWall не нужно.</value></data>
+  <data name="Fw_ProxySyncedReadOnly" xml:space="preserve"><value>Синхронизированные правила прокси изменяются во вкладке «Правила».</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_DefaultDenyInbound" xml:space="preserve"><value>FireWall блокирует входящие соединения, для которых нет явного правила «Разрешить».</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_DefaultDenyInbound" xml:space="preserve"><value>Нажмите «Создать правило...» ниже, выберите направление «Входящий» (или «Оба») и действие «Разрешить».</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_HashMismatch" xml:space="preserve"><value>Исполняемый файл программы изменился (не совпал SHA-256 хэш) или отсутствует на диске — FireWall заблокировал его для безопасности.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_HashMismatch" xml:space="preserve"><value>Откройте FireWall → «Правила» и нажмите «Принять хэш», если обновление программы ожидаемо.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ProxyOnlyBypass" xml:space="preserve"><value>Строгий режим «Только через прокси» заблокировал попытку прямого соединения в обход прокси.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ProxyOnlyBypass" xml:space="preserve"><value>Направьте это приложение или домен через правило Прокси либо явно разрешите Директ.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ExternalIpv6" xml:space="preserve"><value>Внешний IPv6-трафик заблокирован для защиты от утечек в обход IPv4-прокси.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ExternalIpv6" xml:space="preserve"><value>Оставьте блокировку для защиты от утечек или отключите блокировку IPv6 в настройках, если нужен прямой IPv6.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_RawSocket" xml:space="preserve"><value>Сырые сокеты (ICMP / низкоуровневые пакеты) заблокированы защитой от утечек FireWall.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_RawSocket" xml:space="preserve"><value>Обычно это безопасно оставить заблокированным; для утилит диагностики добавьте явное правило Allow.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_InboundSilentDrop" xml:space="preserve"><value>Незапрошенный входящий пакет был тихо отброшен защитой FireWall.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_InboundSilentDrop" xml:space="preserve"><value>Если программе нужны входящие соединения (сервер/P2P), создайте разрешающее входящее правило.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_LoopbackCore" xml:space="preserve"><value>Прямое обращение к локальному порту ядра прокси заблокировано для предотвращения несанкционированного обхода.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_LoopbackCore" xml:space="preserve"><value>Это внутреннее правило защиты; обычно оно должно оставаться включённым.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_UnknownPid" xml:space="preserve"><value>Windows не передала идентификатор процесса (PID) для этого пакета, поэтому сработал режим fail-closed.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_UnknownPid" xml:space="preserve"><value>Часто возникает для трафика драйверов/ядра или завершающихся процессов; создавайте правило только по адресу при необходимости.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ProxyUnavailable" xml:space="preserve"><value>Назначенный профиль прокси отсутствует, выключен, не закреплён или недоступен — авто-защита заблокировала трафик.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ProxyUnavailable" xml:space="preserve"><value>Проверьте, что узел включён и закреплён в разделе «Прокси», либо выберите другой прокси в правиле.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_WebRtc" xml:space="preserve"><value>Трафик WebRTC заблокирован для защиты от утечки реального IP-адреса.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_WebRtc" xml:space="preserve"><value>Отключайте блокировку WebRTC в настройках только если нужны звонки вне прокси.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_DuplicateConflict" xml:space="preserve"><value>Для этого соединения найдены конфликтующие правила с разными решениями — FireWall безопасно заблокировал его.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_DuplicateConflict" xml:space="preserve"><value>Откройте FireWall → «Правила» и удалите или приведите к одному действию дублирующиеся правила.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_ImmediateBlock" xml:space="preserve"><value>Соединение активно блокируется немедленным overlay-правилом блокировки.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_ImmediateBlock" xml:space="preserve"><value>Удалите или отключите блокирующее правило во вкладке FireWall → «Правила».</value></data>
+  <data name="Hub_Fw_SkippedBannerFormat" xml:space="preserve"><value>FireWall пропустил правил: {0} — нажмите для подробностей</value></data>
+  <data name="Hub_Fw_SkippedModal_Title" xml:space="preserve"><value>Пропущенные правила FireWall</value></data>
+  <data name="Hub_Fw_SkippedModal_Subtitle" xml:space="preserve"><value>Эти правила не удалось применить в Windows Filtering Platform (WFP).</value></data>
+  <data name="Hub_Fw_SkippedModal_RuleLabel" xml:space="preserve"><value>Правило</value></data>
+  <data name="Hub_Fw_SkippedModal_TargetLabel" xml:space="preserve"><value>Цель</value></data>
+  <data name="Hub_Fw_SkippedModal_ReasonLabel" xml:space="preserve"><value>Причина</value></data>
+  <data name="Hub_Fw_Skipped_Reason_InvalidPath" xml:space="preserve"><value>Путь к файлу программы указан неверно, файл не найден на диске или недоступен — WFP не может привязать фильтр к этому приложению.</value></data>
+  <data name="Hub_Fw_Skipped_Reason_DomainOnly" xml:space="preserve"><value>В правиле указан только домен без программы. WFP работает на уровне приложений и IP-адресов и не фильтрует домены напрямую — фильтрация по доменам выполняется в слое Proxy/TUN.</value></data>
+  <data name="Hub_Fw_Skipped_Reason_NoProxy" xml:space="preserve"><value>Правило требует активный прокси-узел, но подходящий прокси сейчас не выбран или не настроен.</value></data>
+  <data name="Hub_Fw_Skipped_Reason_Generic" xml:space="preserve"><value>Не удалось скомпилировать это правило в корректный фильтр WFP.</value></data>
+  <data name="Loc_Val_Permanent" xml:space="preserve"><value>Постоянно</value></data>
+  <data name="Loc_Val_UntilAppRestart" xml:space="preserve"><value>До перезапуска ПО</value></data>
+  <data name="Loc_Val_UntilSystemReboot" xml:space="preserve"><value>До перезагрузки ПК</value></data>
+  <data name="Loc_Val_For5Minutes" xml:space="preserve"><value>5 минут</value></data>
+  <data name="Loc_Val_For30Minutes" xml:space="preserve"><value>30 минут</value></data>
+  <data name="Loc_Val_For1Hour" xml:space="preserve"><value>1 час</value></data>
+  <data name="Loc_Val_For4Hours" xml:space="preserve"><value>4 часа</value></data>
+  <data name="Loc_Val_For9Hours" xml:space="preserve"><value>9 часов</value></data>
+  <data name="Loc_Val_For24Hours" xml:space="preserve"><value>24 часа</value></data>
+  <data name="Loc_Val_NotifyOnly" xml:space="preserve"><value>Только уведомлять</value></data>
+  <data name="Loc_Val_RestoreBaseline" xml:space="preserve"><value>Восстанавливать эталон</value></data>
+  <data name="Hub_Info_ModalTitle" xml:space="preserve"><value>Подробности события</value></data>
+  <data name="Hub_Info_What" xml:space="preserve"><value>Соединение</value></data>
+  <data name="Hub_Info_Status" xml:space="preserve"><value>Статус / причина</value></data>
+  <data name="Hub_Info_Explain" xml:space="preserve"><value>Объяснение</value></data>
+  <data name="Hub_Info_Action" xml:space="preserve"><value>Что сделать</value></data>
 </root>

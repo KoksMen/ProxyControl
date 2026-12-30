@@ -90,7 +90,7 @@
 
         <Style x:Key="SmoothRoundedTextBox" TargetType="TextBox">
             <Setter Property="Height" Value="34" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="6,0" />
             <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="CaretBrush" Value="{DynamicResource ForegroundBrush}" />
@@ -190,7 +190,7 @@
                                Foreground="{DynamicResource SmoothAccentBrush}"
                                VerticalAlignment="Center"
                                Margin="0,0,8,0"/>
-                    <TextBlock Text="Диагностика и симулятор"
+                    <TextBlock Text="{DynamicResource RulesNext_DiagTitle}"
                                Foreground="{DynamicResource ForegroundBrush}"
                                FontSize="13.5"
                                FontWeight="SemiBold"
@@ -265,89 +265,102 @@
                                Foreground="{DynamicResource ForegroundBrush}"
                                FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
                     <Grid Grid.Row="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <Grid Margin="0,0,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           VerticalAlignment="Center"
-                                           Text="Приложение (AppId)"
-                                           ToolTip="{DynamicResource RulesNext_SimulatorAppLabel}"
-                                           TextTrimming="CharacterEllipsis"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <Button x:Name="DiagPickProcessBtn"
-                                        Grid.Column="1"
-                                        Margin="6,0,0,0"
-                                        Padding="8,2"
-                                        Height="22"
-                                        Click="PickProcessButton_Click"
-                                        Content="{DynamicResource Hub_Diag_PickProcess}"
-                                        Background="{DynamicResource SmoothRecessedBgBrush}"
-                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                        BorderThickness="1"
-                                        Foreground="{DynamicResource ForegroundBrush}"
-                                        Cursor="Hand"
-                                        FontSize="10.5">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}"
-                                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                                    CornerRadius="11"
-                                                    Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                                <Button Grid.Column="2"
-                                        Margin="4,0,0,0"
-                                        Padding="8,2"
-                                        Height="22"
-                                        Click="BrowseAppButton_Click"
-                                        Content="{DynamicResource Hub_Diag_Browse}"
-                                        Background="{DynamicResource SmoothRecessedBgBrush}"
-                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                        BorderThickness="1"
-                                        Foreground="{DynamicResource ForegroundBrush}"
-                                        Cursor="Hand"
-                                        FontSize="10.5">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}"
-                                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                                    CornerRadius="11"
-                                                    Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                            </Grid>
-                            <TextBox x:Name="SimulatorAppTextBox"
-                                     Text="{Binding SimulatorAppId, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource SmoothRoundedTextBox}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="{DynamicResource RulesNext_SimulatorDestinationLabel}"
-                                       ToolTip="{DynamicResource RulesNext_SimulatorDestinationLabel}"
+
+                        <Grid Grid.Row="0" Grid.Column="0" Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       VerticalAlignment="Center"
+                                       Text="{DynamicResource RulesNext_SimulatorAppLabel}"
+                                       ToolTip="{DynamicResource RulesNext_SimulatorAppLabel}"
                                        TextTrimming="CharacterEllipsis"
                                        FontSize="11"
-                                       Foreground="{DynamicResource ForegroundMutedBrush}"
-                                       Margin="0,0,0,4"/>
-                            <TextBox Text="{Binding SimulatorDestination, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource SmoothRoundedTextBox}"/>
-                        </StackPanel>
+                                       Foreground="{DynamicResource ForegroundMutedBrush}"/>
+                            <Button x:Name="DiagPickProcessBtn"
+                                    Grid.Column="1"
+                                    Margin="6,0,0,0"
+                                    Padding="8,2"
+                                    Height="22"
+                                    VerticalAlignment="Center"
+                                    Click="PickProcessButton_Click"
+                                    Content="{DynamicResource Hub_Diag_PickProcess}"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="1"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Cursor="Hand"
+                                    FontSize="10.5">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="11"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Button Grid.Column="2"
+                                    Margin="4,0,0,0"
+                                    Padding="8,2"
+                                    Height="22"
+                                    VerticalAlignment="Center"
+                                    Click="BrowseAppButton_Click"
+                                    Content="{DynamicResource Hub_Diag_Browse}"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="1"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Cursor="Hand"
+                                    FontSize="10.5">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="11"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </Grid>
+
+                        <TextBlock Grid.Row="0"
+                                   Grid.Column="2"
+                                   Margin="0,0,0,4"
+                                   VerticalAlignment="Center"
+                                   Text="{DynamicResource RulesNext_SimulatorDestinationLabel}"
+                                   ToolTip="{DynamicResource RulesNext_SimulatorDestinationLabel}"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource ForegroundMutedBrush}"/>
+
+                        <TextBox x:Name="SimulatorAppTextBox"
+                                 Grid.Row="1"
+                                 Grid.Column="0"
+                                 Text="{Binding SimulatorAppId, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource SmoothRoundedTextBox}"/>
+
+                        <TextBox Grid.Row="1"
+                                 Grid.Column="2"
+                                 Text="{Binding SimulatorDestination, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource SmoothRoundedTextBox}"/>
                     </Grid>
 
                     <WrapPanel Grid.Row="2" Margin="0,10,0,0">
