@@ -176,7 +176,37 @@ public partial class HubFirewallPanel : UserControl
         }
 
         _eventsScrollViewer = FindVisualChild<ScrollViewer>(EventsListBox);
+        if (_eventsScrollViewer != null)
+        {
+            _eventsScrollViewer.ScrollChanged += EventsScrollViewer_ScrollChanged;
+        }
         return _eventsScrollViewer;
+    }
+
+    private void EventsScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (DataContext is not FirewallMonitorViewModel vm || sender is not ScrollViewer sv)
+        {
+            return;
+        }
+
+        if (Math.Abs(e.VerticalChange) > 0.1 || e.ExtentHeightChange != 0)
+        {
+            vm.SetFeedScrollPaused(sv.VerticalOffset > 1.0);
+        }
+    }
+
+    private void PendingNewEventsButton_Click(object sender, RoutedEventArgs e)
+    {
+        ScrollViewer? sv = EnsureEventsScrollViewer();
+        if (sv != null)
+        {
+            sv.ScrollToTop();
+        }
+        if (DataContext is FirewallMonitorViewModel vm)
+        {
+            vm.FlushPendingNewEventsFromScroll();
+        }
     }
 
     private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject

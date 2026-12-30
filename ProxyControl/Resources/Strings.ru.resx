@@ -1235,4 +1235,5 @@
   <data name="Hub_Info_Status" xml:space="preserve"><value>Статус / причина</value></data>
   <data name="Hub_Info_Explain" xml:space="preserve"><value>Объяснение</value></data>
   <data name="Hub_Info_Action" xml:space="preserve"><value>Что сделать</value></data>
+  <data name="Hub_Fw_NewEventsPending" xml:space="preserve"><value>↑ Новые события — наверх</value></data>
 </root>

@@ -1365,17 +1365,18 @@
                     Padding="0,6,0,0"
                     BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                     BorderThickness="0,1,0,0">
-                    <ListBox
-                        x:Name="EventsListBox"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        ItemContainerStyle="{StaticResource HubFwEventListItem}"
-                        ItemsSource="{Binding FilteredEvents}"
-                        ScrollViewer.CanContentScroll="True"
-                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                        VirtualizingPanel.IsVirtualizing="True"
-                        VirtualizingPanel.ScrollUnit="Pixel"
-                        VirtualizingPanel.VirtualizationMode="Recycling">
+                    <Grid>
+                        <ListBox
+                            x:Name="EventsListBox"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            ItemContainerStyle="{StaticResource HubFwEventListItem}"
+                            ItemsSource="{Binding FilteredEvents}"
+                            ScrollViewer.CanContentScroll="True"
+                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            VirtualizingPanel.IsVirtualizing="True"
+                            VirtualizingPanel.ScrollUnit="Pixel"
+                            VirtualizingPanel.VirtualizationMode="Recycling">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border
@@ -1653,7 +1654,36 @@
                                 </Border>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
-                    </ListBox>
+                        </ListBox>
+
+                        <Button
+                            Height="28"
+                            Margin="0,8,0,0"
+                            Padding="14,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Background="{DynamicResource SmoothAccentBrush}"
+                            BorderThickness="0"
+                            Click="PendingNewEventsButton_Click"
+                            Content="{DynamicResource Hub_Fw_NewEventsPending}"
+                            Cursor="Hand"
+                            FontSize="11.5"
+                            FontWeight="SemiBold"
+                            Foreground="#FFFFFF"
+                            Visibility="{Binding HasPendingNewEvents, Converter={StaticResource BoolToVis}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border
+                                        Padding="{TemplateBinding Padding}"
+                                        Background="{TemplateBinding Background}"
+                                        CornerRadius="14"
+                                        Effect="{DynamicResource SmoothPillShadowEffect}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </Grid>
                 </Border>
             </Grid>
 

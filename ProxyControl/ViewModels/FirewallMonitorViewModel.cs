@@ -1426,6 +1426,8 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private readonly ConcurrentQueue<IReadOnlyList<FirewallMonitorEvent>> _pendingOsConnectionsBatches = new();
     private IReadOnlyList<FirewallMonitorEvent>? _pendingWfpSnapshot;
     private volatile bool _isUiUpdatesPaused;
+    private volatile bool _isScrollPaused;
+    private bool _hasPendingNewEvents;
     private bool _hasPendingFilterRefresh;
     private long _filterStateVersion = 1;
     private long _lastRefreshedFilterVersion;
@@ -1682,6 +1684,35 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     }
     public bool HasSelectedEvent => SelectedEvent != null;
     public bool IsUiUpdatesPaused => _isUiUpdatesPaused;
+    public bool IsScrollPaused => _isScrollPaused;
+    public bool HasPendingNewEvents
+    {
+        get => _hasPendingNewEvents;
+        private set => SetProperty(ref _hasPendingNewEvents, value);
+    }
+
+    public void SetFeedScrollPaused(bool isPaused)
+    {
+        if (_isScrollPaused == isPaused) return;
+        _isScrollPaused = isPaused;
+        if (!isPaused && _hasPendingFilterRefresh)
+        {
+            _hasPendingFilterRefresh = false;
+            HasPendingNewEvents = false;
+            RefreshFilter();
+        }
+    }
+
+    public void FlushPendingNewEventsFromScroll()
+    {
+        _isScrollPaused = false;
+        HasPendingNewEvents = false;
+        if (_hasPendingFilterRefresh)
+        {
+            _hasPendingFilterRefresh = false;
+            RefreshFilter();
+        }
+    }
     internal int FilterRecalculationCount { get; private set; }
 
     public bool BlockedOnly
@@ -2417,11 +2448,16 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         if (changed)
         {
             _hasPendingFilterRefresh = true;
+            if (_isScrollPaused)
+            {
+                HasPendingNewEvents = true;
+            }
         }
 
-        if (!_isUiUpdatesPaused && _hasPendingFilterRefresh)
+        if (!_isUiUpdatesPaused && !_isScrollPaused && _hasPendingFilterRefresh)
         {
             _hasPendingFilterRefresh = false;
+            HasPendingNewEvents = false;
             RefreshFilter();
         }
 

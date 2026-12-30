@@ -1027,23 +1027,40 @@
                                             Fill="{Binding ProxyStatusColor}" />
 
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock
-                                                FontSize="14.5"
-                                                FontWeight="SemiBold"
-                                                Foreground="{DynamicResource ForegroundBrush}"
-                                                TextTrimming="CharacterEllipsis">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="{Binding SelectedProxy.Name}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding SelectedProxy}" Value="{x:Null}">
-                                                                <Setter Property="Text" Value="{DynamicResource Hub_Proxy_NotSelected}" />
-                                                                <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border
+                                                    Width="20"
+                                                    Height="14"
+                                                    Margin="0,0,7,0"
+                                                    VerticalAlignment="Center"
+                                                    ClipToBounds="True"
+                                                    CornerRadius="2"
+                                                    Visibility="{Binding SelectedProxy.HasCountryFlag, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                                                    <Image
+                                                        Width="20"
+                                                        Height="14"
+                                                        Source="{Binding SelectedProxy.CountryFlagImage}"
+                                                        Stretch="UniformToFill" />
+                                                </Border>
+                                                <TextBlock
+                                                    FontSize="14.5"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="{Binding SelectedProxy.Name}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding SelectedProxy}" Value="{x:Null}">
+                                                                    <Setter Property="Text" Value="{DynamicResource Hub_Proxy_NotSelected}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
 
                                             <TextBlock
                                                 Margin="0,1,0,0"

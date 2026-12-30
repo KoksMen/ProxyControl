@@ -1235,4 +1235,5 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Info_Status" xml:space="preserve"><value>Status / Reason</value></data>
   <data name="Hub_Info_Explain" xml:space="preserve"><value>Explanation</value></data>
   <data name="Hub_Info_Action" xml:space="preserve"><value>What to do</value></data>
+  <data name="Hub_Fw_NewEventsPending" xml:space="preserve"><value>↑ New events — back to top</value></data>
 </root>
