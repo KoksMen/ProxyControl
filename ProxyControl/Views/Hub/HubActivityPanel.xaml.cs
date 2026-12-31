@@ -4,17 +4,86 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ProxyControl.Models;
+using ProxyControl.ViewModels;
 
 namespace ProxyControl.Views.Hub;
 
 public partial class HubActivityPanel : UserControl
 {
     public event Action? CloseRequested;
+    private ScrollViewer? _activityScrollViewer;
+    private bool _isRestoringScroll;
 
     public HubActivityPanel()
     {
         InitializeComponent();
+        Loaded += (_, _) => EnsureActivityScrollViewer();
+        Unloaded += (_, _) =>
+        {
+            if (_activityScrollViewer != null)
+            {
+                _activityScrollViewer.ScrollChanged -= ActivityScrollViewer_ScrollChanged;
+                _activityScrollViewer = null;
+            }
+        };
+    }
+
+    private ScrollViewer? EnsureActivityScrollViewer()
+    {
+        if (_activityScrollViewer != null) return _activityScrollViewer;
+        if (ActivityConnectionsList == null) return null;
+        _activityScrollViewer = FindVisualChild<ScrollViewer>(ActivityConnectionsList);
+        if (_activityScrollViewer != null)
+        {
+            _activityScrollViewer.ScrollChanged += ActivityScrollViewer_ScrollChanged;
+        }
+        return _activityScrollViewer;
+    }
+
+    private void ActivityScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_isRestoringScroll || DataContext is not MainViewModel vm || sender is not ScrollViewer sv)
+        {
+            return;
+        }
+
+        if (Math.Abs(e.VerticalChange) > 0.1)
+        {
+            vm.SetActivityScrollPaused(sv.VerticalOffset > 2.0);
+        }
+    }
+
+    private void PendingNewActivityButton_Click(object sender, RoutedEventArgs e)
+    {
+        ScrollViewer? sv = EnsureActivityScrollViewer();
+        if (sv != null)
+        {
+            _isRestoringScroll = true;
+            sv.ScrollToTop();
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                _isRestoringScroll = false;
+            }));
+        }
+        if (DataContext is MainViewModel vm)
+        {
+            vm.FlushPendingNewActivityFromScroll();
+        }
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed) return typed;
+            T? found = FindVisualChild<T>(child);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e)

@@ -7923,11 +7923,69 @@ namespace ProxyControl.ViewModels
             return enforceTabPause && !string.Equals(CurrentView, targetView, StringComparison.OrdinalIgnoreCase);
         }
 
+        private bool _isLogsScrollPaused;
+        private bool _hasPendingNewLogs;
+        private bool _isActivityScrollPaused;
+        private bool _hasPendingNewActivity;
+
+        public bool HasPendingNewLogs
+        {
+            get => _hasPendingNewLogs;
+            private set { if (_hasPendingNewLogs != value) { _hasPendingNewLogs = value; OnPropertyChanged(); } }
+        }
+
+        public bool HasPendingNewActivity
+        {
+            get => _hasPendingNewActivity;
+            private set { if (_hasPendingNewActivity != value) { _hasPendingNewActivity = value; OnPropertyChanged(); } }
+        }
+
+        public void SetLogsScrollPaused(bool isPaused)
+        {
+            if (_isLogsScrollPaused == isPaused) return;
+            _isLogsScrollPaused = isPaused;
+            if (!isPaused && _logsDisplayDirty)
+            {
+                _logsDisplayDirty = false;
+                HasPendingNewLogs = false;
+                RebuildLogsDisplay();
+            }
+        }
+
+        public void FlushPendingNewLogsFromScroll()
+        {
+            _isLogsScrollPaused = false;
+            HasPendingNewLogs = false;
+            if (_logsDisplayDirty)
+            {
+                _logsDisplayDirty = false;
+                RebuildLogsDisplay();
+            }
+        }
+
+        public void SetActivityScrollPaused(bool isPaused)
+        {
+            if (_isActivityScrollPaused == isPaused) return;
+            _isActivityScrollPaused = isPaused;
+            UpdateEffectiveUiPauseState();
+            if (!isPaused)
+            {
+                HasPendingNewActivity = false;
+            }
+        }
+
+        public void FlushPendingNewActivityFromScroll()
+        {
+            _isActivityScrollPaused = false;
+            HasPendingNewActivity = false;
+            UpdateEffectiveUiPauseState();
+        }
+
         private void UpdateEffectiveUiPauseState()
         {
-            bool monitorPaused = ShouldDeferViewUi("Monitor");
+            bool monitorPaused = ShouldDeferViewUi("Monitor") || _isActivityScrollPaused;
             bool fwMonitorPaused = ShouldDeferViewUi("FirewallMonitor");
-            bool logsDeferred = ShouldDeferViewUi("Logs");
+            bool logsDeferred = ShouldDeferViewUi("Logs") || _isLogsScrollPaused;
 
             _trafficMonitorService.SetUiRedrawPaused(monitorPaused);
             FirewallMonitorVm.SetUiUpdatesPaused(fwMonitorPaused);
@@ -8021,13 +8079,23 @@ namespace ProxyControl.ViewModels
 
                 if (hasStreamChanges || effectiveWfp != null)
                 {
-                    if (ShouldDeferViewUi("Logs"))
+                    if (_isActivityScrollPaused && hasStreamChanges)
+                    {
+                        HasPendingNewActivity = true;
+                    }
+
+                    if (ShouldDeferViewUi("Logs") || _isLogsScrollPaused)
                     {
                         _logsDisplayDirty = true;
+                        if (_isLogsScrollPaused)
+                        {
+                            HasPendingNewLogs = true;
+                        }
                     }
                     else
                     {
                         _logsDisplayDirty = false;
+                        HasPendingNewLogs = false;
                         RebuildLogsDisplay();
                     }
                 }
@@ -8483,32 +8551,52 @@ namespace ProxyControl.ViewModels
             var (host, port) = WfpPathAndEndpointHelper.SplitEndpoint(log.Host);
 
             var result = log.Result ?? string.Empty;
+            var blockReason = log.BlockReason ?? string.Empty;
+            var combined = string.IsNullOrWhiteSpace(blockReason) ? result : $"{result} {blockReason}";
+
+            bool isTunTransport = !log.IsWfpBlocked && (
+                string.Equals(result, "TUN", StringComparison.OrdinalIgnoreCase)
+                || result.StartsWith("TUN ", StringComparison.OrdinalIgnoreCase)
+                || result.StartsWith("TUN:", StringComparison.OrdinalIgnoreCase)
+                || result.Contains(" TUN ", StringComparison.OrdinalIgnoreCase)
+                || result.Contains("(TUN)", StringComparison.OrdinalIgnoreCase)
+                || result.Contains("[TUN]", StringComparison.OrdinalIgnoreCase));
+
             var transport = log.IsWfpBlocked
                 ? MonitorTransport.Wfp
-                : result.Contains("TUN", StringComparison.OrdinalIgnoreCase)
+                : isTunTransport
                     ? MonitorTransport.Tun
                     : MonitorTransport.Proxy;
+
+            bool looksLikeNetworkError =
+                result.StartsWith("Failed", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("Upstream closed", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("0 bytes received", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("Empty Response", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("неизвестен", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("no such host", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("Name or service not known", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("refused", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("reset", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("unreachable", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("aborted", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("Failed", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("Error", StringComparison.OrdinalIgnoreCase)
+                || combined.Contains("Unknown", StringComparison.OrdinalIgnoreCase);
 
             var decision = log.IsWfpBlocked
                 ? MonitorDecision.BlockedWfp
                 : result.Contains("DefaultDeny", StringComparison.OrdinalIgnoreCase)
                     ? MonitorDecision.BlockedDefaultDeny
-                    : result.Contains("Block", StringComparison.OrdinalIgnoreCase)
-                        || result.Contains("Denied", StringComparison.OrdinalIgnoreCase)
-                        || result.Contains("Forbidden", StringComparison.OrdinalIgnoreCase)
-                        || result.Contains("403", StringComparison.OrdinalIgnoreCase)
-                        ? MonitorDecision.BlockedRule
-                        : result.Contains("Failed", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("Error", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("Unknown", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("неизвестен", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("no such host", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("Upstream closed", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("timeout", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("timed out", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("refused", StringComparison.OrdinalIgnoreCase)
-                            || result.Contains("reset", StringComparison.OrdinalIgnoreCase)
-                            ? MonitorDecision.NetworkError
+                    : looksLikeNetworkError
+                        ? MonitorDecision.NetworkError
+                        : result.Contains("Block", StringComparison.OrdinalIgnoreCase)
+                            || result.Contains("Denied", StringComparison.OrdinalIgnoreCase)
+                            || result.Contains("Forbidden", StringComparison.OrdinalIgnoreCase)
+                            || result.Contains("403", StringComparison.OrdinalIgnoreCase)
+                            ? MonitorDecision.BlockedRule
                             : result.Contains("Direct", StringComparison.OrdinalIgnoreCase)
                                 ? MonitorDecision.AllowedDirect
                                 : MonitorDecision.AllowedProxy;

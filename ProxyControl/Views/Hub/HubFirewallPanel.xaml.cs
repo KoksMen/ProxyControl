@@ -203,7 +203,7 @@ public partial class HubFirewallPanel : UserControl
 
         if (Math.Abs(e.VerticalChange) > 0.1)
         {
-            vm.SetFeedScrollPaused(sv.VerticalOffset > 1.0);
+            vm.SetFeedScrollPaused(sv.VerticalOffset > 2.0);
         }
     }
 
@@ -213,14 +213,11 @@ public partial class HubFirewallPanel : UserControl
         if (sv != null)
         {
             _isRestoringScroll = true;
-            try
-            {
-                sv.ScrollToTop();
-            }
-            finally
+            sv.ScrollToTop();
+            _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
             {
                 _isRestoringScroll = false;
-            }
+            }));
         }
         if (DataContext is FirewallMonitorViewModel vm)
         {
@@ -456,11 +453,30 @@ public partial class HubFirewallPanel : UserControl
         BlockedInfoMetaText.Text = $"{dirText} · {ev.TransportDisplay} · {ev.TimeText}{pathPart}";
 
         string rawReason = string.IsNullOrWhiteSpace(ev.RuleIdOrReason) ? ev.DecisionDisplay : ev.RuleIdOrReason;
-        BlockedInfoRuleText.Text = $"{ev.DecisionDisplay} ({rawReason})";
+        bool isNetworkErrorByReason = ev.Decision != MonitorDecision.BlockedWfp
+            && ev.Decision != MonitorDecision.BlockedDefaultDeny
+            && !rawReason.Contains("ProxyBlockRule", StringComparison.OrdinalIgnoreCase)
+            && !rawReason.Contains("DefaultDeny", StringComparison.OrdinalIgnoreCase)
+            && (rawReason.Contains("Этот хост неизвестен", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("неизвестен", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("no such host", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("Upstream closed", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("0 bytes received", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("Empty Response", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("refused", StringComparison.OrdinalIgnoreCase)
+                || rawReason.Contains("unreachable", StringComparison.OrdinalIgnoreCase));
+
+        bool isNetworkError = ev.Decision == MonitorDecision.NetworkError || isNetworkErrorByReason;
+        string displayDecision = isNetworkError
+            ? GetLocalized("Fw_DecisionNetworkError", "Network Error")
+            : ev.DecisionDisplay;
+        BlockedInfoRuleText.Text = $"{displayDecision} ({rawReason})";
 
         string why;
         string action;
-        if (ev.Decision == MonitorDecision.NetworkError)
+        if (isNetworkError)
         {
             why = string.Format(
                 CultureInfo.CurrentUICulture,

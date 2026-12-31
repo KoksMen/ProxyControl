@@ -4,17 +4,86 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ProxyControl.Models;
+using ProxyControl.ViewModels;
 
 namespace ProxyControl.Views.Hub;
 
 public partial class HubLogsPanel : UserControl
 {
     public event Action? CloseRequested;
+    private ScrollViewer? _logsScrollViewer;
+    private bool _isRestoringScroll;
 
     public HubLogsPanel()
     {
         InitializeComponent();
+        Loaded += (_, _) => EnsureLogsScrollViewer();
+        Unloaded += (_, _) =>
+        {
+            if (_logsScrollViewer != null)
+            {
+                _logsScrollViewer.ScrollChanged -= LogsScrollViewer_ScrollChanged;
+                _logsScrollViewer = null;
+            }
+        };
+    }
+
+    private ScrollViewer? EnsureLogsScrollViewer()
+    {
+        if (_logsScrollViewer != null) return _logsScrollViewer;
+        if (LogsListBox == null) return null;
+        _logsScrollViewer = FindVisualChild<ScrollViewer>(LogsListBox);
+        if (_logsScrollViewer != null)
+        {
+            _logsScrollViewer.ScrollChanged += LogsScrollViewer_ScrollChanged;
+        }
+        return _logsScrollViewer;
+    }
+
+    private void LogsScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_isRestoringScroll || DataContext is not MainViewModel vm || sender is not ScrollViewer sv)
+        {
+            return;
+        }
+
+        if (Math.Abs(e.VerticalChange) > 0.1)
+        {
+            vm.SetLogsScrollPaused(sv.VerticalOffset > 2.0);
+        }
+    }
+
+    private void PendingNewLogsButton_Click(object sender, RoutedEventArgs e)
+    {
+        ScrollViewer? sv = EnsureLogsScrollViewer();
+        if (sv != null)
+        {
+            _isRestoringScroll = true;
+            sv.ScrollToTop();
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                _isRestoringScroll = false;
+            }));
+        }
+        if (DataContext is MainViewModel vm)
+        {
+            vm.FlushPendingNewLogsFromScroll();
+        }
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed) return typed;
+            T? found = FindVisualChild<T>(child);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e)
