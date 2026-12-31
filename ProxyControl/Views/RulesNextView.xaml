@@ -90,7 +90,7 @@
 
         <Style x:Key="SmoothRoundedTextBox" TargetType="TextBox">
             <Setter Property="Height" Value="34" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="6,0" />
             <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
             <Setter Property="CaretBrush" Value="{DynamicResource ForegroundBrush}" />
@@ -128,6 +128,110 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style x:Key="DecisionBadgeBorder" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="9,3" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="#2294A3B8" />
+            <Setter Property="BorderBrush" Value="#8094A3B8" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Allow">
+                    <Setter Property="Background" Value="#2210B981" />
+                    <Setter Property="BorderBrush" Value="#8010B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Direct">
+                    <Setter Property="Background" Value="#2210B981" />
+                    <Setter Property="BorderBrush" Value="#8010B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Proxy">
+                    <Setter Property="Background" Value="#228B5CF6" />
+                    <Setter Property="BorderBrush" Value="#808B5CF6" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Block">
+                    <Setter Property="Background" Value="#22EF4444" />
+                    <Setter Property="BorderBrush" Value="#80EF4444" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="LanOnly">
+                    <Setter Property="Background" Value="#22F59E0B" />
+                    <Setter Property="BorderBrush" Value="#80F59E0B" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="DefaultDeny">
+                    <Setter Property="Background" Value="#2AEF4444" />
+                    <Setter Property="BorderBrush" Value="#99EF4444" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DecisionCardBorder" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="11,9" />
+            <Setter Property="BorderThickness" Value="3,1,1,1" />
+            <Setter Property="Background" Value="{DynamicResource SmoothGlassIslandBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Allow">
+                    <Setter Property="Background" Value="#1410B981" />
+                    <Setter Property="BorderBrush" Value="#10B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Direct">
+                    <Setter Property="Background" Value="#1410B981" />
+                    <Setter Property="BorderBrush" Value="#10B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Proxy">
+                    <Setter Property="Background" Value="#168B5CF6" />
+                    <Setter Property="BorderBrush" Value="#8B5CF6" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Block">
+                    <Setter Property="Background" Value="#20EF4444" />
+                    <Setter Property="BorderBrush" Value="#EF4444" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="LanOnly">
+                    <Setter Property="Background" Value="#18F59E0B" />
+                    <Setter Property="BorderBrush" Value="#F59E0B" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="DefaultDeny">
+                    <Setter Property="Background" Value="#20EF4444" />
+                    <Setter Property="BorderBrush" Value="#EF4444" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SimMetaBadge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="Margin" Value="0,0,6,4" />
+            <Setter Property="Background" Value="{DynamicResource SmoothGlassIslandBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style x:Key="DecisionBadgeText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#CBD5E1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Allow">
+                    <Setter Property="Foreground" Value="#10B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Direct">
+                    <Setter Property="Foreground" Value="#10B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Proxy">
+                    <Setter Property="Foreground" Value="#A78BFA" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Block">
+                    <Setter Property="Foreground" Value="#F87171" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="LanOnly">
+                    <Setter Property="Foreground" Value="#FBBF24" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="DefaultDeny">
+                    <Setter Property="Foreground" Value="#F87171" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <Style x:Key="SmoothConflictListBoxItemStyle" TargetType="ListBoxItem">
@@ -190,7 +294,7 @@
                                Foreground="{DynamicResource SmoothAccentBrush}"
                                VerticalAlignment="Center"
                                Margin="0,0,8,0"/>
-                    <TextBlock Text="Диагностика и симулятор"
+                    <TextBlock Text="{DynamicResource RulesNext_DiagTitle}"
                                Foreground="{DynamicResource ForegroundBrush}"
                                FontSize="13.5"
                                FontWeight="SemiBold"
@@ -238,9 +342,9 @@
         <!-- Main 2-column compact diagnostics: Simulator (Left) + Conflicts (Right) -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="1.4*"/>
                 <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="1.15*"/>
+                <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
             <!-- Left: Simulator: Why this decision? -->
@@ -260,94 +364,109 @@
                         <RowDefinition Height="*" MinHeight="160"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0"
-                               Text="{DynamicResource RulesNext_SimulatorHeader}"
-                               Foreground="{DynamicResource ForegroundBrush}"
-                               FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{DynamicResource RulesNext_SimulatorHeader}"
+                                   Foreground="{DynamicResource ForegroundBrush}"
+                                   FontSize="13.5" FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Button x:Name="DiagPickProcessBtn"
+                                    Padding="9,3"
+                                    Height="23"
+                                    VerticalAlignment="Center"
+                                    Click="PickProcessButton_Click"
+                                    Content="{DynamicResource Hub_Diag_PickProcess}"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="1"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Cursor="Hand"
+                                    FontSize="10.5">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="11"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Button Margin="5,0,0,0"
+                                    Padding="9,3"
+                                    Height="23"
+                                    VerticalAlignment="Center"
+                                    Click="BrowseAppButton_Click"
+                                    Content="{DynamicResource Hub_Diag_Browse}"
+                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                    BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                    BorderThickness="1"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Cursor="Hand"
+                                    FontSize="10.5">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}"
+                                                CornerRadius="11"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
                     <Grid Grid.Row="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <Grid Margin="0,0,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           VerticalAlignment="Center"
-                                           Text="Приложение (AppId)"
-                                           ToolTip="{DynamicResource RulesNext_SimulatorAppLabel}"
-                                           TextTrimming="CharacterEllipsis"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <Button x:Name="DiagPickProcessBtn"
-                                        Grid.Column="1"
-                                        Margin="6,0,0,0"
-                                        Padding="8,2"
-                                        Height="22"
-                                        Click="PickProcessButton_Click"
-                                        Content="{DynamicResource Hub_Diag_PickProcess}"
-                                        Background="{DynamicResource SmoothRecessedBgBrush}"
-                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                        BorderThickness="1"
-                                        Foreground="{DynamicResource ForegroundBrush}"
-                                        Cursor="Hand"
-                                        FontSize="10.5">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}"
-                                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                                    CornerRadius="11"
-                                                    Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                                <Button Grid.Column="2"
-                                        Margin="4,0,0,0"
-                                        Padding="8,2"
-                                        Height="22"
-                                        Click="BrowseAppButton_Click"
-                                        Content="{DynamicResource Hub_Diag_Browse}"
-                                        Background="{DynamicResource SmoothRecessedBgBrush}"
-                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
-                                        BorderThickness="1"
-                                        Foreground="{DynamicResource ForegroundBrush}"
-                                        Cursor="Hand"
-                                        FontSize="10.5">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}"
-                                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                                    CornerRadius="11"
-                                                    Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                            </Grid>
-                            <TextBox x:Name="SimulatorAppTextBox"
-                                     Text="{Binding SimulatorAppId, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource SmoothRoundedTextBox}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="{DynamicResource RulesNext_SimulatorDestinationLabel}"
-                                       ToolTip="{DynamicResource RulesNext_SimulatorDestinationLabel}"
-                                       TextTrimming="CharacterEllipsis"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource ForegroundMutedBrush}"
-                                       Margin="0,0,0,4"/>
-                            <TextBox Text="{Binding SimulatorDestination, UpdateSourceTrigger=PropertyChanged}"
-                                     Style="{StaticResource SmoothRoundedTextBox}"/>
-                        </StackPanel>
+
+                        <TextBlock Grid.Row="0"
+                                   Grid.Column="0"
+                                   Margin="0,0,0,4"
+                                   VerticalAlignment="Center"
+                                   Text="{DynamicResource RulesNext_SimulatorAppLabel}"
+                                   ToolTip="{DynamicResource RulesNext_SimulatorAppLabel}"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource ForegroundMutedBrush}"/>
+
+                        <TextBlock Grid.Row="0"
+                                   Grid.Column="2"
+                                   Margin="0,0,0,4"
+                                   VerticalAlignment="Center"
+                                   Text="{DynamicResource RulesNext_SimulatorDestinationLabel}"
+                                   ToolTip="{DynamicResource RulesNext_SimulatorDestinationLabel}"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource ForegroundMutedBrush}"/>
+
+                        <TextBox x:Name="SimulatorAppTextBox"
+                                 Grid.Row="1"
+                                 Grid.Column="0"
+                                 Text="{Binding SimulatorAppId, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource SmoothRoundedTextBox}"/>
+
+                        <TextBox Grid.Row="1"
+                                 Grid.Column="2"
+                                 Text="{Binding SimulatorDestination, UpdateSourceTrigger=PropertyChanged}"
+                                 Style="{StaticResource SmoothRoundedTextBox}"/>
                     </Grid>
 
                     <WrapPanel Grid.Row="2" Margin="0,10,0,0">
@@ -376,7 +495,7 @@
                     </WrapPanel>
 
                     <Border Grid.Row="3"
-                            Margin="0,10,0,0"
+                            Margin="0,12,0,0"
                             Padding="12"
                             CornerRadius="12"
                             Background="{DynamicResource SmoothRecessedBgBrush}"
@@ -386,27 +505,140 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Typography.NumeralAlignment="Tabular">
-                                <TextBlock Text="{Binding SimulationRouteText}"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding SimulationCheckpoint1Text}"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,4,0,0"/>
-                                <TextBlock Text="{Binding SimulationCheckpoint2Text}"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,2,0,2"/>
-                                <TextBlock Text="{Binding SimulationDirectionText}"
-                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <TextBlock Text="{Binding SimulationLevelText}"
-                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <TextBlock Text="{Binding SimulationRuleText}"
-                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <TextBlock Text="{Binding SimulationExplanationText}"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,2,0,0"/>
+                                <DockPanel LastChildFill="True">
+                                    <Border DockPanel.Dock="Right"
+                                            Style="{StaticResource DecisionBadgeBorder}"
+                                            Tag="{Binding DecisionBadgeKind}"
+                                            Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}"
+                                            Margin="8,0,0,0">
+                                        <TextBlock Style="{StaticResource DecisionBadgeText}"
+                                                   Tag="{Binding DecisionBadgeKind}"
+                                                   Text="{Binding SimulationDecisionBadgeText}" />
+                                    </Border>
+                                    <TextBlock Text="{Binding SimulationRouteText}"
+                                               Foreground="{DynamicResource ForegroundBrush}"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               TextWrapping="Wrap"/>
+                                </DockPanel>
+
+                                <WrapPanel Margin="0,8,0,0"
+                                           Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}">
+                                    <Border Style="{StaticResource SimMetaBadge}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE74C;" FontSize="10.5" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding SimulatorAppId, TargetNullValue='*'}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource ForegroundBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SimMetaBadge}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE774;" FontSize="10.5" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding SimulatorDestination, TargetNullValue='*'}" FontSize="10.5" FontWeight="Medium" Foreground="{DynamicResource ForegroundBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SimMetaBadge}">
+                                        <TextBlock Text="{Binding SimulatorZone}" FontSize="10.5" Foreground="{DynamicResource ForegroundMutedBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource SimMetaBadge}">
+                                        <TextBlock Text="{Binding SimulatorDirection}" FontSize="10.5" Foreground="{DynamicResource ForegroundMutedBrush}" />
+                                    </Border>
+                                </WrapPanel>
+
+                                <StackPanel Margin="0,8,0,0"
+                                            Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}">
+                                    <!-- KPP 1: FireWall -->
+                                    <Border Margin="0,0,0,7"
+                                            Style="{StaticResource DecisionCardBorder}"
+                                            Tag="{Binding FirewallBadgeKind}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72E;" FontSize="11" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{DynamicResource RulesNext_Checkpoint1Title}"
+                                                               FontSize="10.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding FirewallRuleLabel}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource ForegroundBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,2,0,0" />
+                                                <TextBlock Text="{Binding FirewallReasonText}"
+                                                           FontSize="10.5"
+                                                           Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1"
+                                                    Style="{StaticResource DecisionBadgeBorder}"
+                                                    Tag="{Binding FirewallBadgeKind}">
+                                                <TextBlock Style="{StaticResource DecisionBadgeText}"
+                                                           Tag="{Binding FirewallBadgeKind}"
+                                                           Text="{Binding FirewallBadgeText}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- KPP 2: Proxy -->
+                                    <Border Margin="0,0,0,8"
+                                            Style="{StaticResource DecisionCardBorder}"
+                                            Tag="{Binding ProxyBadgeKind}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE774;" FontSize="11" Foreground="{DynamicResource ForegroundMutedBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{DynamicResource RulesNext_Checkpoint2Title}"
+                                                               FontSize="10.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding ProxyRuleLabel}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource ForegroundBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,2,0,0" />
+                                                <TextBlock Text="{Binding ProxyReasonText}"
+                                                           FontSize="10.5"
+                                                           Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1"
+                                                    Style="{StaticResource DecisionBadgeBorder}"
+                                                    Tag="{Binding ProxyBadgeKind}">
+                                                <TextBlock Style="{StaticResource DecisionBadgeText}"
+                                                           Tag="{Binding ProxyBadgeKind}"
+                                                           Text="{Binding ProxyBadgeText}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="{Binding SimulationDirectionText}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource ForegroundMutedBrush}"/>
+                                    <TextBlock Text="{Binding SimulationLevelText}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource ForegroundMutedBrush}"/>
+                                    <TextBlock Text="{Binding SimulationRuleText}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource ForegroundMutedBrush}"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding SimulationExplanationText}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource ForegroundBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
@@ -454,9 +686,12 @@
                                                        TextWrapping="Wrap"
                                                        Margin="0,2,0,6"/>
                                             <WrapPanel Orientation="Horizontal">
-                                                <ComboBox ItemsSource="{Binding ConflictingRuleIds}"
-                                                          SelectedItem="{Binding ManualWinnerRuleId}"
-                                                          Width="150"
+                                                <ComboBox ItemsSource="{Binding RuleOptions}"
+                                                          DisplayMemberPath="DisplayLabel"
+                                                          SelectedValuePath="RuleId"
+                                                          SelectedValue="{Binding ManualWinnerRuleId, Mode=TwoWay}"
+                                                          MinWidth="190"
+                                                          MaxWidth="320"
                                                           Margin="0,2,8,2"/>
                                                 <Button Content="{DynamicResource RulesNext_SelectWinnerButton}"
                                                         Command="{Binding DataContext.ResolveConflictCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

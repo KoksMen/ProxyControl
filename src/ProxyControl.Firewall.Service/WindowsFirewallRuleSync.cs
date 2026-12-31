@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using ProxyControl.Contracts;
 
 namespace ProxyControl.Firewall.Service;
@@ -18,13 +20,16 @@ internal sealed class WindowsFirewallRuleSync
     private readonly object _sync = new object();
     private readonly Dictionary<string, (string Path, string Profile, string ExpectedHash)> _syncedRules =
         new Dictionary<string, (string Path, string Profile, string ExpectedHash)>(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _lastDesiredRuleNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private bool _orphansReconciled;
+    private int _reconcilingOrphans;
 
     public void SyncInboundAllowRules(
         IReadOnlyCollection<FirewallRuleEntryDto> rules,
         FirewallMode mode,
         Action<string>? onDiagnosticLog = null)
     {
+        bool scheduleOrphanReconcile = false;
         lock (_sync)
         {
             var desired = new Dictionary<string, (string Path, string Profile, string ExpectedHash)>(StringComparer.OrdinalIgnoreCase);
@@ -63,19 +68,19 @@ internal sealed class WindowsFirewallRuleSync
                 }
             }
 
-            // Reconcile orphaned PCN-Inbound-Allow-* rules once after service startup instead of spawning
-            // slow `netsh advfirewall firewall show rule name=all` on every UI button press / plan apply.
+            _lastDesiredRuleNames.Clear();
+            foreach (string key in desired.Keys)
+            {
+                _lastDesiredRuleNames.Add(key);
+            }
+
+            // Reconcile orphaned PCN-Inbound-Allow-* rules once after service startup in the background
+            // instead of blocking the first ApplyPlan on slow `netsh advfirewall firewall show rule name=all`.
             var toRemove = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (!_orphansReconciled)
             {
                 _orphansReconciled = true;
-                foreach (string existingName in EnumerateExistingPrefixedRules())
-                {
-                    if (!desired.ContainsKey(existingName))
-                    {
-                        toRemove.Add(existingName);
-                    }
-                }
+                scheduleOrphanReconcile = true;
             }
             foreach (var kv in _syncedRules)
             {
@@ -102,24 +107,68 @@ internal sealed class WindowsFirewallRuleSync
 
             if (toRemove.Count == 0 && toAddOrUpdate.Count == 0)
             {
-                return;
+                // Fall through to schedule background orphan reconciliation if needed.
             }
-
-            foreach (string ruleName in toRemove)
+            else
             {
-                if (TryDeleteRule(ruleName, onDiagnosticLog))
+                foreach (string ruleName in toRemove)
                 {
-                    _syncedRules.Remove(ruleName);
+                    if (TryDeleteRule(ruleName, onDiagnosticLog))
+                    {
+                        _syncedRules.Remove(ruleName);
+                    }
+                }
+
+                foreach (var kv in toAddOrUpdate)
+                {
+                    if (TryAddOrReplaceRule(kv.Key, kv.Value.Path, kv.Value.Profile, onDiagnosticLog))
+                    {
+                        _syncedRules[kv.Key] = kv.Value;
+                    }
+                }
+            }
+        }
+
+        if (scheduleOrphanReconcile)
+        {
+            _ = Task.Run(() => ReconcileOrphans(onDiagnosticLog));
+        }
+    }
+
+    private void ReconcileOrphans(Action<string>? onDiagnosticLog)
+    {
+        if (Interlocked.CompareExchange(ref _reconcilingOrphans, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            List<string> existingRules = EnumerateExistingPrefixedRules();
+            var orphans = new List<string>();
+            lock (_sync)
+            {
+                foreach (string existingName in existingRules)
+                {
+                    if (!_syncedRules.ContainsKey(existingName) && !_lastDesiredRuleNames.Contains(existingName))
+                    {
+                        orphans.Add(existingName);
+                    }
                 }
             }
 
-            foreach (var kv in toAddOrUpdate)
+            foreach (string ruleName in orphans)
             {
-                if (TryAddOrReplaceRule(kv.Key, kv.Value.Path, kv.Value.Profile, onDiagnosticLog))
-                {
-                    _syncedRules[kv.Key] = kv.Value;
-                }
+                TryDeleteRule(ruleName, onDiagnosticLog);
             }
+        }
+        catch (Exception ex)
+        {
+            onDiagnosticLog?.Invoke($"[WindowsFirewallRuleSync] Background orphan reconciliation failed: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _reconcilingOrphans, 0);
         }
     }
 
@@ -127,6 +176,7 @@ internal sealed class WindowsFirewallRuleSync
     {
         lock (_sync)
         {
+            _lastDesiredRuleNames.Clear();
             var toRemove = new HashSet<string>(_syncedRules.Keys, StringComparer.OrdinalIgnoreCase);
             foreach (string existing in EnumerateExistingPrefixedRules())
             {

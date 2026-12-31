@@ -429,13 +429,13 @@ namespace ProxyControl.Services
             var dispatcher = Application.Current?.Dispatcher;
             if (dispatcher != null && !dispatcher.CheckAccess())
             {
-                dispatcher.Invoke(() =>
+                dispatcher.BeginInvoke(new Action(() =>
                 {
                     lock (_uiLock)
                     {
                         _logEntries.Clear();
                     }
-                });
+                }));
             }
             else
             {

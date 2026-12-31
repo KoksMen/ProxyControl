@@ -212,6 +212,22 @@ public sealed class UiPolicySynchronizer
         _ => BlockDirection.Both
     };
 
+    private static bool IsSelfProxyControlRule(string? ruleId, string? scopeId)
+    {
+        if (string.Equals(ruleId, EssentialRuleConventions.ProxyControlRuleId, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        string? currentProcessPath = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(currentProcessPath) && !string.IsNullOrWhiteSpace(scopeId))
+        {
+            return string.Equals(scopeId.Trim(), currentProcessPath.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
     public static bool EnsureMissingFirewallRuleHashes(
         AppConfig config,
         Func<string, string?>? computeSha256 = null)
@@ -228,9 +244,14 @@ public sealed class UiPolicySynchronizer
         foreach (SavedFirewallRule rule in config.FirewallRules)
         {
             if (rule == null
-                || !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256)
                 || !string.Equals(rule.ScopeKind, "App", StringComparison.OrdinalIgnoreCase)
                 || string.IsNullOrWhiteSpace(rule.ScopeId))
+            {
+                continue;
+            }
+
+            bool isSelfRule = IsSelfProxyControlRule(rule.RuleId, rule.ScopeId);
+            if (!isSelfRule && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
             {
                 continue;
             }
@@ -244,8 +265,12 @@ public sealed class UiPolicySynchronizer
             string? computed = hashFn(scopePath);
             if (!string.IsNullOrWhiteSpace(computed))
             {
-                rule.ExpectedFileHashSha256 = ExecutableHashHelper.NormalizeSha256(computed) ?? computed;
-                changed = true;
+                string normalized = ExecutableHashHelper.NormalizeSha256(computed) ?? computed;
+                if (!string.Equals(rule.ExpectedFileHashSha256, normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    rule.ExpectedFileHashSha256 = normalized;
+                    changed = true;
+                }
             }
         }
 
@@ -271,7 +296,8 @@ public sealed class UiPolicySynchronizer
 
         foreach (PolicyRule rule in firewallRules)
         {
-            if (string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256)
+            bool isSelfRule = IsSelfProxyControlRule(rule.RuleId, rule.ScopeId);
+            if ((isSelfRule || string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
                 && rule.ScopeKind == RuleScopeKind.App
                 && !string.IsNullOrWhiteSpace(rule.ScopeId)
                 && AppPathMatcher.IsRootedPath(rule.ScopeId.Trim()))
@@ -279,12 +305,16 @@ public sealed class UiPolicySynchronizer
                 string? computed = hashFn(rule.ScopeId.Trim());
                 if (!string.IsNullOrWhiteSpace(computed))
                 {
-                    nextRules.Add(rule with
+                    string normalized = ExecutableHashHelper.NormalizeSha256(computed) ?? computed;
+                    if (!string.Equals(rule.ExpectedFileHashSha256, normalized, StringComparison.OrdinalIgnoreCase))
                     {
-                        ExpectedFileHashSha256 = ExecutableHashHelper.NormalizeSha256(computed) ?? computed
-                    });
-                    changed = true;
-                    continue;
+                        nextRules.Add(rule with
+                        {
+                            ExpectedFileHashSha256 = normalized
+                        });
+                        changed = true;
+                        continue;
+                    }
                 }
             }
 
@@ -319,7 +349,7 @@ public sealed class UiPolicySynchronizer
                 && (!string.IsNullOrEmpty(existing.SubscriptionId)
                     || existing.Protocol is not (ProfileProtocol.Http or ProfileProtocol.Https or ProfileProtocol.Socks5)))
             {
-                return existing with { IsEnabled = p.IsEnabled, IsPinned = existing.IsPinned || p.IsPinned };
+                return existing with { IsEnabled = p.IsEnabled, IsPinned = p.IsPinned };
             }
 
             return new ProxyProfile(

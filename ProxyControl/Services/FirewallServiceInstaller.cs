@@ -1,7 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using System.Threading.Tasks;
+using ProxyControl.Contracts;
 
 namespace ProxyControl.Services;
 
@@ -183,7 +185,8 @@ public static class FirewallServiceInstaller
         string serviceExePath,
         bool isAdmin,
         Func<string, bool>? fileExists = null,
-        bool allowUacElevation = false)
+        bool allowUacElevation = false,
+        Func<Task<bool>>? healthCheck = null)
     {
         if (!isAdmin && !allowUacElevation)
         {
@@ -193,6 +196,15 @@ public static class FirewallServiceInstaller
         if (!ValidateServiceBinaryPath(serviceExePath, out var pathError))
         {
             return pathError!;
+        }
+
+        bool isAlreadyHealthy = healthCheck != null
+            ? await healthCheck().ConfigureAwait(false)
+            : sc is ProcessScRunner && await IsServiceHealthyOverPipeAsync(
+                AppVersionInfo.GetAssemblyVersion(typeof(FirewallServiceInstaller).Assembly)).ConfigureAwait(false);
+        if (isAlreadyHealthy)
+        {
+            return "Running";
         }
 
         fileExists ??= File.Exists;
@@ -283,6 +295,47 @@ public static class FirewallServiceInstaller
         }
 
         return "Unknown";
+    }
+
+    private static async Task<bool> IsServiceHealthyOverPipeAsync(string? expectedVersion = null, int timeoutMs = 450)
+    {
+        try
+        {
+            var timeout = TimeSpan.FromMilliseconds(timeoutMs);
+            var callerVersion = expectedVersion ?? AppVersionInfo.GetAssemblyVersion(typeof(FirewallServiceInstaller).Assembly);
+            var client = new NamedPipeIpcClient(IpcConstants.FirewallServicePipeName, "ProxyControl", callerVersion);
+            var response = await client.SendAsync(
+                IpcCommands.GetHealth,
+                connectTimeout: timeout,
+                requestTimeout: timeout).ConfigureAwait(false);
+            if (!response.Success || string.IsNullOrWhiteSpace(response.PayloadJson))
+            {
+                return false;
+            }
+
+            var health = JsonSerializer.Deserialize<ComponentHealthDto>(response.PayloadJson, IpcFraming.JsonOptions);
+            if (health == null || !health.IsHealthy)
+            {
+                return false;
+            }
+
+            if (!string.Equals(health.ProtocolVersion, IpcConstants.ProtocolVersion, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrWhiteSpace(expectedVersion)
+                && !string.Equals(health.ComponentVersion, expectedVersion, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static string FormatStartOutcome(int exitCode, string failurePrefix) =>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using ProxyControl.Contracts;
 
 namespace ProxyControl.Firewall.Service;
@@ -353,26 +354,50 @@ public sealed class FirewallRuleEngine : IDisposable
             return;
         }
 
-        IDisposable? newWatcher = ChildProcessInheritanceTracker.TryStartProcessWatcher(OnProcessStarted, _onDiagnosticLog);
-        if (newWatcher == null)
+        _ = Task.Run(() =>
         {
-            return;
-        }
-
-        bool installed = false;
-        lock (_sync)
-        {
-            if (!_disposed && _processWatcherGeneration == startGeneration && _processWatcher == null)
+            bool stillNeeded;
+            lock (_sync)
             {
-                _processWatcher = newWatcher;
-                installed = true;
+                stillNeeded = !_disposed && _processWatcherGeneration == startGeneration && _processWatcher == null;
             }
-        }
 
-        if (!installed)
-        {
-            DisposeWatcherSafely(newWatcher);
-        }
+            if (!stillNeeded)
+            {
+                return;
+            }
+
+            IDisposable? newWatcher;
+            try
+            {
+                newWatcher = ChildProcessInheritanceTracker.TryStartProcessWatcher(OnProcessStarted, _onDiagnosticLog);
+            }
+            catch (Exception ex)
+            {
+                _onDiagnosticLog?.Invoke($"[FirewallRuleEngine] Error starting process watcher in background: {ex.Message}");
+                return;
+            }
+
+            if (newWatcher == null)
+            {
+                return;
+            }
+
+            bool installed = false;
+            lock (_sync)
+            {
+                if (!_disposed && _processWatcherGeneration == startGeneration && _processWatcher == null)
+                {
+                    _processWatcher = newWatcher;
+                    installed = true;
+                }
+            }
+
+            if (!installed)
+            {
+                DisposeWatcherSafely(newWatcher);
+            }
+        });
     }
 
     private void DisposeWatcherSafely(IDisposable watcher)
@@ -389,16 +414,31 @@ public sealed class FirewallRuleEngine : IDisposable
 
     private void OnProcessStarted(int pid, int parentPid)
     {
-        List<FirewallRuleEntryDto> explicitSnapshot;
+        bool shouldRecompileMissing;
+        List<FirewallRuleEntryDto>? explicitSnapshot = null;
         long capturedGeneration;
         lock (_sync)
         {
-            if (_disposed || !_explicitRules.Exists(r => r != null && r.InheritToChildren))
+            if (_disposed || _protectionMode == FirewallMode.Disabled)
             {
                 return;
             }
-            explicitSnapshot = new List<FirewallRuleEntryDto>(_explicitRules);
+            shouldRecompileMissing = _pendingMissingBlockRules.Count > 0;
             capturedGeneration = _activeGeneration;
+            if (_explicitRules.Exists(r => r != null && r.InheritToChildren))
+            {
+                explicitSnapshot = new List<FirewallRuleEntryDto>(_explicitRules);
+            }
+        }
+
+        if (shouldRecompileMissing)
+        {
+            RecompilePendingMissingBlockRules();
+        }
+
+        if (explicitSnapshot == null)
+        {
+            return;
         }
 
         List<FirewallRuleEntryDto> inherited = ChildProcessInheritanceTracker.ResolveInheritedRulesForProcess(
@@ -415,7 +455,7 @@ public sealed class FirewallRuleEngine : IDisposable
 
         lock (_sync)
         {
-            if (_disposed || _activeGeneration != capturedGeneration)
+            if (_disposed || _protectionMode == FirewallMode.Disabled || _activeGeneration != capturedGeneration)
             {
                 return;
             }
@@ -488,7 +528,7 @@ public sealed class FirewallRuleEngine : IDisposable
                 }
             }
 
-            if (overlayNewRules.Count > 0)
+            if (overlayNewRules.Count > 0 && _protectionMode != FirewallMode.Disabled)
             {
                 WfpCompiledPlan compiledOverlays = WfpFilterPlanCompiler.CompileOverlaysOnly(overlayNewRules);
                 additionalFilters.AddRange(compiledOverlays.Filters);
@@ -529,7 +569,7 @@ public sealed class FirewallRuleEngine : IDisposable
 
         lock (_sync)
         {
-            if (_disposed || _pendingMissingBlockRules.Count == 0)
+            if (_disposed || _protectionMode == FirewallMode.Disabled || _pendingMissingBlockRules.Count == 0)
             {
                 return 0;
             }
@@ -600,7 +640,7 @@ public sealed class FirewallRuleEngine : IDisposable
                 }
             }
 
-            if (readyOverlay.Count > 0)
+            if (readyOverlay.Count > 0 && _protectionMode != FirewallMode.Disabled)
             {
                 WfpCompiledPlan compiledOverlays = WfpFilterPlanCompiler.CompileOverlaysOnly(readyOverlay);
                 additionalFilters.AddRange(compiledOverlays.Filters);

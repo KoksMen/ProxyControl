@@ -212,15 +212,15 @@ public sealed class FirewallEvaluator
             return systemExceptionResult;
         }
 
-        // AllowLocalTraffic permits LAN subnet connections (below explicit Block rules, above DefaultDeny)
-        if (_policy.AllowLocalTraffic && query.Zone == NetworkZone.Lan)
+        // AllowLocalTraffic permits LAN and loopback connections (below explicit Block rules, above DefaultDeny)
+        if (_policy.AllowLocalTraffic && query.Zone is NetworkZone.Lan or NetworkZone.Loopback)
         {
             return new FirewallEvaluationResult(
                 FirewallCheckpointDecision.Allow,
                 PriorityLevel.GlobalDefault,
                 null,
                 "AllowLocalTraffic",
-                "Global AllowLocalTraffic setting permits LAN connection.",
+                "Global AllowLocalTraffic setting permits local/loopback connection.",
                 _policy.Generation,
                 AppliedFromBlockOverlay: false,
                 IsLanOnly: true);
@@ -287,6 +287,25 @@ public sealed class FirewallEvaluator
         if (match.Conflict != null)
         {
             return BlockConflict(match.Conflict);
+        }
+        if (match.Rule == null
+            && scopeKind == RuleScopeKind.App
+            && !string.IsNullOrWhiteSpace(query.ParentAppId))
+        {
+            match = RuleEvaluationHelpers.FindWinningRule(
+                _firewallRules,
+                _policy.ManualConflictWinners,
+                scopeKind,
+                query.ParentAppId,
+                query.Destination,
+                r => r.InheritToChildren && filter(r),
+                now,
+                query.Direction,
+                AreFirewallDecisionsEqual);
+            if (match.Conflict != null)
+            {
+                return BlockConflict(match.Conflict);
+            }
         }
         if (match.Rule == null)
         {

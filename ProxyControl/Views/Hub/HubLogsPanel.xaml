@@ -11,6 +11,7 @@
 
     <UserControl.Resources>
         <local:BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:LocalizedDisplayConverter x:Key="LocalizedDisplayConverter" />
 
         <Style x:Key="CleanListItem" TargetType="ListBoxItem">
             <Setter Property="Padding" Value="0" />
@@ -258,6 +259,89 @@
             </Setter>
         </Style>
 
+        <Style x:Key="CompactTogglePill" TargetType="ToggleButton">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="17">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothAccentSoftBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="EventQuickPill" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="9,0" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SmoothRecessedBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SmoothGlassRimBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Bd"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="12">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource SmoothGlassRimActiveBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="GlassContextMenu" TargetType="ContextMenu">
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
@@ -337,7 +421,7 @@
                         Grid.Column="0"
                         Height="34"
                         Margin="0,0,12,0"
-                        Padding="12,0"
+                        Padding="8,0"
                         Background="{DynamicResource SmoothRecessedBgBrush}"
                         CornerRadius="17">
                         <Grid>
@@ -347,7 +431,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Grid.Column="0"
-                                Margin="0,0,8,0"
+                                Margin="0,0,5,0"
                                 VerticalAlignment="Center"
                                 FontFamily="Segoe MDL2 Assets"
                                 FontSize="12"
@@ -437,7 +521,13 @@
                         VerticalContentAlignment="Center"
                         ItemsSource="{Binding LogTypeFilters}"
                         SelectedItem="{Binding LogTypeFilter}"
-                        ToolTip="{DynamicResource Hub_Logs_EntryTypeTip}" />
+                        ToolTip="{DynamicResource Hub_Logs_EntryTypeTip}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <ComboBox
                         MinWidth="116"
                         Height="34"
@@ -445,7 +535,13 @@
                         VerticalContentAlignment="Center"
                         ItemsSource="{Binding LogResultFilters}"
                         SelectedItem="{Binding LogResultFilter}"
-                        ToolTip="{DynamicResource Hub_Logs_ResultTip}" />
+                        ToolTip="{DynamicResource Hub_Logs_ResultTip}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <ComboBox
                         MinWidth="116"
                         Height="34"
@@ -453,17 +549,128 @@
                         VerticalContentAlignment="Center"
                         ItemsSource="{Binding LogDirectionFilters}"
                         SelectedItem="{Binding LogDirectionFilter}"
-                        ToolTip="{DynamicResource Hub_Common_TrafficDirection}" />
+                        ToolTip="{DynamicResource Hub_Common_TrafficDirection}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Converter={StaticResource LocalizedDisplayConverter}}" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <Button
+                        Margin="0,0,8,0"
                         Command="{Binding RefreshWfpBlockedEventsCommand}"
                         Content="{DynamicResource Hub_Logs_RefreshWfp}"
                         Style="{StaticResource SoftPillBtn}"
                         ToolTip="{DynamicResource Hub_Logs_RefreshWfpTip}" />
+                    <ToggleButton
+                        x:Name="HiddenProcessesToggle"
+                        Content="{Binding HiddenProcessesButtonText}"
+                        IsChecked="{Binding IsHiddenLogsPopupOpen, Mode=TwoWay}"
+                        PreviewMouseLeftButtonDown="HiddenProcessesToggle_PreviewMouseLeftButtonDown"
+                        Style="{StaticResource CompactTogglePill}"
+                        ToolTip="{DynamicResource Hub_Fw_HiddenProcesses}" />
+                    <Popup
+                        x:Name="HiddenProcessesPopup"
+                        AllowsTransparency="True"
+                        IsOpen="{Binding IsHiddenLogsPopupOpen, Mode=TwoWay}"
+                        Placement="Bottom"
+                        PlacementTarget="{Binding ElementName=HiddenProcessesToggle}"
+                        PopupAnimation="Fade"
+                        StaysOpen="False"
+                        VerticalOffset="6">
+                        <Border
+                            MinWidth="240"
+                            MaxWidth="320"
+                            Padding="10"
+                            Background="{DynamicResource SmoothGlassOverBrush}"
+                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            Effect="{DynamicResource SmoothPillShadowEffect}">
+                            <StackPanel>
+                                <TextBlock
+                                    Margin="2,0,2,8"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    Text="{DynamicResource Hub_Fw_HiddenProcesses}" />
+
+                                <TextBlock
+                                    Margin="2,2,2,8"
+                                    FontSize="11.5"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{DynamicResource Hub_Fw_NoHiddenProcesses}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasHiddenProcesses}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+
+                                <ScrollViewer
+                                    MaxHeight="220"
+                                    VerticalScrollBarVisibility="Auto"
+                                    Visibility="{Binding HasHiddenProcesses, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl ItemsSource="{Binding HiddenProcesses}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border
+                                                    Margin="0,0,0,4"
+                                                    Padding="8,5"
+                                                    Background="{DynamicResource SmoothRecessedBgBrush}"
+                                                    CornerRadius="10">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock
+                                                            Grid.Column="0"
+                                                            Margin="0,0,8,0"
+                                                            VerticalAlignment="Center"
+                                                            FontSize="11.5"
+                                                            Foreground="{DynamicResource ForegroundBrush}"
+                                                            Text="{Binding}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <Button
+                                                            Grid.Column="1"
+                                                            Command="{Binding DataContext.UnhideProcessFromFeedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            Content="{DynamicResource Hub_Common_Show}"
+                                                            Style="{StaticResource EventQuickPill}" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <Border
+                                    Margin="0,6,0,0"
+                                    Padding="0,8,0,0"
+                                    BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
+                                    BorderThickness="0,1,0,0">
+                                    <Button
+                                        HorizontalAlignment="Stretch"
+                                        Command="{Binding ClearHiddenProcessesFromFeedCommand}"
+                                        Content="{DynamicResource Hub_Common_ShowAll}"
+                                        IsEnabled="{Binding HasHiddenProcesses}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
                 </WrapPanel>
             </StackPanel>
 
             <!--  Virtualized Logs List  -->
             <ListBox
+                x:Name="LogsListBox"
                 Grid.Row="2"
                 Background="Transparent"
                 BorderThickness="0"
@@ -501,6 +708,7 @@
                                         Style="{StaticResource GlassMenuItem}" />
                                     <MenuItem
                                         Command="{Binding PlacementTarget.Tag.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                        CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                         Header="{DynamicResource Hub_Common_CreateRuleEllipsis}"
                                         Style="{StaticResource GlassMenuItem}" />
                                     <Separator Style="{StaticResource GlassMenuSeparator}" />
@@ -516,8 +724,8 @@
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="128" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="166" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="190" />
+                                    <ColumnDefinition Width="48" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
 
@@ -539,37 +747,116 @@
                                     Text="{Binding ProcessName}"
                                     TextTrimming="CharacterEllipsis" />
 
-                                <TextBlock
-                                    Grid.Column="2"
-                                    Margin="0,0,10,0"
-                                    VerticalAlignment="Center"
-                                    FontSize="12"
-                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                    Text="{Binding HostDisplay}"
-                                    TextTrimming="CharacterEllipsis"
-                                    ToolTip="{Binding Host}" />
-
-                                <Border
-                                    Grid.Column="3"
-                                    Width="158"
-                                    Height="22"
-                                    Margin="0,0,8,0"
-                                    Padding="8,0"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    Background="{DynamicResource SmoothRecessedBgBrush}"
-                                    CornerRadius="11"
-                                    ToolTip="{Binding Result}">
+                                <StackPanel Grid.Column="2" Margin="0,0,10,0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Grid Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="11.5"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="&#xE774;">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SiteIcon}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Image
+                                            Width="14"
+                                            Height="14"
+                                            RenderOptions.BitmapScalingMode="HighQuality"
+                                            Source="{Binding SiteIcon}"
+                                            Stretch="Uniform">
+                                            <Image.Style>
+                                                <Style TargetType="Image">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SiteIcon}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Image.Style>
+                                        </Image>
+                                    </Grid>
                                     <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                        Text="{Binding HostDisplay}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTip="{Binding Host}" />
+                                </StackPanel>
+
+                                <Grid Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="24" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border
+                                        Grid.Column="0"
+                                        Height="22"
+                                        Padding="8,0"
+                                        HorizontalAlignment="Stretch"
+                                        VerticalAlignment="Center"
+                                        Background="{DynamicResource SmoothRecessedBgBrush}"
+                                        CornerRadius="11"
+                                        ToolTip="{Binding Result}">
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            FontSize="10.5"
+                                            FontWeight="SemiBold"
+                                            Foreground="{Binding Color}"
+                                            Text="{Binding Result}"
+                                            TextAlignment="Center"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </Border>
+
+                                    <Button
+                                        Grid.Column="1"
+                                        Width="18"
+                                        Height="18"
+                                        Margin="4,0,0,0"
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
-                                        FontSize="10.5"
-                                        FontWeight="SemiBold"
-                                        Foreground="{Binding Color}"
-                                        Text="{Binding Result}"
-                                        TextAlignment="Center"
-                                        TextTrimming="CharacterEllipsis" />
-                                </Border>
+                                        Click="LogInfoButton_Click"
+                                        Cursor="Hand"
+                                        FocusVisualStyle="{x:Null}"
+                                        ToolTip="{DynamicResource Hub_Fw_BlockedInfo_Tip}"
+                                        Visibility="{Binding HasInfoButton, Converter={StaticResource BoolToVis}}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border
+                                                    x:Name="InfoBd"
+                                                    Background="#28F25F5C"
+                                                    BorderBrush="#66F25F5C"
+                                                    BorderThickness="1"
+                                                    CornerRadius="9">
+                                                    <TextBlock
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        FontSize="10"
+                                                        FontWeight="Bold"
+                                                        Foreground="{DynamicResource ErrorBrush}"
+                                                        Text="i" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="InfoBd" Property="Background" Value="#48F25F5C" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </Grid>
 
                                 <TextBlock
                                     Grid.Column="4"
@@ -625,6 +912,203 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            <Button
+                Grid.Row="2"
+                Height="28"
+                Margin="0,8,0,0"
+                Padding="14,0"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Background="{DynamicResource SmoothAccentBrush}"
+                BorderThickness="0"
+                Click="PendingNewLogsButton_Click"
+                Content="{DynamicResource Hub_Fw_NewEventsPending}"
+                Cursor="Hand"
+                FontSize="11.5"
+                FontWeight="SemiBold"
+                Foreground="#FFFFFF"
+                Visibility="{Binding HasPendingNewLogs, Converter={StaticResource BoolToVis}}">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="14"
+                            Effect="{DynamicResource SmoothPillShadowEffect}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+            <TextBlock
+                Grid.Row="2"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                FontSize="12.5"
+                Foreground="{DynamicResource ForegroundMutedBrush}"
+                IsHitTestVisible="False"
+                Text="{DynamicResource Hub_Empty_Logs}"
+                TextAlignment="Center"
+                TextWrapping="Wrap">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasItems, ElementName=LogsListBox}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <!--  Модальное окно объяснения блокировки / сетевой ошибки  -->
+            <Grid
+                x:Name="InfoModalOverlay"
+                Grid.RowSpan="3"
+                Margin="-20"
+                Background="#B806080E"
+                MouseLeftButtonDown="InfoModalOverlay_MouseLeftButtonDown"
+                Visibility="Collapsed">
+                <Border
+                    Width="440"
+                    MaxWidth="480"
+                    Padding="22"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="#F0161A26"
+                    BorderBrush="{DynamicResource SmoothGlassRimActiveBrush}"
+                    BorderThickness="1"
+                    CornerRadius="20"
+                    MouseLeftButtonDown="ModalCard_SwallowClick">
+                    <Border.Effect>
+                        <DropShadowEffect
+                            BlurRadius="28"
+                            Opacity="0.45"
+                            ShadowDepth="8"
+                            Color="#000000" />
+                    </Border.Effect>
+                    <StackPanel>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                Grid.Column="0"
+                                Width="30"
+                                Height="30"
+                                Margin="0,0,10,0"
+                                Background="#28F25F5C"
+                                BorderBrush="#66F25F5C"
+                                BorderThickness="1"
+                                CornerRadius="15">
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="14"
+                                    FontWeight="Bold"
+                                    Foreground="{DynamicResource ErrorBrush}"
+                                    Text="i" />
+                            </Border>
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontSize="15"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource ForegroundBrush}"
+                                Text="{DynamicResource Hub_Info_ModalTitle}"
+                                TextWrapping="Wrap" />
+                            <Button
+                                Grid.Column="2"
+                                Click="CloseInfoModal_Click"
+                                Content="&#xE8BB;"
+                                Style="{StaticResource QuietIconBtn}"
+                                ToolTip="{DynamicResource Hub_Common_Close}" />
+                        </Grid>
+
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="12,10"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            CornerRadius="12">
+                            <StackPanel>
+                                <TextBlock
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{DynamicResource Hub_Info_What}" />
+                                <TextBlock
+                                    x:Name="InfoWhatText"
+                                    Margin="0,3,0,0"
+                                    FontSize="12.5"
+                                    FontWeight="Medium"
+                                    Foreground="{DynamicResource ForegroundBrush}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    x:Name="InfoMetaText"
+                                    Margin="0,3,0,0"
+                                    FontSize="11"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="12,10"
+                            Background="{DynamicResource SmoothRecessedBgBrush}"
+                            CornerRadius="12">
+                            <StackPanel>
+                                <TextBlock
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    Text="{DynamicResource Hub_Info_Status}" />
+                                <TextBlock
+                                    x:Name="InfoStatusText"
+                                    Margin="0,3,0,0"
+                                    FontSize="12"
+                                    FontWeight="Medium"
+                                    Foreground="{DynamicResource ErrorBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock
+                            FontSize="10.5"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{DynamicResource Hub_Info_Explain}" />
+                        <TextBlock
+                            x:Name="InfoWhyText"
+                            Margin="0,3,0,12"
+                            FontSize="12.5"
+                            Foreground="{DynamicResource ForegroundBrush}"
+                            TextWrapping="Wrap" />
+
+                        <TextBlock
+                            FontSize="10.5"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                            Text="{DynamicResource Hub_Info_Action}" />
+                        <TextBlock
+                            x:Name="InfoActionText"
+                            Margin="0,3,0,16"
+                            FontSize="12"
+                            Foreground="{DynamicResource ForegroundSubtleBrush}"
+                            TextWrapping="Wrap" />
+
+                        <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button
+                                Click="CloseInfoModal_Click"
+                                Content="{DynamicResource Hub_Common_Close}"
+                                Style="{StaticResource SoftPillBtn}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
         </Grid>
     </Border>
 </UserControl>

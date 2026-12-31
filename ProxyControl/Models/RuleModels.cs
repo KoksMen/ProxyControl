@@ -386,6 +386,44 @@ namespace ProxyControl.Models
         public string Color { get; set; } = "#White";
         public bool IsWfpBlocked { get; set; }
         public string BlockReason { get; set; } = "";
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool IsBlocked
+        {
+            get
+            {
+                if (IsWfpBlocked) return true;
+                var result = Result ?? string.Empty;
+                return result.Contains("DefaultDeny", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("Block", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("Denied", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("Forbidden", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("403", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool IsNetworkError
+        {
+            get
+            {
+                if (IsBlocked) return false;
+                var result = Result ?? string.Empty;
+                return result.Contains("Failed", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("Error", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("Unknown", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("неизвестен", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("no such host", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("Upstream closed", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("timed out", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("refused", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("reset", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HasInfoButton => IsBlocked || IsNetworkError;
         public TrafficDirection Direction { get; set; } = TrafficDirection.Outbound;
         public ImageSource? AppIcon { get; set; }
         public string? CountryFlagUrl { get; set; }

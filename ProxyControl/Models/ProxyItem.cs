@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Windows.Media;
 
 namespace ProxyControl.Models
 {
@@ -59,6 +60,9 @@ namespace ProxyControl.Models
                 _name = value?.Trim() ?? "";
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(DisplayName));
+                OnPropertyChanged(nameof(CountryFlag));
+                OnPropertyChanged(nameof(CountryFlagImage));
+                OnPropertyChanged(nameof(HasCountryFlag));
             }
         }
 
@@ -79,7 +83,15 @@ namespace ProxyControl.Models
         public string IpAddress
         {
             get => _ipAddress;
-            set { _ipAddress = value; OnPropertyChanged(); OnPropertyChanged(nameof(Endpoint)); }
+            set
+            {
+                _ipAddress = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(Endpoint));
+                OnPropertyChanged(nameof(CountryFlag));
+                OnPropertyChanged(nameof(CountryFlagImage));
+                OnPropertyChanged(nameof(HasCountryFlag));
+            }
         }
 
         public int Port
@@ -115,8 +127,27 @@ namespace ProxyControl.Models
         public string CountryCode
         {
             get => _countryCode;
-            set { _countryCode = value; OnPropertyChanged(); OnPropertyChanged(nameof(FlagUrl)); }
+            set
+            {
+                _countryCode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(FlagUrl));
+                OnPropertyChanged(nameof(CountryFlag));
+                OnPropertyChanged(nameof(CountryFlagImage));
+                OnPropertyChanged(nameof(HasCountryFlag));
+            }
         }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string CountryFlag => ProxyCountryFlagHelper.ResolveFlag(_countryCode, _name, _ipAddress);
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public ImageSource? CountryFlagImage =>
+            ProxyCountryFlagHelper.CreateFlagImage(
+                ProxyCountryFlagHelper.ResolveCountryCode(_countryCode, _name, _ipAddress));
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HasCountryFlag => CountryFlagImage != null;
 
         public ProxyType Type
         {

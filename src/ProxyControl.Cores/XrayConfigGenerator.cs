@@ -128,6 +128,10 @@ public static class XrayConfigGenerator
             outbounds.Add(BuildOutbound(p, tag));
         }
 
+        DnsManagementMode dnsMode = CorePolicyCompilationHelper.ResolveDnsManagementMode(options.DnsManagementMode, options.EnableLocalDnsProxy);
+        bool enableTunDnsOutbound = options.TransportMode is TransportMode.TunOnly or TransportMode.Mixed
+            && dnsMode != DnsManagementMode.System;
+
         outbounds.Add(new JsonObject
         {
             ["tag"] = "direct",
@@ -138,6 +142,14 @@ public static class XrayConfigGenerator
             }
         });
         outbounds.Add(new JsonObject { ["tag"] = "block", ["protocol"] = "blackhole" });
+        if (enableTunDnsOutbound)
+        {
+            outbounds.Add(new JsonObject
+            {
+                ["tag"] = "dns-out",
+                ["protocol"] = "dns"
+            });
+        }
 
         var inbounds = new JsonArray();
         string internalAuthPassword = !string.IsNullOrWhiteSpace(options.InternalAuthPassword)
@@ -259,6 +271,17 @@ public static class XrayConfigGenerator
             }
         }
 
+        if (enableTunDnsOutbound)
+        {
+            routingRules.Add(new JsonObject
+            {
+                ["type"] = "field",
+                ["inboundTag"] = new JsonArray { "tun-in" },
+                ["port"] = "53,853",
+                ["outboundTag"] = "dns-out"
+            });
+        }
+
         // Protect internal SOCKS/HTTP ports and user's LocalProxyPort from loopback self-proxying loops
         if (activeInboundTags.Count > 0)
         {
@@ -305,16 +328,42 @@ public static class XrayConfigGenerator
 
         IReadOnlyList<CompiledCoreRuleSpec> preAuthRules = Array.Empty<CompiledCoreRuleSpec>();
         IReadOnlyList<CompiledCoreRuleSpec> postAuthGlobalRules = Array.Empty<CompiledCoreRuleSpec>();
+        bool allowLocalEmitted = false;
         if (policy != null)
         {
             (preAuthRules, postAuthGlobalRules) = CorePolicyCompilationHelper.CompilePolicyRules(policy, profileTagMap, effectiveNow);
             foreach (CompiledCoreRuleSpec spec in preAuthRules)
             {
+                if (!allowLocalEmitted
+                    && policy.AllowLocalTraffic
+                    && !isBlockAll
+                    && spec.MatchKind == DestinationMatchKind.Any
+                    && !string.Equals(spec.OutboundTag, "block", StringComparison.OrdinalIgnoreCase))
+                {
+                    routingRules.Add(new JsonObject
+                    {
+                        ["type"] = "field",
+                        ["ip"] = CreateLanIpArray(),
+                        ["outboundTag"] = "direct"
+                    });
+                    allowLocalEmitted = true;
+                }
+
                 foreach (JsonObject rule in BuildXrayRouteRules(spec))
                 {
                     routingRules.Add(rule);
                 }
             }
+        }
+
+        if (!allowLocalEmitted && policy != null && policy.AllowLocalTraffic && !isBlockAll)
+        {
+            routingRules.Add(new JsonObject
+            {
+                ["type"] = "field",
+                ["ip"] = CreateLanIpArray(),
+                ["outboundTag"] = "direct"
+            });
         }
 
         // Per-profile inbound user routing MUST follow policy Block/Scoped/LanOnly rules so policy.Rules are never shadowed!
@@ -352,13 +401,10 @@ public static class XrayConfigGenerator
             ["outboundTag"] = finalOutbound
         });
 
-        bool hasLanOnlyDomainRule = !isBlockAll
-            && preAuthRules.Any(r =>
+        bool hasLanOnlyRule = !isBlockAll
+            && preAuthRules.Concat(postAuthGlobalRules).Any(r =>
                 r.LanOnly
-                && !string.Equals(r.OutboundTag, "block", StringComparison.Ordinal)
-                && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain);
-
-        DnsManagementMode dnsMode = CorePolicyCompilationHelper.ResolveDnsManagementMode(options.DnsManagementMode, options.EnableLocalDnsProxy);
+                && !string.Equals(r.OutboundTag, "block", StringComparison.OrdinalIgnoreCase));
 
         var root = new JsonObject
         {
@@ -367,7 +413,7 @@ public static class XrayConfigGenerator
             ["outbounds"] = outbounds,
             ["routing"] = new JsonObject
             {
-                ["domainStrategy"] = hasLanOnlyDomainRule ? "IPOnDemand" : "AsIs",
+                ["domainStrategy"] = hasLanOnlyRule ? "IPOnDemand" : "AsIs",
                 ["rules"] = routingRules
             }
         };

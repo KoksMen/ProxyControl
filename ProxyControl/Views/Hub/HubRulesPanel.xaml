@@ -14,6 +14,7 @@
 
     <UserControl.Resources>
         <local:BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:InverseBooleanConverter x:Key="InvBool" />
         <local:ListToStringConverter x:Key="ListToStr" />
         <local:EqualityConverter x:Key="EqualityConverter" />
         <local:LocalizedDisplayConverter x:Key="LocalizedDisplayConverter" />
@@ -448,6 +449,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -499,8 +501,76 @@
                     ToolTip="{DynamicResource Hub_Common_Close}" />
             </Grid>
 
+            <!--  R14: Заметная полоса PendingRestart  -->
+            <Border
+                Grid.Row="1"
+                Margin="0,0,0,12"
+                Padding="12,8"
+                Background="#22F59E0B"
+                BorderBrush="#66F59E0B"
+                BorderThickness="1"
+                CornerRadius="14"
+                Visibility="{Binding HasPendingRestart, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Grid.Column="0"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center"
+                        FontFamily="Segoe MDL2 Assets"
+                        FontSize="13"
+                        Foreground="#F59E0B"
+                        Text="&#xE7BA;" />
+                    <TextBlock
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        FontWeight="Medium"
+                        Foreground="{DynamicResource ForegroundBrush}"
+                        Text="{Binding PendingRestartBannerText}"
+                        TextWrapping="Wrap" />
+                    <Button
+                        Grid.Column="2"
+                        Height="28"
+                        Margin="12,0,0,0"
+                        Padding="12,0"
+                        Background="#F59E0B"
+                        Command="{Binding ApplyPendingRestartCommand}"
+                        Content="{DynamicResource Hub_PendingRestart_Apply}"
+                        Cursor="Hand"
+                        FontSize="11.5"
+                        FontWeight="SemiBold"
+                        Foreground="#1A1205"
+                        IsEnabled="{Binding IsApplyingRestart, Converter={StaticResource InvBool}}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border
+                                    x:Name="Bd"
+                                    Padding="{TemplateBinding Padding}"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="14">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#FBBF24" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter TargetName="Bd" Property="Opacity" Value="0.6" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </Border>
+
             <!--  Подвкладка 1: Правила (3 колонки)  -->
-            <Grid x:Name="RulesMainGrid" Grid.Row="1">
+            <Grid x:Name="RulesMainGrid" Grid.Row="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -701,14 +771,16 @@
                             BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
                             CornerRadius="14">
-                            <ListBox
-                                Background="Transparent"
-                                BorderThickness="0"
-                                ItemContainerStyle="{StaticResource HubNavListItem}"
-                                ItemsSource="{Binding RuleGroups}"
-                                ScrollViewer.CanContentScroll="True"
-                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                ScrollViewer.VerticalScrollBarVisibility="Auto">
+                            <Grid>
+                                <ListBox
+                                    x:Name="RuleGroupsListBox"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ItemContainerStyle="{StaticResource HubNavListItem}"
+                                    ItemsSource="{Binding RuleGroups}"
+                                    ScrollViewer.CanContentScroll="True"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                    ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Button
@@ -774,7 +846,28 @@
                                         </Button>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
-                            </ListBox>
+                                </ListBox>
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    IsHitTestVisible="False"
+                                    Text="{DynamicResource Hub_Empty_RuleGroups}"
+                                    TextAlignment="Center"
+                                    TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasItems, ElementName=RuleGroupsListBox}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                         </Border>
                     </Grid>
 
@@ -794,14 +887,16 @@
                             BorderBrush="{DynamicResource SmoothGlassRimBrush}"
                             BorderThickness="1"
                             CornerRadius="14">
-                            <ListBox
-                                Background="Transparent"
-                                BorderThickness="0"
-                                ItemContainerStyle="{StaticResource HubNavListItem}"
-                                ItemsSource="{Binding SelectedGroupApps}"
-                                ScrollViewer.CanContentScroll="True"
-                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                ScrollViewer.VerticalScrollBarVisibility="Auto">
+                            <Grid>
+                                <ListBox
+                                    x:Name="RuleAppsListBox"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ItemContainerStyle="{StaticResource HubNavListItem}"
+                                    ItemsSource="{Binding SelectedGroupApps}"
+                                    ScrollViewer.CanContentScroll="True"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                    ScrollViewer.VerticalScrollBarVisibility="Auto">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Button
@@ -854,8 +949,9 @@
                                                                 FontSize="12"
                                                                 FontWeight="Medium"
                                                                 Foreground="{DynamicResource ForegroundBrush}"
-                                                                Text="{Binding AppName}"
-                                                                TextTrimming="CharacterEllipsis" />
+                                                                Text="{Binding DisplayName}"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                ToolTip="{Binding AppPathTooltip}" />
                                                         </Grid>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
@@ -868,7 +964,28 @@
                                         </Button>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
-                            </ListBox>
+                                </ListBox>
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    IsHitTestVisible="False"
+                                    Text="{DynamicResource Hub_Empty_RuleApps}"
+                                    TextAlignment="Center"
+                                    TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasItems, ElementName=RuleAppsListBox}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                         </Border>
                     </Grid>
 
@@ -886,18 +1003,20 @@
                             Padding="0,4,0,0"
                             BorderBrush="{DynamicResource SmoothHoverOverlayBrush}"
                             BorderThickness="0,1,0,0">
-                            <ListBox
-                                Background="Transparent"
-                                BorderThickness="0"
-                                ItemContainerStyle="{StaticResource HubCleanListItem}"
-                                ItemsSource="{Binding SelectedGroupRules}"
-                                ScrollViewer.CanContentScroll="True"
-                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
-                                SelectionMode="Single"
-                                VirtualizingPanel.IsVirtualizing="True"
-                                VirtualizingPanel.ScrollUnit="Pixel"
-                                VirtualizingPanel.VirtualizationMode="Recycling">
+                            <Grid>
+                                <ListBox
+                                    x:Name="RulesListBox"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ItemContainerStyle="{StaticResource HubCleanListItem}"
+                                    ItemsSource="{Binding SelectedGroupRules}"
+                                    ScrollViewer.CanContentScroll="True"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                    SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
+                                    SelectionMode="Single"
+                                    VirtualizingPanel.IsVirtualizing="True"
+                                    VirtualizingPanel.ScrollUnit="Pixel"
+                                    VirtualizingPanel.VirtualizationMode="Recycling">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Border
@@ -965,8 +1084,8 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="118" />
+                                                    <ColumnDefinition Width="136" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
 
@@ -998,6 +1117,7 @@
                                                 <ComboBox
                                                     Grid.Column="2"
                                                     Margin="8,0,6,0"
+                                                    HorizontalAlignment="Stretch"
                                                     VerticalAlignment="Center"
                                                     ItemsSource="{Binding DataContext.ActionTypes, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     SelectedItem="{Binding Action, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -1014,6 +1134,7 @@
                                                 <ComboBox
                                                     Grid.Column="3"
                                                     Margin="0,0,6,0"
+                                                    HorizontalAlignment="Stretch"
                                                     VerticalAlignment="Center"
                                                     DisplayMemberPath="Name"
                                                     ItemsSource="{Binding DataContext.AvailableRuleProxies, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -1062,7 +1183,28 @@
                                         </Border>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
-                            </ListBox>
+                                </ListBox>
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                    IsHitTestVisible="False"
+                                    Text="{DynamicResource Hub_Empty_Rules}"
+                                    TextAlignment="Center"
+                                    TextWrapping="Wrap">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasItems, ElementName=RulesListBox}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                         </Border>
                     </Grid>
                 </Grid>
@@ -1071,7 +1213,7 @@
             <!--  Подвкладка 2: Симулятор и конфликты  -->
             <Grid
                 x:Name="SimulatorPanel"
-                Grid.Row="1"
+                Grid.Row="2"
                 Visibility="Collapsed">
                 <views:RulesNextView DataContext="{Binding RulesNextVm}" />
             </Grid>

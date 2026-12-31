@@ -424,20 +424,14 @@ public static class ChildProcessInheritanceTracker
                 int ppid = unchecked((int)entry.th32ParentProcessID);
                 if (pid <= 0) continue;
 
-                string imagePath = string.Empty;
-                long creationTimeUtc = 0;
-                try
+                if (TryCaptureSingleProcess(pid, ppid, out ProcessSnapshotEntry captured))
                 {
-                    using Process p = Process.GetProcessById(pid);
-                    try { creationTimeUtc = p.StartTime.ToFileTimeUtc(); } catch { }
-                    try { imagePath = p.MainModule?.FileName ?? string.Empty; } catch { }
+                    map[pid] = captured;
                 }
-                catch
+                else
                 {
-                    // Process may have exited or access may be denied.
+                    map[pid] = new ProcessSnapshotEntry(pid, ppid, string.Empty, 0);
                 }
-
-                map[pid] = new ProcessSnapshotEntry(pid, ppid, imagePath, creationTimeUtc);
             }
             while (Process32NextW(snapshot, ref entry));
         }

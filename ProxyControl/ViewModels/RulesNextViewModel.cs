@@ -66,6 +66,8 @@ public abstract class RulesObservableObject : INotifyPropertyChanged
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
+public sealed record ConflictRuleOption(string RuleId, string DisplayLabel);
+
 public sealed class PolicyConflictItemViewModel : RulesObservableObject
 {
     public string ConflictId { get; init; } = string.Empty;
@@ -77,6 +79,7 @@ public sealed class PolicyConflictItemViewModel : RulesObservableObject
     public string LocalizedCode => RulesNextViewModel.LocalizeConflictCode(Code);
     public string LocalizedDescription => RulesNextViewModel.LocalizeConflictDescription(this);
     public ObservableCollection<string> ConflictingRuleIds { get; } = new();
+    public ObservableCollection<ConflictRuleOption> RuleOptions { get; } = new();
 
     public void RefreshLocalization()
     {
@@ -238,6 +241,133 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         }
     }
 
+    public bool HasSimulationResult => _simulationResult != null;
+
+    public string DecisionBadgeKind => _simulationResult == null
+        ? string.Empty
+        : ResolveDecisionBadgeKind(_simulationResult);
+
+    public string SimulationDecisionBadgeText => DecisionBadgeKind switch
+    {
+        "Allow" => GetLocalizedString("FirewallActionAllow", "Allow"),
+        "Direct" => GetLocalizedString("RouteActionDirect", "Direct"),
+        "Proxy" => GetLocalizedString("RouteActionProxy", "Proxy"),
+        "Block" => GetLocalizedString("RouteActionBlock", "Block"),
+        "LanOnly" => GetLocalizedString("FirewallActionAllowLanOnly", "LAN-only"),
+        "DefaultDeny" => GetLocalizedString("RulesNext_Badge_DefaultDeny", "DefaultDeny"),
+        _ => string.Empty
+    };
+
+    public string RuleDisplayLabel => _simulationResult == null
+        ? string.Empty
+        : FormatRuleLabel(_simulationResult.WinningRuleId);
+
+    public string FirewallBadgeKind
+    {
+        get
+        {
+            if (_simulationResult == null) return string.Empty;
+            if (string.Equals(_simulationResult.FirewallReasonCode, "DefaultDeny", StringComparison.OrdinalIgnoreCase)
+                || (string.IsNullOrWhiteSpace(_simulationResult.FirewallAction) && string.Equals(_simulationResult.ReasonCode, "DefaultDeny", StringComparison.OrdinalIgnoreCase)))
+                return "DefaultDeny";
+            string fwActionRaw = !string.IsNullOrWhiteSpace(_simulationResult.FirewallAction)
+                ? _simulationResult.FirewallAction
+                : (string.Equals(_simulationResult.Action, "Block", StringComparison.OrdinalIgnoreCase) ? "Block" : "Allow");
+            if (string.Equals(fwActionRaw, "Block", StringComparison.OrdinalIgnoreCase))
+                return "Block";
+            return _simulationResult.FirewallIsLanOnly ? "LanOnly" : "Allow";
+        }
+    }
+
+    public string FirewallBadgeText => FirewallBadgeKind switch
+    {
+        "Allow" => GetLocalizedString("FirewallActionAllow", "Allow"),
+        "LanOnly" => GetLocalizedString("FirewallActionAllowLanOnly", "LAN-only"),
+        "Block" => GetLocalizedString("FirewallActionBlock", "Block"),
+        "DefaultDeny" => GetLocalizedString("RulesNext_Badge_DefaultDeny", "DefaultDeny"),
+        _ => string.Empty
+    };
+
+    public string FirewallRuleLabel
+    {
+        get
+        {
+            if (_simulationResult == null) return string.Empty;
+            string fwActionRaw = !string.IsNullOrWhiteSpace(_simulationResult.FirewallAction)
+                ? _simulationResult.FirewallAction
+                : (string.Equals(_simulationResult.Action, "Block", StringComparison.OrdinalIgnoreCase) ? "Block" : "Allow");
+            string? ruleId = !string.IsNullOrWhiteSpace(_simulationResult.FirewallWinningRuleId)
+                ? _simulationResult.FirewallWinningRuleId
+                : (string.Equals(fwActionRaw, "Block", StringComparison.OrdinalIgnoreCase) && !_simulationResult.ProxyEvaluated
+                    ? _simulationResult.WinningRuleId
+                    : null);
+            return FormatRuleLabel(ruleId);
+        }
+    }
+
+    public string FirewallReasonText => _simulationResult == null
+        ? string.Empty
+        : (!string.IsNullOrWhiteSpace(_simulationResult.FirewallReasonCode)
+            ? _simulationResult.FirewallReasonCode
+            : _simulationResult.ReasonCode);
+
+    public bool ProxyWasEvaluated => _simulationResult != null && (
+        _simulationResult.ProxyEvaluated
+        || (!string.IsNullOrWhiteSpace(_simulationResult.ProxyAction) && !string.Equals(_simulationResult.ProxyAction, "Skipped", StringComparison.OrdinalIgnoreCase))
+        || (!string.IsNullOrWhiteSpace(_simulationResult.Action) && !string.Equals(_simulationResult.Action, "Block", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(_simulationResult.FirewallAction)));
+
+    public string ProxyBadgeKind
+    {
+        get
+        {
+            if (_simulationResult == null || !ProxyWasEvaluated) return "DefaultDeny";
+            string proxyActionRaw = !string.IsNullOrWhiteSpace(_simulationResult.ProxyAction) && !string.Equals(_simulationResult.ProxyAction, "Skipped", StringComparison.OrdinalIgnoreCase)
+                ? _simulationResult.ProxyAction
+                : _simulationResult.Action;
+            return proxyActionRaw switch
+            {
+                var a when string.Equals(a, "Direct", StringComparison.OrdinalIgnoreCase) => "Direct",
+                var a when string.Equals(a, "Proxy", StringComparison.OrdinalIgnoreCase) => "Proxy",
+                var a when string.Equals(a, "Block", StringComparison.OrdinalIgnoreCase) => "Block",
+                var a when string.Equals(a, "Allow", StringComparison.OrdinalIgnoreCase) => "Allow",
+                _ => "DefaultDeny"
+            };
+        }
+    }
+
+    public string ProxyBadgeText
+    {
+        get
+        {
+            if (_simulationResult == null) return string.Empty;
+            if (!ProxyWasEvaluated) return GetLocalizedString("RulesNext_Badge_Skipped", "Пропущено");
+            string proxyActionRaw = !string.IsNullOrWhiteSpace(_simulationResult.ProxyAction) && !string.Equals(_simulationResult.ProxyAction, "Skipped", StringComparison.OrdinalIgnoreCase)
+                ? _simulationResult.ProxyAction
+                : _simulationResult.Action;
+            return LocalizeRouteAction(proxyActionRaw);
+        }
+    }
+
+    public string ProxyRuleLabel
+    {
+        get
+        {
+            if (_simulationResult == null || !ProxyWasEvaluated) return GetLocalizedString("RulesNext_SimRuleNone", "none");
+            string? ruleId = !string.IsNullOrWhiteSpace(_simulationResult.ProxyWinningRuleId)
+                ? _simulationResult.ProxyWinningRuleId
+                : _simulationResult.WinningRuleId;
+            return FormatRuleLabel(ruleId);
+        }
+    }
+
+    public string ProxyReasonText => _simulationResult == null
+        ? string.Empty
+        : (!ProxyWasEvaluated
+            ? GetLocalizedString("RulesNext_SimCheckpoint2SkippedShort", "Заблокировано на КПП 1")
+            : (!string.IsNullOrWhiteSpace(_simulationResult.ProxyReasonCode)
+                ? _simulationResult.ProxyReasonCode
+                : _simulationResult.ReasonCode));
+
     public string SimulationRouteText => _simulationResult == null
         ? GetLocalizedString("RulesNext_SimPrompt", "Enter AppId and address, then click \"Check\".")
         : GetLocalizedFormat("RulesNext_SimRouteFormat", "Route: {0}", LocalizeRouteAction(_simulationResult.Action));
@@ -255,9 +385,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         : GetLocalizedFormat(
             "RulesNext_SimRuleFormat",
             "Rule/group: {0}",
-            string.IsNullOrWhiteSpace(_simulationResult.WinningRuleId)
-                ? GetLocalizedString("RulesNext_SimRuleNone", "none")
-                : _simulationResult.WinningRuleId);
+            RuleDisplayLabel);
 
     public string SimulationExplanationText => _simulationResult == null
         ? string.Empty
@@ -283,7 +411,10 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         UpdateStatusMessage();
         NotifySimulationDisplayChanged();
         foreach (var conflict in Conflicts)
+        {
             conflict.RefreshLocalization();
+            PopulateConflictRuleOptions(conflict);
+        }
     }
 
     public void Dispose()
@@ -297,6 +428,19 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
 
     private void NotifySimulationDisplayChanged()
     {
+        OnPropertyChanged(nameof(HasSimulationResult));
+        OnPropertyChanged(nameof(DecisionBadgeKind));
+        OnPropertyChanged(nameof(SimulationDecisionBadgeText));
+        OnPropertyChanged(nameof(RuleDisplayLabel));
+        OnPropertyChanged(nameof(FirewallBadgeKind));
+        OnPropertyChanged(nameof(FirewallBadgeText));
+        OnPropertyChanged(nameof(FirewallRuleLabel));
+        OnPropertyChanged(nameof(FirewallReasonText));
+        OnPropertyChanged(nameof(ProxyWasEvaluated));
+        OnPropertyChanged(nameof(ProxyBadgeKind));
+        OnPropertyChanged(nameof(ProxyBadgeText));
+        OnPropertyChanged(nameof(ProxyRuleLabel));
+        OnPropertyChanged(nameof(ProxyReasonText));
         OnPropertyChanged(nameof(SimulationRouteText));
         OnPropertyChanged(nameof(SimulationDirectionText));
         OnPropertyChanged(nameof(SimulationLevelText));
@@ -306,7 +450,67 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         OnPropertyChanged(nameof(SimulationCheckpoint2Text));
     }
 
-    private static string FormatCheckpoint1Text(CoordinatorSimulationResultDto result)
+    private static string ResolveDecisionBadgeKind(CoordinatorSimulationResultDto result)
+    {
+        if (string.Equals(result.ReasonCode, "DefaultDeny", StringComparison.OrdinalIgnoreCase))
+            return "DefaultDeny";
+        if (result.FirewallIsLanOnly && !string.Equals(result.Action, "Block", StringComparison.OrdinalIgnoreCase))
+            return "LanOnly";
+        return result.Action switch
+        {
+            var a when string.Equals(a, "Block", StringComparison.OrdinalIgnoreCase) => "Block",
+            var a when string.Equals(a, "Proxy", StringComparison.OrdinalIgnoreCase) => "Proxy",
+            var a when string.Equals(a, "Direct", StringComparison.OrdinalIgnoreCase) => "Direct",
+            var a when string.Equals(a, "Allow", StringComparison.OrdinalIgnoreCase) => "Allow",
+            _ => "DefaultDeny"
+        };
+    }
+
+    private PolicyRule? FindRuleById(string? ruleId)
+    {
+        if (_currentDocument == null || string.IsNullOrWhiteSpace(ruleId))
+            return null;
+
+        return (_currentDocument.FirewallRules ?? Array.Empty<PolicyRule>())
+            .Concat(_currentDocument.ProxyRules ?? Array.Empty<PolicyRule>())
+            .Concat(_currentDocument.Rules ?? Array.Empty<PolicyRule>())
+            .FirstOrDefault(r => string.Equals(r.RuleId, ruleId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    internal string FormatRuleLabel(string? ruleId)
+    {
+        if (string.IsNullOrWhiteSpace(ruleId))
+            return GetLocalizedString("RulesNext_SimRuleNone", "none");
+
+        var rule = FindRuleById(ruleId);
+        if (rule == null)
+            return ruleId;
+
+        string scopeLabel = rule.ScopeKind == RuleScopeKind.Global || string.IsNullOrWhiteSpace(rule.ScopeId)
+            ? "*"
+            : (System.IO.Path.GetFileName(rule.ScopeId.Trim()) is { Length: > 0 } fileName ? fileName : rule.ScopeId.Trim());
+        string pattern = string.IsNullOrWhiteSpace(rule.DestinationPattern) ? "*" : rule.DestinationPattern.Trim();
+        string actionLabel = rule.Decision.LanOnly
+            ? GetLocalizedString("FirewallActionAllowLanOnly", "LAN-only")
+            : (rule.Origin == PolicyRuleOrigin.Firewall && rule.Decision.Action == RouteAction.Direct
+                ? GetLocalizedString("FirewallActionAllow", "Allow")
+                : LocalizeRouteAction(rule.Decision.Action.ToString()));
+
+        return $"{scopeLabel} → {pattern} ({actionLabel})";
+    }
+
+    private void PopulateConflictRuleOptions(PolicyConflictItemViewModel vm)
+    {
+        string? selected = vm.ManualWinnerRuleId;
+        vm.RuleOptions.Clear();
+        foreach (string ruleId in vm.ConflictingRuleIds)
+        {
+            vm.RuleOptions.Add(new ConflictRuleOption(ruleId, FormatRuleLabel(ruleId)));
+        }
+        vm.ManualWinnerRuleId = selected;
+    }
+
+    private string FormatCheckpoint1Text(CoordinatorSimulationResultDto result)
     {
         string fwActionRaw = !string.IsNullOrWhiteSpace(result.FirewallAction)
             ? result.FirewallAction
@@ -319,9 +523,9 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
             : GetLocalizedString("FirewallActionBlock", "Block");
 
         string fwRule = !string.IsNullOrWhiteSpace(result.FirewallWinningRuleId)
-            ? result.FirewallWinningRuleId!
+            ? FormatRuleLabel(result.FirewallWinningRuleId)
             : (string.Equals(fwActionRaw, "Block", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(result.WinningRuleId) && !result.ProxyEvaluated
-                ? result.WinningRuleId!
+                ? FormatRuleLabel(result.WinningRuleId)
                 : GetLocalizedString("RulesNext_SimRuleNone", "none"));
 
         string fwReason = !string.IsNullOrWhiteSpace(result.FirewallReasonCode)
@@ -336,7 +540,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
             fwReason);
     }
 
-    private static string FormatCheckpoint2Text(CoordinatorSimulationResultDto result)
+    private string FormatCheckpoint2Text(CoordinatorSimulationResultDto result)
     {
         bool proxyRan = result.ProxyEvaluated
             || (!string.IsNullOrWhiteSpace(result.ProxyAction) && !string.Equals(result.ProxyAction, "Skipped", StringComparison.OrdinalIgnoreCase))
@@ -359,9 +563,9 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         }
 
         string proxyRule = !string.IsNullOrWhiteSpace(result.ProxyWinningRuleId)
-            ? result.ProxyWinningRuleId!
+            ? FormatRuleLabel(result.ProxyWinningRuleId)
             : (!string.IsNullOrWhiteSpace(result.WinningRuleId)
-                ? result.WinningRuleId!
+                ? FormatRuleLabel(result.WinningRuleId)
                 : GetLocalizedString("RulesNext_SimRuleNone", "none"));
 
         string proxyReason = !string.IsNullOrWhiteSpace(result.ProxyReasonCode)
@@ -494,7 +698,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher != null && !dispatcher.CheckAccess())
         {
-            dispatcher.Invoke(() => ApplyStateCore(state));
+            dispatcher.BeginInvoke(new Action(() => ApplyStateCore(state)));
             return;
         }
 
@@ -555,6 +759,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
             };
             foreach (var r in c.ConflictingRuleIds)
                 vm.ConflictingRuleIds.Add(r);
+            PopulateConflictRuleOptions(vm);
             Conflicts.Add(vm);
         }
     }
@@ -653,7 +858,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher != null && !dispatcher.CheckAccess())
         {
-            dispatcher.Invoke(action);
+            dispatcher.BeginInvoke(action);
             return;
         }
 

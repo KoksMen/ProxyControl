@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
 using ProxyControl.Diagnostics;
@@ -94,6 +96,12 @@ public sealed class CoreProcessManager : IDisposable
     private static readonly ConcurrentDictionary<int, byte> ActiveManagedPids = new();
     private static readonly ConcurrentDictionary<int, byte> ActiveValidationPids = new();
     private static readonly object ProcessLifecycleGate = new();
+    private static readonly object ValidationCacheSync = new();
+    private static readonly JsonSerializerOptions ValidationCacheJsonOptions = new() { WriteIndented = true };
+    private static readonly Dictionary<string, CliValidationCacheEntry> ValidationCacheMemory = new(StringComparer.OrdinalIgnoreCase);
+    private static bool _validationCacheLoaded;
+
+    private readonly string _validationCacheFilePath;
 
     private readonly InMemoryDiagnosticSink _diagnostics;
     private readonly ICoreLifecycleCleanup _cleanup;
@@ -114,6 +122,11 @@ public sealed class CoreProcessManager : IDisposable
         _diagnostics = diagnostics ?? throw new ArgumentNullException(nameof(diagnostics));
         _cleanup = cleanup ?? new DefaultCoreLifecycleCleanup(_diagnostics);
         _jobHandle = CreateKillOnCloseJob();
+        _validationCacheFilePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ProxyControlNext",
+            "generated",
+            "cli-validation-cache.json");
     }
 
     public bool IsRunning => _activeProcess is { HasExited: false };
@@ -407,6 +420,17 @@ public sealed class CoreProcessManager : IDisposable
             return new(false, -1, $"Core executable not found: '{executablePath}'.");
         }
 
+        CliValidationCacheEntry? cacheKey = TryBuildValidationCacheEntry(core, executablePath, configJson);
+        if (cacheKey != null && IsValidationCacheHit(cacheKey))
+        {
+            _diagnostics.Record(
+                "Info",
+                $"CoreValidator:{core}",
+                correlationId,
+                "CLI config validation cache hit; skipping core check process.");
+            return new(true, 0, string.Empty);
+        }
+
         string tempFile = Path.Combine(Path.GetTempPath(), $"pcn-validate-{Guid.NewGuid():N}.json");
         try
         {
@@ -462,6 +486,15 @@ public sealed class CoreProcessManager : IDisposable
                     correlationId,
                     $"CLI config validation exited with code {proc.ExitCode}.");
 
+                if (proc.ExitCode == 0 && cacheKey != null)
+                {
+                    StoreValidationCacheEntry(cacheKey, correlationId);
+                }
+                else
+                {
+                    InvalidateValidationCache(core, correlationId);
+                }
+
                 return new(proc.ExitCode == 0, proc.ExitCode, combined);
             }
             catch (OperationCanceledException)
@@ -488,6 +521,8 @@ public sealed class CoreProcessManager : IDisposable
                     $"CoreValidator:{core}",
                     correlationId,
                     "CLI config validation timed out after 15s and process tree was killed.");
+
+                InvalidateValidationCache(core, correlationId);
 
                 return new(false, -1, "Core CLI config validation timed out after 15s.");
             }
@@ -573,23 +608,36 @@ public sealed class CoreProcessManager : IDisposable
             }
         };
 
-        int startedPid;
+        int startedPid = 0;
+        bool failedToStart = false;
         lock (ProcessLifecycleGate)
         {
             if (!proc.Start())
             {
-                proc.Dispose();
-                throw new InvalidOperationException($"Failed to start {core} process.");
+                failedToStart = true;
             }
-
-            if (_jobHandle is { IsInvalid: false })
+            else
             {
-                AssignProcessToJobObject(_jobHandle, proc.Handle);
-            }
+                if (_jobHandle is { IsInvalid: false })
+                {
+                    AssignProcessToJobObject(_jobHandle, proc.Handle);
+                }
 
-            startedPid = proc.Id;
-            ActiveManagedPids[startedPid] = 0;
-            Volatile.Write(ref _activeProcessId, startedPid);
+                startedPid = proc.Id;
+                ActiveManagedPids[startedPid] = 0;
+                Volatile.Write(ref _activeProcessId, startedPid);
+            }
+        }
+        if (failedToStart)
+        {
+            proc.Dispose();
+            InvalidateValidationCache(core, correlationId);
+            string? validationDetail = await TryRevalidateConfigAfterStartFailureAsync(
+                core, executablePath, configFilePath, correlationId, cancellationToken).ConfigureAwait(false);
+            throw new InvalidOperationException(
+                string.IsNullOrWhiteSpace(validationDetail)
+                    ? $"Failed to start {core} process."
+                    : $"Failed to start {core} process. {validationDetail}");
         }
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
@@ -616,8 +664,205 @@ public sealed class CoreProcessManager : IDisposable
             }
             int exitCode = proc.ExitCode;
             proc.Dispose();
+
+            InvalidateValidationCache(core, correlationId);
+            string? validationDetail = await TryRevalidateConfigAfterStartFailureAsync(
+                core, executablePath, configFilePath, correlationId, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(validationDetail))
+            {
+                detail = $"{detail} | {validationDetail}";
+            }
+
             throw new InvalidOperationException($"{core} failed during startup (exit {exitCode}): {detail}");
         }
+    }
+
+    private sealed record CliValidationCacheEntry(
+        string CoreKind,
+        string CoreExePath,
+        long CoreExeLength,
+        long CoreExeLastWriteUtcTicks,
+        string ConfigSha256);
+
+    private static CliValidationCacheEntry? TryBuildValidationCacheEntry(
+        CoreEngineKind core,
+        string executablePath,
+        string configJson)
+    {
+        try
+        {
+            var fileInfo = new FileInfo(executablePath);
+            if (!fileInfo.Exists)
+            {
+                return null;
+            }
+
+            string normalizedExePath = AppPathMatcher.NormalizeFullPath(executablePath);
+            byte[] hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(configJson));
+            string configSha256 = Convert.ToHexString(hashBytes).ToLowerInvariant();
+
+            return new CliValidationCacheEntry(
+                core.ToString(),
+                normalizedExePath,
+                fileInfo.Length,
+                fileInfo.LastWriteTimeUtc.Ticks,
+                configSha256);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void EnsureValidationCacheLoadedNoLock()
+    {
+        if (_validationCacheLoaded)
+        {
+            return;
+        }
+
+        _validationCacheLoaded = true;
+        try
+        {
+            if (!File.Exists(_validationCacheFilePath))
+            {
+                return;
+            }
+
+            string json = File.ReadAllText(_validationCacheFilePath, Encoding.UTF8);
+            Dictionary<string, CliValidationCacheEntry>? loaded =
+                JsonSerializer.Deserialize<Dictionary<string, CliValidationCacheEntry>>(json, ValidationCacheJsonOptions);
+            if (loaded == null)
+            {
+                return;
+            }
+
+            foreach ((string key, CliValidationCacheEntry entry) in loaded)
+            {
+                if (!string.IsNullOrWhiteSpace(key) && entry != null)
+                {
+                    ValidationCacheMemory[key] = entry;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Record("Warning", "CoreValidator", "cache", $"Failed to load CLI validation cache: {ex.Message}");
+        }
+    }
+
+    private bool IsValidationCacheHit(CliValidationCacheEntry expected)
+    {
+        lock (ValidationCacheSync)
+        {
+            EnsureValidationCacheLoadedNoLock();
+            if (!ValidationCacheMemory.TryGetValue(expected.CoreKind, out CliValidationCacheEntry? cached))
+            {
+                return false;
+            }
+
+            return string.Equals(cached.CoreKind, expected.CoreKind, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(cached.CoreExePath, expected.CoreExePath, StringComparison.OrdinalIgnoreCase)
+                && cached.CoreExeLength == expected.CoreExeLength
+                && cached.CoreExeLastWriteUtcTicks == expected.CoreExeLastWriteUtcTicks
+                && string.Equals(cached.ConfigSha256, expected.ConfigSha256, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private void StoreValidationCacheEntry(CliValidationCacheEntry entry, string correlationId)
+    {
+        try
+        {
+            lock (ValidationCacheSync)
+            {
+                EnsureValidationCacheLoadedNoLock();
+                ValidationCacheMemory[entry.CoreKind] = entry;
+                PersistValidationCacheNoLock(correlationId);
+            }
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Record("Warning", "CoreValidator", correlationId, $"Failed to update CLI validation cache: {ex.Message}");
+        }
+    }
+
+    private void InvalidateValidationCache(CoreEngineKind core, string correlationId)
+    {
+        try
+        {
+            lock (ValidationCacheSync)
+            {
+                EnsureValidationCacheLoadedNoLock();
+                if (ValidationCacheMemory.Remove(core.ToString()))
+                {
+                    PersistValidationCacheNoLock(correlationId);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Record("Warning", "CoreValidator", correlationId, $"Failed to invalidate CLI validation cache: {ex.Message}");
+        }
+    }
+
+    private void PersistValidationCacheNoLock(string correlationId)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(_validationCacheFilePath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            string json = JsonSerializer.Serialize(ValidationCacheMemory, ValidationCacheJsonOptions);
+            string tempPath = _validationCacheFilePath + ".tmp";
+            File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, _validationCacheFilePath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Record("Warning", "CoreValidator", correlationId, $"Failed to persist CLI validation cache: {ex.Message}");
+        }
+    }
+
+    private async Task<string?> TryRevalidateConfigAfterStartFailureAsync(
+        CoreEngineKind core,
+        string executablePath,
+        string configFilePath,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(configFilePath) || !File.Exists(configFilePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            string configJson = await File.ReadAllTextAsync(configFilePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(configJson))
+            {
+                return null;
+            }
+
+            CliConfigValidationResult validation = await ValidateConfigViaCliAsync(
+                core, executablePath, configJson, correlationId, cancellationToken).ConfigureAwait(false);
+            if (!validation.IsValid)
+            {
+                return $"{core} check failed (exit {validation.ExitCode}): {validation.SanitizedOutput}";
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _diagnostics.Record("Warning", $"CoreValidator:{core}", correlationId, $"Fallback CLI validation after start failure failed: {ex.Message}");
+        }
+
+        return null;
     }
 
     public bool RecordCoreOutputLine(CoreEngineKind core, string? line, DateTimeOffset? timestampUtc = null)

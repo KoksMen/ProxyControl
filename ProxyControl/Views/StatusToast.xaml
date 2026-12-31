@@ -57,7 +57,9 @@
         Background="{DynamicResource SmoothGlassBgBrush}"
         BorderBrush="{DynamicResource SmoothGlassRimBrush}"
         BorderThickness="1"
-        CornerRadius="20">
+        CornerRadius="20"
+        Cursor="Hand"
+        MouseLeftButtonUp="OnToastMouseLeftButtonUp">
         <Border.Effect>
             <DropShadowEffect
                 BlurRadius="16"
@@ -114,6 +116,7 @@
             </StackPanel>
 
             <Button
+                x:Name="DismissButton"
                 Grid.Column="2"
                 VerticalAlignment="Top"
                 Click="OnDismissClick"
