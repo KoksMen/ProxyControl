@@ -1525,6 +1525,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     private readonly BatchObservableCollection<string> _hiddenProcesses = new();
 
     private bool _blockedOnly;
+    private bool _networkErrorsOnly;
     private bool _activeOnly;
     private bool _proxyOnly;
     private bool _ignoreIpv6Events;
@@ -1573,6 +1574,9 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     public event Action<string>? NotificationRequested;
     public event Action? FilteredEventsAboutToReplace;
     public event Action? FilteredEventsReplaced;
+    public event Action? CheckProxyAndDnsRequested;
+
+    public void RequestCheckProxyAndDns() => CheckProxyAndDnsRequested?.Invoke();
     public ObservableCollection<SkippedFirewallRuleDetail> SkippedFirewallRules { get; } = new();
     public bool HasSkippedFirewallRules => SkippedFirewallRules.Count > 0;
     public string SkippedFirewallBannerText => string.Format(
@@ -1805,6 +1809,12 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
     {
         get => _blockedOnly;
         set { if (SetProperty(ref _blockedOnly, value)) { _filterStateVersion++; RefreshFilterOrDefer(); } }
+    }
+
+    public bool NetworkErrorsOnly
+    {
+        get => _networkErrorsOnly;
+        set { if (SetProperty(ref _networkErrorsOnly, value)) { _filterStateVersion++; RefreshFilterOrDefer(); } }
     }
 
     public bool ActiveOnly
@@ -3690,6 +3700,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         var filtered = source
             .Where(e => !FeedProcessFilterHelper.MatchesHiddenProcess(_hiddenProcessSet, e.ProcessName, e.ProcessPath))
             .Where(e => !_blockedOnly || e.IsBlocked)
+            .Where(e => !_networkErrorsOnly || e.IsNetworkError)
             .Where(e => !_activeOnly || e.IsActiveConnection)
             .Where(e => !_proxyOnly || e.Transport == MonitorTransport.Proxy)
             .Where(e => !_tunOnly || e.Transport == MonitorTransport.Tun)

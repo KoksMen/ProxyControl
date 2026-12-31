@@ -1130,6 +1130,13 @@
                     <CheckBox
                         Margin="0,0,12,4"
                         VerticalAlignment="Center"
+                        Content="{DynamicResource Hub_Fw_NetworkErrorsOnly}"
+                        FontSize="11.5"
+                        IsChecked="{Binding NetworkErrorsOnly}"
+                        Style="{DynamicResource SmoothToggleSwitch}" />
+                    <CheckBox
+                        Margin="0,0,12,4"
+                        VerticalAlignment="Center"
                         Content="{DynamicResource Hub_Fw_Active}"
                         FontSize="11.5"
                         IsChecked="{Binding ActiveOnly}"
@@ -2314,6 +2321,13 @@
                             TextWrapping="Wrap" />
 
                         <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                            <Button
+                                x:Name="BlockedInfoCheckProxyDnsButton"
+                                Margin="0,0,8,0"
+                                Click="BlockedInfoCheckProxyDns_Click"
+                                Content="{DynamicResource Hub_Fw_BlockedInfo_CheckProxyDns}"
+                                Style="{StaticResource HubActionPill}"
+                                Visibility="Collapsed" />
                             <Button
                                 Margin="0,0,8,0"
                                 Click="BlockedInfoCreateRule_Click"

@@ -469,6 +469,10 @@ public partial class HubFirewallPanel : UserControl
                 || rawReason.Contains("unreachable", StringComparison.OrdinalIgnoreCase));
 
         bool isNetworkError = ev.Decision == MonitorDecision.NetworkError || isNetworkErrorByReason;
+        if (BlockedInfoCheckProxyDnsButton != null)
+        {
+            BlockedInfoCheckProxyDnsButton.Visibility = isNetworkError ? Visibility.Visible : Visibility.Collapsed;
+        }
         string displayDecision = isNetworkError
             ? GetLocalized("Fw_DecisionNetworkError", "Network Error")
             : ev.DecisionDisplay;
@@ -607,6 +611,19 @@ public partial class HubFirewallPanel : UserControl
     {
         BlockedInfoModalOverlay.Visibility = Visibility.Collapsed;
         _blockedInfoEvent = null;
+        e.Handled = true;
+    }
+
+    private void BlockedInfoCheckProxyDns_Click(object sender, RoutedEventArgs e)
+    {
+        BlockedInfoModalOverlay.Visibility = Visibility.Collapsed;
+        _blockedInfoEvent = null;
+
+        if (DataContext is FirewallMonitorViewModel vm)
+        {
+            vm.RequestCheckProxyAndDns();
+        }
+
         e.Handled = true;
     }
 

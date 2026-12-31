@@ -435,6 +435,7 @@ namespace ProxyControl.ViewModels
                 _ = RefreshWfpBlockedEventsAsync();
                 _ = FirewallMonitorVm.LoadActiveRulesAsync();
                 _ = PollLiveOsConnectionsAsync();
+                EnqueueVisibleMonitorEventSiteIcons();
             }
 
             if (_currentView == view)
@@ -2829,13 +2830,10 @@ namespace ProxyControl.ViewModels
             {
                 if (value && IsProxyControlDnsManaged && !SystemProxyHelper.IsAdministrator())
                 {
-                    if (!PromptAdminRestartForDns(enableProtection: true, manager: DnsManagementMode.ProxyControl))
+                    PromptAdminRestartForDns(enableProtection: true, manager: DnsManagementMode.ProxyControl, () =>
                     {
-                        Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                        {
-                            OnPropertyChanged(nameof(IsDnsProtectionEnabled));
-                        }));
-                    }
+                        OnPropertyChanged(nameof(IsDnsProtectionEnabled));
+                    });
                     return;
                 }
 
@@ -2868,14 +2866,11 @@ namespace ProxyControl.ViewModels
 
                 if (_config.EnableDnsProtection && !SystemProxyHelper.IsAdministrator())
                 {
-                    if (!PromptAdminRestartForDns(enableProtection: true, manager: DnsManagementMode.ProxyControl))
+                    PromptAdminRestartForDns(enableProtection: true, manager: DnsManagementMode.ProxyControl, () =>
                     {
-                        Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                        {
-                            OnPropertyChanged(nameof(IsProxyControlDnsManaged));
-                            OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
-                        }));
-                    }
+                        OnPropertyChanged(nameof(IsProxyControlDnsManaged));
+                        OnPropertyChanged(nameof(IsCoreEngineDnsManaged));
+                    });
                     return;
                 }
 
@@ -2931,7 +2926,7 @@ namespace ProxyControl.ViewModels
             RequestSaveSettings();
         }
 
-        private bool PromptAdminRestartForDns(bool enableProtection, DnsManagementMode manager)
+        private void PromptAdminRestartForDns(bool enableProtection, DnsManagementMode manager, Action refreshToggles)
         {
             ShowConfirmation(
                 GetLocalizedString("MainVm_DnsAdminRequiredTitle", "Admin Rights Required"),
@@ -2945,7 +2940,7 @@ namespace ProxyControl.ViewModels
                     Application.Current?.Shutdown();
                 });
 
-            return false;
+            Application.Current?.Dispatcher?.BeginInvoke(refreshToggles);
         }
 
         public bool IsWebRtcBlockingEnabled
@@ -3255,6 +3250,12 @@ namespace ProxyControl.ViewModels
                 (title, msg) => RunOnUiThreadIfAvailable(() => ShowMessage(title, msg)),
                 BrowseExecutablePathDialog);
             FirewallMonitorVm.NotificationRequested += msg => RequestShowNotification?.Invoke("ProxyControl", msg, 0);
+            FirewallMonitorVm.FilteredEventsReplaced += EnqueueVisibleMonitorEventSiteIcons;
+            FirewallMonitorVm.CheckProxyAndDnsRequested += () =>
+            {
+                _ = CheckSelectedProxyAsync();
+                _ = CheckDnsServersAsync();
+            };
 
             _trafficMonitorService = new TrafficMonitorService();
             _trafficMonitorService.ConnectionCreated += OnMonitorConnectionCreated;
@@ -8672,6 +8673,43 @@ namespace ProxyControl.ViewModels
                 if (icon != null && (string.Equals(connection.Host, host, StringComparison.Ordinal) || string.Equals(connection.ResolvedDomain, host, StringComparison.Ordinal)))
                     connection.SiteIcon = icon;
             }));
+        }
+
+        private void EnqueueVisibleMonitorEventSiteIcons()
+        {
+            if (ShouldDeferViewUi("FirewallMonitor"))
+            {
+                return;
+            }
+
+            const int MaxVisibleMonitorIconBatch = 60;
+            int queued = 0;
+            foreach (FirewallMonitorEvent ev in FirewallMonitorVm.FilteredEvents)
+            {
+                if (queued >= MaxVisibleMonitorIconBatch)
+                {
+                    break;
+                }
+
+                if (ev == null || ev.SiteIcon != null)
+                {
+                    continue;
+                }
+
+                string host = !string.IsNullOrWhiteSpace(ev.ResolvedDomain) ? ev.ResolvedDomain! : ev.Destination;
+                if (string.IsNullOrWhiteSpace(host) || System.Net.IPAddress.TryParse(host.Trim(), out _))
+                {
+                    continue;
+                }
+
+                if (FeedProcessFilterHelper.MatchesHiddenProcess(_hiddenProcessSet, ev.ProcessName, ev.ProcessPath))
+                {
+                    continue;
+                }
+
+                QueueConnectionSiteIcon(ev);
+                queued++;
+            }
         }
 
         private void QueueConnectionSiteIcon(FirewallMonitorEvent monitorEvent)
