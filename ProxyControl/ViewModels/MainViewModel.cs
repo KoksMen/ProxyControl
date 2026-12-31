@@ -1051,6 +1051,59 @@ namespace ProxyControl.ViewModels
         internal static string BuildExpandedRuleKey(string? app, string? pattern) =>
             UiPolicySynchronizer.BuildExpandedRuleKey(app, pattern);
 
+        internal string ResolveFullAppPathForRule(string? rawToken, string? explicitPath = null)
+        {
+            string explicitTrimmed = (explicitPath ?? string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(explicitTrimmed)
+                && Path.IsPathRooted(explicitTrimmed))
+            {
+                return NormalizeModalAppToken(explicitTrimmed);
+            }
+
+            string trimmed = (rawToken ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(trimmed)
+                || trimmed == "*"
+                || string.Equals(trimmed, "System", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "Unknown", StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed;
+            }
+
+            if (Path.IsPathRooted(trimmed)
+                || trimmed.Contains(Path.DirectorySeparatorChar)
+                || trimmed.Contains(Path.AltDirectorySeparatorChar))
+            {
+                return NormalizeModalAppToken(trimmed);
+            }
+
+            string? resolved = FirewallMonitorViewModel.ResolveProcessPath(trimmed, explicitPath);
+            if (!string.IsNullOrWhiteSpace(resolved) && Path.IsPathRooted(resolved))
+            {
+                return NormalizeModalAppToken(resolved);
+            }
+
+            // Fallback: match against existing FireWall rules that already store a full .exe path.
+            string targetFileName = trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? trimmed
+                : trimmed + ".exe";
+            if (_config?.FirewallRules != null)
+            {
+                foreach (var fw in _config.FirewallRules)
+                {
+                    if (string.IsNullOrWhiteSpace(fw?.ScopeId) || !Path.IsPathRooted(fw.ScopeId))
+                        continue;
+                    string fwFile = Path.GetFileName(fw.ScopeId);
+                    if (string.Equals(fwFile, trimmed, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(fwFile, targetFileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return NormalizeModalAppToken(fw.ScopeId);
+                    }
+                }
+            }
+
+            return trimmed;
+        }
+
         internal static string NormalizeModalAppToken(string? rawToken)
         {
             string trimmed = (rawToken ?? string.Empty).Trim();
@@ -3058,6 +3111,7 @@ namespace ProxyControl.ViewModels
         public ICommand RefreshWfpBlockedEventsCommand { get; }
         public ICommand QuickAllowDirectFromLogCommand { get; }
         public ICommand QuickAllowProxyFromLogCommand { get; }
+        public ICommand NormalizeProxyRulePathsCommand { get; }
         public ICommand RegisterFirewallServiceCommand { get; }
         public ICommand UnregisterFirewallServiceCommand { get; }
         public ICommand ApplySystemExceptionsCommand { get; }
@@ -3425,6 +3479,7 @@ namespace ProxyControl.ViewModels
             RefreshWfpBlockedEventsCommand = new RelayCommand(_ => _ = RefreshWfpBlockedEventsAsync());
             QuickAllowDirectFromLogCommand = new RelayCommand(obj => _ = QuickCreateRuleFromLogAsync(obj as ConnectionLog, viaProxy: false));
             QuickAllowProxyFromLogCommand = new RelayCommand(obj => _ = QuickCreateRuleFromLogAsync(obj as ConnectionLog, viaProxy: true));
+            NormalizeProxyRulePathsCommand = new RelayCommand(_ => NormalizeOldProxyRulePaths());
             RegisterFirewallServiceCommand = new RelayCommand(_ => _ = ManageFirewallServiceAsync(register: true));
             UnregisterFirewallServiceCommand = new RelayCommand(_ => _ = ManageFirewallServiceAsync(register: false));
             ApplySystemExceptionsCommand = new RelayCommand(_ => _ = ApplyFirewallSettingsAsync(firewallOnly: true));
@@ -4445,7 +4500,7 @@ namespace ProxyControl.ViewModels
             }
             else if (log != null)
             {
-                ModalProcessName = !string.IsNullOrWhiteSpace(log.ProcessPath) ? log.ProcessPath : log.ProcessName;
+                ModalProcessName = ResolveFullAppPathForRule(log.ProcessName, log.ProcessPath);
                 ModalHost = WfpPathAndEndpointHelper.SplitEndpoint(log.Host).Destination;
                 ModalAction = RuleAction.Proxy;
                 ModalBlockDirection = BlockDirection.Both;
@@ -4471,7 +4526,7 @@ namespace ProxyControl.ViewModels
             }
             else if (historyItem != null)
             {
-                ModalProcessName = historyItem.ProcessName;
+                ModalProcessName = ResolveFullAppPathForRule(historyItem.ProcessName, historyItem.ProcessPath);
                 ModalHost = historyItem.Host;
                 ModalAction = RuleAction.Proxy;
                 ModalBlockDirection = BlockDirection.Both;
@@ -4509,7 +4564,7 @@ namespace ProxyControl.ViewModels
             }
             else if (obj is AppRuleInfo ari)
             {
-                ModalProcessName = ari.AppName;
+                ModalProcessName = ResolveFullAppPathForRule(ari.AppName);
                 ModalHost = "";
                 ModalAction = RuleAction.Proxy;
                 ModalBlockDirection = BlockDirection.Both;
@@ -4522,7 +4577,7 @@ namespace ProxyControl.ViewModels
             else
             {
                 // New Rule
-                ModalProcessName = !string.IsNullOrEmpty(_selectedAppName) ? _selectedAppName : "";
+                ModalProcessName = !string.IsNullOrEmpty(_selectedAppName) ? ResolveFullAppPathForRule(_selectedAppName) : "";
                 ModalHost = "";
                 ModalAction = RuleAction.Proxy;
                 ModalBlockDirection = BlockDirection.Both;
@@ -4664,7 +4719,7 @@ namespace ProxyControl.ViewModels
                 }
                 else
                 {
-                    var apps = SplitModalTokens(ModalProcessName, "*").Select(NormalizeModalAppToken).ToList();
+                    var apps = SplitModalTokens(ModalProcessName, "*").Select(a => ResolveFullAppPathForRule(a)).ToList();
                     var hosts = SplitModalTokens(ModalHost, "*");
                     string? candidateProxyId = (ModalAction == RuleAction.Proxy && ModalSelectedProxy != null)
                         ? ModalSelectedProxy.Id
@@ -5005,7 +5060,7 @@ namespace ProxyControl.ViewModels
                 RouteAction.Direct => RuleAction.Direct,
                 _ => RuleAction.Proxy
             };
-            string appToken = string.IsNullOrWhiteSpace(spec.ProcessPattern) ? "*" : NormalizeModalAppToken(spec.ProcessPattern);
+            string appToken = string.IsNullOrWhiteSpace(spec.ProcessPattern) ? "*" : ResolveFullAppPathForRule(spec.ProcessPattern);
             string normalizedHost = string.IsNullOrWhiteSpace(spec.DestinationPattern) ? "*" : NormalizeUiHostPattern(spec.DestinationPattern);
             string hostToken = string.IsNullOrEmpty(normalizedHost) ? "*" : normalizedHost;
 
@@ -7708,20 +7763,89 @@ namespace ProxyControl.ViewModels
             regularProxies.ForEach(p => { SubscribeToItem(p); Proxies.Add(p); });
         }
 
+        internal int NormalizeOldProxyRulePaths()
+        {
+            int updatedEntries = 0;
+            var unresolved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void ProcessList(IEnumerable<TrafficRule>? rules)
+            {
+                if (rules == null) return;
+                foreach (var rule in rules)
+                {
+                    if (rule?.TargetApps == null || rule.TargetApps.Count == 0) continue;
+                    bool ruleChanged = false;
+                    var newApps = new List<string>(rule.TargetApps.Count);
+                    foreach (var app in rule.TargetApps)
+                    {
+                        string trimmed = (app ?? string.Empty).Trim();
+                        if (string.IsNullOrEmpty(trimmed)
+                            || trimmed == "*"
+                            || string.Equals(trimmed, "System", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(trimmed, "Unknown", StringComparison.OrdinalIgnoreCase)
+                            || Path.IsPathRooted(trimmed))
+                        {
+                            newApps.Add(app);
+                            continue;
+                        }
+
+                        string resolved = ResolveFullAppPathForRule(trimmed);
+                        if (Path.IsPathRooted(resolved))
+                        {
+                            newApps.Add(resolved);
+                            updatedEntries++;
+                            ruleChanged = true;
+                        }
+                        else
+                        {
+                            newApps.Add(app);
+                            unresolved.Add(trimmed);
+                        }
+                    }
+
+                    if (ruleChanged)
+                    {
+                        rule.TargetApps = newApps;
+                    }
+                }
+            }
+
+            ProcessList(_config.BlackListRules);
+            ProcessList(_config.WhiteListRules);
+
+            if (updatedEntries > 0)
+            {
+                ReloadRulesForCurrentMode(preserveSelection: true, loadIconsAsync: false);
+                RefreshRuleGroups();
+                RefreshProxyAndDnsFastRuleIndexes();
+                SaveSettingsNow();
+                ApplyConfig();
+            }
+
+            string title = GetLocalizedString("Hub_Settings_NormalizeRulePaths", "App paths in rules");
+            string msg = unresolved.Count == 0
+                ? string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("Hub_Settings_NormalizeRulePathsDoneFormat", "Updated rule entries: {0}."),
+                    updatedEntries)
+                : string.Format(
+                    System.Globalization.CultureInfo.CurrentUICulture,
+                    GetLocalizedString("Hub_Settings_NormalizeRulePathsPartialFormat", "Updated: {0}. Not found (app not running): {1}."),
+                    updatedEntries,
+                    string.Join(", ", unresolved.Take(5)));
+
+            _appLogger.Info("Rules", msg);
+            RequestShowNotification?.Invoke(title, msg, 4500);
+            return updatedEntries;
+        }
+
         internal async Task QuickCreateRuleFromLogAsync(ConnectionLog? log, bool viaProxy)
         {
             if (log == null) return;
             try
             {
                 var (hostOnly, _) = WfpPathAndEndpointHelper.SplitEndpoint(log.PreferredRuleHost);
-                string resolvedApp = !string.IsNullOrWhiteSpace(log.ProcessPath)
-                    ? NormalizeModalAppToken(log.ProcessPath)
-                    : string.Empty;
-                if (string.IsNullOrWhiteSpace(resolvedApp) && !string.IsNullOrWhiteSpace(log.ProcessName))
-                {
-                    string proc = log.ProcessName.Trim();
-                    resolvedApp = NormalizeModalAppToken(FirewallMonitorViewModel.ResolveProcessPath(proc, null) ?? proc);
-                }
+                string resolvedApp = ResolveFullAppPathForRule(log.ProcessName, log.ProcessPath);
                 string targetApp = string.IsNullOrWhiteSpace(resolvedApp) ? "*" : resolvedApp;
                 var icon = IconHelper.GetIconByProcessName(targetApp);
 

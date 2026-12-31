@@ -1308,6 +1308,25 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_NormalizeRulePaths}" />
+                                        <TextBlock Style="{StaticResource RowDesc}" Text="{DynamicResource Hub_Settings_NormalizeRulePathsDesc}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        Command="{Binding NormalizeProxyRulePathsCommand}"
+                                        Content="{DynamicResource Hub_Settings_Fix}"
+                                        Style="{StaticResource SoftPillBtn}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource PrefRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource RowTitle}" Text="{DynamicResource Hub_Settings_CheckUpdates}" />
                                         <TextBlock
                                             Style="{StaticResource RowDesc}"

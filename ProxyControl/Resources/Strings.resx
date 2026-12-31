@@ -1236,6 +1236,11 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Info_Explain" xml:space="preserve"><value>Explanation</value></data>
   <data name="Hub_Info_Action" xml:space="preserve"><value>What to do</value></data>
   <data name="Hub_Fw_NewEventsPending" xml:space="preserve"><value>↑ New events — back to top</value></data>
+  <data name="Hub_Settings_NormalizeRulePaths" xml:space="preserve"><value>App paths in rules</value></data>
+  <data name="Hub_Settings_NormalizeRulePathsDesc" xml:space="preserve"><value>Replace bare process names with full .exe paths in legacy Proxy rules.</value></data>
+  <data name="Hub_Settings_Fix" xml:space="preserve"><value>Fix</value></data>
+  <data name="Hub_Settings_NormalizeRulePathsDoneFormat" xml:space="preserve"><value>Updated rule entries: {0}.</value></data>
+  <data name="Hub_Settings_NormalizeRulePathsPartialFormat" xml:space="preserve"><value>Updated: {0}. Not found (app not running): {1}.</value></data>
   <data name="Hub_Tray_Presets" xml:space="preserve"><value>Presets</value></data>
   <data name="Hub_Tray_PresetNormal" xml:space="preserve"><value>Normal</value></data>
   <data name="Hub_Tray_PresetGaming" xml:space="preserve"><value>Gaming</value></data>

@@ -1236,6 +1236,11 @@
   <data name="Hub_Info_Explain" xml:space="preserve"><value>Объяснение</value></data>
   <data name="Hub_Info_Action" xml:space="preserve"><value>Что сделать</value></data>
   <data name="Hub_Fw_NewEventsPending" xml:space="preserve"><value>↑ Новые события — наверх</value></data>
+  <data name="Hub_Settings_NormalizeRulePaths" xml:space="preserve"><value>Пути приложений в правилах</value></data>
+  <data name="Hub_Settings_NormalizeRulePathsDesc" xml:space="preserve"><value>Заменить имена процессов на полные пути к .exe в старых правилах Прокси.</value></data>
+  <data name="Hub_Settings_Fix" xml:space="preserve"><value>Исправить</value></data>
+  <data name="Hub_Settings_NormalizeRulePathsDoneFormat" xml:space="preserve"><value>Обновлено записей в правилах: {0}.</value></data>
+  <data name="Hub_Settings_NormalizeRulePathsPartialFormat" xml:space="preserve"><value>Обновлено: {0}. Не найдены (запустите эти программы): {1}.</value></data>
   <data name="Hub_Tray_Presets" xml:space="preserve"><value>Пресеты</value></data>
   <data name="Hub_Tray_PresetNormal" xml:space="preserve"><value>Обычный</value></data>
   <data name="Hub_Tray_PresetGaming" xml:space="preserve"><value>Игровой</value></data>
