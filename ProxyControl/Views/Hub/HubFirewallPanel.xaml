@@ -2009,28 +2009,54 @@
                                                 </Border>
                                             </StackPanel>
 
-                                            <TextBlock
+                                            <StackPanel
                                                 VerticalAlignment="Center"
-                                                FontSize="12"
-                                                TextTrimming="CharacterEllipsis">
-                                                <TextBlock.ToolTip>
-                                                    <TextBlock>
-                                                        <Run Text="{Binding Scope, Mode=OneWay}" />
-                                                        <Run Text=" → " />
-                                                        <Run Text="{Binding Pattern, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                </TextBlock.ToolTip>
-                                                <Run
-                                                    FontWeight="Medium"
-                                                    Foreground="{DynamicResource ForegroundBrush}"
-                                                    Text="{Binding ScopeDisplay, Mode=OneWay}" />
-                                                <Run
-                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                    Text=" → " />
-                                                <Run
-                                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                                    Text="{Binding Pattern, Mode=OneWay}" />
-                                            </TextBlock>
+                                                Orientation="Horizontal">
+                                                <TextBlock
+                                                    Margin="0,0,5,0"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="12"
+                                                    FontWeight="Bold"
+                                                    Text="⚠"
+                                                    ToolTip="{Binding RuleWarningText}"
+                                                    Visibility="{Binding HasRuleWarning, Converter={StaticResource BoolToVis}}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsProblematicRule}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsSkippedInWfp}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontSize="12"
+                                                    TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.ToolTip>
+                                                        <TextBlock>
+                                                            <Run Text="{Binding Scope, Mode=OneWay}" />
+                                                            <Run Text=" → " />
+                                                            <Run Text="{Binding Pattern, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </TextBlock.ToolTip>
+                                                    <Run
+                                                        FontWeight="Medium"
+                                                        Foreground="{DynamicResource ForegroundBrush}"
+                                                        Text="{Binding ScopeDisplay, Mode=OneWay}" />
+                                                    <Run
+                                                        Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                        Text=" → " />
+                                                    <Run
+                                                        Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                                        Text="{Binding Pattern, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
                                         </DockPanel>
 
                                         <!--  Инлайн ComboBox: Direction (Outbound / Inbound / Both)  -->

@@ -1861,6 +1861,7 @@ namespace ProxyControl.ViewModels
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsModalProxyMode));
                 OnPropertyChanged(nameof(IsModalProxyRequired));
+                OnPropertyChanged(nameof(ShowModalAlsoAllowInFirewall));
             }
         }
         public bool IsModalProxyMode
@@ -1868,6 +1869,28 @@ namespace ProxyControl.ViewModels
             get => !_modalSaveAsFirewallOnly;
             set => ModalSaveAsFirewallOnly = !value;
         }
+
+        private bool _modalAlsoAllowInFirewall;
+        public bool ModalAlsoAllowInFirewall
+        {
+            get => _modalAlsoAllowInFirewall;
+            set
+            {
+                if (_modalAlsoAllowInFirewall == value) return;
+                _modalAlsoAllowInFirewall = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public bool ShowModalAlsoAllowInFirewall =>
+            IsModalProxyMode
+            && !IsEditMode
+            && !_isBatchEditMode
+            && !IsRenameGroupMode
+            && string.IsNullOrEmpty(_editingFirewallRuleId)
+            && !string.IsNullOrWhiteSpace(ModalProcessName)
+            && ModalProcessName.Trim() != "*"
+            && !string.Equals(ModalProcessName.Trim(), "System", StringComparison.OrdinalIgnoreCase);
 
         public IReadOnlyList<string> FirewallActionTypes { get; } = new[] { "Allow", "Block", "LanOnly" };
 
@@ -1894,7 +1917,12 @@ namespace ProxyControl.ViewModels
         public string ModalProcessName
         {
             get => _modalProcessName;
-            set { _modalProcessName = value; OnPropertyChanged(); }
+            set
+            {
+                _modalProcessName = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowModalAlsoAllowInFirewall));
+            }
         }
 
         private string _modalProcessSearch = "";
@@ -3057,6 +3085,9 @@ namespace ProxyControl.ViewModels
         public ICommand TraySetTunModeCommand { get; }
         public ICommand TraySetMixedModeCommand { get; }
         public ICommand TraySetFirewallModeCommand { get; }
+        public ICommand TrayPresetNormalCommand { get; }
+        public ICommand TrayPresetGamingCommand { get; }
+        public ICommand TrayPresetStrictProxyCommand { get; }
         public ICommand TrayOpenConnectionsCommand { get; }
         public ICommand TrayToggleLocalTrafficCommand { get; }
         public ICommand SelectMonitorProcessCommand { get; }
@@ -3279,6 +3310,14 @@ namespace ProxyControl.ViewModels
                     {
                         SelectedBlackListMainProxy = proxy;
                     }
+                    else if (!proxy.IsSubscription && !string.IsNullOrEmpty(proxy.SubscriptionId) && !proxy.IsPinned)
+                    {
+                        string msg = GetLocalizedString(
+                            "MainVm_PinSubscriptionServerHint",
+                            "This subscription server is not pinned. Click the pin icon to use it as the default proxy.");
+                        _appLogger.Info("Proxy", $"Unpinned subscription server selected: {proxy.Name} ({proxy.Id}). {msg}");
+                        RequestShowNotification?.Invoke("ProxyControl", msg, 3500);
+                    }
                 }
             });
             CheckSpecificProxyCommand = new RelayCommand(p => _ = CheckSpecificProxy(p as ProxyItem ?? SelectedProxy));
@@ -3421,6 +3460,42 @@ namespace ProxyControl.ViewModels
                     DeferTrayAction(() => SelectedFirewallMode = parsed);
                 }
             });
+            TrayPresetNormalCommand = new RelayCommand(_ => DeferTrayAction(() =>
+            {
+                SelectedFirewallMode = FirewallMode.Normal;
+                RoutingMode = ProxyRoutingMode.Mixed;
+                if (!IsProxyRunning)
+                {
+                    ToggleService();
+                }
+                string msg = GetLocalizedString("TrayPreset_NormalApplied", "Preset applied: Normal (Mixed + FireWall Normal).");
+                _appLogger.Info("TrayPreset", msg);
+                RequestShowNotification?.Invoke("ProxyControl", msg, 3000);
+            }));
+            TrayPresetGamingCommand = new RelayCommand(_ => DeferTrayAction(() =>
+            {
+                SelectedFirewallMode = FirewallMode.AllowOutgoing;
+                if (IsProxyRunning)
+                {
+                    ToggleService();
+                }
+                string msg = GetLocalizedString("TrayPreset_GamingApplied", "Preset applied: Gaming (direct traffic, FireWall AllowOutgoing).");
+                _appLogger.Info("TrayPreset", msg);
+                RequestShowNotification?.Invoke("ProxyControl", msg, 3000);
+            }));
+            TrayPresetStrictProxyCommand = new RelayCommand(_ => DeferTrayAction(() =>
+            {
+                SelectedFirewallMode = FirewallMode.Normal;
+                IsBlackListMode = true;
+                RoutingMode = ProxyRoutingMode.SystemProxy;
+                if (!IsProxyRunning)
+                {
+                    ToggleService();
+                }
+                string msg = GetLocalizedString("TrayPreset_StrictProxyApplied", "Preset applied: Strict Proxy (ProxyOnly + FireWall Normal + BlackList).");
+                _appLogger.Info("TrayPreset", msg);
+                RequestShowNotification?.Invoke("ProxyControl", msg, 3000);
+            }));
             TrayOpenConnectionsCommand = new RelayCommand(_ =>
             {
                 var window = System.Windows.Application.Current?.MainWindow;
@@ -4138,13 +4213,12 @@ namespace ProxyControl.ViewModels
 
                     foreach (var s in sub.Servers)
                     {
-                        var parts = s.Endpoint.Split(':');
-                        int.TryParse(parts.Length > 1 ? parts[1] : "0", out int port);
+                        var (host, port) = WfpPathAndEndpointHelper.SplitEndpoint(s.Endpoint);
                         var serverItem = new ProxyItem
                         {
                             Id = s.ProfileId,
                             Name = s.Name,
-                            IpAddress = parts.Length > 0 ? parts[0] : "",
+                            IpAddress = host,
                             Port = port,
                             Type = MapProtocolBadgeToProxyType(s.ProtocolBadge),
                             IsEnabled = s.IsEnabled,
@@ -4335,6 +4409,7 @@ namespace ProxyControl.ViewModels
             ModalValidationError = string.Empty;
             _editingFirewallRuleId = null;
             ModalSaveAsFirewallOnly = false;
+            ModalAlsoAllowInFirewall = false;
             ModalFirewallAction = "Allow";
             ModalExpirationMode = RuleExpirationMode.Permanent;
             _isBatchEditMode = false;
@@ -4473,6 +4548,7 @@ namespace ProxyControl.ViewModels
             OnPropertyChanged(nameof(IsEditMode));
             IsRenameGroupMode = false;
             OnPropertyChanged(nameof(IsRenameGroupMode));
+            OnPropertyChanged(nameof(ShowModalAlsoAllowInFirewall));
             OnPropertyChanged(nameof(ExistingGroups)); // Refresh groups list
 
             IsModalVisible = true;
@@ -4689,6 +4765,51 @@ namespace ProxyControl.ViewModels
                                 bool isCurrentModeView = (IsBlackListMode && ModalTargetMode == RuleMode.BlackList) || (!IsBlackListMode && ModalTargetMode == RuleMode.WhiteList);
                                 if (isCurrentModeView) { SubscribeToItem(rule); RulesList.Add(rule); }
                             }
+                        }
+
+                        if (ModalAlsoAllowInFirewall)
+                        {
+                            _config.FirewallRules ??= new List<SavedFirewallRule>();
+                            foreach (var app in apps)
+                            {
+                                if (string.IsNullOrWhiteSpace(app) || app == "*" || string.Equals(app, "System", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    continue;
+                                }
+
+                                string resolvedApp = System.IO.Path.IsPathRooted(app)
+                                    ? app
+                                    : (FirewallMonitorViewModel.ResolveProcessPath(app, null) ?? app);
+
+                                bool alreadyAllowed = _config.FirewallRules.Any(r =>
+                                    string.Equals(r.ScopeKind, nameof(RuleScopeKind.App), StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(r.ScopeId, resolvedApp, StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(r.Action, nameof(RouteAction.Direct), StringComparison.OrdinalIgnoreCase)
+                                    && !r.LanOnly
+                                    && string.Equals(r.DestinationPattern, "*", StringComparison.Ordinal));
+
+                                if (!alreadyAllowed)
+                                {
+                                    string? expectedSha256 = AppPathMatcher.IsRootedPath(resolvedApp)
+                                        ? ExecutableHashHelper.ComputeSha256Safe(resolvedApp)
+                                        : null;
+                                    _config.FirewallRules.Add(new SavedFirewallRule
+                                    {
+                                        RuleId = $"fw-{Guid.NewGuid():N}",
+                                        ScopeKind = nameof(RuleScopeKind.App),
+                                        ScopeId = resolvedApp,
+                                        MatchKind = nameof(DestinationMatchKind.Any),
+                                        DestinationPattern = "*",
+                                        Action = nameof(RouteAction.Direct),
+                                        Direction = nameof(TrafficDirection.Both),
+                                        LanOnly = false,
+                                        IsEnabled = true,
+                                        ExpectedFileHashSha256 = expectedSha256,
+                                        Notes = "Auto-created with proxy rule"
+                                    });
+                                }
+                            }
+                            ModalAlsoAllowInFirewall = false;
                         }
                     }
                 }

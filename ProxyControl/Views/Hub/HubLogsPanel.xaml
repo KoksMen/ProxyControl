@@ -708,6 +708,7 @@
                                         Style="{StaticResource GlassMenuItem}" />
                                     <MenuItem
                                         Command="{Binding PlacementTarget.Tag.OpenRuleModalCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                        CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                         Header="{DynamicResource Hub_Common_CreateRuleEllipsis}"
                                         Style="{StaticResource GlassMenuItem}" />
                                     <Separator Style="{StaticResource GlassMenuSeparator}" />

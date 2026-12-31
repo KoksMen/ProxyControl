@@ -130,6 +130,67 @@
             </Setter>
         </Style>
 
+        <Style x:Key="DecisionBadgeBorder" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="9,3" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="#2294A3B8" />
+            <Setter Property="BorderBrush" Value="#8094A3B8" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Allow">
+                    <Setter Property="Background" Value="#2210B981" />
+                    <Setter Property="BorderBrush" Value="#8010B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Direct">
+                    <Setter Property="Background" Value="#2210B981" />
+                    <Setter Property="BorderBrush" Value="#8010B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Proxy">
+                    <Setter Property="Background" Value="#228B5CF6" />
+                    <Setter Property="BorderBrush" Value="#808B5CF6" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Block">
+                    <Setter Property="Background" Value="#22EF4444" />
+                    <Setter Property="BorderBrush" Value="#80EF4444" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="LanOnly">
+                    <Setter Property="Background" Value="#22F59E0B" />
+                    <Setter Property="BorderBrush" Value="#80F59E0B" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="DefaultDeny">
+                    <Setter Property="Background" Value="#2294A3B8" />
+                    <Setter Property="BorderBrush" Value="#8094A3B8" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DecisionBadgeText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#CBD5E1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Allow">
+                    <Setter Property="Foreground" Value="#10B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Direct">
+                    <Setter Property="Foreground" Value="#10B981" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Proxy">
+                    <Setter Property="Foreground" Value="#A78BFA" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Block">
+                    <Setter Property="Foreground" Value="#F87171" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="LanOnly">
+                    <Setter Property="Foreground" Value="#FBBF24" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="DefaultDeny">
+                    <Setter Property="Foreground" Value="#94A3B8" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="SmoothConflictListBoxItemStyle" TargetType="ListBoxItem">
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}" />
@@ -399,27 +460,116 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Typography.NumeralAlignment="Tabular">
-                                <TextBlock Text="{Binding SimulationRouteText}"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding SimulationCheckpoint1Text}"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,4,0,0"/>
-                                <TextBlock Text="{Binding SimulationCheckpoint2Text}"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,2,0,2"/>
-                                <TextBlock Text="{Binding SimulationDirectionText}"
-                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <TextBlock Text="{Binding SimulationLevelText}"
-                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <TextBlock Text="{Binding SimulationRuleText}"
-                                           Foreground="{DynamicResource ForegroundMutedBrush}"/>
-                                <TextBlock Text="{Binding SimulationExplanationText}"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,2,0,0"/>
+                                <DockPanel LastChildFill="True">
+                                    <Border DockPanel.Dock="Right"
+                                            Style="{StaticResource DecisionBadgeBorder}"
+                                            Tag="{Binding DecisionBadgeKind}"
+                                            Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}"
+                                            Margin="8,0,0,0">
+                                        <TextBlock Style="{StaticResource DecisionBadgeText}"
+                                                   Tag="{Binding DecisionBadgeKind}"
+                                                   Text="{Binding SimulationDecisionBadgeText}" />
+                                    </Border>
+                                    <TextBlock Text="{Binding SimulationRouteText}"
+                                               Foreground="{DynamicResource ForegroundBrush}"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               TextWrapping="Wrap"/>
+                                </DockPanel>
+
+                                <StackPanel Margin="0,10,0,0"
+                                            Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}">
+                                    <!-- KPP 1: FireWall -->
+                                    <Border Margin="0,0,0,6"
+                                            Padding="10,8"
+                                            CornerRadius="10"
+                                            Background="{DynamicResource SmoothGlassIslandBrush}"
+                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                            BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                <TextBlock Text="{DynamicResource RulesNext_Checkpoint1Title}"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource ForegroundMutedBrush}" />
+                                                <TextBlock Text="{Binding FirewallRuleLabel}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource ForegroundBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,2,0,0" />
+                                                <TextBlock Text="{Binding FirewallReasonText}"
+                                                           FontSize="10.5"
+                                                           Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1"
+                                                    Style="{StaticResource DecisionBadgeBorder}"
+                                                    Tag="{Binding FirewallBadgeKind}">
+                                                <TextBlock Style="{StaticResource DecisionBadgeText}"
+                                                           Tag="{Binding FirewallBadgeKind}"
+                                                           Text="{Binding FirewallBadgeText}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- KPP 2: Proxy -->
+                                    <Border Margin="0,0,0,8"
+                                            Padding="10,8"
+                                            CornerRadius="10"
+                                            Background="{DynamicResource SmoothGlassIslandBrush}"
+                                            BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                            BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                <TextBlock Text="{DynamicResource RulesNext_Checkpoint2Title}"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource ForegroundMutedBrush}" />
+                                                <TextBlock Text="{Binding ProxyRuleLabel}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource ForegroundBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,2,0,0" />
+                                                <TextBlock Text="{Binding ProxyReasonText}"
+                                                           FontSize="10.5"
+                                                           Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1"
+                                                    Style="{StaticResource DecisionBadgeBorder}"
+                                                    Tag="{Binding ProxyBadgeKind}">
+                                                <TextBlock Style="{StaticResource DecisionBadgeText}"
+                                                           Tag="{Binding ProxyBadgeKind}"
+                                                           Text="{Binding ProxyBadgeText}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Text="{Binding SimulationDirectionText}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource ForegroundMutedBrush}"/>
+                                    <TextBlock Text="{Binding SimulationLevelText}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource ForegroundMutedBrush}"/>
+                                    <TextBlock Text="{Binding SimulationRuleText}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource ForegroundMutedBrush}"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding SimulationExplanationText}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource ForegroundBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
@@ -467,9 +617,12 @@
                                                        TextWrapping="Wrap"
                                                        Margin="0,2,0,6"/>
                                             <WrapPanel Orientation="Horizontal">
-                                                <ComboBox ItemsSource="{Binding ConflictingRuleIds}"
-                                                          SelectedItem="{Binding ManualWinnerRuleId}"
-                                                          Width="150"
+                                                <ComboBox ItemsSource="{Binding RuleOptions}"
+                                                          DisplayMemberPath="DisplayLabel"
+                                                          SelectedValuePath="RuleId"
+                                                          SelectedValue="{Binding ManualWinnerRuleId, Mode=TwoWay}"
+                                                          MinWidth="190"
+                                                          MaxWidth="320"
                                                           Margin="0,2,8,2"/>
                                                 <Button Content="{DynamicResource RulesNext_SelectWinnerButton}"
                                                         Command="{Binding DataContext.ResolveConflictCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

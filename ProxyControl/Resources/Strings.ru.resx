@@ -1026,7 +1026,7 @@
   <data name="Hub_Fw_IncludeChildrenTip" xml:space="preserve"><value>Правило распространяется на дочерние процессы</value></data>
   <data name="Hub_Fw_NoChildrenChip" xml:space="preserve"><value>без доч.</value></data>
   <data name="Hub_Fw_WithChildrenChip" xml:space="preserve"><value>+ доч.</value></data>
-  <data name="Hub_Fw_AcceptHash" xml:space="preserve"><value>Принять хэш</value></data>
+  <data name="Hub_Fw_AcceptHash" xml:space="preserve"><value>Подтвердить</value></data>
   <data name="Hub_Fw_RuleActionTip" xml:space="preserve"><value>Действие правила</value></data>
   <data name="Hub_Settings_SecAppearance" xml:space="preserve"><value>Внешний вид</value></data>
   <data name="Hub_Settings_Theme" xml:space="preserve"><value>Тема</value></data>
@@ -1187,8 +1187,8 @@
   <data name="Fw_ProxySyncedReadOnly" xml:space="preserve"><value>Синхронизированные правила прокси изменяются во вкладке «Правила».</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_DefaultDenyInbound" xml:space="preserve"><value>FireWall блокирует входящие соединения, для которых нет явного правила «Разрешить».</value></data>
   <data name="Hub_Fw_BlockedInfo_Action_DefaultDenyInbound" xml:space="preserve"><value>Нажмите «Создать правило...» ниже, выберите направление «Входящий» (или «Оба») и действие «Разрешить».</value></data>
-  <data name="Hub_Fw_BlockedInfo_Why_HashMismatch" xml:space="preserve"><value>Исполняемый файл программы изменился (не совпал SHA-256 хэш) или отсутствует на диске — FireWall заблокировал его для безопасности.</value></data>
-  <data name="Hub_Fw_BlockedInfo_Action_HashMismatch" xml:space="preserve"><value>Откройте FireWall → «Правила» и нажмите «Принять хэш», если обновление программы ожидаемо.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_HashMismatch" xml:space="preserve"><value>Программа обновилась или её файл изменился на диске — FireWall приостановил правило до вашего подтверждения.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_HashMismatch" xml:space="preserve"><value>Откройте FireWall → «Правила» и нажмите «Подтвердить», если обновление программы ожидаемо.</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_ProxyOnlyBypass" xml:space="preserve"><value>Строгий режим «Только через прокси» заблокировал попытку прямого соединения в обход прокси.</value></data>
   <data name="Hub_Fw_BlockedInfo_Action_ProxyOnlyBypass" xml:space="preserve"><value>Направьте это приложение или домен через правило Прокси либо явно разрешите Директ.</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_ExternalIpv6" xml:space="preserve"><value>Внешний IPv6-трафик заблокирован для защиты от утечек в обход IPv4-прокси.</value></data>
@@ -1236,4 +1236,22 @@
   <data name="Hub_Info_Explain" xml:space="preserve"><value>Объяснение</value></data>
   <data name="Hub_Info_Action" xml:space="preserve"><value>Что сделать</value></data>
   <data name="Hub_Fw_NewEventsPending" xml:space="preserve"><value>↑ Новые события — наверх</value></data>
+  <data name="Hub_Tray_Presets" xml:space="preserve"><value>Пресеты</value></data>
+  <data name="Hub_Tray_PresetNormal" xml:space="preserve"><value>Обычный</value></data>
+  <data name="Hub_Tray_PresetGaming" xml:space="preserve"><value>Игровой</value></data>
+  <data name="Hub_Tray_PresetStrictProxy" xml:space="preserve"><value>Строгий прокси</value></data>
+  <data name="Hub_Modal_AlsoAllowInFirewall" xml:space="preserve"><value>Также разрешить этой программе в FireWall</value></data>
+  <data name="Hub_Proxy_PinToActivateTip" xml:space="preserve"><value>Закрепите, чтобы использовать по умолчанию</value></data>
+  <data name="Fw_HashStatus_Mismatch" xml:space="preserve"><value>Программа обновилась — подтвердите разрешение</value></data>
+  <data name="Fw_HashStatus_MissingFile" xml:space="preserve"><value>Файл не найден</value></data>
+  <data name="Fw_HashStatus_Valid" xml:space="preserve"><value>SHA-256 OK</value></data>
+  <data name="Fw_HashStatus_PendingCapture" xml:space="preserve"><value>Ожидает подтверждения</value></data>
+  <data name="Fw_AcceptNewHashButton" xml:space="preserve"><value>Подтвердить</value></data>
+  <data name="Fw_RuleWarn_HashMismatch" xml:space="preserve"><value>Программа обновилась — подтвердите разрешение</value></data>
+  <data name="Fw_RuleWarn_MissingFile" xml:space="preserve"><value>Файл программы не найден на диске</value></data>
+  <data name="RulesNext_Badge_DefaultDeny" xml:space="preserve"><value>По умолчанию запрещено</value></data>
+  <data name="RulesNext_Badge_Skipped" xml:space="preserve"><value>Пропущено</value></data>
+  <data name="RulesNext_SimCheckpoint2SkippedShort" xml:space="preserve"><value>Заблокировано на КПП 1</value></data>
+  <data name="RulesNext_Checkpoint1Title" xml:space="preserve"><value>КПП 1 · FireWall</value></data>
+  <data name="RulesNext_Checkpoint2Title" xml:space="preserve"><value>КПП 2 · Прокси</value></data>
 </root>

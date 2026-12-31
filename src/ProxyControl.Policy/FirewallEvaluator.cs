@@ -288,6 +288,25 @@ public sealed class FirewallEvaluator
         {
             return BlockConflict(match.Conflict);
         }
+        if (match.Rule == null
+            && scopeKind == RuleScopeKind.App
+            && !string.IsNullOrWhiteSpace(query.ParentAppId))
+        {
+            match = RuleEvaluationHelpers.FindWinningRule(
+                _firewallRules,
+                _policy.ManualConflictWinners,
+                scopeKind,
+                query.ParentAppId,
+                query.Destination,
+                r => r.InheritToChildren && filter(r),
+                now,
+                query.Direction,
+                AreFirewallDecisionsEqual);
+            if (match.Conflict != null)
+            {
+                return BlockConflict(match.Conflict);
+            }
+        }
         if (match.Rule == null)
         {
             return null;

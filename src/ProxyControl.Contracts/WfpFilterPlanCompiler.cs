@@ -966,8 +966,21 @@ public static class WfpFilterPlanCompiler
         {
             bool isKernelDevicePath = !string.IsNullOrWhiteSpace(rule.AppPathOrId)
                 && rule.AppPathOrId!.Trim().StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase);
+            bool isAutoEssential = !string.IsNullOrWhiteSpace(rule.RuleId)
+                && rule.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase);
+            bool isRootedPath = !string.IsNullOrWhiteSpace(rule.AppPathOrId)
+                && Path.IsPathRooted(rule.AppPathOrId);
+            bool existsOnDisk = isKernelDevicePath || (isRootedPath && fileExists(rule.AppPathOrId!));
+            bool isTrustedFullPath = isRootedPath && IsTrustedCanonicalAppPath(rule.AppPathOrId!, trustedAppPaths);
+            bool isSelfOrEssential = rule.IsCoreBootstrapRule || isAutoEssential || isTrustedFullPath;
+            bool shouldVerifyHash = action == FirewallRuleAction.Allow
+                && !isOverlay
+                && !isSelfOrEssential
+                && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256);
+
             if (string.IsNullOrWhiteSpace(rule.AppPathOrId)
-                || (!isKernelDevicePath && (!Path.IsPathRooted(rule.AppPathOrId) || !fileExists(rule.AppPathOrId!))))
+                || (!isKernelDevicePath && !isRootedPath)
+                || (!existsOnDisk && !shouldVerifyHash))
             {
                 compiled.Diagnostics.Add(new WfpRuleDiagnostic
                 {
@@ -983,13 +996,12 @@ public static class WfpFilterPlanCompiler
 
             validatedAppPath = rule.AppPathOrId;
 
-            bool isTrustedFullPath = IsTrustedCanonicalAppPath(validatedAppPath, trustedAppPaths);
-            bool isSelfOrEssential = rule.IsCoreBootstrapRule
-                || (!string.IsNullOrWhiteSpace(rule.RuleId) && rule.RuleId.StartsWith("auto-essential-", StringComparison.OrdinalIgnoreCase))
-                || isTrustedFullPath;
-            if (action == FirewallRuleAction.Allow && !isOverlay && !isSelfOrEssential && !string.IsNullOrWhiteSpace(rule.ExpectedFileHashSha256))
+            if (shouldVerifyHash)
             {
-                FirewallRuleHashStatus hashStatus = hashVerifier(validatedAppPath, rule.ExpectedFileHashSha256, out string? actualHash);
+                string? actualHash = null;
+                FirewallRuleHashStatus hashStatus = !existsOnDisk
+                    ? FirewallRuleHashStatus.MissingFile
+                    : hashVerifier(validatedAppPath, rule.ExpectedFileHashSha256, out actualHash);
                 if (hashStatus == FirewallRuleHashStatus.Mismatch || hashStatus == FirewallRuleHashStatus.MissingFile)
                 {
                     compiled.Diagnostics.Add(new WfpRuleDiagnostic

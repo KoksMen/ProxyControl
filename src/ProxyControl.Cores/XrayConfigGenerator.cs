@@ -401,11 +401,10 @@ public static class XrayConfigGenerator
             ["outboundTag"] = finalOutbound
         });
 
-        bool hasLanOnlyDomainRule = !isBlockAll
-            && preAuthRules.Any(r =>
+        bool hasLanOnlyRule = !isBlockAll
+            && preAuthRules.Concat(postAuthGlobalRules).Any(r =>
                 r.LanOnly
-                && !string.Equals(r.OutboundTag, "block", StringComparison.Ordinal)
-                && r.MatchKind is DestinationMatchKind.ExactDomain or DestinationMatchKind.WildcardDomain);
+                && !string.Equals(r.OutboundTag, "block", StringComparison.OrdinalIgnoreCase));
 
         var root = new JsonObject
         {
@@ -414,7 +413,7 @@ public static class XrayConfigGenerator
             ["outbounds"] = outbounds,
             ["routing"] = new JsonObject
             {
-                ["domainStrategy"] = hasLanOnlyDomainRule ? "IPOnDemand" : "AsIs",
+                ["domainStrategy"] = hasLanOnlyRule ? "IPOnDemand" : "AsIs",
                 ["rules"] = routingRules
             }
         };

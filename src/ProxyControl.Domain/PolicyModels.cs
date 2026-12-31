@@ -191,7 +191,8 @@ public sealed record ConnectionQuery(
     TrafficDirection Direction = TrafficDirection.Outbound,
     int? Port = null,
     string? Protocol = null,
-    string? ServiceName = null);
+    string? ServiceName = null,
+    string? ParentAppId = null);
 
 public enum FirewallCheckpointDecision
 {

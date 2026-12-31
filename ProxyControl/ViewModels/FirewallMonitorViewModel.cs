@@ -200,20 +200,20 @@ public sealed class ActiveRuleItem
     public bool IsHashInvalid => HashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile or FirewallRuleHashStatus.PendingCapture;
     public string HashStatusText => HashStatus switch
     {
-        FirewallRuleHashStatus.Mismatch => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_Mismatch", "Хэш изменён"),
+        FirewallRuleHashStatus.Mismatch => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_Mismatch", "Программа обновилась — подтвердите разрешение"),
         FirewallRuleHashStatus.MissingFile => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_MissingFile", "Файл не найден"),
         FirewallRuleHashStatus.Valid => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_Valid", "SHA-256 OK"),
-        FirewallRuleHashStatus.PendingCapture => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_PendingCapture", "Ожидает захвата SHA-256"),
+        FirewallRuleHashStatus.PendingCapture => FirewallMonitorViewModel.GetLocalizedString("Fw_HashStatus_PendingCapture", "Ожидает подтверждения"),
         _ => string.Empty
     };
     public string HashTooltipText => HashStatus switch
     {
-        FirewallRuleHashStatus.Mismatch => $"Ожидаемый SHA-256: {ExpectedFileHashSha256 ?? "-"}\nФактический SHA-256: {ActualFileHashSha256 ?? "-"}",
-        FirewallRuleHashStatus.MissingFile => $"Ожидаемый SHA-256: {ExpectedFileHashSha256 ?? "(не задан)"}\nФайл не найден или недоступен: {Scope}",
+        FirewallRuleHashStatus.Mismatch => $"Программа обновилась или файл изменился на диске — подтвердите разрешение.\nОжидаемый SHA-256: {ExpectedFileHashSha256 ?? "-"}\nФактический SHA-256: {ActualFileHashSha256 ?? "-"}",
+        FirewallRuleHashStatus.MissingFile => $"Файл не найден или недоступен: {Scope}\nОжидаемый SHA-256: {ExpectedFileHashSha256 ?? "(не задан)"}",
         FirewallRuleHashStatus.Valid when !string.IsNullOrWhiteSpace(ExpectedFileHashSha256) => $"SHA-256: {ExpectedFileHashSha256}",
         _ => string.Empty
     };
-    public string AcceptNewHashButtonText => FirewallMonitorViewModel.GetLocalizedString("Fw_AcceptNewHashButton", "Принять новый хэш");
+    public string AcceptNewHashButtonText => FirewallMonitorViewModel.GetLocalizedString("Fw_AcceptNewHashButton", "Подтвердить");
     public bool IsSkippedInWfp { get; init; }
     public string WfpSkipReason { get; init; } = string.Empty;
     public string WfpSkipBadgeText => FirewallMonitorViewModel.GetLocalizedString("Fw_WfpSkipBadge", "Не применено в WFP");
@@ -225,6 +225,37 @@ public sealed class ActiveRuleItem
     public string ProblematicBadgeText => IsProblematicRule
         ? FirewallMonitorViewModel.GetLocalizedString("Fw_ProblematicRuleBadge", "Проблемное (нет прокси)")
         : string.Empty;
+    public bool HasRuleWarning => HashStatus is FirewallRuleHashStatus.Mismatch or FirewallRuleHashStatus.MissingFile
+        || IsSkippedInWfp
+        || IsProblematicRule;
+    public string RuleWarningText
+    {
+        get
+        {
+            var warnings = new List<string>(3);
+            if (HashStatus == FirewallRuleHashStatus.Mismatch)
+            {
+                warnings.Add(FirewallMonitorViewModel.GetLocalizedString(
+                    "Fw_RuleWarn_HashMismatch",
+                    "Программа обновилась — подтвердите разрешение"));
+            }
+            else if (HashStatus == FirewallRuleHashStatus.MissingFile)
+            {
+                warnings.Add(FirewallMonitorViewModel.GetLocalizedString(
+                    "Fw_RuleWarn_MissingFile",
+                    "Файл программы не найден на диске"));
+            }
+            if (IsSkippedInWfp)
+            {
+                warnings.Add(!string.IsNullOrWhiteSpace(WfpSkipReason) ? WfpSkipReason : WfpSkipBadgeText);
+            }
+            if (IsProblematicRule)
+            {
+                warnings.Add(!string.IsNullOrWhiteSpace(ProblematicReasonText) ? ProblematicReasonText : ProblematicBadgeText);
+            }
+            return string.Join("\n", warnings);
+        }
+    }
     public bool IsProxySynced => Origin == ProxyControl.Domain.PolicyRuleOrigin.Proxy
         || RuleId.StartsWith("ui-", StringComparison.OrdinalIgnoreCase)
         || RuleId.StartsWith("proxy-", StringComparison.OrdinalIgnoreCase);

@@ -1026,7 +1026,7 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Fw_IncludeChildrenTip" xml:space="preserve"><value>Rule applies to child processes</value></data>
   <data name="Hub_Fw_NoChildrenChip" xml:space="preserve"><value>no child</value></data>
   <data name="Hub_Fw_WithChildrenChip" xml:space="preserve"><value>+ child</value></data>
-  <data name="Hub_Fw_AcceptHash" xml:space="preserve"><value>Accept hash</value></data>
+  <data name="Hub_Fw_AcceptHash" xml:space="preserve"><value>Confirm</value></data>
   <data name="Hub_Fw_RuleActionTip" xml:space="preserve"><value>Rule action</value></data>
   <data name="Hub_Settings_SecAppearance" xml:space="preserve"><value>Appearance</value></data>
   <data name="Hub_Settings_Theme" xml:space="preserve"><value>Theme</value></data>
@@ -1187,8 +1187,8 @@ Restart application as Administrator?</value></data>
   <data name="Fw_ProxySyncedReadOnly" xml:space="preserve"><value>Synced proxy rules can only be edited in the Rules tab.</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_DefaultDenyInbound" xml:space="preserve"><value>FireWall blocks incoming connections that do not have an explicit Allow rule for this app or address.</value></data>
   <data name="Hub_Fw_BlockedInfo_Action_DefaultDenyInbound" xml:space="preserve"><value>Click "Create rule..." below and set Direction to Inbound (or Both) with Allow.</value></data>
-  <data name="Hub_Fw_BlockedInfo_Why_HashMismatch" xml:space="preserve"><value>The executable file changed on disk (SHA-256 hash mismatch) or is missing, so FireWall fail-closed it for security.</value></data>
-  <data name="Hub_Fw_BlockedInfo_Action_HashMismatch" xml:space="preserve"><value>Open FireWall → Rules and click "Accept hash" after verifying the app update.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Why_HashMismatch" xml:space="preserve"><value>The app was updated or its file changed on disk, so FireWall paused the rule until you confirm.</value></data>
+  <data name="Hub_Fw_BlockedInfo_Action_HashMismatch" xml:space="preserve"><value>Open FireWall → Rules and click "Confirm" after verifying the app update.</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_ProxyOnlyBypass" xml:space="preserve"><value>Strict proxy-only mode blocked a direct connection that tried to bypass the proxy.</value></data>
   <data name="Hub_Fw_BlockedInfo_Action_ProxyOnlyBypass" xml:space="preserve"><value>Route this app or domain through a Proxy rule, or allow Direct access if intentional.</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_ExternalIpv6" xml:space="preserve"><value>External IPv6 traffic is blocked to prevent bypassing IPv4 proxy routing (leak protection).</value></data>
@@ -1236,4 +1236,22 @@ Restart application as Administrator?</value></data>
   <data name="Hub_Info_Explain" xml:space="preserve"><value>Explanation</value></data>
   <data name="Hub_Info_Action" xml:space="preserve"><value>What to do</value></data>
   <data name="Hub_Fw_NewEventsPending" xml:space="preserve"><value>↑ New events — back to top</value></data>
+  <data name="Hub_Tray_Presets" xml:space="preserve"><value>Presets</value></data>
+  <data name="Hub_Tray_PresetNormal" xml:space="preserve"><value>Normal</value></data>
+  <data name="Hub_Tray_PresetGaming" xml:space="preserve"><value>Gaming</value></data>
+  <data name="Hub_Tray_PresetStrictProxy" xml:space="preserve"><value>Strict proxy</value></data>
+  <data name="Hub_Modal_AlsoAllowInFirewall" xml:space="preserve"><value>Also allow this app in FireWall</value></data>
+  <data name="Hub_Proxy_PinToActivateTip" xml:space="preserve"><value>Pin to use as default</value></data>
+  <data name="Fw_HashStatus_Mismatch" xml:space="preserve"><value>App updated — confirm permission</value></data>
+  <data name="Fw_HashStatus_MissingFile" xml:space="preserve"><value>File not found</value></data>
+  <data name="Fw_HashStatus_Valid" xml:space="preserve"><value>SHA-256 OK</value></data>
+  <data name="Fw_HashStatus_PendingCapture" xml:space="preserve"><value>Awaiting confirmation</value></data>
+  <data name="Fw_AcceptNewHashButton" xml:space="preserve"><value>Confirm</value></data>
+  <data name="Fw_RuleWarn_HashMismatch" xml:space="preserve"><value>App updated — confirm permission</value></data>
+  <data name="Fw_RuleWarn_MissingFile" xml:space="preserve"><value>App file not found on disk</value></data>
+  <data name="RulesNext_Badge_DefaultDeny" xml:space="preserve"><value>Default Deny</value></data>
+  <data name="RulesNext_Badge_Skipped" xml:space="preserve"><value>Skipped</value></data>
+  <data name="RulesNext_SimCheckpoint2SkippedShort" xml:space="preserve"><value>Blocked at Checkpoint 1</value></data>
+  <data name="RulesNext_Checkpoint1Title" xml:space="preserve"><value>Checkpoint 1 · FireWall</value></data>
+  <data name="RulesNext_Checkpoint2Title" xml:space="preserve"><value>Checkpoint 2 · Proxy</value></data>
 </root>

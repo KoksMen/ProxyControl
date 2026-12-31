@@ -463,26 +463,17 @@
                         Grid.Column="4"
                         VerticalAlignment="Center"
                         Orientation="Horizontal">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Setter Property="Opacity" Value="0" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsMouseOver, ElementName=RowBd}" Value="True">
-                                        <Setter Property="Opacity" Value="1" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
 
                         <Button
                             Command="{Binding DataContext.TogglePinServerCommand, RelativeSource={RelativeSource AncestorType=local:HubProxiesPanel}}"
                             CommandParameter="{Binding}"
-                            Content="&#xE718;"
-                            ToolTip="{DynamicResource Hub_Proxies_PinUnpin}">
+                            Content="&#xE718;">
                             <Button.Style>
                                 <Style BasedOn="{StaticResource HubIconBtn}" TargetType="Button">
                                     <Setter Property="Visibility" Value="Visible" />
+                                    <Setter Property="Opacity" Value="0.45" />
                                     <Setter Property="Foreground" Value="{DynamicResource ForegroundMutedBrush}" />
+                                    <Setter Property="ToolTip" Value="{DynamicResource Hub_Proxy_PinToActivateTip}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding SubscriptionId}" Value="{x:Null}">
                                             <Setter Property="Visibility" Value="Hidden" />
@@ -490,8 +481,13 @@
                                         <DataTrigger Binding="{Binding SubscriptionId}" Value="">
                                             <Setter Property="Visibility" Value="Hidden" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=RowBd}" Value="True">
+                                            <Setter Property="Opacity" Value="1" />
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                            <Setter Property="Opacity" Value="1" />
                                             <Setter Property="Foreground" Value="{DynamicResource SmoothAccentBrush}" />
+                                            <Setter Property="ToolTip" Value="{DynamicResource Hub_Proxies_PinUnpin}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -502,16 +498,36 @@
                             Command="{Binding DataContext.OpenEditProxyModalCommand, RelativeSource={RelativeSource AncestorType=local:HubProxiesPanel}}"
                             CommandParameter="{Binding}"
                             Content="&#xE70F;"
-                            Style="{StaticResource HubIconBtn}"
-                            ToolTip="{DynamicResource Hub_Common_Edit}" />
+                            ToolTip="{DynamicResource Hub_Common_Edit}">
+                            <Button.Style>
+                                <Style BasedOn="{StaticResource HubIconBtn}" TargetType="Button">
+                                    <Setter Property="Opacity" Value="0" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=RowBd}" Value="True">
+                                            <Setter Property="Opacity" Value="1" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
 
                         <Button
                             Command="{Binding DataContext.RemoveSpecificProxyCommand, RelativeSource={RelativeSource AncestorType=local:HubProxiesPanel}}"
                             CommandParameter="{Binding}"
                             Content="&#xE74D;"
                             Foreground="{DynamicResource ErrorBrush}"
-                            Style="{StaticResource HubIconBtn}"
-                            ToolTip="{DynamicResource Hub_Common_Delete}" />
+                            ToolTip="{DynamicResource Hub_Common_Delete}">
+                            <Button.Style>
+                                <Style BasedOn="{StaticResource HubIconBtn}" TargetType="Button">
+                                    <Setter Property="Opacity" Value="0" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=RowBd}" Value="True">
+                                            <Setter Property="Opacity" Value="1" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </StackPanel>
                 </Grid>
             </Border>

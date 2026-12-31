@@ -624,6 +624,68 @@
                 IsCheckable="True"
                 IsChecked="{Binding IsMixedMode, Mode=OneWay}" />
             <Separator />
+            <MenuItem Header="{DynamicResource Hub_Tray_Presets}">
+                <MenuItem.Template>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border
+                            x:Name="Bd"
+                            Padding="12,8"
+                            Background="Transparent"
+                            CornerRadius="8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource SmoothAccentBrush}"
+                                    Text="&#xE945;" />
+                                <ContentPresenter Grid.Column="1" VerticalAlignment="Center" ContentSource="Header" />
+                                <Path
+                                    Grid.Column="2"
+                                    Margin="10,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Data="M0,0 L4,4 L0,8"
+                                    Stroke="{DynamicResource ForegroundMutedBrush}"
+                                    StrokeThickness="1.4" />
+                                <Popup
+                                    x:Name="Popup"
+                                    AllowsTransparency="True"
+                                    Focusable="False"
+                                    IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                    Placement="Right"
+                                    PopupAnimation="Fade">
+                                    <Border
+                                        Margin="4,0,0,0"
+                                        Padding="5"
+                                        Background="{DynamicResource SmoothGlassOverBrush}"
+                                        BorderBrush="{DynamicResource SmoothGlassRimBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Effect="{DynamicResource SmoothPillShadowEffect}">
+                                        <StackPanel IsItemsHost="True" />
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SmoothHoverOverlayBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </MenuItem.Template>
+                <MenuItem Command="{Binding TrayPresetNormalCommand}" Header="{DynamicResource Hub_Tray_PresetNormal}" />
+                <MenuItem Command="{Binding TrayPresetGamingCommand}" Header="{DynamicResource Hub_Tray_PresetGaming}" />
+                <MenuItem Command="{Binding TrayPresetStrictProxyCommand}" Header="{DynamicResource Hub_Tray_PresetStrictProxy}" />
+            </MenuItem>
+            <Separator />
             <MenuItem Header="{DynamicResource Tray_FirewallMenu}">
                 <MenuItem.Template>
                     <ControlTemplate TargetType="MenuItem">
@@ -2027,6 +2089,12 @@
                                 </StackPanel>
 
                                 <StackPanel Visibility="{Binding IsRenameGroupMode, Converter={StaticResource InvBoolToVis}}">
+                                    <CheckBox
+                                        Margin="0,0,0,8"
+                                        Content="{DynamicResource Hub_Modal_AlsoAllowInFirewall}"
+                                        Foreground="{DynamicResource ForegroundBrush}"
+                                        IsChecked="{Binding ModalAlsoAllowInFirewall}"
+                                        Visibility="{Binding ShowModalAlsoAllowInFirewall, Converter={StaticResource BoolToVis}}" />
                                     <CheckBox
                                         Margin="0,0,0,8"
                                         Content="{DynamicResource Hub_Modal_InheritChildren}"

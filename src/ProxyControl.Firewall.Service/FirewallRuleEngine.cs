@@ -414,16 +414,31 @@ public sealed class FirewallRuleEngine : IDisposable
 
     private void OnProcessStarted(int pid, int parentPid)
     {
-        List<FirewallRuleEntryDto> explicitSnapshot;
+        bool shouldRecompileMissing;
+        List<FirewallRuleEntryDto>? explicitSnapshot = null;
         long capturedGeneration;
         lock (_sync)
         {
-            if (_disposed || _protectionMode == FirewallMode.Disabled || !_explicitRules.Exists(r => r != null && r.InheritToChildren))
+            if (_disposed || _protectionMode == FirewallMode.Disabled)
             {
                 return;
             }
-            explicitSnapshot = new List<FirewallRuleEntryDto>(_explicitRules);
+            shouldRecompileMissing = _pendingMissingBlockRules.Count > 0;
             capturedGeneration = _activeGeneration;
+            if (_explicitRules.Exists(r => r != null && r.InheritToChildren))
+            {
+                explicitSnapshot = new List<FirewallRuleEntryDto>(_explicitRules);
+            }
+        }
+
+        if (shouldRecompileMissing)
+        {
+            RecompilePendingMissingBlockRules();
+        }
+
+        if (explicitSnapshot == null)
+        {
+            return;
         }
 
         List<FirewallRuleEntryDto> inherited = ChildProcessInheritanceTracker.ResolveInheritedRulesForProcess(
