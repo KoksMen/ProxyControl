@@ -148,9 +148,16 @@ namespace ProxyControl.ViewModels
             public static LogDuplicateKey From(ConnectionLog log)
             {
                 string result = (log.Result ?? string.Empty).Trim();
+                bool isTun = !log.IsWfpBlocked && (
+                    string.Equals(result, "TUN", StringComparison.OrdinalIgnoreCase)
+                    || result.StartsWith("TUN ", StringComparison.OrdinalIgnoreCase)
+                    || result.StartsWith("TUN:", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains(" TUN ", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("(TUN)", StringComparison.OrdinalIgnoreCase)
+                    || result.Contains("[TUN]", StringComparison.OrdinalIgnoreCase));
                 LogTransportKind transport = log.IsWfpBlocked
                     ? LogTransportKind.Wfp
-                    : result.Contains("TUN", StringComparison.OrdinalIgnoreCase)
+                    : isTun
                         ? LogTransportKind.Tun
                         : LogTransportKind.Proxy;
 
@@ -11243,19 +11250,29 @@ namespace ProxyControl.ViewModels
 
         private void RefreshProxyAndDnsFastRuleIndexes()
         {
-            void Refresh()
+            void ApplyIndexes()
             {
                 var runtimeConfig = CreateRuntimeConfig();
                 var proxies = Proxies.ToList();
-                _proxyService.UpdateConfig(runtimeConfig, proxies);
-                _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        _proxyService.UpdateConfig(runtimeConfig, proxies);
+                        _dnsProxyService.UpdateConfig(runtimeConfig, proxies);
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLoggerService.Instance.Warning("Policy", SecretSanitizer.Sanitize($"Background config index refresh failed: {ex.Message}"));
+                    }
+                });
             }
 
             var dispatcher = Application.Current?.Dispatcher;
             if (dispatcher != null && !dispatcher.CheckAccess())
-                dispatcher.Invoke(Refresh);
+                dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(ApplyIndexes));
             else
-                Refresh();
+                ApplyIndexes();
         }
 
         internal PolicyDocument BuildPolicyDocumentFromUi(PolicyDocument baseDoc, AppConfig config, List<ProxyItem> proxies)

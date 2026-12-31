@@ -145,9 +145,11 @@ public sealed record SkippedFirewallRuleDetail(
     string RawReason,
     string HumanExplanation);
 
-public sealed class ActiveRuleItem
+public sealed class ActiveRuleItem : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     private bool _appIconResolved;
+    private int _appIconLoading;
     private System.Windows.Media.ImageSource? _appIcon;
 
     public string RuleId { get; init; } = string.Empty;
@@ -163,11 +165,43 @@ public sealed class ActiveRuleItem
         {
             if (!_appIconResolved)
             {
-                _appIconResolved = true;
                 string trimmed = Scope?.Trim() ?? string.Empty;
-                if (!string.IsNullOrEmpty(trimmed) && trimmed != "*")
+                if (string.IsNullOrEmpty(trimmed) || trimmed == "*")
                 {
-                    _appIcon = ProxyControl.Helpers.IconHelper.GetIconByProcessName(trimmed);
+                    _appIconResolved = true;
+                }
+                else if (ProxyControl.Helpers.IconHelper.TryGetCachedIcon(trimmed, out var cached))
+                {
+                    _appIcon = cached;
+                    _appIconResolved = true;
+                }
+                else if (Interlocked.CompareExchange(ref _appIconLoading, 1, 0) == 0)
+                {
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            var loaded = ProxyControl.Helpers.IconHelper.GetIconByProcessName(trimmed);
+                            _appIcon = loaded;
+                            _appIconResolved = true;
+                            if (loaded != null)
+                            {
+                                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                                if (dispatcher != null)
+                                {
+                                    dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+                                    {
+                                        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(AppIcon)));
+                                        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(HasAppIcon)));
+                                    }));
+                                }
+                            }
+                        }
+                        catch
+                        {
+                            _appIconResolved = true;
+                        }
+                    });
                 }
             }
 

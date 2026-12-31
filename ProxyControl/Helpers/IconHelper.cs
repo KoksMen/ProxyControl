@@ -39,6 +39,16 @@ namespace ProxyControl.Helpers
             _failedLookups[key] = DateTimeOffset.UtcNow.AddSeconds(30);
         }
 
+        public static bool TryGetCachedIcon(string key, out ImageSource? icon)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                icon = null;
+                return false;
+            }
+            return _iconCache.TryGetValue(key, out icon);
+        }
+
         public static ImageSource? GetIconByProcessName(string processName)
         {
             if (string.IsNullOrEmpty(processName)) return null;
