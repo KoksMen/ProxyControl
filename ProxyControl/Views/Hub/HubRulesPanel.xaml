@@ -949,8 +949,9 @@
                                                                 FontSize="12"
                                                                 FontWeight="Medium"
                                                                 Foreground="{DynamicResource ForegroundBrush}"
-                                                                Text="{Binding AppName}"
-                                                                TextTrimming="CharacterEllipsis" />
+                                                                Text="{Binding DisplayName}"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                ToolTip="{Binding AppPathTooltip}" />
                                                         </Grid>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
