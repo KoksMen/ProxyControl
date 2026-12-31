@@ -747,15 +747,52 @@
                                     Text="{Binding ProcessName}"
                                     TextTrimming="CharacterEllipsis" />
 
-                                <TextBlock
-                                    Grid.Column="2"
-                                    Margin="0,0,10,0"
-                                    VerticalAlignment="Center"
-                                    FontSize="12"
-                                    Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                    Text="{Binding HostDisplay}"
-                                    TextTrimming="CharacterEllipsis"
-                                    ToolTip="{Binding Host}" />
+                                <StackPanel Grid.Column="2" Margin="0,0,10,0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Grid Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="11.5"
+                                            Foreground="{DynamicResource ForegroundMutedBrush}"
+                                            Text="&#xE774;">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SiteIcon}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Image
+                                            Width="14"
+                                            Height="14"
+                                            RenderOptions.BitmapScalingMode="HighQuality"
+                                            Source="{Binding SiteIcon}"
+                                            Stretch="Uniform">
+                                            <Image.Style>
+                                                <Style TargetType="Image">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SiteIcon}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Image.Style>
+                                        </Image>
+                                    </Grid>
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource ForegroundSubtleBrush}"
+                                        Text="{Binding HostDisplay}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTip="{Binding Host}" />
+                                </StackPanel>
 
                                 <Grid Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center">
                                     <Grid.ColumnDefinitions>

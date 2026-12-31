@@ -1477,30 +1477,70 @@
                                         </Border>
 
                                         <!--  Кто → Куда  -->
-                                        <TextBlock
-                                            Grid.Column="3"
-                                            Margin="0,0,8,0"
-                                            VerticalAlignment="Center"
-                                            FontSize="12"
-                                            TextTrimming="CharacterEllipsis">
-                                            <TextBlock.ToolTip>
+                                        <Grid Grid.Column="3" Margin="0,0,8,0" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.ToolTip>
                                                 <TextBlock>
                                                     <Run Text="{Binding ProcessName, Mode=OneWay}" />
                                                     <Run Text=" → " />
                                                     <Run Text="{Binding DestinationDisplay, Mode=OneWay}" />
                                                 </TextBlock>
-                                            </TextBlock.ToolTip>
-                                            <Run
-                                                FontWeight="Medium"
-                                                Foreground="{DynamicResource ForegroundBrush}"
-                                                Text="{Binding ProcessName, Mode=OneWay}" />
-                                            <Run
-                                                Foreground="{DynamicResource ForegroundMutedBrush}"
-                                                Text=" → " />
-                                            <Run
+                                            </Grid.ToolTip>
+                                            <TextBlock
+                                                Grid.Column="0"
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
+                                                TextTrimming="CharacterEllipsis">
+                                                <Run
+                                                    FontWeight="Medium"
+                                                    Foreground="{DynamicResource ForegroundBrush}"
+                                                    Text="{Binding ProcessName, Mode=OneWay}" />
+                                                <Run
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text=" → " />
+                                            </TextBlock>
+                                            <Grid
+                                                Grid.Column="1"
+                                                Width="14"
+                                                Height="14"
+                                                Margin="0,0,5,0"
+                                                VerticalAlignment="Center">
+                                                <Image
+                                                    Width="14"
+                                                    Height="14"
+                                                    RenderOptions.BitmapScalingMode="HighQuality"
+                                                    Source="{Binding SiteIcon}"
+                                                    Stretch="Uniform"
+                                                    Visibility="{Binding HasSiteIcon, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontFamily="Segoe MDL2 Assets"
+                                                    FontSize="11"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="&#xE774;"
+                                                    Visibility="{Binding IsFallbackDomainGlyphVisible, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontFamily="Segoe MDL2 Assets"
+                                                    FontSize="11"
+                                                    Foreground="{DynamicResource ForegroundMutedBrush}"
+                                                    Text="&#xE839;"
+                                                    Visibility="{Binding IsFallbackIpGlyphVisible, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
                                                 Foreground="{DynamicResource ForegroundSubtleBrush}"
-                                                Text="{Binding DestinationDisplay, Mode=OneWay}" />
-                                        </TextBlock>
+                                                Text="{Binding DestinationDisplay, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </Grid>
 
                                         <!--  G02 + G05: Пилюля результата в фиксированной колонке + кнопка «i» для Blocked  -->
                                         <Grid

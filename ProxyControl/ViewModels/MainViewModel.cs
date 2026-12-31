@@ -7911,7 +7911,9 @@ namespace ProxyControl.ViewModels
             {
                 count = Interlocked.Decrement(ref _pendingConnectionLogCount);
             }
-            FirewallMonitorVm.EnqueueEvent(MapConnectionLogToMonitorEvent(log));
+            var monitorEvent = MapConnectionLogToMonitorEvent(log);
+            QueueConnectionSiteIcon(monitorEvent);
+            FirewallMonitorVm.EnqueueEvent(monitorEvent);
         }
 
         public void SetHiddenTabUiPauseEnabled(bool enabled)
@@ -8644,22 +8646,39 @@ namespace ProxyControl.ViewModels
 
         private void QueueConnectionSiteIcon(ConnectionLog log)
         {
-            string host = log.Host;
+            string host = !string.IsNullOrWhiteSpace(log.ResolvedDomain) ? log.ResolvedDomain! : log.Host;
+            if (string.IsNullOrWhiteSpace(host)) return;
             Interlocked.Increment(ref _queuedConnectionIconCount);
             _connectionIconQueue.Writer.TryWrite(new ConnectionIconRequest(host, icon =>
             {
-                if (string.Equals(log.Host, host, StringComparison.Ordinal))
+                if (icon != null && (string.Equals(log.Host, host, StringComparison.Ordinal) || string.Equals(log.ResolvedDomain, host, StringComparison.Ordinal)))
                     log.SiteIcon = icon;
             }));
         }
 
         private void QueueConnectionSiteIcon(ConnectionHistoryItem connection)
         {
-            string host = connection.Host;
+            string host = !string.IsNullOrWhiteSpace(connection.ResolvedDomain) ? connection.ResolvedDomain! : connection.Host;
+            if (string.IsNullOrWhiteSpace(host)) return;
             _connectionIconQueue.Writer.TryWrite(new ConnectionIconRequest(host, icon =>
             {
-                if (string.Equals(connection.Host, host, StringComparison.Ordinal))
+                if (icon != null && (string.Equals(connection.Host, host, StringComparison.Ordinal) || string.Equals(connection.ResolvedDomain, host, StringComparison.Ordinal)))
                     connection.SiteIcon = icon;
+            }));
+        }
+
+        private void QueueConnectionSiteIcon(FirewallMonitorEvent monitorEvent)
+        {
+            if (monitorEvent == null || monitorEvent.SiteIcon != null) return;
+            string host = !string.IsNullOrWhiteSpace(monitorEvent.ResolvedDomain)
+                ? monitorEvent.ResolvedDomain!
+                : monitorEvent.Destination;
+            if (string.IsNullOrWhiteSpace(host)) return;
+            if (System.Net.IPAddress.TryParse(host.Trim(), out _)) return;
+            _connectionIconQueue.Writer.TryWrite(new ConnectionIconRequest(host, icon =>
+            {
+                if (icon != null)
+                    monitorEvent.SiteIcon = icon;
             }));
         }
 

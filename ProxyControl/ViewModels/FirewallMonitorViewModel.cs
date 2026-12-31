@@ -41,8 +41,11 @@ public enum OneClickRuleActionKind
     BlockForeverOverlay
 }
 
-public sealed class FirewallMonitorEvent
+public sealed class FirewallMonitorEvent : System.ComponentModel.INotifyPropertyChanged
 {
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    private ImageSource? _siteIcon;
+
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
     public DateTimeOffset TimestampUtc { get; set; } = DateTimeOffset.UtcNow;
     public string TimeText => TimestampUtc.ToLocalTime().ToString("HH:mm:ss");
@@ -106,6 +109,23 @@ public sealed class FirewallMonitorEvent
         or MonitorDecision.BlockedWfp;
     public bool IsNetworkError => Decision == MonitorDecision.NetworkError;
     public bool HasInfoButton => IsBlocked || IsNetworkError;
+    public ImageSource? SiteIcon
+    {
+        get => _siteIcon;
+        set
+        {
+            if (ReferenceEquals(_siteIcon, value)) return;
+            _siteIcon = value;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(SiteIcon)));
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(HasSiteIcon)));
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(IsFallbackDomainGlyphVisible)));
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(IsFallbackIpGlyphVisible)));
+        }
+    }
+    public bool HasSiteIcon => _siteIcon != null;
+    public bool IsIpOnlyDestination => string.IsNullOrWhiteSpace(ResolvedDomain) && System.Net.IPAddress.TryParse(Destination?.Trim(), out _);
+    public bool IsFallbackDomainGlyphVisible => _siteIcon == null && !IsIpOnlyDestination;
+    public bool IsFallbackIpGlyphVisible => _siteIcon == null && IsIpOnlyDestination;
 
     internal FirewallMonitorEvent CloneForAggregation() => new()
     {
@@ -114,6 +134,7 @@ public sealed class FirewallMonitorEvent
         ProcessName = ProcessName,
         ProcessPath = ProcessPath,
         AppIcon = AppIcon,
+        SiteIcon = _siteIcon,
         Destination = Destination,
         Port = Port,
         ResolvedDomain = ResolvedDomain,
