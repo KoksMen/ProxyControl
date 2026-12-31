@@ -87,13 +87,45 @@ try {
 
     # 2. Подпись всех неподписанных .exe/.dll (пароль нигде не печатается)
     Write-Host "[2/5] Подпись сертификатом..." -ForegroundColor Cyan
+    $appCaPath = "C:\Users\rinsh\Downloads\app-ca.crt"
+    $pfxDir = Split-Path -Parent $PfxPath
+    if (-not (Test-Path -LiteralPath $appCaPath)) {
+        $candidateAppCa = Join-Path $pfxDir "app-ca.crt"
+        if (Test-Path -LiteralPath $candidateAppCa) { $appCaPath = $candidateAppCa }
+    }
+    $hasAppCa = Test-Path -LiteralPath $appCaPath
+    if ($hasAppCa) {
+        Write-Host "  Cross-cert (/ac): $appCaPath" -ForegroundColor DarkGray
+    }
+
     $filesToSign = Get-ChildItem -Path $pub -Recurse -File -Include *.exe, *.dll
     foreach ($file in $filesToSign) {
         if ((Get-AuthenticodeSignature -LiteralPath $file.FullName).Status -ne "Valid") {
             Write-Host "  SIGN: $($file.Name)" -ForegroundColor DarkGray
-            & $SigntoolPath sign /q /f $PfxPath /p $pfxPlain /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $file.FullName
+            if ($hasAppCa) {
+                & $SigntoolPath sign /q /f $PfxPath /p $pfxPlain /ac $appCaPath /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $file.FullName
+            }
+            else {
+                & $SigntoolPath sign /q /f $PfxPath /p $pfxPlain /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $file.FullName
+            }
             Assert-LastExit "signtool ($($file.Name))"
         }
+    }
+
+    # Проверка встроенной цепочки сертификатов (Root CA -> App CA -> Leaf Code)
+    $exeToCheck = Join-Path $pub "ProxyControl.exe"
+    $sig = Get-AuthenticodeSignature -LiteralPath $exeToCheck
+    if ($sig.SignerCertificate -eq $null) {
+        throw "Не удалось прочитать подпись с $exeToCheck"
+    }
+    $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+    [void]$chain.Build($sig.SignerCertificate)
+    Write-Host "  Цепочка сертификатов ProxyControl.exe ($($chain.ChainElements.Count) звеньев):" -ForegroundColor Green
+    foreach ($el in $chain.ChainElements) {
+        Write-Host "    - $($el.Certificate.Subject)" -ForegroundColor DarkGray
+    }
+    if ($chain.ChainElements.Count -lt 3) {
+        Write-Warning "Внимание: длина цепочки меньше 3 (Root CA -> App CA -> Leaf Code). Проверьте наличие app-ca.crt и root-ca.crt в PFX / на ПК."
     }
 
     # 3. Архив и SHA-256
