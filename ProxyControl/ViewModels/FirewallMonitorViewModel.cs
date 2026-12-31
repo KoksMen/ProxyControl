@@ -1948,7 +1948,7 @@ public sealed class FirewallMonitorViewModel : RulesObservableObject, IDisposabl
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher != null && !dispatcher.CheckAccess())
         {
-            dispatcher.Invoke(action);
+            dispatcher.BeginInvoke(action);
             return;
         }
         action();

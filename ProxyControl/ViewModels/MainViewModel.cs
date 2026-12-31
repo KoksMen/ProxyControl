@@ -2263,11 +2263,11 @@ namespace ProxyControl.ViewModels
                 Task.Delay(300, token).ContinueWith(t =>
                 {
                     if (t.IsCanceled) return;
-                    Application.Current.Dispatcher.Invoke(() =>
+                    Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                     {
                         RulesView?.Refresh();
                         RefreshRuleGroups();
-                    });
+                    }));
                 });
             }
         }
@@ -2933,21 +2933,17 @@ namespace ProxyControl.ViewModels
 
         private bool PromptAdminRestartForDns(bool enableProtection, DnsManagementMode manager)
         {
-            var result = MessageBox.Show(
-                GetLocalizedString("MainVm_DnsAdminRequiredMessage", "DNS Leak Protection with ProxyControl requires Administrator privileges to modify system DNS settings.\n\nRestart application as Administrator?"),
+            ShowConfirmation(
                 GetLocalizedString("MainVm_DnsAdminRequiredTitle", "Admin Rights Required"),
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
-
-            if (result == MessageBoxResult.Yes)
-            {
-                _config.EnableDnsProtection = enableProtection;
-                _config.DnsManager = manager;
-                SaveSettingsNow();
-                SystemProxyHelper.RestartAsAdmin();
-                Application.Current?.Shutdown();
-                return true;
-            }
+                GetLocalizedString("MainVm_DnsAdminRequiredMessage", "DNS Leak Protection with ProxyControl requires Administrator privileges to modify system DNS settings.\n\nRestart application as Administrator?"),
+                () =>
+                {
+                    _config.EnableDnsProtection = enableProtection;
+                    _config.DnsManager = manager;
+                    SaveSettingsNow();
+                    SystemProxyHelper.RestartAsAdmin();
+                    Application.Current?.Shutdown();
+                });
 
             return false;
         }
@@ -3989,7 +3985,7 @@ namespace ProxyControl.ViewModels
             var dispatcher = Application.Current?.Dispatcher;
             if (dispatcher != null && !dispatcher.CheckAccess())
             {
-                dispatcher.Invoke(() => HandleUpdateAvailableWithInfo(info));
+                dispatcher.BeginInvoke(new Action(() => HandleUpdateAvailableWithInfo(info)));
                 return;
             }
 
@@ -6691,7 +6687,7 @@ namespace ProxyControl.ViewModels
             var app = Application.Current;
             if (app?.Dispatcher != null && !app.Dispatcher.CheckAccess())
             {
-                app.Dispatcher.Invoke(action);
+                app.Dispatcher.BeginInvoke(action);
             }
             else
             {
@@ -7912,7 +7908,10 @@ namespace ProxyControl.ViewModels
                 count = Interlocked.Decrement(ref _pendingConnectionLogCount);
             }
             var monitorEvent = MapConnectionLogToMonitorEvent(log);
-            QueueConnectionSiteIcon(monitorEvent);
+            if (!ShouldDeferViewUi("FirewallMonitor"))
+            {
+                QueueConnectionSiteIcon(monitorEvent);
+            }
             FirewallMonitorVm.EnqueueEvent(monitorEvent);
         }
 
@@ -8347,8 +8346,15 @@ namespace ProxyControl.ViewModels
 
         private void EnqueueVisibleConnectionSiteIcons(IEnumerable<ConnectionLog> items)
         {
+            const int MaxVisibleIconBatch = 60;
+            int queued = 0;
             foreach (ConnectionLog item in items)
             {
+                if (queued >= MaxVisibleIconBatch)
+                {
+                    break;
+                }
+
                 if (item.SiteIcon != null || string.IsNullOrWhiteSpace(item.Host))
                 {
                     continue;
@@ -8366,6 +8372,7 @@ namespace ProxyControl.ViewModels
 
                 _queuedConnectionIconLogs.AddOrUpdate(item, item);
                 QueueConnectionSiteIcon(item);
+                queued++;
             }
         }
 
@@ -8675,6 +8682,7 @@ namespace ProxyControl.ViewModels
                 : monitorEvent.Destination;
             if (string.IsNullOrWhiteSpace(host)) return;
             if (System.Net.IPAddress.TryParse(host.Trim(), out _)) return;
+            if (FeedProcessFilterHelper.MatchesHiddenProcess(_hiddenProcessSet, monitorEvent.ProcessName, monitorEvent.ProcessPath)) return;
             _connectionIconQueue.Writer.TryWrite(new ConnectionIconRequest(host, icon =>
             {
                 if (icon != null)
@@ -9757,7 +9765,7 @@ namespace ProxyControl.ViewModels
             if (!appsList.Any()) appsList.Add("*"); if (!hostsList.Any()) hostsList.Add("*");
             string group = string.IsNullOrWhiteSpace(NewRuleGroup) ? "General" : NewRuleGroup;
             string? pid = null;
-            if (NewRuleAction == RuleAction.Proxy) { if (IsBlackListMode) { if (NewRuleSelectedProxy != null) pid = NewRuleSelectedProxy.Id; } else { if (NewRuleSelectedProxy == null) { MessageBox.Show("Select Proxy!"); return; } pid = NewRuleSelectedProxy.Id; } }
+            if (NewRuleAction == RuleAction.Proxy) { if (IsBlackListMode) { if (NewRuleSelectedProxy != null) pid = NewRuleSelectedProxy.Id; } else { if (NewRuleSelectedProxy == null) { ShowMessage(GetLocalizedString("MainVm_ErrorTitle", "Error"), GetLocalizedString("MainVm_SelectProxyMsg", "Select a proxy server first.")); return; } pid = NewRuleSelectedProxy.Id; } }
             foreach (var app in appsList) { var icon = IconHelper.GetIconByProcessName(app); string? ib64 = icon != null ? IconHelper.ImageSourceToBase64(icon) : null; foreach (var host in hostsList) { if (RulesList.Any(r => r.GroupName == group && r.TargetApps.Contains(app, StringComparer.OrdinalIgnoreCase) && r.TargetHosts.Contains(host, StringComparer.OrdinalIgnoreCase))) continue; var rule = new TrafficRule { TargetApps = new List<string> { app }, TargetHosts = new List<string> { host }, IsEnabled = true, Action = NewRuleAction, BlockDirection = NewRuleBlockDirection, GroupName = group, ProxyId = pid, AppIcon = icon, IconBase64 = ib64, TimeStart = NewRuleTimeStart, TimeEnd = NewRuleTimeEnd }; if (IsBlackListMode) _config.BlackListRules.Add(rule); else _config.WhiteListRules.Add(rule); SubscribeToItem(rule); RulesList.Add(rule); } }
         }
 
@@ -11005,7 +11013,7 @@ namespace ProxyControl.ViewModels
                 }
 
                 string procName = string.IsNullOrWhiteSpace(e.ProcessName) ? "TUN System" : e.ProcessName;
-                ImageSource? icon = !string.IsNullOrWhiteSpace(e.ProcessName) ? IconHelper.GetIconByProcessName(e.ProcessName) : null;
+                ImageSource? icon = !string.IsNullOrWhiteSpace(e.ProcessName) && IconHelper.TryGetCachedIcon(e.ProcessName, out var cachedTunIcon) ? cachedTunIcon : null;
 
                 TrafficType trafficType = e.Network.Equals("udp", StringComparison.OrdinalIgnoreCase)
                     ? (e.Port == 53 ? TrafficType.DNS : (e.Port == 3478 || e.Port == 19302 ? TrafficType.WebRTC : TrafficType.UDP))

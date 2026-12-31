@@ -698,7 +698,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher != null && !dispatcher.CheckAccess())
         {
-            dispatcher.Invoke(() => ApplyStateCore(state));
+            dispatcher.BeginInvoke(new Action(() => ApplyStateCore(state)));
             return;
         }
 
@@ -858,7 +858,7 @@ public sealed class RulesNextViewModel : RulesObservableObject, IDisposable
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher != null && !dispatcher.CheckAccess())
         {
-            dispatcher.Invoke(action);
+            dispatcher.BeginInvoke(action);
             return;
         }
 

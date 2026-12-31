@@ -220,11 +220,6 @@ namespace ProxyControl.Services
             return result;
         }
 
-        public static int GetPidByPort(int port, bool forceRefresh = false)
-        {
-            return GetPidByPortAsync(port, forceRefresh).AsTask().GetAwaiter().GetResult();
-        }
-
         public static int GetPidByDestAddress(IPAddress destIp, int destPort) =>
             ResolvePidByDestAddress(destIp, destPort).Pid;
 
