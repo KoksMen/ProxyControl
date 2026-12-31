@@ -919,10 +919,9 @@ public partial class HubWindow : Window
 
             try
             {
-                bool isAppUpdate = size > 0 ||
-                    (!string.IsNullOrWhiteSpace(url) &&
-                     (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                      url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)));
+                bool isAppUpdate = !string.IsNullOrWhiteSpace(url) &&
+                    (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                     url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
 
                 if (isAppUpdate)
                 {

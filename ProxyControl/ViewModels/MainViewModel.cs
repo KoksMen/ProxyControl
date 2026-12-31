@@ -3245,7 +3245,7 @@ namespace ProxyControl.ViewModels
                 AllowFirewallEssentialsAsync,
                 () => LastMissingEssentialBinaries,
                 hideDuplicates => HideDuplicates = hideDuplicates,
-                SyncHiddenProcessesFromMonitor,
+                null,
                 OpenFirewallLogsFolderAsync,
                 ExportFirewallHistoryInteractiveAsync,
                 ShowConfirmationAsync,
@@ -8352,11 +8352,6 @@ namespace ProxyControl.ViewModels
             }
             OnPropertyChanged(nameof(HasHiddenProcesses));
             OnPropertyChanged(nameof(HiddenProcessesButtonText));
-
-            if (syncToMonitor)
-            {
-                FirewallMonitorVm.SetHiddenProcessesFromHost(ordered);
-            }
 
             LogsView?.Refresh();
             MonitoredProcessesView?.Refresh();

@@ -11,109 +11,95 @@ namespace ProxyControl.Services
         {
             var categories = new List<ChangelogCategory>();
 
-            var uiCategory = new ChangelogCategory { CategoryName = "◆ Верхняя панель и заголовок окна" };
-            uiCategory.Items.Add(new ChangelogEntry
+            var fwCategory = new ChangelogCategory { CategoryName = "◆ FireWall, правила и диагностика" };
+            fwCategory.Items.Add(new ChangelogEntry
             {
                 Icon = "▸",
-                Title = "Кастомный заголовок окна (TitleBar)",
-                Description = "Современная темная панель с нативным перетягиванием, изменением размеров (рамка 6px), кнопками Свернуть / Развернуть / Закрыть и защитой от перекрытия панели задач при максимизации.",
+                Title = "Полные пути к .exe и кнопка исправления",
+                Description = "Правила Прокси теперь всегда сохраняют полный путь к программе, а в заголовках списка отображается короткое имя процесса. В Настройках появилась кнопка «Исправить» для старых правил.",
                 Tag = "New",
                 TagColor = "#10B981"
             });
-            uiCategory.Items.Add(new ChangelogEntry
+            fwCategory.Items.Add(new ChangelogEntry
             {
                 Icon = "▸",
-                Title = "Закрепление поверх окон (Pin on Top)",
-                Description = "Возможность закрепить окно поверх остальных приложений одной кнопкой на панели заголовка для удобного контроля во время игр или работы.",
-                Tag = "New",
-                TagColor = "#3B82F6"
-            });
-            uiCategory.Items.Add(new ChangelogEntry
-            {
-                Icon = "▸",
-                Title = "Быстрые действия (Ping All и To Tray)",
-                Description = "Проверка задержки и доступности всех прокси в один клик и мгновенное сворачивание в трей прямо из шапки программы.",
-                Tag = "New",
+                Title = "Обновлённый симулятор КПП 1 / КПП 2",
+                Description = "Добавлены цветные бейджи решений, отдельные карточки FireWall и Прокси, человекопонятные названия правил вместо внутренних кодов и выровненные поля ввода.",
+                Tag = "Improved",
                 TagColor = "#6366F1"
             });
-
-            var monitorCategory = new ChangelogCategory { CategoryName = "◆ Монитор сетевого трафика и процессов" };
-            monitorCategory.Items.Add(new ChangelogEntry
+            fwCategory.Items.Add(new ChangelogEntry
             {
                 Icon = "▸",
-                Title = "Активная скорость процессов",
-                Description = "Отображение текущей скорости отдачи и скачивания (↓ / ↑) с высокоточным замером времени каждые 500 мс.",
-                Tag = "Feature",
-                TagColor = "#8B5CF6"
-            });
-            monitorCategory.Items.Add(new ChangelogEntry
-            {
-                Icon = "▸",
-                Title = "Суммарный потраченный трафик",
-                Description = "Детальный подсчет и форматирование общего переданного объема данных (в МБ/ГБ) для каждого процесса и сессии.",
-                Tag = "Feature",
-                TagColor = "#8B5CF6"
-            });
-            monitorCategory.Items.Add(new ChangelogEntry
-            {
-                Icon = "▸",
-                Title = "Исправление наложения иконок",
-                Description = "Устранено просвечивание фоновых заглушек под прозрачными иконками приложений и веб-сайтов.",
+                Title = "Честные статусы и окна объяснений («i»)",
+                Description = "Сетевые, DNS и upstream-ошибки отделены от «Blocked Rule». Рядом с бейджами в FireWall, «Логах» и «Активности» появилась круглая кнопка «i» с понятным объяснением причины.",
                 Tag = "Fixed",
                 TagColor = "#F59E0B"
             });
-
-            var headerCategory = new ChangelogCategory { CategoryName = "◆ Панель управления и карточки режима" };
-            headerCategory.Items.Add(new ChangelogEntry
+            fwCategory.Items.Add(new ChangelogEntry
             {
                 Icon = "▸",
-                Title = "Гармонизация и порядок карточек",
-                Description = "Единая высота всех карточек (68px) и последовательность: 1: Routing Mode, 2: Traffic Routing, 3: Proxy Service, 4: Live Network, 5: Routing Behavior.",
+                Title = "Предупреждения и проверка хэшей SHA-256",
+                Description = "В строках правил FireWall отображается значок ⚠ с причиной (нет файла / нет прокси / конфликт), автообновление хэша самого ProxyControl.exe после пересборки и fail-closed при пропавшем файле.",
                 Tag = "Improved",
                 TagColor = "#06B6D4"
             });
-            headerCategory.Items.Add(new ChangelogEntry
+
+            var proxyCategory = new ChangelogCategory { CategoryName = "◆ Прокси, DNS и режимы" };
+            proxyCategory.Items.Add(new ChangelogEntry
             {
-                Icon = "◀",
-                Title = "Понятная иконка сворачивания сайдбара",
-                Description = "Заменен нечитаемый символ на аккуратные стрелки сворачивания и разворачивания панели прокси.",
+                Icon = "▸",
+                Title = "Исправлены DNS-петля и утечки",
+                Description = "Устранена петля DNS между sing-box и ProxyControl, проксируемый DNS в sing-box идёт через proxy, в Xray TUN добавлен dns-outbound и стратегия IPOnDemand для LanOnly.",
+                Tag = "Fixed",
+                TagColor = "#10B981"
+            });
+            proxyCategory.Items.Add(new ChangelogEntry
+            {
+                Icon = "▸",
+                Title = "Локальный трафик и WebView (127.0.0.1)",
+                Description = "AllowLocalTraffic теперь сразу применяется к FireWall, разрешает Loopback/LAN и стоит до общих правил прокси в sing-box и Xray. Наследование InheritToChildren поддержано и в симуляторе.",
                 Tag = "Fixed",
                 TagColor = "#F59E0B"
             });
-
-            var hotkeysCategory = new ChangelogCategory { CategoryName = "◆ Горячие клавиши и управление" };
-            hotkeysCategory.Items.Add(new ChangelogEntry
+            proxyCategory.Items.Add(new ChangelogEntry
             {
                 Icon = "▸",
-                Title = "Глобальные клавиатурные сокращения",
-                Description = "Ctrl+1..4 для перехода по разделам, Ctrl+Tab для переключения вкладок, Esc для отмены/закрытия модалок, Enter для подтверждения, Ctrl+N для добавления правила, F5 для обновления.",
+                Title = "Векторные флаги стран и IPv6 в подписках",
+                Description = "Настоящие векторные флаги стран отображаются в списке прокси и на главном экране. Исправлен разбор IPv6-серверов и сохранение прокси по умолчанию.",
                 Tag = "New",
-                TagColor = "#10B981"
+                TagColor = "#8B5CF6"
             });
 
-            var settingsCategory = new ChangelogCategory { CategoryName = "◆ Настройки и обновления" };
-            settingsCategory.Items.Add(new ChangelogEntry
+            var uiCategory = new ChangelogCategory { CategoryName = "◆ Интерфейс, скорость и стабильность" };
+            uiCategory.Items.Add(new ChangelogEntry
             {
                 Icon = "▸",
-                Title = "Адаптивный экран настроек",
-                Description = "Оптимальная ширина и центрирование блоков для комфортной работы на мониторах любого разрешения.",
-                Tag = "Design",
+                Title = "Быстрый старт (ReadyToRun и ленивые панели)",
+                Description = "Включена предкомпиляция ReadyToRun, ленивая загрузка боковых панелей, кэширование проверки конфигов ядер и ускорена служба FireWall.",
+                Tag = "Perf",
+                TagColor = "#06B6D4"
+            });
+            uiCategory.Items.Add(new ChangelogEntry
+            {
+                Icon = "▸",
+                Title = "Удобные списки и независимое скрытие ПО",
+                Description = "Заморозка ленты событий FireWall при прокрутке вниз, устранено мигание строк при наведении, восстановление скрытых процессов работает независимо в FireWall и в «Логах»/«Активности».",
+                Tag = "Improved",
+                TagColor = "#10B981"
+            });
+            uiCategory.Items.Add(new ChangelogEntry
+            {
+                Icon = "▸",
+                Title = "Полная локализация RU/EN и трей",
+                Description = "Переведены оставшиеся выпадающие списки и статусы (1230+ ключей), исправлено открытие контекстного меню в трее и ложные уведомления об обновлениях.",
+                Tag = "Fixed",
                 TagColor = "#EC4899"
             });
-            settingsCategory.Items.Add(new ChangelogEntry
-            {
-                Icon = "▸",
-                Title = "Информативные экраны обновлений",
-                Description = "Отображение списка изменений при нахождении новой версии, а также при первом запуске после обновления.",
-                Tag = "New",
-                TagColor = "#10B981"
-            });
 
+            categories.Add(fwCategory);
+            categories.Add(proxyCategory);
             categories.Add(uiCategory);
-            categories.Add(monitorCategory);
-            categories.Add(headerCategory);
-            categories.Add(hotkeysCategory);
-            categories.Add(settingsCategory);
 
             return categories;
         }
