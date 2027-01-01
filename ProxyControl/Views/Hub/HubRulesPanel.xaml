@@ -752,7 +752,7 @@
                             Command="{Binding CreateEmptyPresetCommand}"
                             Content="{DynamicResource Hub_Rules_CreateEmptyPreset}"
                             FontSize="11.5"
-                            Style="{StaticResource HubActionPill}"
+                            Style="{StaticResource HubPrimaryPill}"
                             ToolTip="{DynamicResource Hub_Rules_CreateEmptyPresetTooltip}" />
                     </Grid>
                 </Border>

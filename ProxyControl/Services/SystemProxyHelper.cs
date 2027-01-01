@@ -508,6 +508,9 @@ namespace ProxyControl.Services
             }
         }
 
+        public const string DefaultProxyOverride =
+            "localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;[::1];*.local;<local>";
+
         public static void SetSystemProxy(bool enable, string host, int port)
         {
             lock (ProxyStateLock)
@@ -522,7 +525,7 @@ namespace ProxyControl.Services
                         _managedProxyServer = $"{host}:{port}";
                         key.SetValue("ProxyEnable", 1);
                         key.SetValue("ProxyServer", _managedProxyServer);
-                        key.SetValue("ProxyOverride", "<local>");
+                        key.SetValue("ProxyOverride", DefaultProxyOverride);
                     }
                     else
                     {
@@ -547,13 +550,17 @@ namespace ProxyControl.Services
                     if (key == null) return;
                     int? enabled = key.GetValue("ProxyEnable") as int?;
                     string currentServer = key.GetValue("ProxyServer") as string ?? string.Empty;
-                    if (enabled == null || enabled == 0 || !string.Equals(currentServer, $"{host}:{port}", StringComparison.OrdinalIgnoreCase))
+                    string currentOverride = key.GetValue("ProxyOverride") as string ?? string.Empty;
+                    if (enabled == null
+                        || enabled == 0
+                        || !string.Equals(currentServer, $"{host}:{port}", StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(currentOverride, DefaultProxyOverride, StringComparison.OrdinalIgnoreCase))
                     {
                         CaptureProxyStateIfNeeded(key);
                         _managedProxyServer = $"{host}:{port}";
                         key.SetValue("ProxyEnable", 1);
                         key.SetValue("ProxyServer", _managedProxyServer);
-                        key.SetValue("ProxyOverride", "<local>");
+                        key.SetValue("ProxyOverride", DefaultProxyOverride);
                         RefreshSettings();
                     }
                 }
