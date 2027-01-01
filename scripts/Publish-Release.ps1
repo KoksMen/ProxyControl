@@ -3,7 +3,8 @@
     [string]$TargetBranch = "master",
     [string]$SigntoolPath = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe",
     [switch]$UpdateLocalService,
-    [switch]$RelaunchAfter
+    [switch]$RelaunchAfter,
+    [switch]$SkipTimestamp
 )
 
 Set-StrictMode -Version Latest
@@ -176,22 +177,51 @@ try {
         "http://timestamp.globalsign.com/tsa/r6advanced1"
     )
 
+    $useTimestamp = -not $SkipTimestamp
+    if (-not $useTimestamp) {
+        Write-Warning "Подпись без метки времени (-SkipTimestamp)."
+    }
+
     $filesToSign = Get-ChildItem -Path $pub -Recurse -File -Include *.exe, *.dll
     foreach ($file in $filesToSign) {
         if ((Get-AuthenticodeSignature -LiteralPath $file.FullName).Status -ne "Valid") {
             Write-Host "  SIGN: $($file.Name)" -ForegroundColor DarkGray
             $signed = $false
             $lastOutput = ""
-            foreach ($tsUrl in $timestampUrls) {
-                $output = & $SigntoolPath sign /f $PfxPath /p $pfxPlain /fd SHA256 /tr $tsUrl /td SHA256 $file.FullName 2>&1
+
+            if ($useTimestamp) {
+                foreach ($tsUrl in $timestampUrls) {
+                    $output = & $SigntoolPath sign /f $PfxPath /p $pfxPlain /fd SHA256 /tr $tsUrl /td SHA256 $file.FullName 2>&1
+                    if ($LASTEXITCODE -eq 0) {
+                        $signed = $true
+                        break
+                    }
+                    $lastOutput = ($output | Out-String).Trim()
+                    if ($lastOutput -match "timestamp server") {
+                        Write-Warning "  TSA недоступен: $tsUrl"
+                    }
+                    else {
+                        Write-Warning "  Ошибка signtool для $($file.Name) ($tsUrl): $lastOutput"
+                    }
+                    Start-Sleep -Milliseconds 400
+                }
+
+                if (-not $signed -and $lastOutput -match "timestamp server") {
+                    Write-Warning "Все TSA-серверы недоступны (возможно, нет сети без прокси). Переключаюсь на подпись без метки времени для всех оставшихся файлов."
+                    $useTimestamp = $false
+                }
+            }
+
+            if (-not $signed -and -not $useTimestamp) {
+                $output = & $SigntoolPath sign /f $PfxPath /p $pfxPlain /fd SHA256 $file.FullName 2>&1
                 if ($LASTEXITCODE -eq 0) {
                     $signed = $true
-                    break
                 }
-                $lastOutput = ($output | Out-String).Trim()
-                Write-Warning "  Не удалось подписать $($file.Name) через $tsUrl (код $LASTEXITCODE). Пробую другой сервер..."
-                Start-Sleep -Milliseconds 700
+                else {
+                    $lastOutput = ($output | Out-String).Trim()
+                }
             }
+
             if (-not $signed) {
                 throw "signtool ($($file.Name)) завершился с ошибкой.`n$lastOutput"
             }
