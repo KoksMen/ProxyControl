@@ -476,7 +476,11 @@ public partial class HubFirewallPanel : UserControl
         string displayDecision = isNetworkError
             ? GetLocalized("Fw_DecisionNetworkError", "Network Error")
             : ev.DecisionDisplay;
-        BlockedInfoRuleText.Text = $"{displayDecision} ({rawReason})";
+        BlockedInfoRuleText.Text = string.IsNullOrWhiteSpace(rawReason)
+            || string.Equals(rawReason, displayDecision, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(displayDecision) && displayDecision.Contains(rawReason, StringComparison.OrdinalIgnoreCase))
+            ? displayDecision
+            : $"{displayDecision} ({rawReason})";
 
         string why;
         string action;

@@ -1184,6 +1184,15 @@ Restart application as Administrator?</value></data>
   <data name="Fw_DecisionNetworkError" xml:space="preserve"><value>Network Error</value></data>
   <data name="Hub_Fw_NetworkErrorsOnly" xml:space="preserve"><value>Network Errors</value></data>
   <data name="Hub_Fw_BlockedInfo_CheckProxyDns" xml:space="preserve"><value>Check Proxy &amp; DNS</value></data>
+  <data name="MainVm_FirewallDisabledOffline" xml:space="preserve"><value>FireWall disabled (service is not installed or unavailable).</value></data>
+  <data name="Hub_Rules_CreateEmptyPreset" xml:space="preserve"><value>New empty</value></data>
+  <data name="Hub_Rules_CreateEmptyPresetTooltip" xml:space="preserve"><value>Create a new empty preset and switch to it</value></data>
+  <data name="MainVm_DefaultNewPresetName" xml:space="preserve"><value>New Preset</value></data>
+  <data name="MainVm_DefaultNewProfileName" xml:space="preserve"><value>New Profile</value></data>
+  <data name="MainVm_UnsavedPresetTitle" xml:space="preserve"><value>Unsaved Rules</value></data>
+  <data name="MainVm_UnsavedPresetConfirmFormat" xml:space="preserve"><value>Current rules are not saved. Save them into preset '{0}' before creating a new empty preset?</value></data>
+  <data name="MainVm_UnsavedProfileTitle" xml:space="preserve"><value>Unsaved Changes</value></data>
+  <data name="MainVm_UnsavedProfileConfirmFormat" xml:space="preserve"><value>Current changes are not saved. Save them into profile '{0}' before creating a new empty profile?</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_NetworkError" xml:space="preserve"><value>This connection was NOT blocked by FireWall rules. It failed due to a network, DNS, or upstream proxy error ({0}).</value></data>
   <data name="Hub_Fw_BlockedInfo_Action_NetworkError" xml:space="preserve"><value>Check whether the destination host exists and is reachable, verify DNS, or try another proxy node. No FireWall rule change is needed.</value></data>
   <data name="Fw_ProxySyncedReadOnly" xml:space="preserve"><value>Synced proxy rules can only be edited in the Rules tab.</value></data>

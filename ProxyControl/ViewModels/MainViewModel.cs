@@ -221,14 +221,7 @@ namespace ProxyControl.ViewModels
             set
             {
                 if (RoutingMode == value) return;
-                if (UsesTun(value) && !CanEnableTunMode)
-                {
-                    ShowMessage(
-                        GetLocalizedString("MainVm_TunRequiresProxyTitle", "TUN requires a proxy"),
-                        GetLocalizedString("MainVm_TunRequiresProxyMsg", "Add and enable at least one proxy before selecting TUN or Mixed mode."));
-                    return;
-                }
-
+                // TUN and Mixed modes are allowed even without an active proxy (traffic falls back to Direct).
                 _tunRefreshCts?.Cancel();
                 _config.RoutingMode = value;
                 SynchronizeLegacyRoutingFlags(value);
@@ -342,17 +335,7 @@ namespace ProxyControl.ViewModels
             SynchronizeLegacyRoutingFlags(mode);
         }
 
-        public bool CanEnableTunMode
-        {
-            get
-            {
-                if (Proxies.Any(p => !p.IsSubscription && p.IsEnabled))
-                    return true;
-                if (Proxies.Any(p => p.IsSubscription && p.SubscriptionServers.Any(s => s.IsEnabled)))
-                    return true;
-                return SubscriptionsVm?.Subscriptions.Any(g => g.Servers.Any(s => s.IsEnabled)) ?? false;
-            }
-        }
+        public bool CanEnableTunMode => true;
         private string? _lastCoreError;
 
         public string TunModeStatus
@@ -463,6 +446,7 @@ namespace ProxyControl.ViewModels
         public ICommand SavePresetCommand { get; }
         public ICommand LoadPresetCommand { get; }
         public ICommand DeletePresetCommand { get; }
+        public ICommand CreateEmptyPresetCommand { get; }
         public ICommand SaveProfileCommand { get; }
         public ICommand LoadProfileCommand { get; }
         public ICommand DeleteProfileCommand { get; }
@@ -3408,6 +3392,7 @@ namespace ProxyControl.ViewModels
             SavePresetCommand = new RelayCommand(_ => SavePreset());
             LoadPresetCommand = new RelayCommand(_ => LoadPreset());
             DeletePresetCommand = new RelayCommand(p => DeletePreset(p as RulePreset));
+            CreateEmptyPresetCommand = new RelayCommand(_ => CreateEmptyPreset());
 
             OpenRuleModalCommand = new RelayCommand(rule => OpenRuleModal(rule as TrafficRule));
             SaveModalRuleCommand = new RelayCommand(_ => SaveRuleFromModal(), _ => !IsRuleModalBusy);
@@ -3604,6 +3589,7 @@ namespace ProxyControl.ViewModels
             SavePresetCommand = new RelayCommand(_ => SavePreset());
             LoadPresetCommand = new RelayCommand(_ => LoadPreset());
             DeletePresetCommand = new RelayCommand(p => DeletePreset(p as RulePreset));
+            CreateEmptyPresetCommand = new RelayCommand(_ => CreateEmptyPreset());
 
             OpenUpdateModalCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(OpenUpdateModalAsync, "Updater"));
 
@@ -6223,6 +6209,24 @@ namespace ProxyControl.ViewModels
                 notifyOnError: true,
                 cancellationToken: cancellationToken);
 
+        private static bool IsFirewallServiceMissingOrUnavailable(string? errorText)
+        {
+            if (string.IsNullOrWhiteSpace(errorText))
+                return false;
+
+            return errorText.Contains("ServiceNotInstalled", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("not installed", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("does not exist", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("1060", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("не установлена", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("не найдена", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("не запущена", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("не отвечает", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("offline", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("unavailable", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("pipe", StringComparison.OrdinalIgnoreCase);
+        }
+
         private async Task<(bool Success, string ErrorMessage)> ApplyFirewallSettingsCoreAsync(
             FirewallMode targetMode,
             bool firewallOnly,
@@ -6286,7 +6290,8 @@ namespace ProxyControl.ViewModels
                         ? await _networkCoordinator.ApplyFirewallOnlyAsync(cancellationToken: cancellationToken).ConfigureAwait(false)
                         : await _networkCoordinator.ApplyAndRestartAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
-                    if (!applyResult.Success && rollbackMode.HasValue && IsLatestApply() && !cancellationToken.IsCancellationRequested)
+                    if (!applyResult.Success && rollbackMode.HasValue && IsLatestApply() && !cancellationToken.IsCancellationRequested
+                        && !(targetMode == FirewallMode.Disabled && (!FirewallMonitorVm.IsFirewallServiceRunning || IsFirewallServiceMissingOrUnavailable(applyResult.ErrorMessage))))
                     {
                         await TryRollbackDraftProtectionModeAsync(preparedDoc, rollbackMode.Value, cancellationToken).ConfigureAwait(false);
                     }
@@ -6345,7 +6350,16 @@ namespace ProxyControl.ViewModels
                             SyncUiIndicatorsFromEnvelope(applyResult.State);
                         }
                     }
-                    if (!applyResult.Success && rollbackMode.HasValue)
+                    bool disableWithoutService = targetMode == FirewallMode.Disabled
+                        && !applyResult.Success
+                        && (!FirewallMonitorVm.IsFirewallServiceRunning || IsFirewallServiceMissingOrUnavailable(safeErr));
+
+                    if (disableWithoutService)
+                    {
+                        SetSelectedFirewallModeWithoutApply(FirewallMode.Disabled);
+                        RequestSaveSettings();
+                    }
+                    else if (!applyResult.Success && rollbackMode.HasValue)
                     {
                         SetSelectedFirewallModeWithoutApply(rollbackMode.Value);
                     }
@@ -6358,6 +6372,13 @@ namespace ProxyControl.ViewModels
                                 System.Globalization.CultureInfo.CurrentUICulture,
                                 GetLocalizedString("MainVm_FirewallModeAppliedFormat", "Mode applied: {0}"),
                                 targetMode),
+                            0);
+                    }
+                    else if (disableWithoutService && notifyOnSuccess)
+                    {
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("MainVm_FirewallTitle", "Firewall"),
+                            GetLocalizedString("MainVm_FirewallDisabledOffline", "FireWall disabled (service is not installed or unavailable)."),
                             0);
                     }
                     else if (!applyResult.Success && notifyOnError)
@@ -7330,21 +7351,51 @@ namespace ProxyControl.ViewModels
                 bool needsCoreStopOnly = keepWfp;
                 if (!keepWfp)
                 {
-                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-                    try
+                    bool serviceMissing = !FirewallMonitorVm.IsFirewallServiceRunning
+                        && IsFirewallServiceMissingOrUnavailable(FirewallServiceStatusText);
+                    if (serviceMissing)
                     {
-                        var stopState = await Task.Run(
-                            () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
-                            {
-                                KeepWfpPolicy = false,
-                                FullCleanup = false
-                            }, cancellationToken: cleanupCts.Token),
-                            cleanupCts.Token).ConfigureAwait(true);
+                        AppLoggerService.Instance.Warning("Lifecycle", "Firewall service is missing/unavailable on exit; skipping WFP IPC cleanup and proceeding with local shutdown.");
+                        needsCoreStopOnly = true;
+                    }
+                    else
+                    {
+                        using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                        try
+                        {
+                            var stopState = await Task.Run(
+                                () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                                {
+                                    KeepWfpPolicy = false,
+                                    FullCleanup = false
+                                }, cancellationToken: cleanupCts.Token),
+                                cleanupCts.Token).ConfigureAwait(true);
 
-                        if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                            if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                            {
+                                if (IsFirewallServiceMissingOrUnavailable(stopState!.LastError))
+                                {
+                                    AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Firewall service unavailable during exit WFP cleanup ({stopState.LastError}); proceeding with exit."));
+                                    needsCoreStopOnly = true;
+                                }
+                                else
+                                {
+                                    IsExitingApp = false;
+                                    if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
+                                    {
+                                        shouldShutdown = false;
+                                        return;
+                                    }
+                                    IsExitingApp = true;
+                                    needsCoreStopOnly = true;
+                                }
+                            }
+                        }
+                        catch (OperationCanceledException)
                         {
                             IsExitingApp = false;
-                            if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
+                            AppLoggerService.Instance.Warning("Lifecycle", "Exit WFP cleanup timed out after 25s.");
+                            if (await ShouldAbortExitOnWfpCleanupFailureAsync("Таймаут снятия правил FireWall (служба не ответила за 25 сек).").ConfigureAwait(true))
                             {
                                 shouldShutdown = false;
                                 return;
@@ -7353,18 +7404,6 @@ namespace ProxyControl.ViewModels
                             needsCoreStopOnly = true;
                         }
                     }
-                    catch (OperationCanceledException)
-                    {
-                        IsExitingApp = false;
-                        AppLoggerService.Instance.Warning("Lifecycle", "Exit WFP cleanup timed out after 25s.");
-                        if (await ShouldAbortExitOnWfpCleanupFailureAsync("Таймаут снятия правил FireWall (служба не ответила за 25 сек).").ConfigureAwait(true))
-                        {
-                            shouldShutdown = false;
-                            return;
-                        }
-                        IsExitingApp = true;
-                        needsCoreStopOnly = true;
-                    }
                 }
 
                 if (needsCoreStopOnly)
@@ -7372,22 +7411,36 @@ namespace ProxyControl.ViewModels
                     SetExitStep(2, 5, GetLocalizedString("Hub_Exit_StepCore", "Stopping proxy and core..."));
                     await Task.Yield();
                     using var coreStopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    await Task.Run(
-                        () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
-                        {
-                            KeepWfpPolicy = true,
-                            FullCleanup = false
-                        }, cancellationToken: coreStopCts.Token),
-                        coreStopCts.Token).ConfigureAwait(true);
+                    try
+                    {
+                        await Task.Run(
+                            () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                            {
+                                KeepWfpPolicy = true,
+                                FullCleanup = false
+                            }, cancellationToken: coreStopCts.Token),
+                            coreStopCts.Token).ConfigureAwait(true);
+                    }
+                    catch (Exception ex) when (IsFirewallServiceMissingOrUnavailable(ex.Message) || ex is OperationCanceledException)
+                    {
+                        AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Core stop IPC skipped on exit: {ex.Message}"));
+                    }
                 }
             }
             catch (Exception ex)
             {
-                IsExitingApp = false;
-                if (!keepWfp && await ShouldAbortExitOnWfpCleanupFailureAsync(ex.Message).ConfigureAwait(true))
+                if (!keepWfp && !IsFirewallServiceMissingOrUnavailable(ex.Message))
                 {
-                    shouldShutdown = false;
-                    return;
+                    IsExitingApp = false;
+                    if (await ShouldAbortExitOnWfpCleanupFailureAsync(ex.Message).ConfigureAwait(true))
+                    {
+                        shouldShutdown = false;
+                        return;
+                    }
+                }
+                else
+                {
+                    AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Exit cleanup skipped unavailable service error: {ex.Message}"));
                 }
                 IsExitingApp = true;
             }
@@ -7923,12 +7976,23 @@ namespace ProxyControl.ViewModels
             UpdateEffectiveUiPauseState();
         }
 
+        private volatile bool _hasMainWindow;
+        private volatile bool _isMainWindowMinimized;
+
         private bool ShouldDeferViewUi(string targetView)
         {
-            if (_isUiUpdatesPaused || Application.Current?.MainWindow?.WindowState == WindowState.Minimized)
+            var app = Application.Current;
+            if (app?.Dispatcher != null && app.Dispatcher.CheckAccess())
+            {
+                var mainWindow = app.MainWindow;
+                _hasMainWindow = mainWindow != null;
+                _isMainWindowMinimized = mainWindow?.WindowState == WindowState.Minimized;
+            }
+
+            if (_isUiUpdatesPaused || _isMainWindowMinimized)
                 return true;
 
-            bool enforceTabPause = _pauseHiddenTabUiUpdates || Application.Current?.MainWindow != null;
+            bool enforceTabPause = _pauseHiddenTabUiUpdates || _hasMainWindow;
             return enforceTabPause && !string.Equals(CurrentView, targetView, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -10679,9 +10743,48 @@ namespace ProxyControl.ViewModels
                     snapshot.Presets.Count));
         }
 
-        private void CreateEmptyProfile()
+        private bool HasUnsavedProfileChanges(out AppProfile? targetProfile)
         {
-            string baseName = string.IsNullOrWhiteSpace(ProfileName) ? "New Profile" : ProfileName.Trim();
+            targetProfile = Profiles.FirstOrDefault(p => !string.IsNullOrEmpty(_activeProfileId) && p.Id == _activeProfileId)
+                ?? SelectedProfile
+                ?? Profiles.FirstOrDefault();
+
+            var currentSnapshot = CreateProfileSnapshot(targetProfile?.Name ?? "current", targetProfile?.Id);
+            bool hasAnyContent = currentSnapshot.Proxies.Count > 0
+                || currentSnapshot.BlackListRules.Count > 0
+                || currentSnapshot.WhiteListRules.Count > 0
+                || currentSnapshot.Presets.Count > 0;
+
+            if (targetProfile == null)
+            {
+                return hasAnyContent;
+            }
+
+            string currentJson = JsonSerializer.Serialize(new
+            {
+                currentSnapshot.CurrentMode,
+                currentSnapshot.Proxies,
+                currentSnapshot.BlackListRules,
+                currentSnapshot.WhiteListRules,
+                currentSnapshot.Presets
+            }, CoordinatorJsonOptions);
+
+            string targetJson = JsonSerializer.Serialize(new
+            {
+                targetProfile.CurrentMode,
+                targetProfile.Proxies,
+                targetProfile.BlackListRules,
+                targetProfile.WhiteListRules,
+                targetProfile.Presets
+            }, CoordinatorJsonOptions);
+
+            return !string.Equals(currentJson, targetJson, StringComparison.Ordinal);
+        }
+
+        private void CreateEmptyProfileCore()
+        {
+            string defaultName = GetLocalizedString("MainVm_DefaultNewProfileName", "New Profile");
+            string baseName = string.IsNullOrWhiteSpace(ProfileName) ? defaultName : ProfileName.Trim();
             string name = baseName;
             int suffix = 2;
             while (Profiles.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
@@ -10703,6 +10806,29 @@ namespace ProxyControl.ViewModels
             SelectedProfile = profile;
             ProfileName = name;
             ApplyProfile(profile);
+        }
+
+        private void CreateEmptyProfile()
+        {
+            if (HasUnsavedProfileChanges(out var targetProfile) && targetProfile != null)
+            {
+                ShowConfirmation(
+                    GetLocalizedString("MainVm_UnsavedProfileTitle", "Unsaved Changes"),
+                    string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("MainVm_UnsavedProfileConfirmFormat", "Current changes are not saved. Save them into profile '{0}' before creating a new empty profile?"),
+                        targetProfile.Name),
+                    () =>
+                    {
+                        var saved = CreateProfileSnapshot(targetProfile.Name, targetProfile.Id);
+                        int idx = Profiles.IndexOf(targetProfile);
+                        if (idx >= 0) Profiles[idx] = saved;
+                        CreateEmptyProfileCore();
+                    });
+                return;
+            }
+
+            CreateEmptyProfileCore();
         }
 
         private void LoadProfile()
@@ -10852,6 +10978,90 @@ namespace ProxyControl.ViewModels
             TimeEnd = r.TimeEnd,
             ExpiresAt = r.ExpiresAt
         };
+
+        private bool HasUnsavedPresetChanges(out RulePreset? targetPreset)
+        {
+            targetPreset = SelectedPreset ?? Presets.FirstOrDefault(p => p.Mode == _config.CurrentMode) ?? Presets.FirstOrDefault();
+            var sourceRules = _config.CurrentMode == RuleMode.BlackList ? _config.BlackListRules : _config.WhiteListRules;
+
+            if (targetPreset == null)
+            {
+                return sourceRules.Count > 0;
+            }
+
+            if (targetPreset.Mode != _config.CurrentMode)
+            {
+                return sourceRules.Count > 0;
+            }
+
+            string currentJson = JsonSerializer.Serialize(sourceRules, CoordinatorJsonOptions);
+            string targetJson = JsonSerializer.Serialize(targetPreset.Rules ?? new List<TrafficRule>(), CoordinatorJsonOptions);
+            return !string.Equals(currentJson, targetJson, StringComparison.Ordinal);
+        }
+
+        private void CreateEmptyPresetCore()
+        {
+            string defaultName = GetLocalizedString("MainVm_DefaultNewPresetName", "New Preset");
+            string baseName = string.IsNullOrWhiteSpace(PresetName) ? defaultName : PresetName.Trim();
+            string name = baseName;
+            int suffix = 2;
+            while (Presets.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                name = $"{baseName} ({suffix++})";
+            }
+
+            var preset = new RulePreset
+            {
+                Name = name,
+                Mode = _config.CurrentMode,
+                Rules = new List<TrafficRule>()
+            };
+
+            Presets.Add(preset);
+            SelectedPreset = preset;
+            PresetName = name;
+            _config.Presets = Presets.ToList();
+
+            if (_config.CurrentMode == RuleMode.BlackList)
+                _config.BlackListRules = new List<TrafficRule>();
+            else
+                _config.WhiteListRules = new List<TrafficRule>();
+
+            ReloadRulesForCurrentMode();
+            ApplyConfig();
+            RequestSaveSettings();
+            RefreshRuleGroups();
+            RefreshTunIfRunning();
+        }
+
+        private void CreateEmptyPreset()
+        {
+            if (HasUnsavedPresetChanges(out var targetPreset) && targetPreset != null)
+            {
+                ShowConfirmation(
+                    GetLocalizedString("MainVm_UnsavedPresetTitle", "Unsaved Rules"),
+                    string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("MainVm_UnsavedPresetConfirmFormat", "Current rules are not saved. Save them into preset '{0}' before creating a new empty preset?"),
+                        targetPreset.Name),
+                    () =>
+                    {
+                        var sourceRules = _config.CurrentMode == RuleMode.BlackList ? _config.BlackListRules : _config.WhiteListRules;
+                        var updated = new RulePreset
+                        {
+                            Name = targetPreset.Name,
+                            Mode = _config.CurrentMode,
+                            Rules = sourceRules.Select(CloneTrafficRule).ToList()
+                        };
+                        int idx = Presets.IndexOf(targetPreset);
+                        if (idx >= 0) Presets[idx] = updated;
+                        CreateEmptyPresetCore();
+                    });
+                return;
+            }
+
+            CreateEmptyPresetCore();
+        }
 
         private void SavePreset()
         {
