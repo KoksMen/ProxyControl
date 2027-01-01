@@ -112,7 +112,11 @@ public partial class HubLogsPanel : UserControl
         InfoMetaText.Text = $"{log.DirectionStr} · {log.TypeStr} · {log.Time}{pathPart}";
 
         string rawReason = !string.IsNullOrWhiteSpace(log.BlockReason) ? log.BlockReason : log.Result;
-        InfoStatusText.Text = string.IsNullOrWhiteSpace(rawReason) ? log.Result : $"{log.Result} ({rawReason})";
+        InfoStatusText.Text = string.IsNullOrWhiteSpace(rawReason)
+            || string.Equals(rawReason, log.Result, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(log.Result) && log.Result.Contains(rawReason, StringComparison.OrdinalIgnoreCase))
+            ? log.Result
+            : $"{log.Result} ({rawReason})";
 
         string why;
         string action;

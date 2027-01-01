@@ -7976,12 +7976,23 @@ namespace ProxyControl.ViewModels
             UpdateEffectiveUiPauseState();
         }
 
+        private volatile bool _hasMainWindow;
+        private volatile bool _isMainWindowMinimized;
+
         private bool ShouldDeferViewUi(string targetView)
         {
-            if (_isUiUpdatesPaused || Application.Current?.MainWindow?.WindowState == WindowState.Minimized)
+            var app = Application.Current;
+            if (app?.Dispatcher != null && app.Dispatcher.CheckAccess())
+            {
+                var mainWindow = app.MainWindow;
+                _hasMainWindow = mainWindow != null;
+                _isMainWindowMinimized = mainWindow?.WindowState == WindowState.Minimized;
+            }
+
+            if (_isUiUpdatesPaused || _isMainWindowMinimized)
                 return true;
 
-            bool enforceTabPause = _pauseHiddenTabUiUpdates || Application.Current?.MainWindow != null;
+            bool enforceTabPause = _pauseHiddenTabUiUpdates || _hasMainWindow;
             return enforceTabPause && !string.Equals(CurrentView, targetView, StringComparison.OrdinalIgnoreCase);
         }
 
