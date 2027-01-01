@@ -230,15 +230,31 @@ public static class SafeUpdateManager
         }
     }
 
+    private const int CertEUntrustedRoot = unchecked((int)0x800B0109);
+    private const int CertEChaining = unchecked((int)0x800B010A);
+    private const int CertEUntrustedTestRoot = unchecked((int)0x800B010D);
+
     public static bool HasValidAuthenticodeSignature(string filePath)
+        => HasValidAuthenticodeSignature(filePath, referenceSignedFilePath: null, out _);
+
+    public static bool HasValidAuthenticodeSignature(string filePath, string? referenceSignedFilePath)
+        => HasValidAuthenticodeSignature(filePath, referenceSignedFilePath, out _);
+
+    public static bool HasValidAuthenticodeSignature(
+        string filePath,
+        string? referenceSignedFilePath,
+        out string? failureReason)
     {
+        failureReason = null;
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
+            failureReason = "Signed binary not found.";
             return false;
         }
 
         if (!OperatingSystem.IsWindows())
         {
+            failureReason = "Authenticode verification is only supported on Windows.";
             return false;
         }
 
@@ -247,10 +263,14 @@ public static class SafeUpdateManager
             var action = new Guid("{00AAC56B-CD44-11d0-8CC2-00C04FC295EE}"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
             var fileInfo = new WinTrustFileInfo(filePath);
             var data = new WinTrustData(fileInfo);
+            int result;
             try
             {
-                int result = WinVerifyTrust(IntPtr.Zero, action, data);
-                return result == 0;
+                result = WinVerifyTrust(IntPtr.Zero, action, data);
+                if (result == 0)
+                {
+                    return true;
+                }
             }
             finally
             {
@@ -262,10 +282,48 @@ public static class SafeUpdateManager
                 data.Dispose();
                 fileInfo.Dispose();
             }
+
+            // Custom/self-signed PKI: if WinVerifyTrust only rejected the chain/root (digest itself is intact),
+            // allow the update when the signer certificate thumbprint matches the currently running executable.
+            bool isChainOnlyFailure = result is CertEUntrustedRoot or CertEChaining or CertEUntrustedTestRoot;
+            if (isChainOnlyFailure && !string.IsNullOrWhiteSpace(referenceSignedFilePath) && File.Exists(referenceSignedFilePath))
+            {
+                string? candidateThumbprint = TryGetSignerThumbprint(filePath);
+                string? referenceThumbprint = TryGetSignerThumbprint(referenceSignedFilePath);
+                if (!string.IsNullOrEmpty(candidateThumbprint)
+                    && !string.IsNullOrEmpty(referenceThumbprint)
+                    && CryptographicOperations.FixedTimeEquals(
+                        System.Text.Encoding.ASCII.GetBytes(candidateThumbprint),
+                        System.Text.Encoding.ASCII.GetBytes(referenceThumbprint)))
+                {
+                    return true;
+                }
+
+                failureReason = $"WinVerifyTrust=0x{result:X8}; signer thumbprint mismatch (candidate={candidateThumbprint ?? "none"}, current={referenceThumbprint ?? "none"}).";
+                return false;
+            }
+
+            failureReason = $"WinVerifyTrust=0x{result:X8}.";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            failureReason = ex.Message;
+            return false;
+        }
+    }
+
+    private static string? TryGetSignerThumbprint(string filePath)
+    {
+        try
+        {
+            using var cert = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(filePath);
+            using var cert2 = new System.Security.Cryptography.X509Certificates.X509Certificate2(cert);
+            return cert2.Thumbprint?.Trim().ToUpperInvariant();
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 
