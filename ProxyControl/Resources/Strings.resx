@@ -1184,6 +1184,7 @@ Restart application as Administrator?</value></data>
   <data name="Fw_DecisionNetworkError" xml:space="preserve"><value>Network Error</value></data>
   <data name="Hub_Fw_NetworkErrorsOnly" xml:space="preserve"><value>Network Errors</value></data>
   <data name="Hub_Fw_BlockedInfo_CheckProxyDns" xml:space="preserve"><value>Check Proxy &amp; DNS</value></data>
+  <data name="MainVm_FirewallDisabledOffline" xml:space="preserve"><value>FireWall disabled (service is not installed or unavailable).</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_NetworkError" xml:space="preserve"><value>This connection was NOT blocked by FireWall rules. It failed due to a network, DNS, or upstream proxy error ({0}).</value></data>
   <data name="Hub_Fw_BlockedInfo_Action_NetworkError" xml:space="preserve"><value>Check whether the destination host exists and is reachable, verify DNS, or try another proxy node. No FireWall rule change is needed.</value></data>
   <data name="Fw_ProxySyncedReadOnly" xml:space="preserve"><value>Synced proxy rules can only be edited in the Rules tab.</value></data>

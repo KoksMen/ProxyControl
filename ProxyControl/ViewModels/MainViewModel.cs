@@ -221,14 +221,7 @@ namespace ProxyControl.ViewModels
             set
             {
                 if (RoutingMode == value) return;
-                if (UsesTun(value) && !CanEnableTunMode)
-                {
-                    ShowMessage(
-                        GetLocalizedString("MainVm_TunRequiresProxyTitle", "TUN requires a proxy"),
-                        GetLocalizedString("MainVm_TunRequiresProxyMsg", "Add and enable at least one proxy before selecting TUN or Mixed mode."));
-                    return;
-                }
-
+                // TUN and Mixed modes are allowed even without an active proxy (traffic falls back to Direct).
                 _tunRefreshCts?.Cancel();
                 _config.RoutingMode = value;
                 SynchronizeLegacyRoutingFlags(value);
@@ -342,17 +335,7 @@ namespace ProxyControl.ViewModels
             SynchronizeLegacyRoutingFlags(mode);
         }
 
-        public bool CanEnableTunMode
-        {
-            get
-            {
-                if (Proxies.Any(p => !p.IsSubscription && p.IsEnabled))
-                    return true;
-                if (Proxies.Any(p => p.IsSubscription && p.SubscriptionServers.Any(s => s.IsEnabled)))
-                    return true;
-                return SubscriptionsVm?.Subscriptions.Any(g => g.Servers.Any(s => s.IsEnabled)) ?? false;
-            }
-        }
+        public bool CanEnableTunMode => true;
         private string? _lastCoreError;
 
         public string TunModeStatus
@@ -6223,6 +6206,24 @@ namespace ProxyControl.ViewModels
                 notifyOnError: true,
                 cancellationToken: cancellationToken);
 
+        private static bool IsFirewallServiceMissingOrUnavailable(string? errorText)
+        {
+            if (string.IsNullOrWhiteSpace(errorText))
+                return false;
+
+            return errorText.Contains("ServiceNotInstalled", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("not installed", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("does not exist", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("1060", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("не установлена", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("не найдена", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("не запущена", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("не отвечает", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("offline", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("unavailable", StringComparison.OrdinalIgnoreCase)
+                || errorText.Contains("pipe", StringComparison.OrdinalIgnoreCase);
+        }
+
         private async Task<(bool Success, string ErrorMessage)> ApplyFirewallSettingsCoreAsync(
             FirewallMode targetMode,
             bool firewallOnly,
@@ -6286,7 +6287,8 @@ namespace ProxyControl.ViewModels
                         ? await _networkCoordinator.ApplyFirewallOnlyAsync(cancellationToken: cancellationToken).ConfigureAwait(false)
                         : await _networkCoordinator.ApplyAndRestartAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
-                    if (!applyResult.Success && rollbackMode.HasValue && IsLatestApply() && !cancellationToken.IsCancellationRequested)
+                    if (!applyResult.Success && rollbackMode.HasValue && IsLatestApply() && !cancellationToken.IsCancellationRequested
+                        && !(targetMode == FirewallMode.Disabled && (!FirewallMonitorVm.IsFirewallServiceRunning || IsFirewallServiceMissingOrUnavailable(applyResult.ErrorMessage))))
                     {
                         await TryRollbackDraftProtectionModeAsync(preparedDoc, rollbackMode.Value, cancellationToken).ConfigureAwait(false);
                     }
@@ -6345,7 +6347,16 @@ namespace ProxyControl.ViewModels
                             SyncUiIndicatorsFromEnvelope(applyResult.State);
                         }
                     }
-                    if (!applyResult.Success && rollbackMode.HasValue)
+                    bool disableWithoutService = targetMode == FirewallMode.Disabled
+                        && !applyResult.Success
+                        && (!FirewallMonitorVm.IsFirewallServiceRunning || IsFirewallServiceMissingOrUnavailable(safeErr));
+
+                    if (disableWithoutService)
+                    {
+                        SetSelectedFirewallModeWithoutApply(FirewallMode.Disabled);
+                        RequestSaveSettings();
+                    }
+                    else if (!applyResult.Success && rollbackMode.HasValue)
                     {
                         SetSelectedFirewallModeWithoutApply(rollbackMode.Value);
                     }
@@ -6358,6 +6369,13 @@ namespace ProxyControl.ViewModels
                                 System.Globalization.CultureInfo.CurrentUICulture,
                                 GetLocalizedString("MainVm_FirewallModeAppliedFormat", "Mode applied: {0}"),
                                 targetMode),
+                            0);
+                    }
+                    else if (disableWithoutService && notifyOnSuccess)
+                    {
+                        RequestShowNotification?.Invoke(
+                            GetLocalizedString("MainVm_FirewallTitle", "Firewall"),
+                            GetLocalizedString("MainVm_FirewallDisabledOffline", "FireWall disabled (service is not installed or unavailable)."),
                             0);
                     }
                     else if (!applyResult.Success && notifyOnError)
@@ -7330,21 +7348,51 @@ namespace ProxyControl.ViewModels
                 bool needsCoreStopOnly = keepWfp;
                 if (!keepWfp)
                 {
-                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-                    try
+                    bool serviceMissing = !FirewallMonitorVm.IsFirewallServiceRunning
+                        && IsFirewallServiceMissingOrUnavailable(FirewallServiceStatusText);
+                    if (serviceMissing)
                     {
-                        var stopState = await Task.Run(
-                            () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
-                            {
-                                KeepWfpPolicy = false,
-                                FullCleanup = false
-                            }, cancellationToken: cleanupCts.Token),
-                            cleanupCts.Token).ConfigureAwait(true);
+                        AppLoggerService.Instance.Warning("Lifecycle", "Firewall service is missing/unavailable on exit; skipping WFP IPC cleanup and proceeding with local shutdown.");
+                        needsCoreStopOnly = true;
+                    }
+                    else
+                    {
+                        using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                        try
+                        {
+                            var stopState = await Task.Run(
+                                () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                                {
+                                    KeepWfpPolicy = false,
+                                    FullCleanup = false
+                                }, cancellationToken: cleanupCts.Token),
+                                cleanupCts.Token).ConfigureAwait(true);
 
-                        if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                            if (!string.IsNullOrWhiteSpace(stopState?.LastError))
+                            {
+                                if (IsFirewallServiceMissingOrUnavailable(stopState!.LastError))
+                                {
+                                    AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Firewall service unavailable during exit WFP cleanup ({stopState.LastError}); proceeding with exit."));
+                                    needsCoreStopOnly = true;
+                                }
+                                else
+                                {
+                                    IsExitingApp = false;
+                                    if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
+                                    {
+                                        shouldShutdown = false;
+                                        return;
+                                    }
+                                    IsExitingApp = true;
+                                    needsCoreStopOnly = true;
+                                }
+                            }
+                        }
+                        catch (OperationCanceledException)
                         {
                             IsExitingApp = false;
-                            if (await ShouldAbortExitOnWfpCleanupFailureAsync(stopState!.LastError).ConfigureAwait(true))
+                            AppLoggerService.Instance.Warning("Lifecycle", "Exit WFP cleanup timed out after 25s.");
+                            if (await ShouldAbortExitOnWfpCleanupFailureAsync("Таймаут снятия правил FireWall (служба не ответила за 25 сек).").ConfigureAwait(true))
                             {
                                 shouldShutdown = false;
                                 return;
@@ -7353,18 +7401,6 @@ namespace ProxyControl.ViewModels
                             needsCoreStopOnly = true;
                         }
                     }
-                    catch (OperationCanceledException)
-                    {
-                        IsExitingApp = false;
-                        AppLoggerService.Instance.Warning("Lifecycle", "Exit WFP cleanup timed out after 25s.");
-                        if (await ShouldAbortExitOnWfpCleanupFailureAsync("Таймаут снятия правил FireWall (служба не ответила за 25 сек).").ConfigureAwait(true))
-                        {
-                            shouldShutdown = false;
-                            return;
-                        }
-                        IsExitingApp = true;
-                        needsCoreStopOnly = true;
-                    }
                 }
 
                 if (needsCoreStopOnly)
@@ -7372,22 +7408,36 @@ namespace ProxyControl.ViewModels
                     SetExitStep(2, 5, GetLocalizedString("Hub_Exit_StepCore", "Stopping proxy and core..."));
                     await Task.Yield();
                     using var coreStopCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                    await Task.Run(
-                        () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
-                        {
-                            KeepWfpPolicy = true,
-                            FullCleanup = false
-                        }, cancellationToken: coreStopCts.Token),
-                        coreStopCts.Token).ConfigureAwait(true);
+                    try
+                    {
+                        await Task.Run(
+                            () => _networkCoordinator.StopProtectionAsync(new ProtectionStopRequestDto
+                            {
+                                KeepWfpPolicy = true,
+                                FullCleanup = false
+                            }, cancellationToken: coreStopCts.Token),
+                            coreStopCts.Token).ConfigureAwait(true);
+                    }
+                    catch (Exception ex) when (IsFirewallServiceMissingOrUnavailable(ex.Message) || ex is OperationCanceledException)
+                    {
+                        AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Core stop IPC skipped on exit: {ex.Message}"));
+                    }
                 }
             }
             catch (Exception ex)
             {
-                IsExitingApp = false;
-                if (!keepWfp && await ShouldAbortExitOnWfpCleanupFailureAsync(ex.Message).ConfigureAwait(true))
+                if (!keepWfp && !IsFirewallServiceMissingOrUnavailable(ex.Message))
                 {
-                    shouldShutdown = false;
-                    return;
+                    IsExitingApp = false;
+                    if (await ShouldAbortExitOnWfpCleanupFailureAsync(ex.Message).ConfigureAwait(true))
+                    {
+                        shouldShutdown = false;
+                        return;
+                    }
+                }
+                else
+                {
+                    AppLoggerService.Instance.Warning("Lifecycle", SecretSanitizer.Sanitize($"Exit cleanup skipped unavailable service error: {ex.Message}"));
                 }
                 IsExitingApp = true;
             }
