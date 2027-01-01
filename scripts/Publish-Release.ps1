@@ -159,6 +159,7 @@ try {
     Copy-Item "$repo\artifacts\cores\*" "$pub\cores" -Recurse -Force
     Copy-Item "$repo\scripts\Register-Services.ps1", "$repo\scripts\Cleanup-All.ps1" "$pub\scripts" -Force
     Copy-Item "$repo\LICENSE", "$repo\THIRD_PARTY_NOTICES.md" $pub -Force
+    Copy-Item "$repo\ProxyControl\proxy.ico" (Join-Path $pub "proxy.ico") -Force
 
     foreach ($req in @("ProxyControl.exe", "proxy.ico", "firewall-service\ProxyControl.Firewall.Service.exe")) {
         if (-not (Test-Path -LiteralPath (Join-Path $pub $req))) {
