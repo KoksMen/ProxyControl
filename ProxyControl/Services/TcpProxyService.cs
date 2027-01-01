@@ -256,8 +256,8 @@ namespace ProxyControl.Services
                 {
                     if (IsImmediateReapplyMode)
                     {
-                        _logger.Debug("Schedule", "Hard-disconnecting active sessions due to ImmediateV350 routing/rule change.");
-                        DisconnectAllClients();
+                        _logger.Debug("Schedule", "Re-evaluating active sessions due to ImmediateV350 routing/rule change.");
+                        ObserveBackgroundEnforcement(EnforceActiveConnectionPoliciesAsync("immediate routing/rule change"), "immediate routing/rule change");
                     }
                     else
                     {
