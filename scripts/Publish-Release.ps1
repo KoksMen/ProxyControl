@@ -1,7 +1,9 @@
 ﻿param(
     [string]$PfxPath = "D:\Antigravity projects\SertsCreator\src-tauri\target\release\pki-workspace\apps\ProxyControl-NEXT\ProxyControl-NEXT.pfx",
     [string]$TargetBranch = "master",
-    [string]$SigntoolPath = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe"
+    [string]$SigntoolPath = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe",
+    [switch]$UpdateLocalService,
+    [switch]$RelaunchAfter
 )
 
 Set-StrictMode -Version Latest
@@ -17,6 +19,63 @@ function Assert-LastExit([string]$Step) {
     }
 }
 
+function Test-IsAdministrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Get-ServiceExecutablePath([string]$Name) {
+    $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+    if (-not $svc -or [string]::IsNullOrWhiteSpace($svc.PathName)) { return $null }
+    $raw = $svc.PathName.Trim()
+    if ($raw.StartsWith('"')) {
+        $endQuote = $raw.IndexOf('"', 1)
+        if ($endQuote -gt 1) { return $raw.Substring(1, $endQuote - 1) }
+    }
+    return ($raw -split '\s+')[0]
+}
+
+function Stop-AppGracefully {
+    $procs = @(Get-Process -Name "ProxyControl" -ErrorAction SilentlyContinue)
+    if ($procs.Count -eq 0) { return $false }
+
+    Write-Host "  Мягко закрываю ProxyControl.exe..." -ForegroundColor Yellow
+    foreach ($p in $procs) {
+        try {
+            if ($p.MainWindowHandle -ne [IntPtr]::Zero) { [void]$p.CloseMainWindow() }
+        } catch { }
+    }
+    $deadline = (Get-Date).AddSeconds(6)
+    while ((Get-Date) -lt $deadline) {
+        if (-not (Get-Process -Name "ProxyControl" -ErrorAction SilentlyContinue)) {
+            Write-Host "  ProxyControl.exe корректно закрылся." -ForegroundColor Green
+            return $true
+        }
+        Start-Sleep -Milliseconds 300
+    }
+    Write-Host "  Завершаю ProxyControl.exe принудительно..." -ForegroundColor Yellow
+    Get-Process -Name "ProxyControl" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 500
+    return $true
+}
+
+function Stop-ChildCoresInRepo([string]$RepoRoot) {
+    $repoPrefix = [IO.Path]::GetFullPath($RepoRoot).TrimEnd('\') + '\'
+    foreach ($coreName in @("sing-box", "xray")) {
+        foreach ($c in @(Get-Process -Name $coreName -ErrorAction SilentlyContinue)) {
+            try {
+                if ($c.Path -and ([IO.Path]::GetFullPath($c.Path)).StartsWith($repoPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+                    Stop-Process -Id $c.Id -Force -ErrorAction SilentlyContinue
+                }
+            } catch { }
+        }
+    }
+}
+
+$serviceName = "ProxyControl.Firewall.Service"
+$wasAppRunning = $false
+$wasServiceRunning = $false
 $pfxPlain = $null
 $bstr = [IntPtr]::Zero
 
@@ -62,6 +121,28 @@ try {
 
     Write-Host "`n=== Релиз ProxyControl NEXT ${tag} ===" -ForegroundColor Cyan
 
+    # 0.5. Корректное закрытие ПО и остановка службы Firewall перед сборкой
+    Write-Host "[0/5] Закрытие ProxyControl и освобождение файлов..." -ForegroundColor Cyan
+    $wasAppRunning = Stop-AppGracefully
+    Stop-ChildCoresInRepo -RepoRoot $repo
+
+    $svcExe = Get-ServiceExecutablePath -Name $serviceName
+    $isAdmin = Test-IsAdministrator
+    if ($svcExe) {
+        $svcObj = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+        if ($svcObj -and $svcObj.Status -ne [System.ServiceProcess.ServiceControllerStatus]::Stopped) {
+            if ($isAdmin) {
+                $wasServiceRunning = $true
+                Write-Host "  Останавливаю службу $serviceName..." -ForegroundColor Yellow
+                Stop-Service -Name $serviceName -Force -ErrorAction Stop
+                Start-Sleep -Milliseconds 500
+            }
+            else {
+                Write-Warning "Служба $serviceName запущена, но PowerShell открыт без прав администратора — сборка Firewall.Service может заблокироваться."
+            }
+        }
+    }
+
     # 1. Self-contained сборка и сбор всех файлов
     Write-Host "[1/5] Сборка self-contained..." -ForegroundColor Cyan
     if (Test-Path -LiteralPath $pub) { Remove-Item -LiteralPath $pub -Recurse -Force }
@@ -85,29 +166,14 @@ try {
         }
     }
 
-    # 2. Подпись всех неподписанных .exe/.dll (пароль нигде не печатается)
-    Write-Host "[2/5] Подпись сертификатом..." -ForegroundColor Cyan
-    $appCaPath = "C:\Users\rinsh\Downloads\app-ca.crt"
-    $pfxDir = Split-Path -Parent $PfxPath
-    if (-not (Test-Path -LiteralPath $appCaPath)) {
-        $candidateAppCa = Join-Path $pfxDir "app-ca.crt"
-        if (Test-Path -LiteralPath $candidateAppCa) { $appCaPath = $candidateAppCa }
-    }
-    $hasAppCa = Test-Path -LiteralPath $appCaPath
-    if ($hasAppCa) {
-        Write-Host "  Cross-cert (/ac): $appCaPath" -ForegroundColor DarkGray
-    }
+    # 2. Подпись всех неподписанных .exe/.dll (используется цепочка прямо из .pfx)
+    Write-Host "[2/5] Подпись сертификатом из PFX..." -ForegroundColor Cyan
 
     $filesToSign = Get-ChildItem -Path $pub -Recurse -File -Include *.exe, *.dll
     foreach ($file in $filesToSign) {
         if ((Get-AuthenticodeSignature -LiteralPath $file.FullName).Status -ne "Valid") {
             Write-Host "  SIGN: $($file.Name)" -ForegroundColor DarkGray
-            if ($hasAppCa) {
-                & $SigntoolPath sign /q /f $PfxPath /p $pfxPlain /ac $appCaPath /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $file.FullName
-            }
-            else {
-                & $SigntoolPath sign /q /f $PfxPath /p $pfxPlain /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $file.FullName
-            }
+            & $SigntoolPath sign /q /f $PfxPath /p $pfxPlain /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $file.FullName
             Assert-LastExit "signtool ($($file.Name))"
         }
     }
@@ -209,12 +275,37 @@ try {
 
     Write-Host "`nГОТОВО! Релиз опубликован: $($rel.html_url)" -ForegroundColor Green
     Write-Host "SHA-256: $zipSha" -ForegroundColor Green
+
+    # При необходимости обновляем локальную службу и перезапускаем ПО
+    if ($UpdateLocalService -and $svcExe -and $isAdmin) {
+        $svcDir = Split-Path -Parent $svcExe
+        Write-Host "Обновляю локальную службу в $svcDir..." -ForegroundColor Cyan
+        Copy-Item "$pub\firewall-service\*" $svcDir -Recurse -Force
+        Start-Service -Name $serviceName -ErrorAction Stop
+        $wasServiceRunning = $false
+        Write-Host "Служба $serviceName обновлена и запущена." -ForegroundColor Green
+    }
+    elseif ($wasServiceRunning -and $isAdmin) {
+        Start-Service -Name $serviceName -ErrorAction SilentlyContinue
+        $wasServiceRunning = $false
+    }
+
+    if ($RelaunchAfter -or $wasAppRunning) {
+        $localExe = Join-Path $pub "ProxyControl.exe"
+        if (Test-Path -LiteralPath $localExe) {
+            Start-Process -FilePath $localExe -WorkingDirectory $pub
+            Write-Host "Запущен $localExe" -ForegroundColor Green
+        }
+    }
 }
 catch {
     Write-Host "`nОШИБКА: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
 finally {
+    if ($wasServiceRunning -and (Test-IsAdministrator)) {
+        Start-Service -Name $serviceName -ErrorAction SilentlyContinue
+    }
     if ($bstr -ne [IntPtr]::Zero) { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
     $pfxPlain = $null
     $token = $null
