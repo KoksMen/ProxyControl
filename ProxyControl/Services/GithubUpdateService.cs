@@ -344,9 +344,10 @@ namespace ProxyControl.Services
                     }
                 }
 
-                if (!SafeUpdateManager.HasValidAuthenticodeSignature(binaryToVerify))
+                if (!SafeUpdateManager.HasValidAuthenticodeSignature(binaryToVerify, currentExe, out string? sigFailure))
                 {
-                    throw new InvalidOperationException("Authenticode signature verification failed; update aborted.");
+                    string detail = string.IsNullOrWhiteSpace(sigFailure) ? string.Empty : $" ({sigFailure})";
+                    throw new InvalidOperationException($"Authenticode signature verification failed{detail}; update aborted.");
                 }
 
                 // Шаг 3: Безопасный запуск PowerShell-апдейтера с backup/rollback (без .bat command injection)
