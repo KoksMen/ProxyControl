@@ -170,12 +170,31 @@ try {
     # 2. Подпись всех неподписанных .exe/.dll (используется цепочка прямо из .pfx)
     Write-Host "[2/5] Подпись сертификатом из PFX..." -ForegroundColor Cyan
 
+    $timestampUrls = @(
+        "http://timestamp.digicert.com",
+        "http://timestamp.sectigo.com",
+        "http://timestamp.globalsign.com/tsa/r6advanced1"
+    )
+
     $filesToSign = Get-ChildItem -Path $pub -Recurse -File -Include *.exe, *.dll
     foreach ($file in $filesToSign) {
         if ((Get-AuthenticodeSignature -LiteralPath $file.FullName).Status -ne "Valid") {
             Write-Host "  SIGN: $($file.Name)" -ForegroundColor DarkGray
-            & $SigntoolPath sign /q /f $PfxPath /p $pfxPlain /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $file.FullName
-            Assert-LastExit "signtool ($($file.Name))"
+            $signed = $false
+            $lastOutput = ""
+            foreach ($tsUrl in $timestampUrls) {
+                $output = & $SigntoolPath sign /f $PfxPath /p $pfxPlain /fd SHA256 /tr $tsUrl /td SHA256 $file.FullName 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                    $signed = $true
+                    break
+                }
+                $lastOutput = ($output | Out-String).Trim()
+                Write-Warning "  Не удалось подписать $($file.Name) через $tsUrl (код $LASTEXITCODE). Пробую другой сервер..."
+                Start-Sleep -Milliseconds 700
+            }
+            if (-not $signed) {
+                throw "signtool ($($file.Name)) завершился с ошибкой.`n$lastOutput"
+            }
         }
     }
 
