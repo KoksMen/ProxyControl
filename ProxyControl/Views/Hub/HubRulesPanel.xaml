@@ -653,10 +653,11 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="140" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
@@ -742,6 +743,17 @@
                             Content="{DynamicResource Hub_Rules_SavePreset}"
                             FontSize="11.5"
                             Style="{StaticResource HubPrimaryPill}" />
+
+                        <Button
+                            Grid.Column="6"
+                            Height="28"
+                            Margin="6,0,0,0"
+                            Padding="10,0"
+                            Command="{Binding CreateEmptyPresetCommand}"
+                            Content="{DynamicResource Hub_Rules_CreateEmptyPreset}"
+                            FontSize="11.5"
+                            Style="{StaticResource HubActionPill}"
+                            ToolTip="{DynamicResource Hub_Rules_CreateEmptyPresetTooltip}" />
                     </Grid>
                 </Border>
 

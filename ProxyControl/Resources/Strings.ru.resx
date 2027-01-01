@@ -1185,6 +1185,14 @@
   <data name="Hub_Fw_NetworkErrorsOnly" xml:space="preserve"><value>Ошибки сети</value></data>
   <data name="Hub_Fw_BlockedInfo_CheckProxyDns" xml:space="preserve"><value>Проверить прокси и DNS</value></data>
   <data name="MainVm_FirewallDisabledOffline" xml:space="preserve"><value>FireWall отключён (служба не установлена или недоступна).</value></data>
+  <data name="Hub_Rules_CreateEmptyPreset" xml:space="preserve"><value>Пустой</value></data>
+  <data name="Hub_Rules_CreateEmptyPresetTooltip" xml:space="preserve"><value>Создать новый пустой пресет и переключиться на него</value></data>
+  <data name="MainVm_DefaultNewPresetName" xml:space="preserve"><value>Новый пресет</value></data>
+  <data name="MainVm_DefaultNewProfileName" xml:space="preserve"><value>Новый профиль</value></data>
+  <data name="MainVm_UnsavedPresetTitle" xml:space="preserve"><value>Несохранённые правила</value></data>
+  <data name="MainVm_UnsavedPresetConfirmFormat" xml:space="preserve"><value>Текущие правила не сохранены. Сохранить их в пресет «{0}» перед созданием нового пустого пресета?</value></data>
+  <data name="MainVm_UnsavedProfileTitle" xml:space="preserve"><value>Несохранённые изменения</value></data>
+  <data name="MainVm_UnsavedProfileConfirmFormat" xml:space="preserve"><value>Текущие изменения не сохранены. Сохранить их в профиль «{0}» перед созданием нового пустого профиля?</value></data>
   <data name="Hub_Fw_BlockedInfo_Why_NetworkError" xml:space="preserve"><value>Это соединение НЕ было заблокировано правилами FireWall. Ошибка произошла на уровне сети, DNS или удалённого сервера/прокси ({0}).</value></data>
   <data name="Hub_Fw_BlockedInfo_Action_NetworkError" xml:space="preserve"><value>Проверьте, существует ли и доступен ли адрес, работу DNS или попробуйте другой прокси-узел. Менять правила FireWall не нужно.</value></data>
   <data name="Fw_ProxySyncedReadOnly" xml:space="preserve"><value>Синхронизированные правила прокси изменяются во вкладке «Правила».</value></data>

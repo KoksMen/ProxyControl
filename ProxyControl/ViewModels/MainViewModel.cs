@@ -446,6 +446,7 @@ namespace ProxyControl.ViewModels
         public ICommand SavePresetCommand { get; }
         public ICommand LoadPresetCommand { get; }
         public ICommand DeletePresetCommand { get; }
+        public ICommand CreateEmptyPresetCommand { get; }
         public ICommand SaveProfileCommand { get; }
         public ICommand LoadProfileCommand { get; }
         public ICommand DeleteProfileCommand { get; }
@@ -3391,6 +3392,7 @@ namespace ProxyControl.ViewModels
             SavePresetCommand = new RelayCommand(_ => SavePreset());
             LoadPresetCommand = new RelayCommand(_ => LoadPreset());
             DeletePresetCommand = new RelayCommand(p => DeletePreset(p as RulePreset));
+            CreateEmptyPresetCommand = new RelayCommand(_ => CreateEmptyPreset());
 
             OpenRuleModalCommand = new RelayCommand(rule => OpenRuleModal(rule as TrafficRule));
             SaveModalRuleCommand = new RelayCommand(_ => SaveRuleFromModal(), _ => !IsRuleModalBusy);
@@ -3587,6 +3589,7 @@ namespace ProxyControl.ViewModels
             SavePresetCommand = new RelayCommand(_ => SavePreset());
             LoadPresetCommand = new RelayCommand(_ => LoadPreset());
             DeletePresetCommand = new RelayCommand(p => DeletePreset(p as RulePreset));
+            CreateEmptyPresetCommand = new RelayCommand(_ => CreateEmptyPreset());
 
             OpenUpdateModalCommand = new RelayCommand(_ => _ = RunBackgroundSafeAsync(OpenUpdateModalAsync, "Updater"));
 
@@ -10729,9 +10732,48 @@ namespace ProxyControl.ViewModels
                     snapshot.Presets.Count));
         }
 
-        private void CreateEmptyProfile()
+        private bool HasUnsavedProfileChanges(out AppProfile? targetProfile)
         {
-            string baseName = string.IsNullOrWhiteSpace(ProfileName) ? "New Profile" : ProfileName.Trim();
+            targetProfile = Profiles.FirstOrDefault(p => !string.IsNullOrEmpty(_activeProfileId) && p.Id == _activeProfileId)
+                ?? SelectedProfile
+                ?? Profiles.FirstOrDefault();
+
+            var currentSnapshot = CreateProfileSnapshot(targetProfile?.Name ?? "current", targetProfile?.Id);
+            bool hasAnyContent = currentSnapshot.Proxies.Count > 0
+                || currentSnapshot.BlackListRules.Count > 0
+                || currentSnapshot.WhiteListRules.Count > 0
+                || currentSnapshot.Presets.Count > 0;
+
+            if (targetProfile == null)
+            {
+                return hasAnyContent;
+            }
+
+            string currentJson = JsonSerializer.Serialize(new
+            {
+                currentSnapshot.CurrentMode,
+                currentSnapshot.Proxies,
+                currentSnapshot.BlackListRules,
+                currentSnapshot.WhiteListRules,
+                currentSnapshot.Presets
+            }, CoordinatorJsonOptions);
+
+            string targetJson = JsonSerializer.Serialize(new
+            {
+                targetProfile.CurrentMode,
+                targetProfile.Proxies,
+                targetProfile.BlackListRules,
+                targetProfile.WhiteListRules,
+                targetProfile.Presets
+            }, CoordinatorJsonOptions);
+
+            return !string.Equals(currentJson, targetJson, StringComparison.Ordinal);
+        }
+
+        private void CreateEmptyProfileCore()
+        {
+            string defaultName = GetLocalizedString("MainVm_DefaultNewProfileName", "New Profile");
+            string baseName = string.IsNullOrWhiteSpace(ProfileName) ? defaultName : ProfileName.Trim();
             string name = baseName;
             int suffix = 2;
             while (Profiles.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
@@ -10753,6 +10795,29 @@ namespace ProxyControl.ViewModels
             SelectedProfile = profile;
             ProfileName = name;
             ApplyProfile(profile);
+        }
+
+        private void CreateEmptyProfile()
+        {
+            if (HasUnsavedProfileChanges(out var targetProfile) && targetProfile != null)
+            {
+                ShowConfirmation(
+                    GetLocalizedString("MainVm_UnsavedProfileTitle", "Unsaved Changes"),
+                    string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("MainVm_UnsavedProfileConfirmFormat", "Current changes are not saved. Save them into profile '{0}' before creating a new empty profile?"),
+                        targetProfile.Name),
+                    () =>
+                    {
+                        var saved = CreateProfileSnapshot(targetProfile.Name, targetProfile.Id);
+                        int idx = Profiles.IndexOf(targetProfile);
+                        if (idx >= 0) Profiles[idx] = saved;
+                        CreateEmptyProfileCore();
+                    });
+                return;
+            }
+
+            CreateEmptyProfileCore();
         }
 
         private void LoadProfile()
@@ -10902,6 +10967,90 @@ namespace ProxyControl.ViewModels
             TimeEnd = r.TimeEnd,
             ExpiresAt = r.ExpiresAt
         };
+
+        private bool HasUnsavedPresetChanges(out RulePreset? targetPreset)
+        {
+            targetPreset = SelectedPreset ?? Presets.FirstOrDefault(p => p.Mode == _config.CurrentMode) ?? Presets.FirstOrDefault();
+            var sourceRules = _config.CurrentMode == RuleMode.BlackList ? _config.BlackListRules : _config.WhiteListRules;
+
+            if (targetPreset == null)
+            {
+                return sourceRules.Count > 0;
+            }
+
+            if (targetPreset.Mode != _config.CurrentMode)
+            {
+                return sourceRules.Count > 0;
+            }
+
+            string currentJson = JsonSerializer.Serialize(sourceRules, CoordinatorJsonOptions);
+            string targetJson = JsonSerializer.Serialize(targetPreset.Rules ?? new List<TrafficRule>(), CoordinatorJsonOptions);
+            return !string.Equals(currentJson, targetJson, StringComparison.Ordinal);
+        }
+
+        private void CreateEmptyPresetCore()
+        {
+            string defaultName = GetLocalizedString("MainVm_DefaultNewPresetName", "New Preset");
+            string baseName = string.IsNullOrWhiteSpace(PresetName) ? defaultName : PresetName.Trim();
+            string name = baseName;
+            int suffix = 2;
+            while (Presets.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                name = $"{baseName} ({suffix++})";
+            }
+
+            var preset = new RulePreset
+            {
+                Name = name,
+                Mode = _config.CurrentMode,
+                Rules = new List<TrafficRule>()
+            };
+
+            Presets.Add(preset);
+            SelectedPreset = preset;
+            PresetName = name;
+            _config.Presets = Presets.ToList();
+
+            if (_config.CurrentMode == RuleMode.BlackList)
+                _config.BlackListRules = new List<TrafficRule>();
+            else
+                _config.WhiteListRules = new List<TrafficRule>();
+
+            ReloadRulesForCurrentMode();
+            ApplyConfig();
+            RequestSaveSettings();
+            RefreshRuleGroups();
+            RefreshTunIfRunning();
+        }
+
+        private void CreateEmptyPreset()
+        {
+            if (HasUnsavedPresetChanges(out var targetPreset) && targetPreset != null)
+            {
+                ShowConfirmation(
+                    GetLocalizedString("MainVm_UnsavedPresetTitle", "Unsaved Rules"),
+                    string.Format(
+                        System.Globalization.CultureInfo.CurrentUICulture,
+                        GetLocalizedString("MainVm_UnsavedPresetConfirmFormat", "Current rules are not saved. Save them into preset '{0}' before creating a new empty preset?"),
+                        targetPreset.Name),
+                    () =>
+                    {
+                        var sourceRules = _config.CurrentMode == RuleMode.BlackList ? _config.BlackListRules : _config.WhiteListRules;
+                        var updated = new RulePreset
+                        {
+                            Name = targetPreset.Name,
+                            Mode = _config.CurrentMode,
+                            Rules = sourceRules.Select(CloneTrafficRule).ToList()
+                        };
+                        int idx = Presets.IndexOf(targetPreset);
+                        if (idx >= 0) Presets[idx] = updated;
+                        CreateEmptyPresetCore();
+                    });
+                return;
+            }
+
+            CreateEmptyPresetCore();
+        }
 
         private void SavePreset()
         {
